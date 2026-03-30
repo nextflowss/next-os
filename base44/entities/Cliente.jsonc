@@ -1,0 +1,88 @@
+{
+  "name": "Cliente",
+  "type": "object",
+  "properties": {
+    "nome": {
+      "type": "string",
+      "title": "Nome"
+    },
+    "cidade": {
+      "type": "string",
+      "title": "Cidade"
+    },
+    "email": {
+      "type": "string",
+      "title": "E-mail"
+    },
+    "telefone_whatsapp": {
+      "type": "string",
+      "title": "Telefone / WhatsApp"
+    },
+    "instagram": {
+      "type": "string",
+      "title": "Instagram"
+    },
+    "site": {
+      "type": "string",
+      "title": "Site"
+    },
+    "faturamento_mensal": {
+      "type": "string",
+      "title": "Faturamento Mensal",
+      "enum": [
+        "At\u00e9 R$10.000",
+        "Entre R$10.000 a R$50.000",
+        "Entre R$50.000 a R$100.000",
+        "Entre R$100.000 a R$500.000",
+        "Acima de R$500.000"
+      ]
+    },
+    "investe_em_marketing": {
+      "type": "string",
+      "title": "Investe em Marketing",
+      "enum": [
+        "Ainda n\u00e3o",
+        "Sim, de R$500 a R$2.000 / m\u00eas",
+        "Sim, de R$2.000 a R$5.000 / m\u00eas",
+        "Sim, de R$5.000 a R$10.000 / m\u00eas",
+        "Sim, acima de R$10.000 / m\u00eas"
+      ]
+    },
+    "responsavel_interno": {
+      "type": "string",
+      "title": "Respons\u00e1vel Interno"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "lead",
+        "ativo",
+        "pausado",
+        "encerrado"
+      ],
+      "default": "lead"
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "default": "cadastro_manual"
+    },
+    "origem_detalhada": {
+      "type": "string",
+      "title": "Origem Detalhada"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "duplicidade_sinalizada": {
+      "type": "boolean",
+      "title": "Duplicidade Sinalizada",
+      "default": false
+    }
+  },
+  "required": [
+    "nome"
+  ]
+}
