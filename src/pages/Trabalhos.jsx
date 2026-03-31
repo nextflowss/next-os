@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import WorksShowcaseSection from "../components/WorksShowcaseSection";
+import WorksExpandableGrid from "../components/WorksExpandableGrid";
 import { WORKS } from "../data/worksData";
 
 export default function Trabalhos() {
@@ -31,14 +31,16 @@ export default function Trabalhos() {
         </motion.div>
       </section>
 
-      {/* Showcase */}
-      <section className="pb-8">
+      {/* Expandable Grid */}
+      <section className="pb-8 px-6 sm:px-10">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.3, duration: 0.6 }}
         >
-          <WorksShowcaseSection works={WORKS} showDetail={true} />
+          <div className="max-w-6xl mx-auto">
+            <WorksExpandableGrid works={WORKS} />
+          </div>
         </motion.div>
       </section>
 

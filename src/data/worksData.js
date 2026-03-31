@@ -18,6 +18,7 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800&q=80",
     cor: "from-next-pink/40 via-next-purple/20 to-black",
     tags: ["Instagram", "Meta Ads", "Reels"],
+    videoId: null,
   },
   {
     id: "hunt-prime",
@@ -37,6 +38,7 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=800&q=80",
     cor: "from-next-cyan/40 via-next-purple/20 to-black",
     tags: ["Google Ads", "Performance", "E-commerce"],
+    videoId: null,
   },
   {
     id: "skyline-capture",
@@ -56,6 +58,7 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1473968512647-3e447244af8f?w=800&q=80",
     cor: "from-next-cyan/35 via-next-purple/25 to-black",
     tags: ["Drone", "4K", "One-Demand"],
+    videoId: null,
   },
   {
     id: "day-delight",
@@ -75,6 +78,7 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=800&q=80",
     cor: "from-yellow-500/30 via-next-pink/20 to-black",
     tags: ["Branding", "Instagram", "Gastronomia"],
+    videoId: null,
   },
   {
     id: "clinica-prime",
@@ -94,6 +98,7 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=800&q=80",
     cor: "from-next-purple/40 via-next-cyan/20 to-black",
     tags: ["Google Ads", "Saúde", "Setup"],
+    videoId: null,
   },
   {
     id: "grill-master",
@@ -113,5 +118,6 @@ export const WORKS = [
     capa: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80",
     cor: "from-orange-600/30 via-next-pink/15 to-black",
     tags: ["Tráfego Local", "Reels", "Gastronomia"],
+    videoId: null,
   },
 ];
