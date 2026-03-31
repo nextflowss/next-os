@@ -61,17 +61,17 @@ export default function Home() {
           animate="show"
           className="relative text-center max-w-5xl mx-auto flex flex-col items-center gap-6">
           
-          <motion.div variants={fadeUp} className="mb-1">
-            <NextLogo size="xl" />
+          <motion.div variants={fadeUp} className="mb-2">
+            <NextLogo size="hero" />
           </motion.div>
 
-          
-
-
-
-
-
-          
+          <motion.div
+            variants={fadeUp}
+            className="inline-flex items-center gap-2 bg-white/[0.05] border border-white/10 rounded-full px-5 py-2 text-[10px] text-white/50 tracking-[0.22em] uppercase font-semibold"
+          >
+            <span className="w-1.5 h-1.5 bg-next-pink rounded-full animate-pulse" />
+            Estratégia · Tráfego · Conteúdo
+          </motion.div>
 
           <motion.h1
             variants={fadeUp}
@@ -87,7 +87,7 @@ export default function Home() {
             variants={fadeUp}
             className="text-base sm:text-xl text-white/45 max-w-2xl leading-relaxed">
             
-            A NEXT une tráfego, posicionamento e comunicação para transformar
+            A Next une tráfego, posicionamento e comunicação para transformar
             sua presença digital em resultado real e mensurável.
           </motion.p>
 

@@ -17,7 +17,7 @@ export default function Sobre() {
         <div className="absolute inset-0 bg-gradient-to-br from-next-pink/10 to-transparent pointer-events-none" />
         <div className="max-w-5xl mx-auto relative">
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-            <p className="text-next-pink text-xs font-bold tracking-widest uppercase mb-6">Sobre a NEXT</p>
+            <p className="text-next-pink text-xs font-bold tracking-widest uppercase mb-6">Sobre a Next</p>
             <h1 className="text-5xl sm:text-7xl font-black leading-tight mb-8">
               Nascemos para<br />
               <span className="bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">
@@ -25,7 +25,7 @@ export default function Sobre() {
               </span>
             </h1>
             <p className="text-xl text-white/60 max-w-2xl leading-relaxed">
-              A NEXT é uma agência de estratégia digital que acredita que crescimento de verdade exige mais do que presença online — exige posicionamento, consistência e inteligência.
+              A Next é uma agência de estratégia digital que acredita que crescimento de verdade exige mais do que presença online — exige posicionamento, consistência e inteligência.
             </p>
           </motion.div>
         </div>
@@ -37,7 +37,7 @@ export default function Sobre() {
           <motion.div initial={{ opacity: 0, x: -40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}>
             <h2 className="text-3xl sm:text-4xl font-black mb-6">Nossa história</h2>
             <div className="space-y-4 text-white/60 leading-relaxed">
-              <p>A NEXT surgiu da percepção de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p>
+              <p>A Next surgiu da percepção de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p> de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p>
               <p>Fundamos a agência com uma missão clara: conectar estratégia de negócio com execução de marketing digital. Não somos apenas produtores de conteúdo — somos parceiros de crescimento.</p>
               <p>Nossa abordagem une tráfego pago, produção de conteúdo, posicionamento de marca e análise de dados para criar ecossistemas digitais que vendem e crescem.</p>
             </div>

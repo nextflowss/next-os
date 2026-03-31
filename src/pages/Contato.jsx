@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, Instagram, MessageCircle, Mail } from "lucide-react";
+import { ArrowRight, Instagram, MessageCircle, Sparkles } from "lucide-react";
 
 export default function Contato() {
   const [form, setForm] = useState({ nome: "", email: "", mensagem: "" });
@@ -14,106 +14,169 @@ export default function Contato() {
 
   return (
     <div className="bg-black text-white min-h-screen">
-      <section className="py-32 px-4">
-        <div className="max-w-5xl mx-auto">
-          <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} className="mb-16">
-            <p className="text-next-pink text-xs font-bold tracking-widest uppercase mb-4">Contato</p>
-            <h1 className="text-5xl sm:text-6xl font-black leading-tight">
+
+      {/* Hero */}
+      <section className="pt-32 pb-16 px-6 sm:px-10 relative overflow-hidden">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-next-pink/8 rounded-full blur-[100px] pointer-events-none" />
+        <div className="max-w-5xl mx-auto relative">
+          <motion.div initial={{ opacity: 0, y: 36 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+            <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-5 flex items-center gap-3">
+              <span className="w-6 h-px bg-next-pink" />
+              Contato
+            </p>
+            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-[0.95] tracking-tight mb-5">
               Vamos conversar<br />
-              <span className="bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">sobre o seu negócio.</span>
+              <span className="bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">
+                sobre o seu negócio.
+              </span>
             </h1>
+            <p className="text-white/40 text-lg max-w-lg leading-relaxed">
+              Preencha o formulário ou escolha o canal de preferência. Respondemos rápido.
+            </p>
           </motion.div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-            {/* Form */}
-            <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }}>
-              {sent ? (
-                <div className="bg-white/[0.03] border border-next-pink/30 rounded-3xl p-8 text-center">
-                  <div className="text-5xl mb-4">✅</div>
-                  <h3 className="text-2xl font-black mb-2">Mensagem enviada!</h3>
-                  <p className="text-white/50 mb-6">Nossa equipe vai entrar em contato em breve.</p>
-                  <Link to="/quiz" className="inline-flex items-center gap-2 bg-next-pink text-white font-semibold px-6 py-3 rounded-full text-sm">
-                    Ou responda o quiz <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div>
-                    <label className="text-white/40 text-xs uppercase tracking-widest block mb-2">Nome</label>
-                    <input
-                      type="text"
-                      value={form.nome}
-                      onChange={e => setForm({ ...form, nome: e.target.value })}
-                      required
-                      placeholder="Seu nome"
-                      className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-next-pink/50 transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-white/40 text-xs uppercase tracking-widest block mb-2">E-mail</label>
-                    <input
-                      type="email"
-                      value={form.email}
-                      onChange={e => setForm({ ...form, email: e.target.value })}
-                      required
-                      placeholder="seu@email.com"
-                      className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-next-pink/50 transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-white/40 text-xs uppercase tracking-widest block mb-2">Mensagem</label>
-                    <textarea
-                      value={form.mensagem}
-                      onChange={e => setForm({ ...form, mensagem: e.target.value })}
-                      required
-                      rows={5}
-                      placeholder="Conte um pouco sobre o seu negócio..."
-                      className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-next-pink/50 transition-colors resize-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-6 py-4 rounded-full transition-all hover:scale-[1.02] shadow-lg shadow-next-pink/30"
-                  >
-                    Enviar mensagem
-                  </button>
-                </form>
-              )}
-            </motion.div>
+      {/* Grid */}
+      <section className="pb-32 px-6 sm:px-10">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-5 gap-10">
 
-            {/* Info */}
-            <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }} className="flex flex-col gap-6">
-              <div className="bg-white/[0.03] border border-white/8 rounded-2xl p-6 flex items-center gap-4 hover:border-green-500/30 transition-all">
-                <div className="w-10 h-10 bg-green-500/10 rounded-xl flex items-center justify-center">
-                  <MessageCircle className="w-5 h-5 text-green-400" />
-                </div>
-                <div>
-                  <p className="text-white/40 text-xs mb-1">WhatsApp</p>
-                  <a href="https://wa.me/5598991733625" target="_blank" rel="noopener noreferrer" className="text-white font-semibold hover:text-green-400 transition-colors">
-                    +55 98 99173-3625
-                  </a>
-                </div>
-              </div>
-              <div className="bg-white/[0.03] border border-white/8 rounded-2xl p-6 flex items-center gap-4 hover:border-next-pink/30 transition-all">
-                <div className="w-10 h-10 bg-next-pink/10 rounded-xl flex items-center justify-center">
-                  <Instagram className="w-5 h-5 text-next-pink" />
-                </div>
-                <div>
-                  <p className="text-white/40 text-xs mb-1">Instagram</p>
-                  <a href="https://instagram.com/nextflowss" target="_blank" rel="noopener noreferrer" className="text-white font-semibold hover:text-next-pink transition-colors">
-                    @nextflowss
-                  </a>
-                </div>
-              </div>
-
-              <div className="mt-4 p-6 bg-gradient-to-br from-next-pink/10 to-next-cyan/5 border border-white/8 rounded-2xl">
-                <p className="text-white/50 text-sm mb-4">Prefere responder um diagnóstico rápido?</p>
-                <Link to="/quiz" className="inline-flex items-center gap-2 bg-next-pink text-white font-semibold px-6 py-3 rounded-full text-sm hover:bg-next-pink/90 transition-all">
-                  Fazer o quiz <ArrowRight className="w-4 h-4" />
+          {/* Form — 3 cols */}
+          <motion.div
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.15, duration: 0.5 }}
+            className="lg:col-span-3"
+          >
+            {sent ? (
+              <div className="h-full bg-white/[0.03] border border-next-pink/20 rounded-3xl p-10 flex flex-col items-center justify-center text-center gap-5">
+                <div className="w-16 h-16 rounded-full bg-next-pink/15 border-2 border-next-pink/40 flex items-center justify-center text-2xl">✓</div>
+                <h3 className="text-2xl font-black">Mensagem enviada!</h3>
+                <p className="text-white/45 max-w-xs leading-relaxed">Nossa equipe vai entrar em contato em breve pelo WhatsApp ou e-mail.</p>
+                <Link
+                  to="/quiz"
+                  className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-7 py-3.5 rounded-full text-sm transition-all hover:scale-105"
+                >
+                  Fazer o diagnóstico completo <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
-            </motion.div>
-          </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="bg-white/[0.02] border border-white/[0.07] rounded-3xl p-8 sm:p-10 flex flex-col gap-6">
+                <h2 className="text-xl font-black mb-1">Envie sua mensagem</h2>
+
+                {/* Nome */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-white/35 text-[10px] font-bold uppercase tracking-[0.2em]">Nome</label>
+                  <input
+                    type="text"
+                    value={form.nome}
+                    onChange={e => setForm({ ...form, nome: e.target.value })}
+                    required
+                    placeholder="Seu nome completo"
+                    className="w-full bg-white/[0.04] border border-white/[0.08] hover:border-white/15 focus:border-next-pink/50 rounded-2xl px-5 py-4 text-white placeholder-white/25 text-sm focus:outline-none transition-colors"
+                  />
+                </div>
+
+                {/* E-mail */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-white/35 text-[10px] font-bold uppercase tracking-[0.2em]">E-mail</label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={e => setForm({ ...form, email: e.target.value })}
+                    required
+                    placeholder="seu@email.com"
+                    className="w-full bg-white/[0.04] border border-white/[0.08] hover:border-white/15 focus:border-next-pink/50 rounded-2xl px-5 py-4 text-white placeholder-white/25 text-sm focus:outline-none transition-colors"
+                  />
+                </div>
+
+                {/* Mensagem */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-white/35 text-[10px] font-bold uppercase tracking-[0.2em]">Mensagem</label>
+                  <textarea
+                    value={form.mensagem}
+                    onChange={e => setForm({ ...form, mensagem: e.target.value })}
+                    required
+                    rows={5}
+                    placeholder="Conta um pouco sobre o seu negócio e o que você precisa..."
+                    className="w-full bg-white/[0.04] border border-white/[0.08] hover:border-white/15 focus:border-next-pink/50 rounded-2xl px-5 py-4 text-white placeholder-white/25 text-sm focus:outline-none transition-colors resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="group w-full bg-next-pink hover:bg-next-pink/90 text-white font-bold px-6 py-4 rounded-2xl transition-all hover:scale-[1.01] shadow-xl shadow-next-pink/20 flex items-center justify-center gap-2 text-sm"
+                >
+                  Enviar mensagem
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </button>
+              </form>
+            )}
+          </motion.div>
+
+          {/* Side cards — 2 cols */}
+          <motion.div
+            initial={{ opacity: 0, x: 30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.25, duration: 0.5 }}
+            className="lg:col-span-2 flex flex-col gap-4"
+          >
+
+            {/* WhatsApp */}
+            <a
+              href="https://wa.me/5598991733625"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative flex items-center gap-5 bg-white/[0.03] hover:bg-green-500/8 border border-white/[0.07] hover:border-green-500/30 rounded-2xl p-6 transition-all"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center flex-shrink-0">
+                <MessageCircle className="w-5 h-5 text-green-400" />
+              </div>
+              <div className="flex-1">
+                <p className="text-white/30 text-[10px] uppercase tracking-widest mb-0.5">WhatsApp</p>
+                <p className="text-white font-semibold text-sm group-hover:text-green-400 transition-colors">+55 98 99173-3625</p>
+                <p className="text-white/25 text-xs mt-0.5">Resposta rápida</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-white/20 group-hover:text-green-400 group-hover:translate-x-1 transition-all" />
+            </a>
+
+            {/* Instagram */}
+            <a
+              href="https://instagram.com/nextflowss"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group relative flex items-center gap-5 bg-white/[0.03] hover:bg-next-pink/8 border border-white/[0.07] hover:border-next-pink/30 rounded-2xl p-6 transition-all"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-next-pink/10 border border-next-pink/20 flex items-center justify-center flex-shrink-0">
+                <Instagram className="w-5 h-5 text-next-pink" />
+              </div>
+              <div className="flex-1">
+                <p className="text-white/30 text-[10px] uppercase tracking-widest mb-0.5">Instagram</p>
+                <p className="text-white font-semibold text-sm group-hover:text-next-pink transition-colors">@nextflowss</p>
+                <p className="text-white/25 text-xs mt-0.5">Nos siga e acompanhe</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-white/20 group-hover:text-next-pink group-hover:translate-x-1 transition-all" />
+            </a>
+
+            {/* Quiz CTA */}
+            <div className="relative overflow-hidden rounded-2xl border border-next-cyan/15 bg-gradient-to-br from-next-pink/8 via-next-purple/5 to-next-cyan/8 p-6">
+              <div className="absolute top-3 right-3 opacity-15">
+                <Sparkles className="w-8 h-8 text-next-cyan" />
+              </div>
+              <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-2">Diagnóstico Gratuito</p>
+              <p className="text-white font-bold text-base mb-2 leading-snug">Prefere um diagnóstico personalizado?</p>
+              <p className="text-white/40 text-xs leading-relaxed mb-5">
+                Em menos de 2 minutos, nossa equipe entende seu cenário e apresenta a solução ideal.
+              </p>
+              <Link
+                to="/quiz"
+                className="group inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-6 py-3 rounded-xl text-sm transition-all hover:scale-[1.02]"
+              >
+                Fazer o quiz <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+              </Link>
+            </div>
+
+          </motion.div>
         </div>
       </section>
     </div>
