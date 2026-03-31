@@ -37,7 +37,7 @@ export default function Sobre() {
           <motion.div initial={{ opacity: 0, x: -40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}>
             <h2 className="text-3xl sm:text-4xl font-black mb-6">Nossa história</h2>
             <div className="space-y-4 text-white/60 leading-relaxed">
-              <p>A Next surgiu da percepção de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p> de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p>
+              <p>A Next surgiu da percepção de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p>
               <p>Fundamos a agência com uma missão clara: conectar estratégia de negócio com execução de marketing digital. Não somos apenas produtores de conteúdo — somos parceiros de crescimento.</p>
               <p>Nossa abordagem une tráfego pago, produção de conteúdo, posicionamento de marca e análise de dados para criar ecossistemas digitais que vendem e crescem.</p>
             </div>
