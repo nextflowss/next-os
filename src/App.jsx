@@ -22,10 +22,10 @@ import OSCiclos from './pages/os/OSCiclos';
 import OSTarefas from './pages/os/OSTarefas';
 import OSFinanceiro from './pages/os/OSFinanceiro';
 
-const AuthenticatedApp = () => {
+// Protege apenas rotas internas — redireciona para /login se não autenticado
+function PrivateRoute({ children }) {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
 
-  // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
     return (
       <div className="fixed inset-0 flex items-center justify-center">
@@ -34,20 +34,19 @@ const AuthenticatedApp = () => {
     );
   }
 
-  // Handle authentication errors
   if (authError) {
-    if (authError.type === 'user_not_registered') {
-      return <UserNotRegisteredError />;
-    } else if (authError.type === 'auth_required') {
-      // Redirect to login automatically
-      navigateToLogin();
-      return null;
-    }
+    if (authError.type === 'user_not_registered') return <UserNotRegisteredError />;
+    if (authError.type === 'auth_required') { navigateToLogin(); return null; }
   }
 
-  // Render the main app
+  return children;
+}
+
+// App principal — rotas públicas abertas, rotas /os protegidas
+const AuthenticatedApp = () => {
   return (
     <Routes>
+      {/* Rotas públicas — sem qualquer verificação de auth */}
       <Route element={<SiteLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/sobre" element={<Sobre />} />
@@ -57,8 +56,12 @@ const AuthenticatedApp = () => {
         <Route path="/contato" element={<Contato />} />
         <Route path="/quiz" element={<Quiz />} />
       </Route>
+
+      {/* Login voluntário */}
       <Route path="/login" element={<EntrarOS />} />
-      <Route element={<OSLayout />}>
+
+      {/* Rotas internas — exigem autenticação */}
+      <Route element={<PrivateRoute><OSLayout /></PrivateRoute>}>
         <Route path="/os" element={<OSDashboard />} />
         <Route path="/os/clientes" element={<OSClientes />} />
         <Route path="/os/catalogo" element={<OSCatalogo />} />
@@ -66,14 +69,13 @@ const AuthenticatedApp = () => {
         <Route path="/os/tarefas" element={<OSTarefas />} />
         <Route path="/os/financeiro" element={<OSFinanceiro />} />
       </Route>
+
       <Route path="*" element={<PageNotFound />} />
     </Routes>
   );
 };
 
-
 function App() {
-
   return (
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
@@ -83,7 +85,7 @@ function App() {
         <Toaster />
       </QueryClientProvider>
     </AuthProvider>
-  )
+  );
 }
 
 export default App
