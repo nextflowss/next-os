@@ -260,13 +260,12 @@ export default function Home() {
               <span className="text-next-pink">crescer.</span>
             </h2>
             <p className="text-white/50 text-lg mb-10">
-              Responda algumas perguntas e descubra o melhor caminho para sua empresa com a NEXT.
+              Conte um pouco sobre seu negócio e descubra a estratégia ideal para crescer com a Next.
             </p>
             <Link
               to="/quiz"
               className="inline-flex items-center gap-3 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-10 py-5 rounded-full text-lg transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
-              
-              Quero saber mais
+              Encontrar minha estratégia
               <ArrowRight className="w-5 h-5" />
             </Link>
           </motion.div>

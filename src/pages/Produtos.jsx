@@ -190,7 +190,7 @@ const CATALOG = {
 };
 
 const TABS = [
-  { key: "recorrencia", label: "Recorrência", desc: "Gestão mensal" },
+  { key: "recorrencia", label: "Assinatura", desc: "Gestão mensal" },
   { key: "projetos", label: "Projetos", desc: "Escopo fechado" },
   { key: "onedemand", label: "One-Demand", desc: "Sob demanda" },
 ];
@@ -201,7 +201,7 @@ function ProductCard({ product, onSelect, tab }) {
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      className={`relative group cursor-pointer bg-gradient-to-br ${product.cor} border rounded-3xl p-7 transition-all hover:scale-[1.02] hover:shadow-2xl ${
+      className={`relative group cursor-pointer bg-gradient-to-br ${product.cor} border rounded-3xl p-7 transition-all hover:scale-[1.02] hover:shadow-2xl flex flex-col h-full ${
         product.destaque ? "border-next-pink/40 hover:border-next-pink/60" : "border-white/[0.08] hover:border-white/20"
       }`}
       onClick={() => onSelect(product)}
@@ -226,9 +226,9 @@ function ProductCard({ product, onSelect, tab }) {
         )}
       </div>
 
-      <p className="text-white/45 text-sm leading-relaxed mb-5">{product.resumo}</p>
+      <p className="text-white/45 text-sm leading-relaxed flex-1">{product.resumo}</p>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between mt-5">
         <span className="text-white/25 text-xs">{product.entrega?.split("+")[0]?.trim()}</span>
         <div className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] group-hover:bg-next-pink/15 group-hover:border-next-pink/30 flex items-center justify-center transition-all">
           <ChevronRight className="w-4 h-4 text-white/40 group-hover:text-next-pink transition-colors" />
@@ -456,7 +456,7 @@ export default function Produtos() {
             >
               {activeTab === "recorrencia" && (
                 <div className="mb-8 p-5 rounded-2xl bg-next-pink/[0.05] border border-next-pink/15">
-                  <p className="text-next-pink text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha Recorrência</p>
+                  <p className="text-next-pink text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha Assinatura</p>
                   <p className="text-white/55 text-sm leading-relaxed">Contratos mensais para gestão contínua de presença digital. Todos os planos exibem o valor mensal — sem surpresas.</p>
                 </div>
               )}
@@ -474,7 +474,7 @@ export default function Produtos() {
               )}
 
               {/* Cards grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-stretch">
                 {CATALOG[activeTab].map((product) => (
                   <ProductCard key={product.id} product={product} onSelect={setSelected} tab={activeTab} />
                 ))}
