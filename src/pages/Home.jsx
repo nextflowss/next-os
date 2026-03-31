@@ -65,13 +65,13 @@ export default function Home() {
             <NextLogo size="hero" />
           </motion.div>
 
-          <motion.div
-            variants={fadeUp}
-            className="inline-flex items-center gap-2 bg-white/[0.05] border border-white/10 rounded-full px-5 py-2 text-[10px] text-white/50 tracking-[0.22em] uppercase font-semibold"
-          >
-            <span className="w-1.5 h-1.5 bg-next-pink rounded-full animate-pulse" />
-            Estratégia · Tráfego · Conteúdo
-          </motion.div>
+          
+
+
+
+
+
+          
 
           <motion.h1
             variants={fadeUp}
