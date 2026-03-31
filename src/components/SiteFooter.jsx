@@ -23,7 +23,7 @@ export default function SiteFooter() {
         {/* Brand */}
         <div className="flex flex-col gap-5 items-start">
           <div className="-ml-1">
-            <NextLogo size="lg" />
+            <NextLogo size="xl" />
           </div>
           <p className="text-white/35 text-sm leading-relaxed max-w-xs">
             Estratégia, tráfego e comunicação para marcas que querem crescer de verdade — e não apenas aparecer.
@@ -83,23 +83,25 @@ export default function SiteFooter() {
           </a>
 
           <div className="mt-4 pt-4 border-t border-white/[0.06]">
-            <p className="text-white/20 text-xs leading-relaxed">
-              "Crescimento é estratégia.<br />
-              Aparecer é consequência."
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-white/20 text-xs leading-relaxed">
+                "Crescimento é estratégia.<br />
+                Aparecer é consequência."
+              </p>
+              <Link
+                to="/login"
+                className="text-white/20 hover:text-white/50 text-xs transition-colors whitespace-nowrap flex-shrink-0"
+              >
+                Área interna →
+              </Link>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Bottom bar */}
-      <div className="relative border-t border-white/[0.05] px-6 py-5 max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="relative border-t border-white/[0.05] px-6 py-5 max-w-6xl mx-auto">
         <p className="text-white/15 text-xs">© 2025 NEXT Agência. Todos os direitos reservados.</p>
-        <Link
-          to="/login"
-          className="text-white/15 hover:text-white/30 text-xs transition-colors"
-        >
-          Área interna →
-        </Link>
       </div>
     </footer>
   );
