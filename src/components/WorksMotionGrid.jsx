@@ -1,97 +1,165 @@
-import { useRef, useState } from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { useRef, useState, useEffect } from "react";
+import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
 import WorkCard from "./WorkCard";
 import WorkDetailExperience from "./WorkDetailExperience";
 
-const COL_OFFSETS = [0, 60, 20, 80, 10, 50];
+// Staggered vertical offsets for organic depth
+const STAGGER_Y = [0, -44, 28, -18, 46, -8, 22, -36];
 
-function AnimatedCard({ work, normalizedPos, scrollYProgress, size, yOffset, onSelect }) {
+// Per-card animated wrapper — hooks outside loop
+function AnimatedCard({ work, index, total, scrollYProgress, cardW, gap, startX, onSelect }) {
+  const step = cardW + gap;
+  const normalizedPos = total > 1 ? index / (total - 1) : 0.5;
+
+  // Distance-based focus effect: card is "in focus" when scroll reaches its position
+  const focusStart = Math.max(0, normalizedPos - 0.4);
+  const focusEnd = Math.min(1, normalizedPos + 0.4);
+
   const scale = useTransform(
     scrollYProgress,
-    [Math.max(0, normalizedPos - 0.45), normalizedPos, Math.min(1, normalizedPos + 0.45)],
-    [0.85, 1.08, 0.85]
+    [focusStart, normalizedPos, focusEnd],
+    [0.82, 1.06, 0.82]
   );
   const opacity = useTransform(
     scrollYProgress,
     [Math.max(0, normalizedPos - 0.55), normalizedPos, Math.min(1, normalizedPos + 0.55)],
-    [0.4, 1, 0.4]
+    [0.35, 1, 0.35]
   );
-  const brightness = useTransform(
+  const blur = useTransform(
     scrollYProgress,
-    [Math.max(0, normalizedPos - 0.45), normalizedPos, Math.min(1, normalizedPos + 0.45)],
-    [0.6, 1, 0.6]
+    [focusStart, normalizedPos, focusEnd],
+    [3, 0, 3]
   );
-  const filterVal = useTransform(brightness, v => `brightness(${v})`);
+  const filterVal = useTransform(blur, v => `blur(${v}px) brightness(${v === 0 ? 1 : 0.7})`);
+  const zIndex = useTransform(scale, s => Math.round(s * 10));
+
+  const yOffset = STAGGER_Y[index % STAGGER_Y.length];
 
   return (
     <motion.div
-      style={{ y: yOffset, scale, opacity, filter: filterVal, flexShrink: 0 }}
+      className="flex-shrink-0 cursor-pointer"
+      style={{
+        width: cardW,
+        y: yOffset,
+        scale,
+        opacity,
+        filter: filterVal,
+        zIndex,
+        willChange: "transform, opacity, filter",
+      }}
+      onClick={() => onSelect(work)}
     >
-      <WorkCard
-        work={work}
-        onClick={() => onSelect(work)}
-        style={{ width: size.w, height: size.h }}
-      />
+      <WorkCard work={work} cardH={Math.round(cardW * 1.32)} />
     </motion.div>
   );
 }
 
-export default function WorksMotionGrid({ works, compact = false }) {
-  const [selected, setSelected] = useState(null);
+// Desktop: scroll-driven horizontal pan
+function DesktopGrid({ works, onSelect }) {
   const containerRef = useRef(null);
+  const [vw, setVw] = useState(1280);
+
+  useEffect(() => {
+    const update = () => setVw(window.innerWidth);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ["start end", "end start"],
   });
 
-  const trackX = useTransform(
-    scrollYProgress,
-    [0, 1],
-    compact ? ["6%", "-28%"] : ["4%", "-46%"]
+  const cardW = 270;
+  const gap = 22;
+  const step = cardW + gap;
+  const n = works.length;
+
+  // Center first card at scroll=0, center last card at scroll=1
+  const startX = vw / 2 - cardW / 2;
+  const endX = startX - (n - 1) * step;
+
+  const trackX = useTransform(scrollYProgress, [0, 1], [startX, endX]);
+  const scrollZoneH = Math.max(1800, n * 320);
+
+  return (
+    <div ref={containerRef} className="relative hidden md:block" style={{ height: scrollZoneH }}>
+      <div className="sticky top-0 h-screen overflow-hidden flex items-center">
+        {/* Edge fades */}
+        <div className="absolute left-0 top-0 bottom-0 w-32 bg-gradient-to-r from-black to-transparent z-30 pointer-events-none" />
+        <div className="absolute right-0 top-0 bottom-0 w-32 bg-gradient-to-l from-black to-transparent z-30 pointer-events-none" />
+
+        {/* Scroll hint */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 text-white/15 z-30 pointer-events-none">
+          <div className="w-px h-8 bg-gradient-to-b from-transparent to-white/20" />
+          <span className="text-[9px] tracking-[0.25em] uppercase">role</span>
+        </div>
+
+        {/* Moving track */}
+        <motion.div
+          className="flex items-start"
+          style={{ x: trackX, gap, paddingLeft: 0, willChange: "transform" }}
+        >
+          {works.map((work, i) => (
+            <AnimatedCard
+              key={work.id ?? i}
+              work={work}
+              index={i}
+              total={n}
+              scrollYProgress={scrollYProgress}
+              cardW={cardW}
+              gap={gap}
+              startX={startX}
+              onSelect={onSelect}
+            />
+          ))}
+        </motion.div>
+      </div>
+    </div>
   );
-  const trackY = useTransform(scrollYProgress, [0, 1], ["0px", "-18px"]);
+}
 
-  const cardCount = works.length || 1;
-  const size = compact ? { w: 210, h: 280 } : { w: 265, h: 350 };
+// Mobile: CSS snap scroll — zero JS, smooth, premium feel
+function MobileGrid({ works, onSelect }) {
+  return (
+    <div className="block md:hidden py-4">
+      <div
+        className="flex gap-4 overflow-x-auto px-6 pb-4"
+        style={{
+          scrollSnapType: "x mandatory",
+          WebkitOverflowScrolling: "touch",
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
+        }}
+      >
+        {works.map((work, i) => (
+          <div
+            key={work.id ?? i}
+            className="flex-shrink-0 cursor-pointer"
+            style={{ width: "78vw", maxWidth: 320, scrollSnapAlign: "center" }}
+            onClick={() => onSelect(work)}
+          >
+            <WorkCard work={work} cardH={420} mobile />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-  // Max height to cap the scroll zone
-  const maxH = compact ? 900 : 1200;
+export default function WorksMotionGrid({ works }) {
+  const [selected, setSelected] = useState(null);
 
   return (
     <>
-      <WorkDetailExperience work={selected} onClose={() => setSelected(null)} />
-
-      <div
-        ref={containerRef}
-        className="relative"
-        style={{ height: maxH }}
-      >
-        {/* Sticky viewport */}
-        <div className="sticky top-0 h-screen overflow-hidden flex items-center">
-          {/* Edge fade */}
-          <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-black to-transparent z-20 pointer-events-none" />
-          <div className="absolute right-0 top-0 bottom-0 w-28 bg-gradient-to-l from-black to-transparent z-20 pointer-events-none" />
-
-          {/* Moving track */}
-          <motion.div
-            style={{ x: trackX, y: trackY }}
-            className="flex gap-5 items-start pl-8 will-change-transform"
-          >
-            {works.map((work, i) => (
-              <AnimatedCard
-                key={work.id || i}
-                work={work}
-                normalizedPos={i / (cardCount - 1)}
-                scrollYProgress={scrollYProgress}
-                size={size}
-                yOffset={COL_OFFSETS[i % COL_OFFSETS.length]}
-                onSelect={setSelected}
-              />
-            ))}
-          </motion.div>
-        </div>
-      </div>
+      <AnimatePresence>
+        {selected && (
+          <WorkDetailExperience work={selected} onClose={() => setSelected(null)} />
+        )}
+      </AnimatePresence>
+      <DesktopGrid works={works} onSelect={setSelected} />
+      <MobileGrid works={works} onSelect={setSelected} />
     </>
   );
 }

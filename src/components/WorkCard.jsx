@@ -1,52 +1,88 @@
 import { motion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 
-export default function WorkCard({ work, onClick, style, className = "" }) {
+const ACCENT_PATTERNS = [
+  { orb1: "top-[-20%] right-[-10%]", orb2: "bottom-[20%] left-[-15%]" },
+  { orb1: "top-[10%] left-[-20%]", orb2: "bottom-[-10%] right-[-5%]" },
+  { orb1: "top-[-15%] left-[30%]", orb2: "bottom-[30%] right-[-20%]" },
+];
+
+export default function WorkCard({ work, cardH = 360, mobile = false }) {
+  const pattern = ACCENT_PATTERNS[
+    (work.id ?? work.client?.charCodeAt(0) ?? 0) % ACCENT_PATTERNS.length
+  ];
+
   return (
     <motion.div
-      onClick={onClick}
-      style={style}
-      className={`relative cursor-pointer group flex-shrink-0 ${className}`}
-      whileHover={{ scale: 1.03, zIndex: 10 }}
-      transition={{ type: "spring", stiffness: 300, damping: 25 }}
+      layoutId={`card-bg-${work.id}`}
+      className="relative rounded-3xl overflow-hidden group"
+      style={{ height: cardH, width: "100%" }}
+      whileHover={!mobile ? { scale: 1.025, y: -4 } : {}}
+      transition={{ type: "spring", stiffness: 350, damping: 28 }}
     >
-      {/* Card body */}
+      {/* Gradient base */}
+      <div className={`absolute inset-0 bg-gradient-to-br ${work.color}`} />
+
+      {/* Decorative orbs */}
+      <div className={`absolute ${pattern.orb1} w-64 h-64 rounded-full bg-white/8 blur-3xl pointer-events-none`} />
+      <div className={`absolute ${pattern.orb2} w-48 h-48 rounded-full bg-white/5 blur-2xl pointer-events-none`} />
+
+      {/* Subtle grain texture */}
       <div
-        className={`relative rounded-2xl overflow-hidden bg-gradient-to-br ${work.color} border border-white/8 h-full w-full`}
-        style={{ boxShadow: "0 0 0 0 transparent" }}
+        className="absolute inset-0 opacity-[0.04] pointer-events-none"
+        style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")", backgroundSize: "120px" }}
+      />
+
+      {/* Scrim — bottom heavy */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-transparent" />
+
+      {/* Border */}
+      <div className="absolute inset-0 rounded-3xl border border-white/[0.07] group-hover:border-white/20 transition-colors duration-500 pointer-events-none" />
+
+      {/* Top-right action icon */}
+      <motion.div
+        className="absolute top-5 right-5 z-10"
+        initial={{ opacity: 0, scale: 0.8 }}
+        whileHover={{ opacity: 1, scale: 1 }}
       >
-        {/* Gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent z-10" />
+        <div className="w-10 h-10 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 flex items-center justify-center">
+          <ArrowUpRight className="w-4 h-4 text-white" />
+        </div>
+      </motion.div>
 
-        {/* Hover border glow */}
-        <div className="absolute inset-0 rounded-2xl border border-transparent group-hover:border-white/25 transition-all duration-500 z-20 pointer-events-none" />
+      {/* Client initial watermark */}
+      <div className="absolute top-6 left-6 text-white/[0.06] font-black text-8xl leading-none select-none pointer-events-none">
+        {work.client?.charAt(0)}
+      </div>
 
-        {/* Arrow icon */}
-        <div className="absolute top-4 right-4 z-30 opacity-0 group-hover:opacity-100 transition-all duration-300">
-          <div className="w-9 h-9 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center border border-white/20">
-            <ArrowUpRight className="w-4 h-4 text-white" />
-          </div>
+      {/* Content */}
+      <div className="absolute bottom-0 left-0 right-0 p-6 z-10">
+        {/* Tags */}
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {work.tags?.slice(0, 2).map(t => (
+            <span
+              key={t}
+              className="bg-black/50 backdrop-blur-sm text-white/50 text-[10px] px-2.5 py-1 rounded-full border border-white/[0.08] tracking-wide"
+            >
+              {t}
+            </span>
+          ))}
         </div>
 
-        {/* Decorative element */}
-        <div className="absolute inset-0 z-0">
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-32 h-32 rounded-full bg-white/5 blur-2xl" />
-        </div>
+        <p className="text-white/35 text-[10px] uppercase tracking-[0.2em] mb-1 font-medium">
+          {work.category}
+        </p>
 
-        {/* Content */}
-        <div className="absolute bottom-0 left-0 right-0 p-5 z-20">
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {work.tags?.slice(0, 2).map(t => (
-              <span key={t} className="bg-black/40 backdrop-blur-sm text-white/50 text-[10px] px-2 py-0.5 rounded-full border border-white/10">
-                {t}
-              </span>
-            ))}
-          </div>
-          <p className="text-white/40 text-[10px] uppercase tracking-widest mb-0.5">{work.category}</p>
-          <h3 className="text-white font-black text-base sm:text-lg leading-tight group-hover:text-next-pink transition-colors duration-300">
-            {work.client}
-          </h3>
-        </div>
+        <h3 className="text-white font-black text-xl leading-tight group-hover:text-next-pink transition-colors duration-300">
+          {work.client}
+        </h3>
+
+        {/* Result teaser */}
+        {work.results && (
+          <p className="text-white/25 text-xs mt-2 leading-snug line-clamp-1 group-hover:text-white/45 transition-colors duration-300">
+            {work.results}
+          </p>
+        )}
       </div>
     </motion.div>
   );
