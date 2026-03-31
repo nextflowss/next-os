@@ -22,7 +22,9 @@ export default function SiteFooter() {
 
         {/* Brand */}
         <div className="flex flex-col gap-5 items-start">
-          <NextLogo size="footer" />
+          <div className="-ml-1">
+            <NextLogo size="lg" />
+          </div>
           <p className="text-white/35 text-sm leading-relaxed max-w-xs">
             Estratégia, tráfego e comunicação para marcas que querem crescer de verdade — e não apenas aparecer.
           </p>
