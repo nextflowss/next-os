@@ -57,7 +57,7 @@ export default function Contato() {
                   to="/quiz"
                   className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-7 py-3.5 rounded-full text-sm transition-all hover:scale-105"
                 >
-                  Fazer o diagnóstico completo <ArrowRight className="w-4 h-4" />
+                  Encontrar minha estratégia <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
             ) : (
@@ -158,21 +158,21 @@ export default function Contato() {
               <ArrowRight className="w-4 h-4 text-white/20 group-hover:text-next-pink group-hover:translate-x-1 transition-all" />
             </a>
 
-            {/* Quiz CTA */}
-            <div className="relative overflow-hidden rounded-2xl border border-next-cyan/15 bg-gradient-to-br from-next-pink/8 via-next-purple/5 to-next-cyan/8 p-6">
+            {/* Strategic CTA */}
+            <div className="relative overflow-hidden rounded-2xl border border-next-pink/20 bg-gradient-to-br from-next-pink/8 via-next-purple/5 to-next-cyan/8 p-6">
               <div className="absolute top-3 right-3 opacity-15">
-                <Sparkles className="w-8 h-8 text-next-cyan" />
+                <Sparkles className="w-8 h-8 text-next-pink" />
               </div>
-              <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-2">Diagnóstico Gratuito</p>
-              <p className="text-white font-bold text-base mb-2 leading-snug">Prefere um diagnóstico personalizado?</p>
+              <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-2">Atendimento estratégico</p>
+              <p className="text-white font-bold text-base mb-2 leading-snug">Vamos entender o melhor caminho para sua marca.</p>
               <p className="text-white/40 text-xs leading-relaxed mb-5">
-                Em menos de 2 minutos, nossa equipe entende seu cenário e apresenta a solução ideal.
+                Nossa equipe analisa seu cenário e indica a direção mais coerente para o seu momento.
               </p>
               <Link
                 to="/quiz"
                 className="group inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-6 py-3 rounded-xl text-sm transition-all hover:scale-[1.02]"
               >
-                Fazer o quiz <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                Receber orientação inicial <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
               </Link>
             </div>
 

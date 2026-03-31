@@ -132,21 +132,21 @@ export default function Quiz() {
           animate={{ opacity: 1, y: 0 }}
           className="relative text-center flex flex-col items-center gap-6 max-w-xl"
         >
-          <NextLogo size="lg" />
+          <NextLogo size="2xl" />
           <div className="inline-flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-1.5 text-xs text-white/50 tracking-widest">
-            ✦ Diagnóstico Gratuito
+            ✦ Análise estratégica personalizada
           </div>
           <h1 className="text-4xl sm:text-5xl font-black leading-tight">
-            Descubra o melhor caminho para sua marca crescer.
+            Vamos entender o seu negócio.
           </h1>
           <p className="text-white/50 text-lg">
-            Em menos de 2 minutos, nossa equipe vai entender seu negócio e entrar em contato com a solução ideal.
+            Em poucos passos, nossa equipe identifica a estratégia certa e entra em contato com orientações claras para o seu momento.
           </p>
           <button
             onClick={() => setStarted(true)}
             className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-10 py-5 rounded-full text-lg transition-all hover:scale-105 shadow-xl shadow-next-pink/30 mt-2"
           >
-            Quero saber mais
+            Iniciar análise
             <ArrowRight className="w-5 h-5" />
           </button>
         </motion.div>
@@ -168,14 +168,13 @@ export default function Quiz() {
             <Check className="w-7 h-7 text-next-pink" />
           </div>
           <div>
-            <h1 className="text-3xl font-black mb-3">Parabéns por chegar até aqui!</h1>
+            <h1 className="text-3xl font-black mb-3">Recebemos tudo!</h1>
             <p className="text-white/55 text-base leading-relaxed">
-              Recebemos suas respostas com sucesso.<br />
-              A equipe da Next vai analisar seu cenário e entrar em contato pelo WhatsApp em breve.
+              Nossa equipe vai analisar seu cenário e entrar em contato pelo WhatsApp em breve com orientações personalizadas.
             </p>
           </div>
           <a
-            href={`https://wa.me/5598991733625?text=Olá! Acabei de preencher o diagnóstico da Next e quero agilizar o atendimento.`}
+            href={`https://wa.me/5598991733625?text=Olá! Acabei de preencher a análise da Next e quero agilizar o atendimento.`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-3 bg-green-500 hover:bg-green-400 text-white font-bold px-10 py-4 rounded-full text-base transition-all hover:scale-105 shadow-xl shadow-green-500/25 w-full justify-center"
@@ -196,8 +195,8 @@ export default function Quiz() {
       {/* Top bar */}
       <div className="w-full max-w-xl mb-10">
         <div className="flex items-center justify-between mb-4">
-          <span className="text-white/30 text-xs font-bold tracking-[0.2em] uppercase">Next · Diagnóstico</span>
-          <span className="text-white/30 text-sm font-mono">{step + 1}/{total}</span>
+          <span className="text-white/30 text-xs font-semibold">Etapa {step + 1} de {total}</span>
+          <span className="text-white/50 text-sm font-semibold tabular-nums">{Math.round(((step + 1) / total) * 100)}%</span>
         </div>
         {/* Progress bar */}
         <div className="h-1 bg-white/10 rounded-full overflow-hidden">
