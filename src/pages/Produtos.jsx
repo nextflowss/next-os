@@ -39,7 +39,7 @@ const CATALOG = {
       id: "growth-scale",
       nome: "Growth Scale",
       subtitulo: "Leads",
-      preco: "R$ 1.390/mês",
+      preco: "R$ 1.290/mês",
       preco_visible: true,
       resumo: "Conteúdo em volume maior combinado com gestão de anúncios no Meta Ads para atrair clientes e gerar leads qualificados.",
       entrega: "8 vídeos curtos (50s) em lote + consultoria",
