@@ -54,9 +54,7 @@ export default function Home() {
           animate="show"
           className="relative text-center max-w-5xl mx-auto flex flex-col items-center gap-6">
 
-          <motion.div variants={fadeUp} className="mb-2">
-            <NextLogo size="hero" />
-          </motion.div>
+
 
           <motion.h1
             variants={fadeUp}

@@ -22,7 +22,7 @@ export default function SiteHeader() {
     <header className="fixed left-0 right-0 top-0 z-50 border-b border-border bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
         <Link to="/" onClick={() => setOpen(false)}>
-          <NextLogo size="sm" />
+          <NextLogo size="header" />
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">
