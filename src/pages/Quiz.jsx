@@ -123,7 +123,7 @@ export default function Quiz() {
 
   if (!started) {
     return (
-      <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
+      <div className="dark force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
         <div className="absolute inset-0 pointer-events-none">
         </div>
         <motion.div
@@ -135,10 +135,10 @@ export default function Quiz() {
           
 
           
-          <h1 className="text-4xl sm:text-5xl font-black leading-tight">
+          <h1 className="text-white text-4xl sm:text-5xl font-black leading-tight">
             Vamos entender o seu negócio.
           </h1>
-          <p className="text-white/50 text-lg">
+          <p className="text-white/60 text-lg">
             Em poucos passos, nossa equipe identifica a estratégia certa e entra em contato com orientações claras para o seu momento.
           </p>
           <button
@@ -155,7 +155,7 @@ export default function Quiz() {
 
   if (done) {
     return (
-      <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
+      <div className="dark force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-next-pink/8 rounded-full blur-3xl pointer-events-none" />
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
@@ -167,8 +167,8 @@ export default function Quiz() {
             <Check className="w-7 h-7 text-next-pink" />
           </div>
           <div>
-            <h1 className="text-3xl font-black mb-3">Parabéns!</h1>
-            <p className="text-white/55 text-base leading-relaxed">
+            <h1 className="text-white text-3xl font-black mb-3">Parabéns!</h1>
+            <p className="text-white/60 text-base leading-relaxed">
               Nossa equipe vai analisar seu cenário e entrar em contato pelo WhatsApp em breve com orientações personalizadas.
             </p>
           </div>
@@ -190,7 +190,7 @@ export default function Quiz() {
   }
 
   return (
-  <div className="force-dark-surface min-h-screen flex flex-col items-center px-4 pt-8 pb-20" style={{ backgroundColor: 'black', color: 'white' }}>
+  <div className="dark force-dark-surface min-h-screen flex flex-col items-center px-4 pt-8 pb-20" style={{ backgroundColor: 'black', color: 'white' }}>
       {/* Top bar */}
       <div className="w-full max-w-xl mb-10">
         <div className="flex items-center justify-between mb-4">
@@ -218,7 +218,7 @@ export default function Quiz() {
           transition={{ duration: 0.25 }}
           className="w-full max-w-xl">
           
-          <h2 className="text-2xl sm:text-3xl font-black mb-8 leading-snug">{current.label}</h2>
+          <h2 className="text-white text-2xl sm:text-3xl font-black mb-8 leading-snug">{current.label}</h2>
 
           {current.type === "radio" ?
           <div className="flex flex-col gap-3">
@@ -229,7 +229,7 @@ export default function Quiz() {
               className={`text-left px-5 py-4 rounded-xl border text-base transition-all ${
               answers[current.id] === opt ?
               "border-next-pink bg-next-pink/10 text-white font-semibold" :
-              "border-white/10 bg-white/[0.03] text-white/70 hover:border-white/20 hover:text-white"}`
+              "border-white/10 bg-white/[0.03] text-white hover:border-white/20"}`
               }>
               
                   <div className="flex items-center gap-3">
@@ -249,7 +249,7 @@ export default function Quiz() {
               onChange={(e) => updateAnswer(e.target.value)}
               placeholder={current.placeholder}
               onKeyDown={(e) => e.key === "Enter" && handleNext()}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-5 py-4 text-white text-lg placeholder-white/30 focus:outline-none focus:border-next-pink/50 transition-colors" />
+              className="w-full bg-white/[0.04] border border-white/10 rounded-xl px-5 py-4 text-white text-lg placeholder:text-white/30 focus:outline-none focus:border-next-pink/50 transition-colors" />
             
             </div>
           }
