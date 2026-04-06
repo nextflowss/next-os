@@ -6,7 +6,7 @@ import { WORKS } from "../data/worksData";
 
 export default function Trabalhos() {
   return (
-    <div className="force-dark-surface min-h-screen" style={{ backgroundColor: 'black', color: 'white' }}>
+    <div className="bg-background text-foreground min-h-screen">
 
       {/* Header */}
       <section className="pt-20 pb-16 px-6 sm:px-10 max-w-5xl mx-auto">
@@ -25,7 +25,7 @@ export default function Trabalhos() {
               geram resultado.
             </span>
           </h1>
-          <p className="text-white/40 text-lg max-w-xl leading-relaxed">
+          <p className="text-foreground/55 text-lg max-w-xl leading-relaxed">
             Cases reais com estratégia, criatividade e foco em performance. Selecione um projeto para ver toda a história.
           </p>
         </motion.div>
@@ -53,7 +53,7 @@ export default function Trabalhos() {
           viewport={{ once: true }}
           className="relative max-w-xl mx-auto"
         >
-          <p className="text-white/30 text-sm mb-3">Quer ser o próximo case de sucesso?</p>
+          <p className="text-foreground/40 text-sm mb-3">Quer ser o próximo case de sucesso?</p>
           <h2 className="text-3xl sm:text-4xl font-black mb-8 leading-tight">
             Sua marca merece resultados assim.
           </h2>

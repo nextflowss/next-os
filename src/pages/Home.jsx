@@ -40,7 +40,7 @@ export default function Home() {
       <ThemeToggle fixed />
 
       {/* ── HERO ─────────────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex flex-col items-center justify-center px-4 py-32">
+      <section className="relative min-h-screen flex flex-col items-center justify-center px-4 py-16">
         {/* Ambient blobs */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-next-pink/10 rounded-full blur-[120px]" />

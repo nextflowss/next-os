@@ -38,13 +38,7 @@ function WorkThumb({ work, isActive, onClick }) {
       <div className="absolute bottom-0 left-0 right-0 p-4">
         <p className="text-white/50 text-[10px] uppercase tracking-widest mb-1">{work.categoria}</p>
         <h3 className="text-white font-black text-sm leading-tight">{work.nome_do_trabalho}</h3>
-        <div className="flex gap-2 mt-2 flex-wrap">
-          {work.tags?.slice(0, 2).map(t => (
-            <span key={t} className="text-[9px] text-white/40 border border-white/[0.12] px-2 py-0.5 rounded-full">
-              {t}
-            </span>
-          ))}
-        </div>
+
       </div>
 
       {/* Active indicator arrow */}

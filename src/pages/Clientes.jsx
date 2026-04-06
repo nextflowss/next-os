@@ -34,7 +34,7 @@ function BrandLogo({ client, isActive, onEnter, onLeave }) {
         
         <span
           className={`text-lg sm:text-xl md:text-2xl uppercase transition-colors duration-350 ${client.style}`}
-          style={{ color: isActive ? client.color : "white" }}>
+          style={{ color: isActive ? client.color : "currentColor" }}>
           
           {client.name}
         </span>
@@ -44,7 +44,7 @@ function BrandLogo({ client, isActive, onEnter, onLeave }) {
           transition={{ duration: 0.25 }}
           className="flex flex-col items-center gap-0.5">
           
-          <span className="text-white/30 text-[9px] uppercase tracking-[0.22em]">{client.since}</span>
+          <span className="text-foreground/30 text-[9px] uppercase tracking-[0.22em]">{client.since}</span>
         </motion.div>
       </motion.div>
     </div>);
@@ -55,7 +55,7 @@ export default function Clientes() {
   const [activeIdx, setActiveIdx] = useState(null);
 
   return (
-    <div className="force-dark-surface min-h-screen" style={{ backgroundColor: 'black', color: 'white' }}>
+    <div className="bg-background text-foreground min-h-screen">
 
       {/* Hero */}
       <section className="pt-20 pb-12 px-6 sm:px-10 relative overflow-hidden">
@@ -76,7 +76,7 @@ export default function Clientes() {
                 estratégia.
               </span>
             </h1>
-            <p className="text-white/35 text-base max-w-lg leading-relaxed">
+            <p className="text-foreground/55 text-base max-w-lg leading-relaxed">
               Marcas e empresas que confiaram na Next para construir presença, performance e resultado real.
             </p>
           </motion.div>
@@ -129,7 +129,7 @@ export default function Clientes() {
           viewport={{ once: true }}
           className="max-w-xl mx-auto text-center relative">
           
-          <p className="text-white/25 text-sm mb-4">Quer fazer parte desse time?</p>
+          <p className="text-foreground/40 text-sm mb-4">Quer fazer parte desse time?</p>
           <h2 className="text-3xl sm:text-4xl font-black mb-8 leading-tight">
             Sua marca merece estar aqui.
           </h2>

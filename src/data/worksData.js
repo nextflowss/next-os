@@ -4,7 +4,7 @@ export const WORKS = [
     id: "rx-sports",
     nome_do_trabalho: "RX Sports",
     cliente: "RX Sports",
-    categoria: "Social Media · Recorrência",
+    categoria: "Social Media · Assinatura",
     resumo: "Presença digital premium para uma das academias mais promissoras do Maranhão.",
     desafio: "A RX Sports precisava de uma identidade digital forte e conteúdo que convertesse seguidores em alunos matriculados.",
     solucao: "Linha editorial arrojada com reels de alta performance, gestão de Instagram e campanhas de tráfego segmentadas por geolocalização.",
