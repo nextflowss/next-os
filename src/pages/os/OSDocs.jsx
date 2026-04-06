@@ -1,0 +1,92 @@
+import { Link } from "react-router-dom";
+import { Link2, Workflow } from "lucide-react";
+
+const SECTIONS = [
+  {
+    title: "Fluxo principal do sistema",
+    points: [
+      "1. Cliente entra como lead ou cadastro manual.",
+      "2. Contrato vincula cliente + produto do catálogo + valor.",
+      "3. Ao abrir o ciclo do mês, o sistema cria tarefas e peça padrão.",
+      "4. O financeiro nasce vinculado ao contrato/ciclo.",
+      "5. Peças de conteúdo acompanham a fila editorial até publicação.",
+    ],
+  },
+  {
+    title: "Checklist de operação mensal",
+    points: [
+      "Onboarding e coleta de pautas.",
+      "Planejamento do mês e calendário.",
+      "Roteiros, gravação, edição e revisão.",
+      "Envio para aprovação e agendamento.",
+      "Fechamento financeiro e renovação.",
+    ],
+  },
+  {
+    title: "Padrão de nomenclatura",
+    points: [
+      "Contrato: CONTRATO 000X.",
+      "Ciclo: Ciclo AAAA-MM - CLIENTE.",
+      "Peças: Criar X vídeos.",
+      "Financeiro: AAAA-MM - CLIENTE.",
+    ],
+  },
+];
+
+const SHORTCUTS = [
+  { label: "Clientes", to: "/os/clientes", description: "Cadastro e status automáticos do CRM." },
+  { label: "Contratos", to: "/os/contratos", description: "Contratos, código sequencial e filtros avançados." },
+  { label: "Ciclos", to: "/os/ciclos", description: "Criar ciclo completo, recalcular progresso e saúde." },
+  { label: "Tarefas", to: "/os/tarefas", description: "Acompanhar execução e status padronizados." },
+  { label: "Peças", to: "/os/pecas", description: "Fila editorial e publicação das entregas." },
+  { label: "Financeiro", to: "/os/financeiro", description: "Vencimentos, saúde financeira e renovações." },
+];
+
+export default function OSDocs() {
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-3xl font-black text-white">Documentação interna</h1>
+        <p className="mt-1 text-sm text-white/40">Guia rápido do Next OS para operação e padronização</p>
+      </div>
+
+      <div className="mb-6 rounded-2xl border border-border bg-card p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <Workflow className="h-5 w-5 text-next-cyan" />
+          <h2 className="text-lg font-bold text-white">Mapa do fluxo</h2>
+        </div>
+        <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-5">
+          {["Clientes", "Contratos", "Ciclos", "Tarefas / Peças", "Financeiro"].map((item, index) => (
+            <div key={item} className="rounded-xl border border-border bg-secondary p-4 text-center text-white/70">
+              <p className="font-semibold text-white">{item}</p>
+              {index < 4 ? <p className="mt-2 text-next-pink">→</p> : null}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {SECTIONS.map((section) => (
+          <div key={section.title} className="rounded-2xl border border-border bg-card p-6">
+            <h3 className="mb-3 font-bold text-white">{section.title}</h3>
+            <div className="space-y-2">
+              {section.points.map((point) => <p key={point} className="text-sm text-white/40">{point}</p>)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-border bg-card p-6">
+        <div className="mb-4 flex items-center gap-2 text-next-cyan"><Link2 className="h-4 w-4" /><span className="font-semibold">Atalhos úteis</span></div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {SHORTCUTS.map((shortcut) => (
+            <Link key={shortcut.to} to={shortcut.to} className="rounded-xl border border-border bg-secondary p-4 text-sm text-white/60 transition-colors hover:border-next-pink/30 hover:text-white">
+              <p className="font-semibold text-white">{shortcut.label}</p>
+              <p className="mt-1 text-xs text-white/35">{shortcut.description}</p>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
