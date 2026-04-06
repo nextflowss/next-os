@@ -161,8 +161,6 @@ export default function Quiz() {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           className="relative text-center flex flex-col items-center gap-6 max-w-md">
-          
-          <NextLogo size="2xl" />
           <div className="w-16 h-16 rounded-full bg-next-pink/15 border-2 border-next-pink/50 flex items-center justify-center">
             <Check className="w-7 h-7 text-next-pink" />
           </div>
