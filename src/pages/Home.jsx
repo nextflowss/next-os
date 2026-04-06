@@ -40,7 +40,7 @@ export default function Home() {
       <ThemeToggle fixed />
 
       {/* ── HERO ─────────────────────────────────────────────────── */}
-      <section className="relative flex flex-col items-center justify-center px-4 pt-8 pb-12 sm:min-h-screen sm:py-16">
+      <section className="relative flex flex-col items-center justify-center px-4 pt-16 pb-12 sm:min-h-screen sm:py-16">
         {/* Ambient blobs */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-next-pink/10 rounded-full blur-[120px]" />
@@ -52,7 +52,7 @@ export default function Home() {
           variants={{ show: { transition: { staggerChildren: 0.11 } } }}
           initial="hidden"
           animate="show"
-          className="relative text-center max-w-5xl mx-auto flex flex-col items-center gap-6">
+          className="relative text-center max-w-5xl mx-auto flex flex-col items-center gap-6 mt-8 sm:mt-0">
 
 
 
