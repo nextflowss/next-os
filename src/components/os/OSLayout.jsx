@@ -77,6 +77,9 @@ export default function OSLayout() {
       </nav>
 
       <div className="border-t border-border p-4">
+        <div className="flex justify-start mb-3">
+          <ThemeToggle compact />
+        </div>
         {user && !collapsed ? (
           <div className="mb-3 flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-next-pink/20 text-xs font-bold text-next-pink">
@@ -88,9 +91,6 @@ export default function OSLayout() {
             </div>
           </div>
         ) : null}
-        <div className="flex justify-start mb-3">
-          <ThemeToggle compact />
-        </div>
         <button
           onClick={() => base44.auth.logout("/")}
           className={`flex items-center gap-2 text-xs text-foreground/45 transition-colors hover:text-foreground ${collapsed ? "justify-center" : ""}`}
