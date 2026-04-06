@@ -18,7 +18,7 @@ export default function ThemeToggle({ fixed = false, compact = false, size }) {
   return (
     <div
       className={`inline-flex items-center rounded-full border border-border bg-card/90 ${s.pill} shadow-md backdrop-blur${
-        fixed ? " fixed right-3 top-[80px] z-50 sm:right-4 sm:top-[86px]" : ""
+        fixed ? " fixed right-3 top-[96px] z-50 sm:right-4 sm:top-[104px]" : ""
       }`}
     >
       <button
