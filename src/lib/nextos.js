@@ -1,0 +1,347 @@
+// @ts-nocheck
+import { base44 } from "@/api/base44Client";
+import { DEFAULT_CATALOG_ITEMS } from "@/lib/next-os-constants";
+
+export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
+  { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
+  { titulo: "Planejamento do mês (pilares + calendário)", tipo: "planejamento", ordem: 2 },
+  { titulo: "Roteiros dos 4 vídeos (lote)", tipo: "roteiro", ordem: 3 },
+  { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
+  { titulo: "Edição dos 4 vídeos + capas/legendas", tipo: "edicao", ordem: 5 },
+  { titulo: "Revisão interna (padrão Next)", tipo: "revisao", ordem: 6 },
+  { titulo: "Enviar para aprovação do cliente (SLA 24h)", tipo: "aprovacao", ordem: 7 },
+  { titulo: "Agendar/Postar (SLA 48h se sem resposta)", tipo: "publicacao", ordem: 8 },
+];
+
+export function formatCurrencyBRL(value) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+  }).format(Number(value || 0));
+}
+
+export function getCurrentMonthRef() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function getLastDayOfMonth(monthRef = getCurrentMonthRef()) {
+  const [year, month] = monthRef.split("-").map(Number);
+  if (!year || !month) return "";
+  return new Date(year, month, 0).toISOString().slice(0, 10);
+}
+
+export function humanMonthRef(monthRef) {
+  if (!monthRef) return "—";
+  const [year, month] = monthRef.split("-").map(Number);
+  if (!year || !month) return monthRef;
+  const date = new Date(year, month - 1, 1);
+  return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
+
+export function daysBetween(dateA, dateB = new Date()) {
+  if (!dateA) return null;
+  const target = new Date(`${dateA}T12:00:00`);
+  const base = dateB instanceof Date ? new Date(dateB) : new Date(`${dateB}T12:00:00`);
+  return Math.ceil((target - base) / 86400000);
+}
+
+export function normalizeTaskTemplates(qtdVideos = 4) {
+  return DEFAULT_MONTHLY_TASK_TEMPLATES.map((template) => {
+    const title = template.titulo.replaceAll("4 vídeos", `${qtdVideos || 4} vídeos`);
+    return { ...template, titulo: title };
+  });
+}
+
+export function deriveCycleHealth({ percentual = 0, dueDate, status }) {
+  if (status === "concluido") return "otimo";
+  const days = daysBetween(dueDate);
+  if (days !== null && days < 0 && percentual < 100) return "critico";
+  if (days !== null && days <= 3 && percentual < 70) return "critico";
+  if (days !== null && days <= 7 && percentual < 85) return "atencao";
+  return percentual >= 80 ? "bom" : "bom";
+}
+
+export function deriveCycleStatus({ percentual = 0, dueDate }) {
+  const days = daysBetween(dueDate);
+  if (percentual >= 100) return "concluido";
+  if (days !== null && days < 0) return "atrasado";
+  if (percentual <= 0) return "planejamento";
+  if (percentual >= 85) return "aprovacao";
+  if (percentual >= 60) return "revisao";
+  return "em_andamento";
+}
+
+export function deriveFinancialHealth({ status, daysToDue }) {
+  if (status === "pago") return "em_dia";
+  if (daysToDue === null || daysToDue === undefined) return "atencao";
+  if (daysToDue < -15) return "inadimplente";
+  if (daysToDue < 0) return "atrasado";
+  if (daysToDue <= 5) return "atencao";
+  return "em_dia";
+}
+
+export function formatContractCode(sequence) {
+  return `CONTRATO ${String(sequence).padStart(4, "0")}`;
+}
+
+export function extractContractSequence(code = "") {
+  const match = String(code).match(/(\d{1,})/);
+  return match ? Number(match[1]) : 0;
+}
+
+export async function getNextContractCode(startAt = 26) {
+  const contracts = await base44.entities.Contrato.list("-created_date", 500);
+  const maxSequence = contracts.reduce((max, item) => Math.max(max, extractContractSequence(item.codigo_contrato)), 0);
+  return formatContractCode(Math.max(startAt, maxSequence + 1));
+}
+
+export function inferClientStatusFromContracts(contracts = []) {
+  if (!contracts.length) return "lead";
+  if (contracts.some((item) => item.status_contrato === "ativo")) return "ativo";
+  if (contracts.some((item) => item.status_contrato === "pausado")) return "pausado";
+  if (contracts.every((item) => item.status_contrato === "encerrado")) return "encerrado";
+  return "lead";
+}
+
+export async function syncClientStatusById(clientId) {
+  if (!clientId) return null;
+  const [clients, contracts] = await Promise.all([
+    base44.entities.Cliente.list("-created_date", 500),
+    base44.entities.Contrato.list("-created_date", 500),
+  ]);
+  const client = clients.find((item) => item.id === clientId);
+  if (!client) return null;
+  const relatedContracts = contracts.filter((item) => item.cliente_id === clientId);
+  const inferredStatus = inferClientStatusFromContracts(relatedContracts);
+  if (client.status === inferredStatus) return client;
+  return base44.entities.Cliente.update(clientId, { status: inferredStatus });
+}
+
+export async function syncCycleMetrics(cycleId) {
+  if (!cycleId) return null;
+  const [cycles, tasks] = await Promise.all([
+    base44.entities.CicloMensal.list("-created_date", 500),
+    base44.entities.Tarefa.list("ordem", 500),
+  ]);
+  const cycle = cycles.find((item) => item.id === cycleId);
+  if (!cycle) return null;
+  const related = tasks.filter((task) => task.ciclo_mensal_id === cycleId);
+  const total = related.length;
+  const completed = related.filter((task) => task.concluida || task.status === "concluida").length;
+  const percentual = total > 0 ? Math.round((completed / total) * 100) : Number(cycle.percentual_do_ciclo || 0);
+  const status = deriveCycleStatus({ percentual, dueDate: cycle.prazo_do_mes });
+  const saude = deriveCycleHealth({ percentual, dueDate: cycle.prazo_do_mes, status });
+
+  const updated = await base44.entities.CicloMensal.update(cycleId, {
+    total_tarefas: total,
+    tarefas_concluidas: completed,
+    percentual_do_ciclo: percentual,
+    status_do_ciclo: status,
+    saude_do_ciclo: saude,
+  });
+
+  if (cycle.cliente_id) {
+    await syncClientStatusById(cycle.cliente_id);
+  }
+
+  return updated;
+}
+
+export async function syncFinancialRecord(recordId) {
+  if (!recordId) return null;
+  const records = await base44.entities.Financeiro.list("-created_date", 500);
+  const record = records.find((item) => item.id === recordId);
+  if (!record) return null;
+  const daysToDue = daysBetween(record.data_vencimento);
+  const status =
+    record.status_pagamento === "pago"
+      ? "pago"
+      : daysToDue !== null && daysToDue < 0
+        ? "atrasado"
+        : record.status_pagamento || "pendente";
+  const saude = deriveFinancialHealth({ status, daysToDue });
+  return base44.entities.Financeiro.update(recordId, {
+    dias_para_vencer: daysToDue,
+    status_pagamento: status,
+    saude_financeira: saude,
+    total_previsto: Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0),
+  });
+}
+
+export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
+  const allRecords = await base44.entities.Financeiro.list("-created_date", 500);
+  const existing = allRecords.find((item) => item.ciclo_mensal_id === cycle.id);
+  const payload = {
+    registro_financeiro: `${cycle.mes_referencia || getCurrentMonthRef()} - ${client?.nome || cycle.nome_ciclo}`,
+    ciclo_mensal_id: cycle.id,
+    cliente_id: client?.id || cycle.cliente_id,
+    contrato_id: contract?.id || cycle.contrato_id || "",
+    data_vencimento: cycle.prazo_do_mes || contract?.data_fim || "",
+    plano: product?.nome_produto || contract?.nome_contrato || "",
+    renovacao: Boolean(contract?.renovacao),
+    valor_mensal: Number(contract?.valor_mensal || product?.preco || 0),
+    verba_anuncio: Number(contract?.verba_anuncio || 0),
+    total_previsto: Number(contract?.valor_mensal || product?.preco || 0) + Number(contract?.verba_anuncio || 0),
+  };
+
+  let record;
+  if (existing) record = await base44.entities.Financeiro.update(existing.id, payload);
+  else record = await base44.entities.Financeiro.create(payload);
+
+  await syncFinancialRecord(record.id);
+  return record;
+}
+
+export async function createTasksForCycle({ cycle, product, client, overwrite = false }) {
+  const allTasks = await base44.entities.Tarefa.list("ordem", 500);
+  const existing = allTasks.filter((task) => task.ciclo_mensal_id === cycle.id);
+
+  if (existing.length > 0 && !overwrite) {
+    await syncCycleMetrics(cycle.id);
+    return existing;
+  }
+
+  if (existing.length > 0 && overwrite) {
+    await Promise.allSettled(existing.map((task) => base44.entities.Tarefa.delete(task.id)));
+  }
+
+  const templates = normalizeTaskTemplates(product?.qtd_videos || 4);
+  const tasks = [];
+
+  for (const template of templates) {
+    const task = await base44.entities.Tarefa.create({
+      titulo: template.titulo,
+      ciclo_mensal_id: cycle.id,
+      cliente_id: cycle.cliente_id,
+      concluida: false,
+      ordem: template.ordem,
+      prazo: cycle.prazo_do_mes || "",
+      prioridade: template.ordem >= 7 ? "alta" : "normal",
+      produto: product?.nome_produto || "",
+      responsavel: client?.responsavel_interno || "",
+      status: "pendente",
+      tipo: template.tipo,
+      checklist: "",
+    });
+    tasks.push(task);
+  }
+
+  await syncCycleMetrics(cycle.id);
+  return tasks;
+}
+
+export async function createPiecesForCycle({ cycle, product, client, overwrite = false }) {
+  const allPieces = await base44.entities.PecaConteudo.list("ordem_da_peca", 500);
+  const existing = allPieces.filter((piece) => piece.ciclo_mensal_id === cycle.id);
+
+  if (existing.length > 0 && !overwrite) return existing;
+  if (existing.length > 0 && overwrite) {
+    await Promise.allSettled(existing.map((piece) => base44.entities.PecaConteudo.delete(piece.id)));
+  }
+
+  const qtdVideos = Number(product?.qtd_videos || 0);
+  const nomePeca = qtdVideos > 0 ? `Criar ${qtdVideos} vídeos` : "Criar conteúdo do mês";
+
+  const piece = await base44.entities.PecaConteudo.create({
+    nome_peca: nomePeca,
+    canal: "Instagram",
+    ciclo_mensal_id: cycle.id,
+    cliente_id: cycle.cliente_id,
+    legenda_pronta: "",
+    link_do_arquivo: "",
+    ordem_da_peca: 1,
+    prazo: cycle.prazo_do_mes || "",
+    produto: product?.nome_produto || "",
+    publicado: false,
+    responsavel: client?.responsavel_interno || "",
+    status_da_peca: "briefing",
+    tema_titulo: "",
+    tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
+  });
+
+  return [piece];
+}
+
+export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false }) {
+  if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
+
+  const [contracts, clients, products, allCycles] = await Promise.all([
+    base44.entities.Contrato.list("-created_date", 500),
+    base44.entities.Cliente.list("-created_date", 500),
+    base44.entities.Catalogo.list("-created_date", 500),
+    base44.entities.CicloMensal.list("-created_date", 500),
+  ]);
+
+  const contract = contracts.find((item) => item.id === contractId);
+  if (!contract) throw new Error("Contrato não encontrado.");
+  const client = clients.find((item) => item.id === contract.cliente_id);
+  const product = products.find((item) => item.id === contract.produto_catalogo_id);
+  const existing = allCycles.find((item) => item.contrato_id === contractId && item.mes_referencia === monthRef);
+  const cyclePayload = {
+    nome_ciclo: `Ciclo ${monthRef} - ${client?.nome || contract.nome_contrato}`,
+    cliente_id: contract.cliente_id,
+    contrato_id: contract.id,
+    produto_id: contract.produto_catalogo_id || "",
+    mes_referencia: monthRef,
+    prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
+    pasta_drive: contract.link_pasta_cliente || "",
+    observacoes_pendencias: contract.observacoes || "",
+  };
+
+  let cycle = existing;
+  if (existing) {
+    cycle = await base44.entities.CicloMensal.update(existing.id, cyclePayload);
+  } else {
+    cycle = await base44.entities.CicloMensal.create({
+      ...cyclePayload,
+      status_do_ciclo: "planejamento",
+      saude_do_ciclo: "bom",
+      percentual_do_ciclo: 0,
+      total_tarefas: 0,
+      tarefas_concluidas: 0,
+    });
+  }
+
+  await createTasksForCycle({ cycle, product, client, overwrite: overwriteTasks });
+  await createPiecesForCycle({ cycle, product, client, overwrite: overwriteTasks });
+  await upsertFinancialForCycle({ cycle, contract, client, product });
+  cycle = await syncCycleMetrics(cycle.id);
+  if (client?.id) await syncClientStatusById(client.id);
+
+  return { cycle, contract, client, product, existed: Boolean(existing) };
+}
+
+export async function seedCatalogDefaults() {
+  const currentItems = await base44.entities.Catalogo.list("-created_date", 500);
+  const bySlug = new Map(currentItems.map((item) => [item.slug || item.nome_produto, item]));
+  const created = [];
+  const updated = [];
+
+  for (const item of DEFAULT_CATALOG_ITEMS) {
+    const existing = bySlug.get(item.slug) || currentItems.find((current) => current.nome_produto === item.nome_produto);
+    if (existing) {
+      updated.push(await base44.entities.Catalogo.update(existing.id, item));
+    } else {
+      created.push(await base44.entities.Catalogo.create(item));
+    }
+  }
+
+  return { created, updated };
+}
+
+export async function resolveNextOSData() {
+  const [clientes, contratos, catalogo, ciclos, tarefas, financeiro, pecas, trabalhos] = await Promise.all([
+    base44.entities.Cliente.list("-created_date", 500),
+    base44.entities.Contrato.list("-created_date", 500),
+    base44.entities.Catalogo.list("-created_date", 500),
+    base44.entities.CicloMensal.list("-created_date", 500),
+    base44.entities.Tarefa.list("ordem", 500),
+    base44.entities.Financeiro.list("-created_date", 500),
+    base44.entities.PecaConteudo.list("-created_date", 500),
+    base44.entities.Trabalho.list("-created_date", 500),
+  ]);
+
+  return { clientes, contratos, catalogo, ciclos, tarefas, financeiro, pecas, trabalhos };
+}

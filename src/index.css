@@ -1,0 +1,135 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 4%;
+    --card: 0 0% 98%;
+    --card-foreground: 240 10% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 4%;
+    --primary: 315 85% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 240 10% 10%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 240 4% 40%;
+    --accent: 185 80% 50%;
+    --accent-foreground: 240 10% 4%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 6% 88%;
+    --input: 240 6% 88%;
+    --ring: 315 85% 55%;
+    --chart-1: 315 85% 55%;
+    --chart-2: 185 80% 50%;
+    --chart-3: 270 70% 60%;
+    --chart-4: 43 74% 56%;
+    --chart-5: 27 87% 57%;
+    --radius: 0.75rem;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 10% 10%;
+    --sidebar-primary: 315 85% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 96%;
+    --sidebar-accent-foreground: 240 10% 10%;
+    --sidebar-border: 240 6% 88%;
+    --sidebar-ring: 315 85% 55%;
+    --next-pink: 315 85% 55%;
+    --next-cyan: 185 80% 50%;
+    --next-purple: 270 70% 60%;
+    --font-inter: 'Inter', sans-serif;
+  }
+
+  .dark {
+    --background: 0 0% 3%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 6%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 6%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 315 85% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 10%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 10%;
+    --muted-foreground: 0 0% 55%;
+    --accent: 185 80% 50%;
+    --accent-foreground: 0 0% 5%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 14%;
+    --input: 0 0% 14%;
+    --ring: 315 85% 55%;
+    --sidebar-background: 0 0% 5%;
+    --sidebar-foreground: 0 0% 80%;
+    --sidebar-primary: 315 85% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 10%;
+    --sidebar-accent-foreground: 0 0% 98%;
+    --sidebar-border: 0 0% 12%;
+    --sidebar-ring: 315 85% 55%;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-inter antialiased;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
+  }
+}
+
+@layer utilities {
+  .light [class~="bg-black"] {
+    background-color: hsl(var(--background)) !important;
+  }
+
+  .light [class*="bg-black/"] {
+    background-color: hsl(var(--background) / 0.92) !important;
+  }
+
+  .light [class~="text-white"] {
+    color: hsl(var(--foreground)) !important;
+  }
+
+  .light [class*="text-white/10"] { color: hsl(var(--foreground) / 0.1) !important; }
+  .light [class*="text-white/15"] { color: hsl(var(--foreground) / 0.15) !important; }
+  .light [class*="text-white/20"] { color: hsl(var(--foreground) / 0.2) !important; }
+  .light [class*="text-white/25"] { color: hsl(var(--foreground) / 0.25) !important; }
+  .light [class*="text-white/30"] { color: hsl(var(--foreground) / 0.3) !important; }
+  .light [class*="text-white/35"] { color: hsl(var(--foreground) / 0.35) !important; }
+  .light [class*="text-white/40"] { color: hsl(var(--foreground) / 0.4) !important; }
+  .light [class*="text-white/45"] { color: hsl(var(--foreground) / 0.45) !important; }
+  .light [class*="text-white/50"] { color: hsl(var(--foreground) / 0.5) !important; }
+  .light [class*="text-white/60"] { color: hsl(var(--foreground) / 0.6) !important; }
+  .light [class*="text-white/70"] { color: hsl(var(--foreground) / 0.7) !important; }
+  .light [class*="text-white/80"] { color: hsl(var(--foreground) / 0.8) !important; }
+  .light [class*="text-white/90"] { color: hsl(var(--foreground) / 0.9) !important; }
+
+  .light [class*="border-white/"] {
+    border-color: hsl(var(--foreground) / 0.12) !important;
+  }
+
+  .light [class*="bg-white/"] {
+    background-color: hsl(var(--foreground) / 0.04) !important;
+  }
+
+  .light [class*="from-transparent to-white/20"] {
+    background-image: linear-gradient(to bottom, transparent, hsl(var(--foreground) / 0.2)) !important;
+  }
+}
