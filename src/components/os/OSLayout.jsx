@@ -78,7 +78,7 @@ export default function OSLayout() {
 
       <div className="border-t border-border p-4">
         <div className="flex justify-start mb-3">
-          <ThemeToggle compact />
+          <ThemeToggle />
         </div>
         {user && !collapsed ? (
           <div className="mb-3 flex items-center gap-3">
@@ -124,7 +124,8 @@ export default function OSLayout() {
           </button>
           <NextLogo size="sm" />
           <div className="flex-1" />
-          <span className="text-xs text-foreground/40">{user?.full_name}</span>
+          <ThemeToggle />
+          <span className="text-xs text-foreground/40 hidden sm:inline">{user?.full_name}</span>
         </div>
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">

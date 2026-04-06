@@ -42,11 +42,11 @@ export default function OSCatalogo() {
     return (<div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-foreground">Catálogo</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Catálogo</h1>
           <p className="text-sm text-muted-foreground">Produtos, planos e ofertas do Next OS</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/> Atualizar
           </button>

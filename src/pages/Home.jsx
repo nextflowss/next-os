@@ -40,7 +40,7 @@ export default function Home() {
       <ThemeToggle fixed />
 
       {/* ── HERO ─────────────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex flex-col items-center justify-center px-4 py-16">
+      <section className="relative flex flex-col items-center justify-center px-4 pt-8 pb-12 sm:min-h-screen sm:py-16">
         {/* Ambient blobs */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-next-pink/10 rounded-full blur-[120px]" />
@@ -58,7 +58,7 @@ export default function Home() {
 
           <motion.h1
             variants={fadeUp}
-            className="text-4xl sm:text-6xl lg:text-8xl font-black leading-[0.95] tracking-tight">
+            className="text-[2rem] leading-tight sm:text-5xl lg:text-8xl font-black tracking-tight">
             Crescimento não depende<br />
             <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">
               só de divulgar.
@@ -72,30 +72,30 @@ export default function Home() {
             sua presença digital em resultado real e mensurável.
           </motion.p>
 
-          <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-4 mt-2">
+          <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-3 mt-2 w-full sm:w-auto">
             <Link
               to="/quiz"
-              className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-9 py-4 rounded-full text-base transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
+              className="inline-flex items-center justify-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-7 py-3.5 sm:px-9 sm:py-4 rounded-full text-sm sm:text-base transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
               Quero saber mais <ArrowRight className="w-4 h-4" />
             </Link>
             <a
               href="https://wa.me/5598991733625"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 dark:bg-white/[0.06] bg-card dark:hover:bg-white/10 hover:bg-foreground/5 text-foreground font-semibold px-9 py-4 rounded-full text-base transition-all border border-border dark:border-white/10 dark:hover:border-white/20 hover:border-foreground/20">
+              className="inline-flex items-center justify-center gap-2 dark:bg-white/[0.06] bg-card dark:hover:bg-white/10 hover:bg-foreground/5 text-foreground font-semibold px-7 py-3.5 sm:px-9 sm:py-4 rounded-full text-sm sm:text-base transition-all border border-border dark:border-white/10 dark:hover:border-white/20 hover:border-foreground/20">
               Falar no WhatsApp
             </a>
           </motion.div>
         </motion.div>
 
-        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-foreground/20">
+        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 hidden sm:flex flex-col items-center gap-2 text-foreground/20">
           <div className="w-px h-10 bg-gradient-to-b from-transparent to-foreground/20" />
           <span className="text-[9px] tracking-[0.3em] uppercase">Role</span>
         </div>
       </section>
 
       {/* ── PROVA SOCIAL ─────────────────────────────────────────── */}
-      <section className="py-14 px-4 border-t border-border">
+      <section className="py-8 sm:py-14 px-4 border-t border-border">
         <div className="max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-10">
           {proofs.map((p, i) =>
             <motion.div
@@ -115,15 +115,15 @@ export default function Home() {
       </section>
 
       {/* ── O QUE FAZEMOS ────────────────────────────────────────── */}
-      <section className="py-24 px-4 border-t border-border">
+      <section className="py-12 sm:py-24 px-4 border-t border-border">
         <div className="max-w-6xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="mb-14">
+            className="mb-8 sm:mb-14">
             <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-4">O que fazemos</p>
-            <h2 className="text-3xl sm:text-5xl font-black max-w-2xl leading-tight">
+            <h2 className="text-2xl sm:text-4xl font-black max-w-2xl leading-tight">
               Estratégia completa para marcas que querem crescer de verdade.
             </h2>
           </motion.div>
@@ -153,7 +153,7 @@ export default function Home() {
       </section>
 
       {/* ── CLIENTES ─────────────────────────────────────────────── */}
-      <section className="py-20 px-4 border-t border-border">
+      <section className="py-10 sm:py-20 px-4 border-t border-border">
         <div className="max-w-6xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -189,8 +189,8 @@ export default function Home() {
       </section>
 
       {/* ── TRABALHOS ────────────────────────────────────────────── */}
-      <section className="py-24 border-t border-border">
-        <div className="max-w-6xl mx-auto px-4 mb-12">
+      <section className="py-12 sm:py-24 border-t border-border">
+        <div className="max-w-6xl mx-auto px-4 mb-6 sm:mb-12">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -206,7 +206,7 @@ export default function Home() {
 
         <WorksShowcaseSection works={WORKS.slice(0, 4)} showDetail={false} />
 
-        <div className="text-center mt-12">
+        <div className="text-center mt-6 sm:mt-12">
           <Link
             to="/trabalhos"
             className="inline-flex items-center gap-2 dark:text-next-cyan text-foreground hover:text-next-pink text-sm font-medium transition-colors">
@@ -216,7 +216,7 @@ export default function Home() {
       </section>
 
       {/* ── CTA QUIZ ─────────────────────────────────────────────── */}
-      <section className="py-32 px-4 relative overflow-hidden border-t border-border">
+      <section className="py-14 sm:py-32 px-4 relative overflow-hidden border-t border-border">
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute inset-0 bg-gradient-to-br from-next-pink/10 via-transparent to-next-cyan/6" />
         </div>
@@ -226,7 +226,7 @@ export default function Home() {
             whileInView={{ opacity: 1, scale: 1 }}
             viewport={{ once: true }}>
             <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-6">Vamos começar?</p>
-            <h2 className="text-4xl sm:text-6xl font-black mb-6 leading-tight">
+            <h2 className="text-3xl sm:text-5xl font-black mb-4 sm:mb-6 leading-tight">
               Sua marca está pronta para{" "}
               <span className="text-next-pink">crescer.</span>
             </h2>
@@ -235,7 +235,7 @@ export default function Home() {
             </p>
             <Link
               to="/quiz"
-              className="inline-flex items-center gap-3 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-10 py-5 rounded-full text-lg transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
+              className="inline-flex items-center gap-3 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-7 py-4 sm:px-10 sm:py-5 rounded-full text-base sm:text-lg transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
               Encontrar minha estratégia
               <ArrowRight className="w-5 h-5" />
             </Link>

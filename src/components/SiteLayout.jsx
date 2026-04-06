@@ -9,7 +9,7 @@ export default function SiteLayout() {
     <div className="flex min-h-screen flex-col bg-background text-foreground font-inter">
       <ScrollToTop />
       <SiteHeader />
-      <main className="flex-1 pt-[72px]">
+      <main className="flex-1 pt-[65px] sm:pt-[89px]">
         <Outlet />
       </main>
       <SiteFooter />

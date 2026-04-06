@@ -26,7 +26,7 @@ export default function OSConfig() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
         <p className="text-muted-foreground text-sm mt-1">Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
 

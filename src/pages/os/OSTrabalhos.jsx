@@ -31,7 +31,7 @@ export default function OSTrabalhos() {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
           <p className="text-muted-foreground text-sm">Cases e materiais prontos para o site</p>
         </div>
         <button onClick={() => setModal({ visivel_no_site: true, destaque_home: false })}

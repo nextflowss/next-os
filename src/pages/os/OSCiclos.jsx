@@ -80,7 +80,7 @@ export default function OSCiclos() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black">Ciclos mensais</h1>
+          <h1 className="text-2xl sm:text-3xl font-black">Ciclos mensais</h1>
           <p className="text-sm text-muted-foreground">Contrato → ciclo → tarefas → peças → financeiro</p>
         </div>
         <button
@@ -140,7 +140,7 @@ export default function OSCiclos() {
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
                   <Info label="Status" value={ciclo.status_do_ciclo?.replaceAll("_", " ")} badgeClass={STATUS_COLORS[ciclo.status_do_ciclo]} />
                   <Info label="Tarefas" value={`${ciclo.tarefas_concluidas || 0}/${ciclo.total_tarefas || 0}`} icon={<CheckSquare className="h-4 w-4 text-next-cyan" />} />
                   <Info label="Financeiro" value={financeiroItem ? formatCurrencyBRL(financeiroItem.total_previsto) : "Não gerado"} />

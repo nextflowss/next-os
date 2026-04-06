@@ -39,14 +39,7 @@ function FeaturedWorkCard({ work, onClick }) {
           </span>
         </div>
 
-        {/* Top right: tags */}
-        <div className="absolute top-6 right-6 flex gap-2">
-          {work.tags?.slice(0, 2).map(t => (
-            <span key={t} className="bg-black/40 backdrop-blur-sm border border-white/[0.08] text-white/40 text-[9px] uppercase tracking-widest px-2.5 py-1 rounded-full">
-              {t}
-            </span>
-          ))}
-        </div>
+
 
         {/* Bottom: identity */}
         <div className="absolute bottom-0 left-0 right-0 p-7">

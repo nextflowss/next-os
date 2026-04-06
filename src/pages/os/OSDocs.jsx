@@ -46,7 +46,7 @@ export default function OSDocs() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-3xl font-black text-foreground">Documentação interna</h1>
+        <h1 className="text-2xl sm:text-3xl font-black text-foreground">Documentação interna</h1>
         <p className="mt-1 text-sm text-muted-foreground">Guia rápido do Next OS para operação e padronização</p>
       </div>
 
@@ -55,7 +55,7 @@ export default function OSDocs() {
           <Workflow className="h-5 w-5 text-next-cyan" />
           <h2 className="text-lg font-bold text-foreground">Mapa do fluxo</h2>
         </div>
-        <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 md:grid-cols-5">
           {["Clientes", "Contratos", "Ciclos", "Tarefas / Peças", "Financeiro"].map((item, index) => (
             <div key={item} className="rounded-xl border border-border bg-secondary p-4 text-center text-foreground/60">
               <p className="font-semibold text-foreground">{item}</p>

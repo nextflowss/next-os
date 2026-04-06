@@ -67,7 +67,7 @@ export default function OSContratos() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-foreground">Contratos</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Contratos</h1>
           <p className="text-sm text-muted-foreground">Fluxo comercial → operacional do Next OS</p>
         </div>
         <div className="flex items-center gap-3">
@@ -131,12 +131,17 @@ export default function OSContratos() {
       ) : filteredContracts.length === 0 ? <EmptyBlock message="Nenhum contrato encontrado." /> : (
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1180px]">
+            <table className="w-full min-w-[520px]">
               <thead>
                 <tr className="border-b border-border">
-                  {["Contrato", "Cliente", "Produto", "Status", "Valor", "Financeiro", "Ciclo atual", ""].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">{h}</th>
-                  ))}
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Contrato</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Cliente</th>
+                  <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Produto</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Status</th>
+                  <th className="hidden sm:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Valor</th>
+                  <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Financeiro</th>
+                  <th className="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Ciclo atual</th>
+                  <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
@@ -152,22 +157,22 @@ export default function OSContratos() {
                         <p className="text-sm font-semibold text-foreground">{contrato.nome_contrato}</p>
                         <p className="text-xs text-muted-foreground">{contrato.codigo_contrato || "—"}</p>
                       </td>
-                      <td className="px-4 py-3 align-top text-sm text-foreground/60">{cliente?.nome || "Cliente não encontrado"}</td>
-                      <td className="px-4 py-3 align-top text-sm text-foreground/50">{produto?.nome_produto || "Sem plano vinculado"}</td>
+                      <td className="px-4 py-3 align-top text-sm text-foreground/60 max-w-[120px] truncate">{cliente?.nome || "Cliente não encontrado"}</td>
+                      <td className="hidden lg:table-cell px-4 py-3 align-top text-sm text-foreground/50">{produto?.nome_produto || "Sem plano vinculado"}</td>
                       <td className="px-4 py-3 align-top">
                         <span className={`rounded-full border px-2 py-1 text-xs capitalize ${STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground"}`}>
                           {contrato.status_contrato ?? "proposta"}
                         </span>
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="hidden sm:table-cell px-4 py-3 align-top">
                         <p className="text-sm font-semibold text-foreground">{formatCurrencyBRL(contrato.valor_mensal ?? 0)}</p>
                         <p className="text-xs text-muted-foreground">Mídia: {formatCurrencyBRL(contrato.verba_anuncio ?? 0)}</p>
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="hidden lg:table-cell px-4 py-3 align-top">
                         <p className="text-sm text-foreground/60">{financeiro?.status_pagamento || "Sem registro"}</p>
                         <p className="text-xs text-muted-foreground">{financeiro?.dias_para_vencer ?? "—"} dias • {financeiro?.saude_financeira || "—"}</p>
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="hidden xl:table-cell px-4 py-3 align-top">
                         <p className="text-sm text-foreground/60">{humanMonthRef(currentMonthRef)}</p>
                         <p className="text-xs text-muted-foreground">{currentCycle ? currentCycle.nome_ciclo : "Ainda não aberto"}</p>
                       </td>

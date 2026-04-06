@@ -73,7 +73,7 @@ export default function OSFinanceiro() {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-black">Financeiro & renovação</h1>
+          <h1 className="text-2xl sm:text-3xl font-black">Financeiro & renovação</h1>
           <p className="text-muted-foreground text-sm">Receita prevista, pagamentos e vencimentos</p>
         </div>
         <button onClick={() => setModal({ status_pagamento: "pendente", saude_financeira: "em_dia", renovacao: true })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
@@ -94,10 +94,17 @@ export default function OSFinanceiro() {
       ) : (
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px]">
+            <table className="w-full min-w-[420px]">
               <thead>
                 <tr className="border-b border-border">
-                  {["Registro", "Cliente", "Ciclo / Contrato", "Previsto", "Vencimento", "Saúde", "Status", ""].map((header) => <th key={header} className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">{header}</th>)}
+                  <th className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Registro</th>
+                  <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Cliente</th>
+                  <th className="hidden lg:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Ciclo / Contrato</th>
+                  <th className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Previsto</th>
+                  <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Vencimento</th>
+                  <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Saúde</th>
+                  <th className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Status</th>
+                  <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
@@ -108,11 +115,11 @@ export default function OSFinanceiro() {
                   return (
                     <tr key={item.id} className="border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors">
                       <td className="px-4 py-3 text-sm text-foreground font-medium">{item.registro_financeiro}</td>
-                      <td className="px-4 py-3 text-sm text-foreground/60">{cliente?.nome || "—"}</td>
-                      <td className="px-4 py-3 text-sm text-foreground/50"><p>{ciclo?.nome_ciclo || "Sem ciclo"}</p><p className="text-xs mt-1">{contrato?.nome_contrato || "Sem contrato"}</p></td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-foreground/60">{cliente?.nome || "—"}</td>
+                      <td className="hidden lg:table-cell px-4 py-3 text-sm text-foreground/50"><p>{ciclo?.nome_ciclo || "Sem ciclo"}</p><p className="text-xs mt-1">{contrato?.nome_contrato || "Sem contrato"}</p></td>
                       <td className="px-4 py-3 text-sm text-foreground"><p>{formatCurrencyBRL(item.total_previsto)}</p><p className="text-xs text-foreground/40 mt-1">mensal {formatCurrencyBRL(item.valor_mensal)} • mídia {formatCurrencyBRL(item.verba_anuncio)}</p></td>
-                      <td className="px-4 py-3 text-sm text-foreground/50"><p>{item.data_vencimento || "—"}</p><p className="text-xs mt-1">{item.dias_para_vencer ?? "—"} dias</p></td>
-                      <td className={`px-4 py-3 text-sm font-medium capitalize ${SAUDE_C[item.saude_financeira] || "text-white/40"}`}>{item.saude_financeira || "—"}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-foreground/50"><p>{item.data_vencimento || "—"}</p><p className="text-xs mt-1">{item.dias_para_vencer ?? "—"} dias</p></td>
+                      <td className={`hidden md:table-cell px-4 py-3 text-sm font-medium capitalize ${SAUDE_C[item.saude_financeira] || "text-white/40"}`}>{item.saude_financeira || "—"}</td>
                       <td className="px-4 py-3"><span className={`text-xs font-medium px-2 py-1 rounded-full border capitalize ${STATUS_C[item.status_pagamento] || "border-white/10 text-white/40"}`}>{item.status_pagamento || "pendente"}</span></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">

@@ -80,7 +80,7 @@ export default function OSTarefas() {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-black">Tarefas</h1>
+          <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
           <p className="text-muted-foreground text-sm">Checklist operacional de cada ciclo</p>
         </div>
         <button onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
@@ -106,11 +106,11 @@ export default function OSTarefas() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
-        <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm min-w-60">
+        <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os ciclos</option>
           {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
         </select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm min-w-52">
+        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os status</option>
           <option value="pendentes">Pendentes</option>
           <option value="concluidas">Concluídas</option>
