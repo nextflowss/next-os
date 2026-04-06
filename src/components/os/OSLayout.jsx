@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import NextLogo from "../NextLogo";
+import ThemeToggle from "../ThemeToggle";
 import { base44 } from "@/api/base44Client";
 
 const navItems = [
@@ -87,6 +88,9 @@ export default function OSLayout() {
             </div>
           </div>
         ) : null}
+        <div className="mb-3">
+          <ThemeToggle />
+        </div>
         <button
           onClick={() => base44.auth.logout("/")}
           className={`flex items-center gap-2 text-xs text-foreground/45 transition-colors hover:text-foreground ${collapsed ? "justify-center" : ""}`}

@@ -10,7 +10,7 @@ export default function EntrarOS() {
   };
 
   return (
-    <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 relative overflow-hidden bg-background text-foreground">
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-next-pink/8 rounded-full blur-3xl" />
         <div className="absolute bottom-1/3 right-1/4 w-[300px] h-[200px] bg-next-cyan/6 rounded-full blur-3xl" />
@@ -23,9 +23,9 @@ export default function EntrarOS() {
         
         <NextLogo size="hero" />
 
-        <div className="bg-white/[0.03] border border-white/10 rounded-3xl p-8 w-full">
-          <h1 className="text-2xl font-black mb-2">Next OS</h1>
-          <p className="text-white/40 text-sm mb-8">Acesso exclusivo para colaboradores da Next</p>
+        <div className="bg-card border border-border rounded-3xl p-8 w-full">
+          <h1 className="text-2xl font-black mb-2 text-foreground">Next OS</h1>
+          <p className="text-muted-foreground text-sm mb-8">Acesso exclusivo para colaboradores da Next</p>
 
           <button
             onClick={handleLogin}
@@ -40,12 +40,12 @@ export default function EntrarOS() {
             Entrar com Google
           </button>
 
-          <p className="text-white/20 text-xs mt-4">Acesso restrito. Apenas pessoas autorizados.
+          <p className="text-muted-foreground/60 text-xs mt-4">Acesso restrito. Apenas pessoas autorizados.
 
           </p>
         </div>
 
-        <Link to="/" className="flex items-center gap-2 text-white/30 hover:text-white/60 text-sm transition-colors">
+        <Link to="/" className="flex items-center gap-2 text-foreground/40 hover:text-foreground text-sm transition-colors">
           <ArrowLeft className="w-4 h-4" />
           Voltar ao site
         </Link>
