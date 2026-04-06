@@ -66,7 +66,7 @@ export default function OSClientes() {
         </div>
 
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/70 transition-colors hover:text-white" disabled={isFetching}>
+          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/>
             Atualizar
           </button>
@@ -104,7 +104,7 @@ export default function OSClientes() {
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2">
-        {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground/50 hover:text-foreground"}`}>
+        {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"}`}>
             {preset.label}
           </button>))}
       </div>

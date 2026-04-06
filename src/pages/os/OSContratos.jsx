@@ -72,7 +72,7 @@ export default function OSContratos() {
         </div>
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
-            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/70 transition-colors hover:text-foreground">
+            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
@@ -119,7 +119,7 @@ export default function OSContratos() {
         {VIEW_OPTIONS.map((item) => (
           <button key={item.id} type="button" onClick={() => setView(item.id)}
             className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
-              view === item.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground/50 hover:text-foreground"
+              view === item.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"
             }`}>
             {item.label}
           </button>

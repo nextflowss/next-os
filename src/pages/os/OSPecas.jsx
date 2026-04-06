@@ -44,7 +44,7 @@ export default function OSPecas() {
         </div>
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
-            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/70 transition-colors hover:text-foreground">
+            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
@@ -106,7 +106,7 @@ export default function OSPecas() {
                           className={`rounded-lg border px-2 py-1 text-xs ${
                             peca.publicado
                               ? "border-green-500/20 bg-green-500/10 text-green-400"
-                              : "border-border text-foreground/50 hover:text-foreground"
+                              : "border-border text-foreground hover:border-foreground/30"
                           }`}>
                           {isToggling ? "Atualizando..." : peca.publicado ? "Publicado" : "Marcar publicado"}
                         </button>
