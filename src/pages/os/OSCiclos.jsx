@@ -13,7 +13,7 @@ const SAUDE_COLORS = {
 };
 
 const STATUS_COLORS = {
-  planejamento: "bg-white/5 text-white/50 border-white/10",
+  planejamento: "bg-muted text-muted-foreground border-border",
   em_andamento: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
   revisao: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
   aprovacao: "bg-next-purple/10 text-next-purple border-next-purple/20",
@@ -81,7 +81,7 @@ export default function OSCiclos() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black">Ciclos mensais</h1>
-          <p className="text-sm text-white/40">Contrato → ciclo → tarefas → peças → financeiro</p>
+          <p className="text-sm text-muted-foreground">Contrato → ciclo → tarefas → peças → financeiro</p>
         </div>
         <button
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
@@ -98,18 +98,18 @@ export default function OSCiclos() {
           { label: "Concluídos", value: stats.concluidos },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-white/40">{card.label}</p>
-            <p className="text-2xl font-black text-white">{card.value}</p>
+            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
+            <p className="text-2xl font-black text-foreground">{card.value}</p>
           </div>
         ))}
       </div>
 
       {loading ? (
         <div className="flex h-48 items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-white/10 border-t-next-pink" />
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" />
         </div>
       ) : ciclos.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-white/30">Nenhum ciclo cadastrado.</div>
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo cadastrado.</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {ciclos.map((ciclo) => {
@@ -121,21 +121,21 @@ export default function OSCiclos() {
               <div key={ciclo.id} className="rounded-2xl border border-border bg-card p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-lg font-bold text-white">{ciclo.nome_ciclo}</h3>
-                    <p className="text-sm text-white/40">{cliente?.nome || "Cliente não localizado"}</p>
-                    <p className="mt-1 text-xs text-white/30">{humanMonthRef(ciclo.mes_referencia)} • prazo {ciclo.prazo_do_mes || "—"}</p>
+                    <h3 className="text-lg font-bold text-foreground">{ciclo.nome_ciclo}</h3>
+                    <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} • prazo {ciclo.prazo_do_mes || "—"}</p>
                   </div>
                   <div className="text-right">
-                    <span className={`rounded-full border px-2 py-1 text-xs font-medium capitalize ${SAUDE_COLORS[ciclo.saude_do_ciclo] || "border-white/10 text-white/40"}`}>{ciclo.saude_do_ciclo}</span>
+                    <span className={`rounded-full border px-2 py-1 text-xs font-medium capitalize ${SAUDE_COLORS[ciclo.saude_do_ciclo] || "border-border text-muted-foreground"}`}>{ciclo.saude_do_ciclo}</span>
                   </div>
                 </div>
 
                 <div className="mt-4">
-                  <div className="mb-1 flex justify-between text-xs text-white/40">
+                  <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                     <span>Progresso operacional</span>
                     <span>{ciclo.percentual_do_ciclo || 0}%</span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
                     <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: `${ciclo.percentual_do_ciclo || 0}%` }} />
                   </div>
                 </div>
@@ -146,13 +146,13 @@ export default function OSCiclos() {
                   <Info label="Financeiro" value={financeiroItem ? formatCurrencyBRL(financeiroItem.total_previsto) : "Não gerado"} />
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <div>
-                    <p className="text-sm text-white/50">{contrato?.nome_contrato || "Sem contrato vinculado"}</p>
-                    <p className="text-xs text-white/30">{produto?.nome_produto || "Sem produto"}</p>
+                    <p className="text-sm text-foreground/60">{contrato?.nome_contrato || "Sem contrato vinculado"}</p>
+                    <p className="text-xs text-muted-foreground">{produto?.nome_produto || "Sem produto"}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="text-sm text-white/50 transition-colors hover:text-white">Editar</button>
+                    <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="text-sm text-foreground/50 transition-colors hover:text-foreground">Editar</button>
                     <button
                       onClick={() => void handleSync(ciclo.id)}
                       disabled={syncingId === ciclo.id}
@@ -245,8 +245,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-xl font-black text-white">{modal.mode === "edit" ? "Editar ciclo" : "Novo ciclo do mês"}</h2>
-          <button onClick={onClose} className="text-white/40 transition-colors hover:text-white"><X className="h-5 w-5" /></button>
+          <h2 className="text-xl font-black text-foreground">{modal.mode === "edit" ? "Editar ciclo" : "Novo ciclo do mês"}</h2>
+          <button onClick={onClose} className="text-foreground/40 transition-colors hover:text-foreground"><X className="h-5 w-5" /></button>
         </div>
 
         {modal.mode === "edit" ? (
@@ -298,17 +298,17 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
               </Field>
             </div>
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-white/70">
+            <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
               <input type="checkbox" checked={!!form.overwriteTasks} onChange={(event) => setForm((current) => ({ ...current, overwriteTasks: event.target.checked }))} className="accent-pink-500" />
               Regenerar tarefas e peças se o ciclo já existir
             </label>
             <div className="rounded-2xl border border-border bg-secondary p-4">
-              <p className="text-sm font-semibold text-white">Prévia do fluxo que será criado</p>
-              <p className="mt-1 text-sm text-white/40">Cliente: {selectedClient?.nome || "—"}</p>
-              <p className="text-sm text-white/40">Plano: {selectedProduct?.nome_produto || "—"}</p>
-              <p className="text-sm text-white/40">Mês: {humanMonthRef(form.monthRef)}</p>
-              <p className="text-sm text-white/40">Tarefas padrão: 8</p>
-              <p className="text-sm text-white/40">Peça padrão: Criar {selectedProduct?.qtd_videos || 0} vídeos</p>
+              <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
+              <p className="mt-1 text-sm text-muted-foreground">Cliente: {selectedClient?.nome || "—"}</p>
+              <p className="text-sm text-muted-foreground">Plano: {selectedProduct?.nome_produto || "—"}</p>
+              <p className="text-sm text-muted-foreground">Mês: {humanMonthRef(form.monthRef)}</p>
+              <p className="text-sm text-muted-foreground">Tarefas padrão: 8</p>
+              <p className="text-sm text-muted-foreground">Peça padrão: Criar {selectedProduct?.qtd_videos || 0} vídeos</p>
             </div>
           </div>
         )}
@@ -318,7 +318,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
             {modal.mode === "edit" ? <button onClick={handleDelete} className="text-sm text-red-400 transition-colors hover:text-red-300">Excluir ciclo</button> : null}
           </div>
           <div className="flex gap-3">
-            <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60">Cancelar</button>
+            <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
             <button onClick={() => void handleSave()} disabled={saving || (modal.mode !== "edit" && !form.contractId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? "Salvando..." : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo completo"}
             </button>
@@ -332,7 +332,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
 function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs uppercase tracking-widest text-white/40">{label}</span>
+      <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{label}</span>
       {children}
     </label>
   );
@@ -341,13 +341,13 @@ function Field({ label, children }) {
 function Info({ label, value, icon, badgeClass }) {
   return (
     <div className="rounded-xl border border-border bg-secondary p-3">
-      <p className="mb-1 text-xs text-white/30">{label}</p>
+      <p className="mb-1 text-xs text-muted-foreground">{label}</p>
       <div className="flex items-center gap-2">
         {icon}
-        {badgeClass ? <span className={`rounded-full border px-2 py-1 text-xs capitalize ${badgeClass}`}>{value}</span> : <p className="text-sm font-medium text-white">{value}</p>}
+        {badgeClass ? <span className={`rounded-full border px-2 py-1 text-xs capitalize ${badgeClass}`}>{value}</span> : <p className="text-sm font-medium text-foreground">{value}</p>}
       </div>
     </div>
   );
 }
 
-const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white focus:border-next-pink/50 focus:outline-none";
+const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none placeholder:text-muted-foreground";

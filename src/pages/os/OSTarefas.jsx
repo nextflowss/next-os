@@ -6,7 +6,7 @@ import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
 
 const STATUS_C = {
-  pendente: "bg-white/5 text-white/40 border-white/10",
+  pendente: "bg-muted text-muted-foreground border-border",
   em_andamento: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
   revisao: "bg-next-purple/10 text-next-purple border-next-purple/20",
   concluida: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -14,8 +14,8 @@ const STATUS_C = {
 };
 
 const PRIO_C = {
-  baixa: "text-white/30",
-  normal: "text-white/50",
+  baixa: "text-muted-foreground",
+  normal: "text-foreground/50",
   alta: "text-yellow-400",
   urgente: "text-red-400",
 };
@@ -81,7 +81,7 @@ export default function OSTarefas() {
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-3xl font-black">Tarefas</h1>
-          <p className="text-white/40 text-sm">Checklist operacional de cada ciclo</p>
+          <p className="text-muted-foreground text-sm">Checklist operacional de cada ciclo</p>
         </div>
         <button onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Nova tarefa
@@ -95,22 +95,22 @@ export default function OSTarefas() {
           { label: "Atrasadas", value: stats.atrasadas },
         ].map((card) => (
           <div key={card.label} className="bg-card border border-border rounded-2xl p-4">
-            <p className="text-white/40 text-xs mb-1">{card.label}</p>
-            <p className="text-2xl font-black text-white">{card.value}</p>
+            <p className="text-muted-foreground text-xs mb-1">{card.label}</p>
+            <p className="text-2xl font-black text-foreground">{card.value}</p>
           </div>
         ))}
       </div>
 
       <div className="flex flex-col xl:flex-row gap-3 mb-6">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-white text-sm placeholder-white/30 focus:outline-none focus:border-next-pink/50" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
-        <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-white text-sm min-w-60">
+        <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm min-w-60">
           <option value="todos">Todos os ciclos</option>
           {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
         </select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-white text-sm min-w-52">
+        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm min-w-52">
           <option value="todos">Todos os status</option>
           <option value="pendentes">Pendentes</option>
           <option value="concluidas">Concluídas</option>
@@ -119,9 +119,9 @@ export default function OSTarefas() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-white/10 border-t-next-pink rounded-full animate-spin" /></div>
+        <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" /></div>
       ) : filtered.length === 0 ? (
-        <div className="bg-card border border-border rounded-2xl p-10 text-center text-white/30">Nenhuma tarefa encontrada.</div>
+        <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhuma tarefa encontrada.</div>
       ) : (
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           {filtered.map((tarefa) => {
@@ -129,20 +129,20 @@ export default function OSTarefas() {
             const ciclo = getCiclo(tarefa.ciclo_mensal_id);
             const atrasada = !tarefa.concluida && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
             return (
-              <div key={tarefa.id} className={`px-4 py-4 border-b border-white/5 last:border-0 hover:bg-white/[0.02] transition-colors ${atrasada ? "border-l-2 border-l-red-400" : ""}`}>
+              <div key={tarefa.id} className={`px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "border-l-2 border-l-red-400" : ""}`}>
                 <div className="flex items-start gap-3">
-                  <button onClick={() => toggleConcluida(tarefa)} className="mt-1 flex-shrink-0 text-white/30 hover:text-next-pink transition-colors">
+                  <button onClick={() => toggleConcluida(tarefa)} className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors">
                     {tarefa.concluida ? <CheckSquare className="w-5 h-5 text-green-400" /> : <Square className="w-5 h-5" />}
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <p className={`text-sm font-medium ${tarefa.concluida ? "line-through text-white/30" : "text-white"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                      <p className={`text-sm font-medium ${tarefa.concluida ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-xs font-bold uppercase ${PRIO_C[tarefa.prioridade] || "text-white/40"}`}>{tarefa.prioridade || "normal"}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[tarefa.status] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[tarefa.status || "pendente"] || (tarefa.status || "pendente").replaceAll("_", " ")}</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-white/35">
+                    <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
                       <span>{cliente?.nome || "Sem cliente"}</span>
                       <span>{ciclo?.nome_ciclo || "Sem ciclo"}</span>
                       {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
@@ -152,7 +152,7 @@ export default function OSTarefas() {
                     </div>
                     {(tarefa.checklist || tarefa.link_arquivo) && (
                       <div className="mt-2 space-y-1">
-                        {tarefa.checklist && <p className="text-xs text-white/40">Checklist: {tarefa.checklist}</p>}
+                        {tarefa.checklist && <p className="text-xs text-muted-foreground">Checklist: {tarefa.checklist}</p>}
                         {tarefa.link_arquivo && (
                           <a href={tarefa.link_arquivo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-next-cyan hover:text-white transition-colors">
                             <LinkIcon className="w-3 h-3" /> Abrir arquivo
@@ -161,7 +161,7 @@ export default function OSTarefas() {
                       </div>
                     )}
                   </div>
-                  <button onClick={() => setModal(tarefa)} className="text-white/30 hover:text-white text-xs">Editar</button>
+                  <button onClick={() => setModal(tarefa)} className="text-foreground/40 hover:text-foreground text-xs">Editar</button>
                 </div>
               </div>
             );
@@ -217,8 +217,8 @@ function TarefaModal({ tarefa, clientes, ciclos, onClose, onSave }) {
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-black">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
-          <button onClick={onClose}><X className="w-5 h-5 text-white/40" /></button>
+          <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
+          <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -283,7 +283,7 @@ function TarefaModal({ tarefa, clientes, ciclos, onClose, onSave }) {
             {form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Excluir tarefa</button>}
           </div>
           <div className="flex gap-3">
-            <button onClick={onClose} className="bg-secondary border border-border text-white/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
+            <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
             <button onClick={handleSave} disabled={saving || !form.titulo} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
               {saving ? "Salvando..." : "Salvar tarefa"}
             </button>
@@ -297,10 +297,10 @@ function TarefaModal({ tarefa, clientes, ciclos, onClose, onSave }) {
 function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="text-white/40 text-xs uppercase tracking-widest block mb-1">{label}</span>
+      <span className="text-muted-foreground text-xs uppercase tracking-widest block mb-1">{label}</span>
       {children}
     </label>
   );
 }
 
-const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-next-pink/50";
+const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50 placeholder:text-muted-foreground";

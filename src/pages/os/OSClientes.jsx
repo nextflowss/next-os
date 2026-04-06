@@ -9,7 +9,7 @@ const STATUS_COLORS = {
     lead: "bg-next-pink/10 text-next-pink border-next-pink/20",
     ativo: "bg-green-500/10 text-green-400 border-green-500/20",
     pausado: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
-    encerrado: "bg-white/5 text-white/30 border-white/10",
+    encerrado: "bg-muted text-muted-foreground border-border",
 };
 const VIEW_PRESETS = [
     { id: "todos", label: "Todos" },
@@ -61,8 +61,8 @@ export default function OSClientes() {
     return (<div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-white">Leads / Clientes</h1>
-          <p className="text-sm text-white/40">CRM operacional do Next OS</p>
+          <h1 className="text-3xl font-black text-foreground">Leads / Clientes</h1>
+          <p className="text-sm text-muted-foreground">CRM operacional do Next OS</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -85,18 +85,18 @@ export default function OSClientes() {
             { label: "Pausados", value: stats.pausados },
             { label: "Encerrados", value: stats.encerrados },
         ].map((card) => (<div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-white/40">{card.label}</p>
-            <p className="text-2xl font-black text-white">{card.value}</p>
+            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
+            <p className="text-2xl font-black text-foreground">{card.value}</p>
           </div>))}
       </div>
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30"/>
-          <input type="text" placeholder="Buscar por nome, e-mail, telefone ou cidade..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-white/30 focus:border-next-pink/50 focus:outline-none"/>
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
+          <input type="text" placeholder="Buscar por nome, e-mail, telefone ou cidade..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
         </div>
 
-        <select value={view} onChange={(event) => setView(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-white">
+        <select value={view} onChange={(event) => setView(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
           {VIEW_PRESETS.map((preset) => (<option key={preset.id} value={preset.id}>
               {preset.label}
             </option>))}
@@ -104,7 +104,7 @@ export default function OSClientes() {
       </div>
 
       <div className="mb-6 flex flex-wrap gap-2">
-        {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-white/40 hover:text-white"}`}>
+        {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground/50 hover:text-foreground"}`}>
             {preset.label}
           </button>))}
       </div>
@@ -113,8 +113,8 @@ export default function OSClientes() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px]">
               <thead>
-                <tr className="border-b border-white/5">
-                  {["Nome", "Documento", "Contato", "Endereço", "Status", "Origem", "Contratos", ""].map((header) => (<th key={header} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-white/30">
+                <tr className="border-b border-border">
+                  {["Nome", "Documento", "Contato", "Endereço", "Status", "Origem", "Contratos", ""].map((header) => (<th key={header} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">
                       {header}
                     </th>))}
                 </tr>
@@ -124,30 +124,30 @@ export default function OSClientes() {
                 const documento = cliente.tipo_pessoa === "pj" ? cliente.cnpj : cliente.cpf;
                 const endereco = [cliente.cidade, cliente.estado].filter(Boolean).join("/");
                 const origemLabel = CLIENT_ORIGIN_OPTIONS.find((item) => item.value === cliente.origem)?.label || cliente.origem || "—";
-                return (<motion.tr key={cliente.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.02 }} className="border-b border-white/5 transition-colors last:border-0 hover:bg-white/[0.02]">
+                return (<motion.tr key={cliente.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: index * 0.02 }} className="border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-next-pink/15 text-xs font-bold text-next-pink">
                             {cliente.nome?.charAt(0)}
                           </div>
                           <div>
-                            <p className="flex items-center gap-1 text-sm font-medium text-white">
+                            <p className="flex items-center gap-1 text-sm font-medium text-foreground">
                               {cliente.nome}
                               {cliente.duplicidade_sinalizada ? <AlertTriangle className="h-3 w-3 text-yellow-400" title="Possível duplicidade"/> : null}
                             </p>
-                            <p className="text-xs text-white/30">{cliente.tipo_pessoa === "pj" ? cliente.nome_fantasia || "Pessoa Jurídica" : "Pessoa Física"}</p>
+                            <p className="text-xs text-muted-foreground">{cliente.tipo_pessoa === "pj" ? cliente.nome_fantasia || "Pessoa Jurídica" : "Pessoa Física"}</p>
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-white/50">{documento || "—"}</td>
+                      <td className="px-4 py-3 text-xs text-foreground/50">{documento || "—"}</td>
 
                       <td className="px-4 py-3">
-                        <p className="text-xs text-white/60">{cliente.email || "—"}</p>
-                        <p className="text-xs text-white/40">{cliente.telefone_whatsapp || "—"}</p>
+                        <p className="text-xs text-foreground/60">{cliente.email || "—"}</p>
+                        <p className="text-xs text-muted-foreground">{cliente.telefone_whatsapp || "—"}</p>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-white/40">{endereco || "—"}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{endereco || "—"}</td>
 
                       <td className="px-4 py-3">
                         <span className={`rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${STATUS_COLORS[cliente.status || "lead"] || ""}`}>
@@ -155,12 +155,12 @@ export default function OSClientes() {
                         </span>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-white/30">{origemLabel}</td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{origemLabel}</td>
 
-                      <td className="px-4 py-3 text-xs text-white/40">{getContractCount(cliente.id)}</td>
+                      <td className="px-4 py-3 text-xs text-foreground/50">{getContractCount(cliente.id)}</td>
 
                       <td className="px-4 py-3">
-                        <button type="button" onClick={() => handleEdit(cliente)} className="text-xs text-white/30 transition-colors hover:text-white">
+                        <button type="button" onClick={() => handleEdit(cliente)} className="text-xs text-foreground/40 transition-colors hover:text-foreground">
                           Editar
                         </button>
                       </td>

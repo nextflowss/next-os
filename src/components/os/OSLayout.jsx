@@ -88,7 +88,7 @@ export default function OSLayout() {
             </div>
           </div>
         ) : null}
-        <div className="mb-3">
+        <div className="flex justify-center mb-3">
           <ThemeToggle compact />
         </div>
         <button

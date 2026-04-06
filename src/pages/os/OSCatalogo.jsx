@@ -42,12 +42,12 @@ export default function OSCatalogo() {
     return (<div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-black text-white">Catálogo</h1>
-          <p className="text-sm text-white/40">Produtos, planos e ofertas do Next OS</p>
+          <h1 className="text-3xl font-black text-foreground">Catálogo</h1>
+          <p className="text-sm text-muted-foreground">Produtos, planos e ofertas do Next OS</p>
         </div>
 
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/70 transition-colors hover:text-white" disabled={isFetching}>
+          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/70 transition-colors hover:text-foreground" disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/> Atualizar
           </button>
           <button type="button" onClick={() => void seedCatalog.mutateAsync()} className="flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20" disabled={seedCatalog.isPending}>
@@ -66,17 +66,17 @@ export default function OSCatalogo() {
             { label: "Ativos", value: stats.ativos },
             { label: "Em uso em contratos", value: stats.emUso },
         ].map((card) => (<div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-white/40">{card.label}</p>
-            <p className="text-2xl font-black text-white">{card.value}</p>
+            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
+            <p className="text-2xl font-black text-foreground">{card.value}</p>
           </div>))}
       </div>
 
       <div className="mb-6 flex flex-col gap-3 xl:flex-row">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30"/>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, slug ou resumo..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-white/30 focus:border-next-pink/50 focus:outline-none"/>
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, slug ou resumo..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
         </div>
-        <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-white">
+        <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
           {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Todas as linhas" : line}</option>)}
         </select>
       </div>
@@ -84,44 +84,44 @@ export default function OSCatalogo() {
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sortedItems.map((item) => {
                 const isToggling = toggleVisibility.isPending && toggleVisibility.variables?.id === item.id;
-                return (<div key={item.id} className="rounded-2xl border border-border bg-card p-5 transition-all hover:border-white/20">
+                return (<div key={item.id} className="rounded-2xl border border-border bg-card p-5 transition-all hover:border-foreground/20">
                 <div className="mb-3 flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h3 className="mb-1 truncate font-bold text-white">{item.nome_produto}</h3>
+                    <h3 className="mb-1 truncate font-bold text-foreground">{item.nome_produto}</h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-next-cyan">
                       {item.linha ? <span>{item.linha}</span> : null}
                       {item.slug ? <span>• {item.slug}</span> : null}
                     </div>
                   </div>
 
-                  <button type="button" onClick={() => void toggleVisibility.mutateAsync(item)} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-white/30 hover:text-white"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
+                  <button type="button" onClick={() => void toggleVisibility.mutateAsync(item)} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
                     {item.visivel_no_site ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4"/>}
                   </button>
                 </div>
 
-                <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-white/40">{item.resumo_comercial}</p>
+                <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{item.resumo_comercial}</p>
 
-                <div className="mb-3 grid grid-cols-2 gap-2 text-xs text-white/40">
+                <div className="mb-3 grid grid-cols-2 gap-2 text-xs text-foreground/50">
                   <div className="rounded-xl border border-border bg-secondary p-3">
-                    <p className="mb-1 text-white/30">Preço</p>
-                    <p className="font-medium text-white">{item.faixa_preco_publica || formatCurrencyBRL(item.preco ?? 0)}</p>
+                    <p className="mb-1 text-muted-foreground">Preço</p>
+                    <p className="font-medium text-foreground">{item.faixa_preco_publica || formatCurrencyBRL(item.preco ?? 0)}</p>
                   </div>
                   <div className="rounded-xl border border-border bg-secondary p-3">
-                    <p className="mb-1 text-white/30">Entrega</p>
-                    <p className="line-clamp-2 text-white">{item.entrega_padrao || "—"}</p>
+                    <p className="mb-1 text-muted-foreground">Entrega</p>
+                    <p className="line-clamp-2 text-foreground">{item.entrega_padrao || "—"}</p>
                   </div>
                 </div>
 
                 <div className="mb-4 flex flex-wrap gap-2 text-xs">
-                  <span className={`rounded-full border px-2 py-0.5 capitalize ${item.status === "ativo" ? "border-green-400/20 bg-green-400/10 text-green-400" : "border-white/10 text-white/30"}`}>{item.status}</span>
+                  <span className={`rounded-full border px-2 py-0.5 capitalize ${item.status === "ativo" ? "border-green-400/20 bg-green-400/10 text-green-400" : "border-border text-muted-foreground"}`}>{item.status}</span>
                   {item.tem_trafego ? <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">Tráfego</span> : null}
                   {item.tem_relatorio ? <span className="rounded-full border border-next-purple/20 bg-next-purple/10 px-2 py-0.5 text-next-purple">Relatório</span> : null}
                   {item.tem_check_semanal ? <span className="rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2 py-0.5 text-yellow-400">Check semanal</span> : null}
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <div className="text-xs text-white/30">Vídeos {item.qtd_videos || 0} • Artes IA {item.qtd_artes_ia || 0}</div>
-                  <button type="button" onClick={() => handleEdit(item)} className="text-xs text-white/30 transition-colors hover:text-white">Editar</button>
+                  <div className="text-xs text-muted-foreground">Vídeos {item.qtd_videos || 0} • Artes IA {item.qtd_artes_ia || 0}</div>
+                  <button type="button" onClick={() => handleEdit(item)} className="text-xs text-foreground/40 transition-colors hover:text-foreground">Editar</button>
                 </div>
               </div>);
             })}
