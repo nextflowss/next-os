@@ -6,10 +6,10 @@ import { WORKS } from "../data/worksData";
 
 export default function Trabalhos() {
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="force-dark-surface min-h-screen" style={{ backgroundColor: 'black', color: 'white' }}>
 
       {/* Header */}
-      <section className="pt-32 pb-16 px-6 sm:px-10 max-w-5xl mx-auto">
+      <section className="pt-20 pb-16 px-6 sm:px-10 max-w-5xl mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 36 }}
           animate={{ opacity: 1, y: 0 }}

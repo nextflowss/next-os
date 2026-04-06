@@ -10,7 +10,7 @@ export default function EntrarOS() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-4 relative overflow-hidden">
+    <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-next-pink/8 rounded-full blur-3xl" />
         <div className="absolute bottom-1/3 right-1/4 w-[300px] h-[200px] bg-next-cyan/6 rounded-full blur-3xl" />

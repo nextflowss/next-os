@@ -15,7 +15,7 @@ export default function ThemeToggle({ fixed = false }) {
         type="button"
         onClick={() => setTheme("light")}
         className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
-          !isDark ? "bg-next-pink text-white" : "text-white/50 hover:text-white"
+          !isDark ? "bg-next-pink text-white" : "text-foreground/50 hover:text-foreground"
         }`}
         aria-label="Ativar tema claro"
       >
@@ -25,7 +25,7 @@ export default function ThemeToggle({ fixed = false }) {
         type="button"
         onClick={() => setTheme("dark")}
         className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
-          isDark ? "bg-next-pink text-white" : "text-white/50 hover:text-white"
+          isDark ? "bg-next-pink text-white" : "text-foreground/50 hover:text-foreground"
         }`}
         aria-label="Ativar tema escuro"
       >

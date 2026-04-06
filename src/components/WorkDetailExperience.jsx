@@ -44,7 +44,7 @@ export default function WorkDetailExperience({ work, onClose }) {
         key="panel"
         layoutId={`card-bg-${work.id}`}
         variants={typeof window !== "undefined" && window.innerWidth >= 768 ? panelDesktopVariants : panelVariants}
-        className="relative w-full md:max-w-xl md:w-full rounded-t-3xl md:rounded-3xl overflow-hidden flex flex-col"
+        className="force-dark-surface relative w-full md:max-w-xl md:w-full rounded-t-3xl md:rounded-3xl overflow-hidden flex flex-col"
         style={{ maxHeight: "92dvh", background: "#0a0a0a" }}
         onClick={e => e.stopPropagation()}
       >

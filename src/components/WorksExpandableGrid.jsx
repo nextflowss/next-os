@@ -9,7 +9,7 @@ function WorkThumb({ work, isActive, onClick }) {
     <motion.div
       layout
       onClick={onClick}
-      className={`relative group cursor-pointer rounded-2xl overflow-hidden aspect-video select-none transition-all duration-300 ${
+      className={`force-dark-surface relative group cursor-pointer rounded-2xl overflow-hidden aspect-video select-none transition-all duration-300 ${
         isActive ? "ring-2 ring-next-pink ring-offset-2 ring-offset-black" : "hover:scale-[1.02]"
       }`}
       whileHover={{ y: -2 }}
@@ -76,7 +76,7 @@ function ExpandedPanel({ work, onClose }) {
       className="col-span-full overflow-hidden"
       style={{ gridColumn: "1 / -1" }}
     >
-      <div className="relative bg-[#0a0a0a] border border-white/[0.08] rounded-2xl overflow-hidden mx-0 my-2">
+      <div className="force-dark-surface relative bg-[#0a0a0a] border border-white/[0.08] rounded-2xl overflow-hidden mx-0 my-2">
         {/* Close button */}
         <button
           onClick={onClose}

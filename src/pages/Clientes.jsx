@@ -55,10 +55,10 @@ export default function Clientes() {
   const [activeIdx, setActiveIdx] = useState(null);
 
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="force-dark-surface min-h-screen" style={{ backgroundColor: 'black', color: 'white' }}>
 
       {/* Hero */}
-      <section className="pt-32 pb-12 px-6 sm:px-10 relative overflow-hidden">
+      <section className="pt-20 pb-12 px-6 sm:px-10 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-next-cyan/5 to-transparent pointer-events-none" />
         <div className="max-w-5xl mx-auto relative">
           <motion.div

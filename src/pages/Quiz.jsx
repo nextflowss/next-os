@@ -123,9 +123,8 @@ export default function Quiz() {
 
   if (!started) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden">
+      <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
         <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-next-pink/10 rounded-full blur-3xl" />
         </div>
         <motion.div
           initial={{ opacity: 0, y: 40 }}
@@ -156,8 +155,8 @@ export default function Quiz() {
 
   if (done) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-next-pink/8 rounded-full blur-[80px] pointer-events-none" />
+      <div className="force-dark-surface min-h-screen flex flex-col items-center justify-center px-4 py-20 relative overflow-hidden" style={{ backgroundColor: 'black', color: 'white' }}>
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-next-pink/8 rounded-full blur-3xl pointer-events-none" />
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -191,7 +190,7 @@ export default function Quiz() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center px-4 pt-12 pb-20">
+  <div className="force-dark-surface min-h-screen flex flex-col items-center px-4 pt-8 pb-20" style={{ backgroundColor: 'black', color: 'white' }}>
       {/* Top bar */}
       <div className="w-full max-w-xl mb-10">
         <div className="flex items-center justify-between mb-4">

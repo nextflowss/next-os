@@ -19,7 +19,7 @@ function FeaturedWorkCard({ work, onClick }) {
       <div className={`absolute -inset-px rounded-3xl bg-gradient-to-br ${work.cor} opacity-60 blur-xl pointer-events-none`} />
 
       {/* Card body */}
-      <div className="relative h-full w-full rounded-3xl overflow-hidden border border-white/10 group-hover:border-white/20 transition-colors duration-500">
+      <div className="force-dark-surface relative h-full w-full rounded-3xl overflow-hidden border border-white/10 group-hover:border-white/20 transition-colors duration-500">
         {/* Cover image */}
         <img
           src={work.capa}
@@ -90,7 +90,7 @@ function SecondaryWorkCard({ work, onClick, side }) {
       animate={{ opacity: 0.38, scale: 0.9, filter: "blur(2.5px) brightness(0.52)" }}
       transition={{ type: "spring", stiffness: 200, damping: 30 }}
     >
-      <div className="relative h-full w-full rounded-2xl overflow-hidden border border-white/[0.06] group-hover:border-white/15 transition-colors duration-300">
+      <div className="force-dark-surface relative h-full w-full rounded-2xl overflow-hidden border border-white/[0.06] group-hover:border-white/15 transition-colors duration-300">
         <img
           src={work.capa}
           alt={work.nome_do_trabalho}

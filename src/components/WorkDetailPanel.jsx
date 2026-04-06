@@ -19,7 +19,7 @@ export default function WorkDetailPanel({ work, onClose }) {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 60, opacity: 0, scale: 0.97 }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
-        className="relative w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl overflow-hidden flex flex-col border border-white/[0.08]"
+        className="force-dark-surface relative w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl overflow-hidden flex flex-col border border-white/[0.08]"
         style={{ maxHeight: "92dvh", background: "#080808" }}
         onClick={e => e.stopPropagation()}
       >

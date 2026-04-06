@@ -95,57 +95,33 @@
 }
 
 @layer utilities {
+  /* ── Light mode: page background override ───────────────────────────── */
   .light [class~="bg-black"] {
     background-color: hsl(var(--background)) !important;
   }
 
-  .light [class*="bg-black/"] {
-    background-color: hsl(var(--background) / 0.92) !important;
-  }
-
+  /* ── Light mode: root text override ─────────────────────────────────── */
   .light [class~="text-white"] {
     color: hsl(var(--foreground)) !important;
   }
 
-  .light [class*="text-white/10"] { color: hsl(var(--foreground) / 0.35) !important; }
-  .light [class*="text-white/15"] { color: hsl(var(--foreground) / 0.4) !important; }
-  .light [class*="text-white/20"] { color: hsl(var(--foreground) / 0.45) !important; }
-  .light [class*="text-white/25"] { color: hsl(var(--foreground) / 0.5) !important; }
-  .light [class*="text-white/30"] { color: hsl(var(--foreground) / 0.55) !important; }
-  .light [class*="text-white/35"] { color: hsl(var(--foreground) / 0.6) !important; }
-  .light [class*="text-white/40"] { color: hsl(var(--foreground) / 0.65) !important; }
-  .light [class*="text-white/45"] { color: hsl(var(--foreground) / 0.7) !important; }
-  .light [class*="text-white/50"] { color: hsl(var(--foreground) / 0.75) !important; }
-  .light [class*="text-white/55"] { color: hsl(var(--foreground) / 0.8) !important; }
-  .light [class*="text-white/60"] { color: hsl(var(--foreground) / 0.82) !important; }
-  .light [class*="text-white/70"] { color: hsl(var(--foreground) / 0.85) !important; }
-  .light [class*="text-white/80"] { color: hsl(var(--foreground) / 0.9) !important; }
-  .light [class*="text-white/90"] { color: hsl(var(--foreground) / 0.95) !important; }
-
-  .light [class*="border-white/"] {
-    border-color: hsl(var(--foreground) / 0.12) !important;
+  /* ── Force-dark-surface: preserves dark palette in overlays/cards ──── */
+  .light .force-dark-surface [class~="bg-black"],
+  .light [class~="bg-black"].force-dark-surface {
+    background-color: black !important;
+  }
+  .light .force-dark-surface [class~="text-white"],
+  .light [class~="text-white"].force-dark-surface {
+    color: white !important;
   }
 
-  .light [class*="bg-white/"] {
-    background-color: hsl(var(--foreground) / 0.04) !important;
-  }
-
-  .light [class*="from-transparent to-white/20"] {
-    background-image: linear-gradient(to bottom, transparent, hsl(var(--foreground) / 0.2)) !important;
-  }
-
-  /* Botões coloridos: texto sempre branco no light */
-  .light .bg-next-pink,
-  .light [class*="bg-next-pink"],
-  .light .bg-green-500,
-  .light [class*="bg-green-500"] {
+  /* ── Primary buttons: always white text in light mode ─────────────── */
+  .light [class~="bg-next-pink"],
+  .light [class~="bg-green-500"] {
     color: #ffffff !important;
   }
-
-  .light .bg-next-pink svg,
-  .light [class*="bg-next-pink"] svg,
-  .light .bg-green-500 svg,
-  .light [class*="bg-green-500"] svg {
+  .light [class~="bg-next-pink"] svg,
+  .light [class~="bg-green-500"] svg {
     color: #ffffff !important;
   }
 }

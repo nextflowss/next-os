@@ -15,7 +15,7 @@ export default function WorkCard({ work, cardH = 360, mobile = false }) {
   return (
     <motion.div
       layoutId={`card-bg-${work.id}`}
-      className="relative rounded-3xl overflow-hidden group"
+      className="force-dark-surface relative rounded-3xl overflow-hidden group"
       style={{ height: cardH, width: "100%" }}
       whileHover={!mobile ? { scale: 1.025, y: -4 } : {}}
       transition={{ type: "spring", stiffness: 350, damping: 28 }}

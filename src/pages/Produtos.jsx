@@ -17,8 +17,7 @@ const CATALOG = {
       nao_inclui: ["Tráfego pago", "Relatórios de desempenho"],
       minimo: "Contrato mínimo 6 meses",
       destaque: false,
-      cor: "from-white/5 to-white/[0.02]",
-      acento: "text-white/60",
+      acento: "text-foreground/50",
     },
     {
       id: "growth-core",
@@ -32,7 +31,6 @@ const CATALOG = {
       nao_inclui: ["Tráfego pago", "Relatórios de desempenho"],
       minimo: "Contrato mínimo 6 meses",
       destaque: false,
-      cor: "from-next-cyan/8 to-white/[0.02]",
       acento: "text-next-cyan",
     },
     {
@@ -47,7 +45,6 @@ const CATALOG = {
       nao_inclui: ["Verba de anúncio (não inclusa no plano)"],
       minimo: "Contrato mínimo 6 meses",
       destaque: true,
-      cor: "from-next-pink/12 to-next-purple/5",
       acento: "text-next-pink",
     },
     {
@@ -62,7 +59,6 @@ const CATALOG = {
       nao_inclui: ["Verba de anúncio (não inclusa no plano)"],
       minimo: "Contrato mínimo 6 meses",
       destaque: false,
-      cor: "from-next-purple/12 to-next-pink/5",
       acento: "text-next-purple",
     },
   ],
@@ -80,8 +76,7 @@ const CATALOG = {
       aprovacao: "Entrega em 15 dias úteis",
       garantia: "30 dias de suporte técnico",
       destaque: false,
-      cor: "from-white/5 to-white/[0.02]",
-      acento: "text-white/60",
+      acento: "text-foreground/50",
     },
     {
       id: "setup-essentials",
@@ -96,7 +91,6 @@ const CATALOG = {
       aprovacao: "Entrega em 21 dias úteis",
       garantia: "60 dias de suporte técnico",
       destaque: true,
-      cor: "from-next-cyan/8 to-white/[0.02]",
       acento: "text-next-cyan",
     },
     {
@@ -112,7 +106,6 @@ const CATALOG = {
       aprovacao: "Entrega em 25 dias úteis",
       garantia: "90 dias de suporte técnico",
       destaque: false,
-      cor: "from-next-pink/10 to-next-purple/5",
       acento: "text-next-pink",
     },
     {
@@ -128,7 +121,6 @@ const CATALOG = {
       aprovacao: "Entrega em 35 dias úteis",
       garantia: "120 dias de suporte técnico",
       destaque: false,
-      cor: "from-next-purple/10 to-next-cyan/5",
       acento: "text-next-purple",
     },
   ],
@@ -145,7 +137,6 @@ const CATALOG = {
       ajustes: "1 rodada de ajuste por peça",
       aprovacao: "Sob demanda — sem vínculo mensal",
       destaque: false,
-      cor: "from-next-pink/10 to-white/[0.02]",
       acento: "text-next-pink",
     },
     {
@@ -160,7 +151,6 @@ const CATALOG = {
       ajustes: "1 rodada de ajuste",
       aprovacao: "Sob demanda — agendamento prévio obrigatório",
       destaque: true,
-      cor: "from-next-cyan/10 to-next-purple/5",
       acento: "text-next-cyan",
     },
     {
@@ -175,7 +165,6 @@ const CATALOG = {
       ajustes: "Edição inclusa — sem rodadas extras",
       aprovacao: "Sujeito a condições climáticas e autorização de voo",
       destaque: false,
-      cor: "from-next-cyan/8 to-next-pink/5",
       acento: "text-next-cyan",
     },
   ],
@@ -187,14 +176,14 @@ const TABS = [
   { key: "onedemand", label: "One-Demand", desc: "Sob demanda" },
 ];
 
-function ProductCard({ product, onSelect, tab }) {
+function ProductCard({ product, onSelect }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      className={`relative group cursor-pointer bg-gradient-to-br ${product.cor} border rounded-3xl p-7 transition-all hover:scale-[1.02] hover:shadow-2xl flex flex-col h-full ${
-        product.destaque ? "border-next-pink/40 hover:border-next-pink/60" : "border-white/[0.08] hover:border-white/20"
+      className={`relative group cursor-pointer bg-card border rounded-3xl p-7 transition-all hover:scale-[1.02] hover:shadow-2xl flex flex-col h-full ${
+        product.destaque ? "border-next-pink/40 hover:border-next-pink/60" : "border-border hover:border-foreground/20"
       }`}
       onClick={() => onSelect(product)}
     >
@@ -212,18 +201,18 @@ function ProductCard({ product, onSelect, tab }) {
           {product.nome}
         </h3>
         {product.preco_visible ? (
-          <p className="text-2xl font-black text-white">{product.preco}</p>
+          <p className="text-2xl font-black text-foreground">{product.preco}</p>
         ) : (
-          <p className="text-white/40 text-sm font-medium">Atendimento especializado</p>
+          <p className="text-muted-foreground text-sm font-medium">Atendimento especializado</p>
         )}
       </div>
 
-      <p className="text-white/45 text-sm leading-relaxed flex-1">{product.resumo}</p>
+      <p className="text-foreground/55 text-sm leading-relaxed flex-1">{product.resumo}</p>
 
       <div className="flex items-center justify-between mt-5">
-        <span className="text-white/25 text-xs">{product.entrega?.split("+")[0]?.trim()}</span>
-        <div className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] group-hover:bg-next-pink/15 group-hover:border-next-pink/30 flex items-center justify-center transition-all">
-          <ChevronRight className="w-4 h-4 text-white/40 group-hover:text-next-pink transition-colors" />
+        <span className="text-muted-foreground text-xs">{product.entrega?.split("+")[0]?.trim()}</span>
+        <div className="w-8 h-8 rounded-full bg-foreground/[0.06] border border-border group-hover:bg-next-pink/15 group-hover:border-next-pink/30 flex items-center justify-center transition-all">
+          <ChevronRight className="w-4 h-4 text-foreground/40 group-hover:text-next-pink transition-colors" />
         </div>
       </div>
     </motion.div>
@@ -246,12 +235,12 @@ function ProductModal({ product, onClose }) {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 40, opacity: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="relative w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl border border-white/[0.08] overflow-hidden flex flex-col"
+        className="force-dark-surface relative w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl border border-white/[0.08] overflow-hidden flex flex-col"
         style={{ maxHeight: "92dvh", background: "#080808" }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className={`relative flex-shrink-0 p-8 pb-6 bg-gradient-to-br ${product.cor}`}>
+        <div className="relative flex-shrink-0 p-8 pb-6 bg-gradient-to-br from-next-pink/10 to-transparent">
           <button
             onClick={onClose}
             className="absolute top-5 right-5 w-9 h-9 rounded-2xl bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/50 hover:text-white transition-colors"
@@ -271,13 +260,11 @@ function ProductModal({ product, onClose }) {
         <div className="flex-1 overflow-y-auto p-7 space-y-6" style={{ scrollbarWidth: "none" }}>
           <p className="text-white/55 text-sm leading-relaxed">{product.resumo}</p>
 
-          {/* Entrega */}
           <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-4">
             <p className="text-white/25 text-[10px] uppercase tracking-widest mb-2">Entrega padrão</p>
             <p className="text-white font-semibold text-sm">{product.entrega}</p>
           </div>
 
-          {/* Inclui */}
           {product.inclui?.length > 0 && (
             <div>
               <p className="text-white/25 text-[10px] uppercase tracking-widest mb-3">Inclui</p>
@@ -292,7 +279,6 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
-          {/* Não inclui */}
           {product.nao_inclui?.length > 0 && (
             <div>
               <p className="text-white/25 text-[10px] uppercase tracking-widest mb-3">Não inclui</p>
@@ -307,7 +293,6 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
-          {/* Detalhes */}
           <div className="grid grid-cols-2 gap-3">
             {product.ajustes && (
               <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-4">
@@ -388,13 +373,13 @@ export default function Produtos() {
   const [selected, setSelected] = useState(null);
 
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="bg-background text-foreground min-h-screen">
       <AnimatePresence>
         {selected && <ProductModal product={selected} onClose={() => setSelected(null)} />}
       </AnimatePresence>
 
       {/* Hero */}
-      <section className="pt-32 pb-16 px-6 sm:px-10 relative overflow-hidden">
+      <section className="pt-20 pb-16 px-6 sm:px-10 relative overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-next-pink/8 rounded-full blur-[100px] pointer-events-none" />
         <div className="max-w-5xl mx-auto relative">
           <motion.div initial={{ opacity: 0, y: 36 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
@@ -408,7 +393,7 @@ export default function Produtos() {
                 cada objetivo.
               </span>
             </h1>
-            <p className="text-white/40 text-lg max-w-xl leading-relaxed">
+            <p className="text-foreground/55 text-lg max-w-xl leading-relaxed">
               Recorrência, projetos ou produção sob demanda — cada solução é pensada para gerar resultado real e mensurável.
             </p>
           </motion.div>
@@ -427,12 +412,12 @@ export default function Produtos() {
                 onClick={() => setActiveTab(tab.key)}
                 className={`flex-shrink-0 flex flex-col items-start gap-0.5 px-6 py-4 rounded-2xl border transition-all ${
                   activeTab === tab.key
-                    ? "border-next-pink/40 bg-next-pink/10 text-white"
-                    : "border-white/[0.07] bg-white/[0.02] text-white/40 hover:text-white/70 hover:border-white/15"
+                    ? "border-next-pink/40 bg-next-pink/10 text-foreground"
+                    : "border-border bg-card/50 text-foreground/45 hover:text-foreground/70 hover:border-foreground/20"
                 }`}
               >
                 <span className="font-bold text-sm">{tab.label}</span>
-                <span className={`text-[10px] ${activeTab === tab.key ? "text-next-pink" : "text-white/25"}`}>{tab.desc}</span>
+                <span className={`text-[10px] ${activeTab === tab.key ? "text-next-pink" : "text-muted-foreground"}`}>{tab.desc}</span>
               </button>
             ))}
           </div>
@@ -449,26 +434,26 @@ export default function Produtos() {
               {activeTab === "recorrencia" && (
                 <div className="mb-8 p-5 rounded-2xl bg-next-pink/[0.05] border border-next-pink/15">
                   <p className="text-next-pink text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha Assinatura</p>
-                  <p className="text-white/55 text-sm leading-relaxed">Contratos mensais para gestão contínua de presença digital. Todos os planos exibem o valor mensal — sem surpresas.</p>
+                  <p className="text-foreground/60 text-sm leading-relaxed">Contratos mensais para gestão contínua de presença digital. Todos os planos exibem o valor mensal — sem surpresas.</p>
                 </div>
               )}
               {activeTab === "projetos" && (
                 <div className="mb-8 p-5 rounded-2xl bg-next-cyan/[0.05] border border-next-cyan/15">
                   <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha Projetos</p>
-                  <p className="text-white/55 text-sm leading-relaxed">Projetos com escopo fechado, prazo definido e entrega completa. Atendimento especializado — valores sob diagnóstico.</p>
+                  <p className="text-foreground/60 text-sm leading-relaxed">Projetos com escopo fechado, prazo definido e entrega completa. Atendimento especializado — valores sob diagnóstico.</p>
                 </div>
               )}
               {activeTab === "onedemand" && (
                 <div className="mb-8 p-5 rounded-2xl bg-next-purple/[0.05] border border-next-purple/15">
                   <p className="text-next-purple text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha One-Demand</p>
-                  <p className="text-white/55 text-sm leading-relaxed">Produções sob demanda sem vínculo mensal. Ideal para campanhas, eventos e necessidades específicas. Solicite um orçamento.</p>
+                  <p className="text-foreground/60 text-sm leading-relaxed">Produções sob demanda sem vínculo mensal. Ideal para campanhas, eventos e necessidades específicas. Solicite um orçamento.</p>
                 </div>
               )}
 
               {/* Cards grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-stretch">
                 {CATALOG[activeTab].map((product) => (
-                  <ProductCard key={product.id} product={product} onSelect={setSelected} tab={activeTab} />
+                  <ProductCard key={product.id} product={product} onSelect={setSelected} />
                 ))}
               </div>
             </motion.div>
@@ -481,7 +466,7 @@ export default function Produtos() {
             viewport={{ once: true }}
             className="mt-16 text-center"
           >
-            <p className="text-white/30 text-sm mb-5">Não sabe qual é o ideal para o seu momento?</p>
+            <p className="text-muted-foreground text-sm mb-5">Não sabe qual é o ideal para o seu momento?</p>
             <Link
               to="/quiz"
               className="inline-flex items-center gap-3 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-10 py-4 rounded-full transition-all hover:scale-105 shadow-xl shadow-next-pink/20"

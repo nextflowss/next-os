@@ -11,9 +11,9 @@ const values = [
 
 export default function Sobre() {
   return (
-    <div className="bg-black text-white min-h-screen">
+    <div className="bg-background text-foreground min-h-screen">
       {/* Hero */}
-      <section className="py-32 px-4 relative overflow-hidden">
+      <section className="py-16 px-4 relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-next-pink/10 to-transparent pointer-events-none" />
         <div className="max-w-5xl mx-auto relative">
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
@@ -24,7 +24,7 @@ export default function Sobre() {
                 fazer diferente.
               </span>
             </h1>
-            <p className="text-xl text-white/60 max-w-2xl leading-relaxed">
+            <p className="text-xl text-foreground/60 max-w-2xl leading-relaxed">
               A Next é uma agência de estratégia digital que acredita que crescimento de verdade exige mais do que presença online — exige posicionamento, consistência e inteligência.
             </p>
           </motion.div>
@@ -32,11 +32,11 @@ export default function Sobre() {
       </section>
 
       {/* História */}
-      <section className="py-20 px-4 border-t border-white/5">
+      <section className="py-20 px-4 border-t border-border">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
           <motion.div initial={{ opacity: 0, x: -40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}>
             <h2 className="text-3xl sm:text-4xl font-black mb-6">Nossa história</h2>
-            <div className="space-y-4 text-white/60 leading-relaxed">
+            <div className="space-y-4 text-foreground/60 leading-relaxed">
               <p>A Next surgiu da percepção de que a maioria das empresas investe em marketing sem estratégia. Criam conteúdo, impulsionam posts, mas não veem resultado real no faturamento.</p>
               <p>Fundamos a agência com uma missão clara: conectar estratégia de negócio com execução de marketing digital. Não somos apenas produtores de conteúdo — somos parceiros de crescimento.</p>
               <p>Nossa abordagem une tráfego pago, produção de conteúdo, posicionamento de marca e análise de dados para criar ecossistemas digitais que vendem e crescem.</p>
@@ -49,9 +49,9 @@ export default function Sobre() {
               { n: "200+", l: "projetos entregues" },
               { n: "100%", l: "foco em resultado" },
             ].map((item, i) => (
-              <div key={i} className="bg-white/[0.04] border border-white/8 rounded-2xl p-6 text-center">
+              <div key={i} className="bg-card border border-border rounded-2xl p-6 text-center">
                 <div className="text-3xl font-black bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">{item.n}</div>
-                <div className="text-white/40 text-sm mt-1">{item.l}</div>
+                <div className="text-muted-foreground text-sm mt-1">{item.l}</div>
               </div>
             ))}
           </motion.div>
@@ -59,7 +59,7 @@ export default function Sobre() {
       </section>
 
       {/* Valores */}
-      <section className="py-20 px-4 bg-white/[0.02]">
+      <section className="py-20 px-4 bg-muted/20">
         <div className="max-w-5xl mx-auto">
           <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-12">
             <p className="text-next-cyan text-xs font-bold tracking-widest uppercase mb-4">Como pensamos</p>
@@ -73,11 +73,11 @@ export default function Sobre() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
-                className="bg-white/[0.03] border border-white/8 rounded-2xl p-8 hover:border-next-pink/30 transition-all"
+                className="bg-card border border-border rounded-2xl p-8 hover:border-next-pink/30 transition-all"
               >
                 <div className="w-8 h-1 bg-next-pink rounded-full mb-4" />
                 <h3 className="text-xl font-bold mb-2">{v.title}</h3>
-                <p className="text-white/50 leading-relaxed">{v.desc}</p>
+                <p className="text-foreground/60 leading-relaxed">{v.desc}</p>
               </motion.div>
             ))}
           </div>
