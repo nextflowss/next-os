@@ -1,0 +1,99 @@
+{
+  "name": "PecaConteudo",
+  "type": "object",
+  "properties": {
+    "nome_peca": {
+      "type": "string",
+      "title": "Nome da Pe\u00e7a"
+    },
+    "canal": {
+      "type": "string",
+      "title": "Canal",
+      "enum": [
+        "Instagram",
+        "TikTok",
+        "YouTube",
+        "Facebook",
+        "LinkedIn",
+        "Reels",
+        "Stories",
+        "Feed",
+        "Outro"
+      ]
+    },
+    "ciclo_mensal_id": {
+      "type": "string",
+      "title": "Ciclo Mensal ID"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "legenda_pronta": {
+      "type": "string",
+      "title": "Legenda"
+    },
+    "link_do_arquivo": {
+      "type": "string",
+      "title": "Link do Arquivo"
+    },
+    "ordem_da_peca": {
+      "type": "number",
+      "title": "Ordem"
+    },
+    "prazo": {
+      "type": "string",
+      "format": "date",
+      "title": "Prazo"
+    },
+    "produto": {
+      "type": "string",
+      "title": "Produto"
+    },
+    "publicado": {
+      "type": "boolean",
+      "title": "Publicado",
+      "default": false
+    },
+    "responsavel": {
+      "type": "string",
+      "title": "Respons\u00e1vel"
+    },
+    "status_da_peca": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "briefing",
+        "roteiro",
+        "producao",
+        "revisao_interna",
+        "aguardando_aprovacao",
+        "aprovado",
+        "publicado",
+        "cancelado"
+      ],
+      "default": "briefing"
+    },
+    "tema_titulo": {
+      "type": "string",
+      "title": "Tema / T\u00edtulo"
+    },
+    "tipo_de_peca": {
+      "type": "string",
+      "title": "Tipo",
+      "enum": [
+        "video_curto",
+        "reels",
+        "carrossel",
+        "arte_estatica",
+        "stories",
+        "capa",
+        "thumbnail",
+        "outro"
+      ]
+    }
+  },
+  "required": [
+    "nome_peca"
+  ]
+}
