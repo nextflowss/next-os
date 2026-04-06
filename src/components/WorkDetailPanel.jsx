@@ -121,7 +121,7 @@ function Block({ label, accent, children }) {
   return (
     <div>
       <Label accent={accent}>{label}</Label>
-      <p className="text-white/55 text-sm leading-relaxed mt-2">{children}</p>
+      <p className="text-white/55 text-sm leading-relaxed mt-2" style={{ color: 'inherit' }}>{children}</p>
     </div>
   );
 }

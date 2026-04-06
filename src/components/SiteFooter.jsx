@@ -17,9 +17,7 @@ export default function SiteFooter() {
 
       <div className="relative mx-auto grid max-w-6xl grid-cols-1 gap-14 px-6 py-16 md:grid-cols-3 md:gap-10">
         <div className="flex flex-col items-start gap-5">
-          <div className="-ml-1">
-            <NextLogo size="xl" />
-          </div>
+          <NextLogo size="xl" />
           <p className="max-w-xs text-sm leading-relaxed text-foreground/50">
             Estratégia, tráfego e comunicação para marcas que querem crescer de verdade — e não apenas aparecer.
           </p>
