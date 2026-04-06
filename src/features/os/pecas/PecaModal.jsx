@@ -129,7 +129,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
             </FormField>
 
             <FormField label="Publicado" error={errors.publicado?.message}>
-              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-white/70">
+              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
                 <input type="checkbox" {...register("publicado")} className="accent-pink-500"/>
                 Marcar como publicado
               </label>
@@ -144,7 +144,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
             </div>
 
             <div className="flex gap-3">
-              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60" disabled={isBusy}>
+              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>
                 Cancelar
               </button>
 
@@ -157,16 +157,16 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
       </BaseModal>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="border-border bg-card text-white">
+        <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir peça?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/40">
+            <AlertDialogDescription className="text-muted-foreground">
               Essa ação removerá a peça do board editorial.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-white hover:bg-secondary/80">
+            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">

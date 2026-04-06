@@ -99,7 +99,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             <FormField label="Código do contrato" required error={errors.codigo_contrato?.message}>
               <div className="relative">
                 <input id="codigo_contrato" value={generatedCode || watch("codigo_contrato") || ""} disabled className={`${formControlClassName} pr-10`}/>
-                <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30"/>
+                <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
               </div>
             </FormField>
 
@@ -109,7 +109,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
             <FormField label="Cliente" required error={errors.cliente_id?.message} className="md:col-span-2">
               <SearchableSelect value={selectedClientId} onChange={(value) => setValue("cliente_id", value, { shouldDirty: true, shouldValidate: true })} options={clienteOptions} placeholder="Buscar cliente..." searchPlaceholder="Digite o nome do cliente..." emptyText="Nenhum cliente encontrado." disabled={clienteBloqueado}/>
-              {clienteBloqueado ? <p className="mt-1 text-xs text-white/30">Cliente bloqueado após a criação do contrato.</p> : null}
+              {clienteBloqueado ? <p className="mt-1 text-xs text-muted-foreground">Cliente bloqueado após a criação do contrato.</p> : null}
             </FormField>
 
             <FormField label="Plano / produto" required error={errors.produto_catalogo_id?.message} className="md:col-span-2">
@@ -149,7 +149,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             </FormField>
 
             <FormField label="Renovação automática" error={errors.renovacao?.message}>
-              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-white/70">
+              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
                 <input type="checkbox" {...register("renovacao")} className="accent-pink-500"/>
                 Renovação habilitada
               </label>
@@ -172,8 +172,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 <p className="text-sm font-semibold">Resumo do plano selecionado</p>
               </div>
 
-              <p className="text-sm text-white">{selectedProduct.nome_produto}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-white/40">
+              <p className="text-sm text-foreground">{selectedProduct.nome_produto}</p>
+              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                 {selectedProduct.resumo_comercial || selectedProduct.entrega_padrao || "Sem resumo cadastrado."}
               </p>
             </div>) : null}
@@ -186,7 +186,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             </div>
 
             <div className="flex gap-3">
-              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60" disabled={isBusy}>
+              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>
                 Cancelar
               </button>
 
@@ -199,15 +199,15 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       </BaseModal>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="border-border bg-card text-white">
+        <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir contrato?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/40">
+            <AlertDialogDescription className="text-muted-foreground">
               Essa ação não poderá ser desfeita. O contrato será removido do Next OS.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-white hover:bg-secondary/80">
+            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">

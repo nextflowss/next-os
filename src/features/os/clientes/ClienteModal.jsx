@@ -96,7 +96,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
             </div>
 
             <div className="rounded-2xl border border-border bg-secondary/50 p-4">
-              <p className="mb-3 text-sm font-semibold text-white">Endereço</p>
+                     <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
                 <FormField label="CEP" error={errors.cep?.message} className="md:col-span-1">
                   <input {...register("cep")} className={formControlClassName}/>
@@ -183,7 +183,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                 </button>) : null}
             </div>
             <div className="flex gap-3">
-              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60" disabled={isBusy}>
+              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>
                 Cancelar
               </button>
               <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
@@ -195,15 +195,15 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
       </BaseModal>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent className="border-border bg-card text-white">
+        <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/40">
+            <AlertDialogDescription className="text-muted-foreground">
               Essa ação removerá o registro do CRM interno.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-white hover:bg-secondary/80">
+            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">

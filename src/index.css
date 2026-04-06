@@ -95,27 +95,7 @@
 }
 
 @layer utilities {
-  /* ── Light mode: page background override ───────────────────────────── */
-  .light [class~="bg-black"] {
-    background-color: hsl(var(--background)) !important;
-  }
-
-  /* ── Light mode: root text override ─────────────────────────────────── */
-  .light [class~="text-white"] {
-    color: hsl(var(--foreground)) !important;
-  }
-
-  /* ── Force-dark-surface: preserves dark palette in overlays/cards ──── */
-  .light .force-dark-surface [class~="bg-black"],
-  .light [class~="bg-black"].force-dark-surface {
-    background-color: black !important;
-  }
-  .light .force-dark-surface [class~="text-white"],
-  .light [class~="text-white"].force-dark-surface {
-    color: white !important;
-  }
-
-  /* ── Primary buttons: always white text in light mode ─────────────── */
+  /* ── Primary buttons: always white text/icon in light mode ─────────── */
   .light [class~="bg-next-pink"],
   .light [class~="bg-green-500"] {
     color: #ffffff !important;

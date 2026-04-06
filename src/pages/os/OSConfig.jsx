@@ -26,8 +26,8 @@ export default function OSConfig() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-3xl font-black text-white">Configurações e diagnóstico</h1>
-        <p className="text-white/40 text-sm mt-1">Verificação rápida da integridade do fluxo no Next OS</p>
+        <h1 className="text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
+        <p className="text-muted-foreground text-sm mt-1">Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -37,18 +37,18 @@ export default function OSConfig() {
             <div key={item.label} className="bg-card border border-border rounded-2xl p-5">
               <div className="flex items-center justify-between mb-3">
                 {healthy ? <CheckCircle2 className="w-5 h-5 text-green-400" /> : <TriangleAlert className="w-5 h-5 text-yellow-400" />}
-                <Settings className="w-4 h-4 text-white/20" />
+                <Settings className="w-4 h-4 text-foreground/20" />
               </div>
-              <p className="text-white/40 text-xs mb-1">{item.label}</p>
-              <p className="text-2xl font-black text-white">{item.value}</p>
+              <p className="text-muted-foreground text-xs mb-1">{item.label}</p>
+              <p className="text-2xl font-black text-foreground">{item.value}</p>
             </div>
           );
         })}
       </div>
 
       <div className="bg-card border border-border rounded-2xl p-6 mt-6">
-        <h2 className="text-lg font-bold text-white mb-3">Como interpretar</h2>
-        <div className="space-y-2 text-sm text-white/45">
+        <h2 className="text-lg font-bold text-foreground mb-3">Como interpretar</h2>
+        <div className="space-y-2 text-sm text-foreground/50">
           <p>• Contratos sem produto dificultam abrir ciclos automáticos.</p>
           <p>• Ciclos sem contrato quebram o vínculo operacional e financeiro.</p>
           <p>• Tarefas sem ciclo deixam o progresso do mês sem atualização.</p>
