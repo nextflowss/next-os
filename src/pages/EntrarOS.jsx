@@ -21,7 +21,7 @@ export default function EntrarOS() {
         animate={{ opacity: 1, y: 0 }}
         className="relative text-center flex flex-col items-center gap-6 w-full max-w-sm">
         
-        <NextLogo size="hero" />
+        <NextLogo size="xl" />
 
         <div className="bg-card border border-border rounded-3xl p-8 w-full">
           <h1 className="text-2xl font-black mb-2 text-foreground">Next OS</h1>
