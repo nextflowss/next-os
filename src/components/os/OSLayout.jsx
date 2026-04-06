@@ -77,7 +77,7 @@ export default function OSLayout() {
       </nav>
 
       <div className="border-t border-border p-4">
-        <div className="flex justify-start mb-3">
+        <div className="flex justify-start mb-5">
           <ThemeToggle />
         </div>
         {user && !collapsed ? (
