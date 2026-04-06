@@ -42,7 +42,7 @@ function StatCard({ icon: Icon, label, value, sub, color = "pink", to }) {
     >
       <div className="mb-4 flex items-start justify-between">
         <div
-          className={`flex h-10 w-10 items-center justify-center rounded-xl bg-black/30 ${iconToneClass}`}
+          className={`flex h-10 w-10 items-center justify-center rounded-xl bg-foreground/10 ${iconToneClass}`}
         >
           <Icon className="h-5 w-5" />
         </div>
@@ -50,16 +50,16 @@ function StatCard({ icon: Icon, label, value, sub, color = "pink", to }) {
         {to ? (
           <Link
             to={to}
-            className="text-xs text-white/30 transition-colors hover:text-white"
+            className="text-xs text-foreground/40 transition-colors hover:text-foreground"
           >
             Ver →
           </Link>
         ) : null}
       </div>
 
-      <div className="mb-1 text-3xl font-black text-white">{value}</div>
-      <div className="text-sm text-white/60">{label}</div>
-      {sub ? <div className="mt-1 text-xs text-white/30">{sub}</div> : null}
+      <div className="mb-1 text-3xl font-black text-foreground">{value}</div>
+      <div className="text-sm text-foreground/60">{label}</div>
+      {sub ? <div className="mt-1 text-xs text-foreground/30">{sub}</div> : null}
     </motion.div>
   );
 }
@@ -95,8 +95,8 @@ export default function OSDashboard() {
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-black text-white">Dashboard Next OS</h1>
-        <p className="mt-1 text-sm text-white/40">
+        <h1 className="text-3xl font-black text-foreground">Dashboard Next OS</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Operação, editorial e receita no mesmo painel
         </p>
       </div>
@@ -163,17 +163,17 @@ export default function OSDashboard() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="rounded-2xl border border-border bg-card p-6 xl:col-span-2">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white">Ciclos em atenção</h2>
+            <h2 className="text-lg font-bold text-foreground">Ciclos em atenção</h2>
             <Link
               to="/os/ciclos"
-              className="text-sm text-next-pink transition-colors hover:text-white"
+              className="text-sm text-next-pink transition-colors hover:text-foreground"
             >
               Ver todos →
             </Link>
           </div>
 
           {riskCycles.length === 0 ? (
-            <p className="text-sm text-white/30">
+            <p className="text-sm text-muted-foreground">
               Nenhum ciclo em atenção no momento.
             </p>
           ) : (
@@ -184,12 +184,12 @@ export default function OSDashboard() {
                 return (
                   <div
                     key={cycle.id}
-                    className="rounded-xl border border-white/5 bg-secondary/50 p-4"
+                    className="rounded-xl border border-border bg-secondary/50 p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="font-medium text-white">{cycle.nome_ciclo}</p>
-                        <p className="mt-1 text-xs text-white/30">
+                        <p className="font-medium text-foreground">{cycle.nome_ciclo}</p>
+                        <p className="mt-1 text-xs text-foreground/40">
                           {client?.nome || "Cliente"} • {humanMonthRef(cycle.mes_referencia)} • prazo{" "}
                           {cycle.prazo_do_mes || "—"}
                         </p>
@@ -202,14 +202,14 @@ export default function OSDashboard() {
                       </span>
                     </div>
 
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-foreground/10">
                       <div
                         className="h-full bg-gradient-to-r from-next-pink to-next-cyan"
                         style={{ width: `${cycle.percentual_do_ciclo || 0}%` }}
                       />
                     </div>
 
-                    <div className="mt-2 flex justify-between text-xs text-white/35">
+                    <div className="mt-2 flex justify-between text-xs text-foreground/40">
                       <span>{cycle.status_do_ciclo?.replaceAll("_", " ")}</span>
                       <span>
                         {cycle.tarefas_concluidas || 0}/{cycle.total_tarefas || 0} tarefas
@@ -224,17 +224,17 @@ export default function OSDashboard() {
 
         <div className="rounded-2xl border border-border bg-card p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white">Tarefas abertas</h2>
+            <h2 className="text-lg font-bold text-foreground">Tarefas abertas</h2>
             <Link
               to="/os/tarefas"
-              className="text-sm text-next-pink transition-colors hover:text-white"
+              className="text-sm text-next-pink transition-colors hover:text-foreground"
             >
               Ver todos →
             </Link>
           </div>
 
           {openTasks.length === 0 ? (
-            <p className="text-sm text-white/30">Nenhuma tarefa pendente.</p>
+            <p className="text-sm text-muted-foreground">Nenhuma tarefa pendente.</p>
           ) : (
             <div className="space-y-3">
               {openTasks.map((task) => {
@@ -243,13 +243,13 @@ export default function OSDashboard() {
                 return (
                   <div
                     key={task.id}
-                    className="rounded-xl border border-white/5 bg-secondary/50 p-3"
+                    className="rounded-xl border border-border bg-secondary/50 p-3"
                   >
-                    <p className="text-sm font-medium text-white">{task.titulo}</p>
-                    <p className="mt-1 text-xs text-white/30">
+                    <p className="text-sm font-medium text-foreground">{task.titulo}</p>
+                    <p className="mt-1 text-xs text-foreground/40">
                       {cycle?.nome_ciclo || "Sem ciclo"}
                     </p>
-                    <div className="mt-2 flex justify-between text-xs text-white/35">
+                    <div className="mt-2 flex justify-between text-xs text-foreground/40">
                       <span>{task.responsavel || "Sem responsável"}</span>
                       <span>{task.prazo || "Sem prazo"}</span>
                     </div>
@@ -263,17 +263,17 @@ export default function OSDashboard() {
 
       <div className="mt-6 rounded-2xl border border-border bg-card p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">Fila editorial recente</h2>
+          <h2 className="text-lg font-bold text-foreground">Fila editorial recente</h2>
           <Link
             to="/os/pecas"
-            className="text-sm text-next-pink transition-colors hover:text-white"
+            className="text-sm text-next-pink transition-colors hover:text-foreground"
           >
             Abrir board →
           </Link>
         </div>
 
         {latestPieces.length === 0 ? (
-          <p className="text-sm text-white/30">Nenhuma peça cadastrada ainda.</p>
+          <p className="text-sm text-muted-foreground">Nenhuma peça cadastrada ainda.</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {latestPieces.map((piece) => {
@@ -282,13 +282,13 @@ export default function OSDashboard() {
               return (
                 <div
                   key={piece.id}
-                  className="rounded-xl border border-white/5 bg-secondary/50 p-4"
+                  className="rounded-xl border border-border bg-secondary/50 p-4"
                 >
-                  <p className="text-sm font-semibold text-white">{piece.nome_peca}</p>
-                  <p className="mt-1 text-xs text-white/30">
+                  <p className="text-sm font-semibold text-foreground">{piece.nome_peca}</p>
+                  <p className="mt-1 text-xs text-foreground/40">
                     {cycle?.nome_ciclo || "Sem ciclo"}
                   </p>
-                  <div className="mt-3 flex justify-between text-xs text-white/35">
+                  <div className="mt-3 flex justify-between text-xs text-foreground/40">
                     <span>{piece.tipo_de_peca || "—"}</span>
                     <span className="capitalize">
                       {piece.status_da_peca || "briefing"}

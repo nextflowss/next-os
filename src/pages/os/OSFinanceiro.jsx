@@ -74,7 +74,7 @@ export default function OSFinanceiro() {
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-3xl font-black">Financeiro & renovação</h1>
-          <p className="text-white/40 text-sm">Receita prevista, pagamentos e vencimentos</p>
+          <p className="text-muted-foreground text-sm">Receita prevista, pagamentos e vencimentos</p>
         </div>
         <button onClick={() => setModal({ status_pagamento: "pendente", saude_financeira: "em_dia", renovacao: true })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Novo registro
@@ -83,21 +83,21 @@ export default function OSFinanceiro() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         {[{ label: "Total previsto", value: formatCurrencyBRL(totals.previsto) }, { label: "Total pago", value: formatCurrencyBRL(totals.pago) }, { label: "Pendentes", value: totals.pendente }].map((card) => (
-          <div key={card.label} className="bg-card border border-border rounded-2xl p-4"><p className="text-white/40 text-xs mb-1">{card.label}</p><p className="text-2xl font-black text-white">{card.value}</p></div>
+          <div key={card.label} className="bg-card border border-border rounded-2xl p-4"><p className="text-muted-foreground text-xs mb-1">{card.label}</p><p className="text-2xl font-black text-foreground">{card.value}</p></div>
         ))}
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-white/10 border-t-next-pink rounded-full animate-spin" /></div>
       ) : items.length === 0 ? (
-        <div className="bg-card border border-border rounded-2xl p-10 text-center text-white/30">Nenhum registro financeiro encontrado.</div>
+        <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum registro financeiro encontrado.</div>
       ) : (
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px]">
               <thead>
-                <tr className="border-b border-white/5">
-                  {["Registro", "Cliente", "Ciclo / Contrato", "Previsto", "Vencimento", "Saúde", "Status", ""].map((header) => <th key={header} className="text-left px-4 py-3 text-white/30 text-xs font-semibold uppercase tracking-widest">{header}</th>)}
+                <tr className="border-b border-border">
+                  {["Registro", "Cliente", "Ciclo / Contrato", "Previsto", "Vencimento", "Saúde", "Status", ""].map((header) => <th key={header} className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">{header}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -106,17 +106,17 @@ export default function OSFinanceiro() {
                   const contrato = getContrato(item.contrato_id);
                   const ciclo = getCiclo(item.ciclo_mensal_id);
                   return (
-                    <tr key={item.id} className="border-b border-white/5 last:border-0 hover:bg-white/[0.02] transition-colors">
-                      <td className="px-4 py-3 text-sm text-white font-medium">{item.registro_financeiro}</td>
-                      <td className="px-4 py-3 text-sm text-white/60">{cliente?.nome || "—"}</td>
-                      <td className="px-4 py-3 text-sm text-white/40"><p>{ciclo?.nome_ciclo || "Sem ciclo"}</p><p className="text-xs mt-1">{contrato?.nome_contrato || "Sem contrato"}</p></td>
-                      <td className="px-4 py-3 text-sm text-white"><p>{formatCurrencyBRL(item.total_previsto)}</p><p className="text-xs text-white/30 mt-1">mensal {formatCurrencyBRL(item.valor_mensal)} • mídia {formatCurrencyBRL(item.verba_anuncio)}</p></td>
-                      <td className="px-4 py-3 text-sm text-white/40"><p>{item.data_vencimento || "—"}</p><p className="text-xs mt-1">{item.dias_para_vencer ?? "—"} dias</p></td>
+                    <tr key={item.id} className="border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors">
+                      <td className="px-4 py-3 text-sm text-foreground font-medium">{item.registro_financeiro}</td>
+                      <td className="px-4 py-3 text-sm text-foreground/60">{cliente?.nome || "—"}</td>
+                      <td className="px-4 py-3 text-sm text-foreground/50"><p>{ciclo?.nome_ciclo || "Sem ciclo"}</p><p className="text-xs mt-1">{contrato?.nome_contrato || "Sem contrato"}</p></td>
+                      <td className="px-4 py-3 text-sm text-foreground"><p>{formatCurrencyBRL(item.total_previsto)}</p><p className="text-xs text-foreground/40 mt-1">mensal {formatCurrencyBRL(item.valor_mensal)} • mídia {formatCurrencyBRL(item.verba_anuncio)}</p></td>
+                      <td className="px-4 py-3 text-sm text-foreground/50"><p>{item.data_vencimento || "—"}</p><p className="text-xs mt-1">{item.dias_para_vencer ?? "—"} dias</p></td>
                       <td className={`px-4 py-3 text-sm font-medium capitalize ${SAUDE_C[item.saude_financeira] || "text-white/40"}`}>{item.saude_financeira || "—"}</td>
                       <td className="px-4 py-3"><span className={`text-xs font-medium px-2 py-1 rounded-full border capitalize ${STATUS_C[item.status_pagamento] || "border-white/10 text-white/40"}`}>{item.status_pagamento || "pendente"}</span></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <button onClick={() => setModal(item)} className="text-white/30 hover:text-white text-xs">Editar</button>
+                          <button onClick={() => setModal(item)} className="text-foreground/40 hover:text-foreground text-xs">Editar</button>
                           <button onClick={() => handleSync(item.id)} className="text-next-cyan hover:text-white text-xs inline-flex items-center gap-1" disabled={syncingId === item.id}>
                             <RefreshCw className={`w-3 h-3 ${syncingId === item.id ? "animate-spin" : ""}`} /> Sync
                           </button>
@@ -169,7 +169,7 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
       <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-black">{form.id ? "Editar registro" : "Novo registro"}</h2>
-          <button onClick={onClose}><X className="w-5 h-5 text-white/40" /></button>
+          <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Registro *"><input value={form.registro_financeiro || ""} onChange={(event) => setForm((current) => ({ ...current, registro_financeiro: event.target.value }))} className={inputClass} /></Field>
@@ -184,12 +184,12 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
           <Field label="Verba de anúncio (R$)"><input type="number" value={form.verba_anuncio || 0} onChange={(event) => setForm((current) => ({ ...current, verba_anuncio: event.target.value }))} className={inputClass} /></Field>
         </div>
         <div className="mt-3 space-y-3">
-          <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-white/70"><input type="checkbox" checked={!!form.renovacao} onChange={(event) => setForm((current) => ({ ...current, renovacao: event.target.checked }))} className="accent-pink-500" /> Renovação habilitada</label>
+          <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70"><input type="checkbox" checked={!!form.renovacao} onChange={(event) => setForm((current) => ({ ...current, renovacao: event.target.checked }))} className="accent-pink-500" /> Renovação habilitada</label>
           <Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(event) => setForm((current) => ({ ...current, observacoes: event.target.value }))} className={`${inputClass} resize-none`} /></Field>
         </div>
         <div className="flex items-center justify-between mt-6 gap-3">
           <div>{form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Excluir registro</button>}</div>
-          <div className="flex gap-3"><button onClick={onClose} className="bg-secondary border border-border text-white/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button><button onClick={handleSave} disabled={saving || !form.registro_financeiro} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">{saving ? "Salvando..." : "Salvar registro"}</button></div>
+          <div className="flex gap-3"><button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button><button onClick={handleSave} disabled={saving || !form.registro_financeiro} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">{saving ? "Salvando..." : "Salvar registro"}</button></div>
         </div>
       </div>
     </div>
@@ -197,7 +197,7 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
 }
 
 function Field({ label, children }) {
-  return <label className="block"><span className="text-white/40 text-xs uppercase tracking-widest block mb-1">{label}</span>{children}</label>;
+  return <label className="block"><span className="text-foreground/50 text-xs uppercase tracking-widest block mb-1">{label}</span>{children}</label>;
 }
 
-const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-next-pink/50";
+const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50";

@@ -89,7 +89,7 @@ export default function OSLayout() {
           </div>
         ) : null}
         <div className="mb-3">
-          <ThemeToggle />
+          <ThemeToggle compact />
         </div>
         <button
           onClick={() => base44.auth.logout("/")}
