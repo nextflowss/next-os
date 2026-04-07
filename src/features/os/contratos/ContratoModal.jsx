@@ -25,9 +25,10 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         resolver: zodResolver(contratoFormSchema),
         defaultValues: getContratoDefaultValues(contrato),
     });
+    // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getContratoDefaultValues(contrato));
-    }, [contrato, reset]);
+    }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
         async function loadCode() {
@@ -69,9 +70,13 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             });
         }
     };
+    const isEditing = Boolean(contrato?.id);
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...payload } = values;
         await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
+        if (!isEditing) {
+            reset(getContratoDefaultValues(undefined));
+        }
         onOpenChange(false);
     });
     const handleDelete = async () => {

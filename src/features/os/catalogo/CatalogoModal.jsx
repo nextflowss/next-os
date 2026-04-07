@@ -14,12 +14,17 @@ export function CatalogoModal({ open, onOpenChange, item }) {
         resolver: zodResolver(catalogoFormSchema),
         defaultValues: getCatalogoDefaultValues(item),
     });
+    // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getCatalogoDefaultValues(item));
-    }, [item, reset]);
+    }, [item?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+    const isEditing = Boolean(item?.id);
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...data } = values;
         await saveCatalogo.mutateAsync({ id: item?.id, data });
+        if (!isEditing) {
+            reset(getCatalogoDefaultValues(undefined));
+        }
         onOpenChange(false);
     });
     const handleDelete = async () => {

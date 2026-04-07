@@ -14,9 +14,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
         resolver: zodResolver(pecaFormSchema),
         defaultValues: getPecaDefaultValues(peca),
     });
+    // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getPecaDefaultValues(peca));
-    }, [peca, reset]);
+    }, [peca?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
     const status = watch("status_da_peca");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
@@ -30,6 +31,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
             setValue("publicado", true, { shouldDirty: true });
         }
     }, [status, setValue]);
+    const isEditing = Boolean(peca?.id);
     const onSubmit = handleSubmit(async (values) => {
         const payload = {
             ...values,
@@ -38,6 +40,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes }) {
         };
         const { id: _id, ...data } = payload;
         await savePeca.mutateAsync({ id: peca?.id, data });
+        if (!isEditing) {
+            reset(getPecaDefaultValues(undefined));
+        }
         onOpenChange(false);
     });
     const handleDelete = async () => {
