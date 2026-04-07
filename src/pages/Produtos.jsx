@@ -210,7 +210,7 @@ function ProductCard({ product, onSelect }) {
       <p className="text-foreground/55 text-sm leading-relaxed flex-1">{product.resumo}</p>
 
       <div className="flex items-center justify-between mt-5">
-        <span className="text-muted-foreground text-xs">{product.entrega}</span>
+        <span className="text-muted-foreground text-xs">{product.entrega?.split("+")[0]?.trim()}</span>
         <div className="w-8 h-8 rounded-full bg-foreground/[0.06] border border-border group-hover:bg-next-pink/15 group-hover:border-next-pink/30 flex items-center justify-center transition-all">
           <ChevronRight className="w-4 h-4 text-foreground/40 group-hover:text-next-pink transition-colors" />
         </div>
