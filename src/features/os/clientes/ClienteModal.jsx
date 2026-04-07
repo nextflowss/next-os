@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
@@ -11,10 +11,32 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const saveCliente = useSaveClienteMutation();
     const deleteCliente = useDeleteClienteMutation();
-    const { register, handleSubmit, reset, watch, formState: { errors }, } = useForm({
+    const [cepLoading, setCepLoading] = useState(false);
+    const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
         resolver: zodResolver(clienteFormSchema),
         defaultValues: getClienteDefaultValues(cliente),
     });
+
+    const handleCepBlur = useCallback(async (e) => {
+        const raw = e.target.value.replace(/\D/g, "");
+        if (raw.length !== 8) return;
+        setCepLoading(true);
+        try {
+            const res = await fetch(`https://viacep.com.br/ws/${raw}/json/`);
+            const data = await res.json();
+            if (data.erro) return;
+            // Formatar CEP
+            setValue("cep", `${raw.slice(0,5)}-${raw.slice(5)}`, { shouldDirty: true });
+            if (data.logradouro) setValue("rua", data.logradouro, { shouldDirty: true });
+            if (data.bairro) setValue("bairro", data.bairro, { shouldDirty: true });
+            if (data.localidade) setValue("cidade", data.localidade, { shouldDirty: true });
+            if (data.uf) setValue("estado", data.uf, { shouldDirty: true });
+        } catch (_) {
+            // erro silencioso — usuário preenche manualmente
+        } finally {
+            setCepLoading(false);
+        }
+    }, [setValue]);
     // Só re-hidrata quando a identidade do cliente muda (id diferente)
     // Isso evita resets indevidos por re-renders com o mesmo objeto
     useEffect(() => {
@@ -107,8 +129,8 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
             <div className="rounded-2xl border border-border bg-secondary/50 p-4">
                      <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                <FormField label="CEP" error={errors.cep?.message} className="md:col-span-1">
-                  <input {...register("cep")} className={formControlClassName}/>
+                <FormField label={`CEP${cepLoading ? " (buscando..." : ""}`} error={errors.cep?.message} className="md:col-span-1">
+                  <input {...register("cep")} onBlur={handleCepBlur} placeholder="00000-000" className={formControlClassName}/>
                 </FormField>
                 <FormField label="Rua" error={errors.rua?.message} className="md:col-span-3">
                   <input {...register("rua")} className={formControlClassName}/>
