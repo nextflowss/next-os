@@ -15,15 +15,24 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
         resolver: zodResolver(clienteFormSchema),
         defaultValues: getClienteDefaultValues(cliente),
     });
+    // Só re-hidrata quando a identidade do cliente muda (id diferente)
+    // Isso evita resets indevidos por re-renders com o mesmo objeto
     useEffect(() => {
         reset(getClienteDefaultValues(cliente));
-    }, [cliente, reset]);
+    }, [cliente?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const tipoPessoa = watch("tipo_pessoa");
     const statusOptions = useMemo(() => ["lead", "ativo", "pausado", "encerrado"], []);
+    const isEditing = Boolean(cliente?.id);
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...data } = values;
         await saveCliente.mutateAsync({ id: cliente?.id, data });
-        onOpenChange(false);
+        if (isEditing) {
+            // Edição: fecha o modal, dados permanecem no banco
+            onOpenChange(false);
+        } else {
+            // Criação: limpa o formulário para próximo cadastro
+            reset(getClienteDefaultValues(undefined));
+        }
     });
     const handleDelete = async () => {
         if (!cliente?.id)
