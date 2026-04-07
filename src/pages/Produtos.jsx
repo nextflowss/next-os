@@ -100,7 +100,7 @@ const CATALOG = {
       preco_visible: false,
       resumo: "Automação inteligente com IA e WhatsApp para qualificar leads e automatizar o atendimento.",
       entrega: "Bot WhatsApp + IA + Funil automatizado",
-      inclui: ["Chatbot inteligente no WhatsApp", "Funil de qualificação automatizado", "Integração com CRM", "Relatório de conversas e qualificação", "Configuração de tags e segmentação", "Treinamento completo da equipe"],
+      inclui: ["Agente de IA no WhatsApp", "Funil de qualificação automatizado", "Integração com CRM", "Relatório de conversas e qualificação", "Configuração de tags e segmentação", "Treinamento completo da equipe"],
       nao_inclui: ["Gestão de tráfego mensal", "Produção de conteúdo recorrente"],
       ajustes: "Incluídas por 30 dias",
       aprovacao: "Entrega em 25 dias úteis",
