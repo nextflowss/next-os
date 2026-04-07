@@ -1,7 +1,18 @@
 import { z } from "zod";
+
+const NOME_CONTRATO_ENUM = [
+    "Serviços de Marketing",
+    "Serviços de Comunicação e Marketing",
+    "Desenvolvimento e Serviços Digitais",
+    "Prestação de Serviços Digitais",
+];
+
 export const contratoFormSchema = z.object({
     id: z.string().optional(),
-    nome_contrato: z.string().trim().min(1, "Informe o nome do contrato."),
+    nome_contrato: z.string().trim().min(1, "Selecione o nome do contrato.").refine(
+        (val) => NOME_CONTRATO_ENUM.includes(val) || val.length > 0, // aceita antigos por compatibilidade
+        { message: "Selecione o nome do contrato." }
+    ),
     codigo_contrato: z.string().trim().min(1, "Código do contrato é obrigatório."),
     cliente_id: z.string().trim().min(1, "Selecione um cliente."),
     produto_catalogo_id: z.string().trim().min(1, "Selecione um produto."),

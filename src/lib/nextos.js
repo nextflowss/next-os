@@ -83,7 +83,14 @@ export function deriveFinancialHealth({ status, daysToDue }) {
 }
 
 export function formatContractCode(sequence) {
-  return `CONTRATO ${String(sequence).padStart(4, "0")}`;
+  return String(sequence).padStart(4, "0");
+}
+
+// Normaliza código antigo "CONTRATO 0026" → "0026"
+export function normalizeContractCode(code = "") {
+  const match = String(code).match(/(\d+)/);
+  if (!match) return code;
+  return String(Number(match[1])).padStart(4, "0");
 }
 
 export function extractContractSequence(code = "") {
@@ -241,27 +248,81 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
     await Promise.allSettled(existing.map((piece) => base44.entities.PecaConteudo.delete(piece.id)));
   }
 
+  const slug = product?.slug || "";
+  const temTrafego = Boolean(product?.tem_trafego);
   const qtdVideos = Number(product?.qtd_videos || 0);
-  const nomePeca = qtdVideos > 0 ? `Criar ${qtdVideos} vídeos` : "Criar conteúdo do mês";
 
-  const piece = await base44.entities.PecaConteudo.create({
-    nome_peca: nomePeca,
+  // Determinar quais entregas gerar conforme o plano
+  const isEssentials = slug.includes("essentials");
+  const isGrowthCore = slug.includes("growth-core");
+  // Essentials: só vídeos, sem story, sem consultoria
+  // Growth Core+: vídeos + story sazonal
+  // Planos com tráfego: vídeos + story + consultoria
+  const gerarStory = !isEssentials && (isGrowthCore || temTrafego || slug.includes("growth"));
+  const gerarConsultoria = temTrafego;
+
+  const baseProps = {
     canal: "Instagram",
     ciclo_mensal_id: cycle.id,
     cliente_id: cycle.cliente_id,
     legenda_pronta: "",
     link_do_arquivo: "",
-    ordem_da_peca: 1,
     prazo: cycle.prazo_do_mes || "",
     produto: product?.nome_produto || "",
     publicado: false,
     responsavel: client?.responsavel_interno || "",
     status_da_peca: "briefing",
     tema_titulo: "",
-    tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
-  });
+  };
 
-  return [piece];
+  const pieces = [];
+  let ordem = 1;
+
+  // Peça principal de vídeos
+  if (qtdVideos > 0) {
+    const piece = await base44.entities.PecaConteudo.create({
+      ...baseProps,
+      nome_peca: `Criar ${qtdVideos} vídeos`,
+      ordem_da_peca: ordem++,
+      tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
+    });
+    pieces.push(piece);
+  }
+
+  // Story sazonal (sem quantidade de vídeo)
+  if (gerarStory) {
+    const piece = await base44.entities.PecaConteudo.create({
+      ...baseProps,
+      nome_peca: "Criar story sazonal",
+      ordem_da_peca: ordem++,
+      tipo_de_peca: "stories",
+    });
+    pieces.push(piece);
+  }
+
+  // Elaborar consultoria (apenas para planos com tráfego pago)
+  if (gerarConsultoria) {
+    const piece = await base44.entities.PecaConteudo.create({
+      ...baseProps,
+      nome_peca: "Elaborar consultoria",
+      ordem_da_peca: ordem++,
+      tipo_de_peca: "outro",
+    });
+    pieces.push(piece);
+  }
+
+  // Fallback: se nenhuma peça foi gerada
+  if (pieces.length === 0) {
+    const piece = await base44.entities.PecaConteudo.create({
+      ...baseProps,
+      nome_peca: "Criar conteúdo do mês",
+      ordem_da_peca: 1,
+      tipo_de_peca: "outro",
+    });
+    pieces.push(piece);
+  }
+
+  return pieces;
 }
 
 export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false }) {

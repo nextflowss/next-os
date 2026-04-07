@@ -8,7 +8,14 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
 import { useDeleteContratoMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
-import { getNextContractCode } from "@/lib/nextos";
+import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+
+const NOME_CONTRATO_OPTIONS = [
+  "Serviços de Marketing",
+  "Serviços de Comunicação e Marketing",
+  "Desenvolvimento e Serviços Digitais",
+  "Prestação de Serviços Digitais",
+];
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
@@ -25,8 +32,9 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         let mounted = true;
         async function loadCode() {
             if (contrato?.id) {
-                setGeneratedCode(contrato.codigo_contrato ?? "");
-                setValue("codigo_contrato", contrato.codigo_contrato ?? "", { shouldDirty: false });
+                const normalized = normalizeContractCode(contrato.codigo_contrato ?? "");
+                setGeneratedCode(normalized);
+                setValue("codigo_contrato", normalized, { shouldDirty: false });
                 return;
             }
             const nextCode = await getNextContractCode();
@@ -104,7 +112,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             </FormField>
 
             <FormField label="Nome do contrato" required error={errors.nome_contrato?.message}>
-              <input id="nome_contrato" {...register("nome_contrato")} className={formControlClassName}/>
+              <select id="nome_contrato" {...register("nome_contrato")} className={formControlClassName}>
+                <option value="">Selecione o nome do contrato</option>
+                {NOME_CONTRATO_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
             </FormField>
 
             <FormField label="Cliente" required error={errors.cliente_id?.message} className="md:col-span-2">
