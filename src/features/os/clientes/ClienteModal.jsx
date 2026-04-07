@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
@@ -7,63 +7,79 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/clientes/cliente.schema";
 import { useDeleteClienteMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
+
 export function ClienteModal({ open, onOpenChange, cliente }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [cepLoading, setCepLoading] = useState(false);
+    const [cepError, setCepError] = useState("");
+    const lastFetchedCep = useRef("");
+
     const saveCliente = useSaveClienteMutation();
     const deleteCliente = useDeleteClienteMutation();
-    const [cepLoading, setCepLoading] = useState(false);
-    const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
+
+    // useForm deve vir antes de qualquer uso de watch/setValue/etc.
+    const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
         resolver: zodResolver(clienteFormSchema),
         defaultValues: getClienteDefaultValues(cliente),
     });
 
-    const handleCepBlur = useCallback(async (e) => {
-        const raw = e.target.value.replace(/\D/g, "");
-        if (raw.length !== 8) return;
-        setCepLoading(true);
-        try {
-            const res = await fetch(`https://viacep.com.br/ws/${raw}/json/`);
-            const data = await res.json();
-            if (data.erro) return;
-            // Formatar CEP
-            setValue("cep", `${raw.slice(0,5)}-${raw.slice(5)}`, { shouldDirty: true });
-            if (data.logradouro) setValue("rua", data.logradouro, { shouldDirty: true });
-            if (data.bairro) setValue("bairro", data.bairro, { shouldDirty: true });
-            if (data.localidade) setValue("cidade", data.localidade, { shouldDirty: true });
-            if (data.uf) setValue("estado", data.uf, { shouldDirty: true });
-        } catch (_) {
-            // erro silencioso — usuário preenche manualmente
-        } finally {
-            setCepLoading(false);
-        }
-    }, [setValue]);
-    // Só re-hidrata quando a identidade do cliente muda (id diferente)
-    // Isso evita resets indevidos por re-renders com o mesmo objeto
+    const cepValue = watch("cep");
+    const tipoPessoa = watch("tipo_pessoa");
+
+    // Busca automática ao completar 8 dígitos numéricos
     useEffect(() => {
+        const raw = (cepValue || "").replace(/\D/g, "");
+        if (raw.length !== 8) return;
+        if (raw === lastFetchedCep.current) return;
+        const timer = setTimeout(async () => {
+            lastFetchedCep.current = raw;
+            setCepLoading(true);
+            setCepError("");
+            try {
+                const res = await fetch(`https://viacep.com.br/ws/${raw}/json/`);
+                const data = await res.json();
+                if (data.erro) {
+                    setCepError("CEP não encontrado.");
+                    return;
+                }
+                setValue("cep", `${raw.slice(0, 5)}-${raw.slice(5)}`, { shouldDirty: true });
+                if (data.logradouro) setValue("rua", data.logradouro, { shouldDirty: true });
+                if (data.bairro) setValue("bairro", data.bairro, { shouldDirty: true });
+                if (data.localidade) setValue("cidade", data.localidade, { shouldDirty: true });
+                if (data.uf) setValue("estado", data.uf, { shouldDirty: true });
+            } catch (_) {
+                setCepError("Não foi possível carregar o endereço.");
+            } finally {
+                setCepLoading(false);
+            }
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [cepValue, setValue]);
+
+    // Só re-hidrata quando a identidade do cliente muda (id diferente)
+    useEffect(() => {
+        lastFetchedCep.current = "";
+        setCepError("");
         reset(getClienteDefaultValues(cliente));
     }, [cliente?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
-    const tipoPessoa = watch("tipo_pessoa");
+
     const statusOptions = useMemo(() => ["lead", "ativo", "pausado", "encerrado"], []);
-    const isEditing = Boolean(cliente?.id);
+
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...data } = values;
         await saveCliente.mutateAsync({ id: cliente?.id, data });
-        if (isEditing) {
-            // Edição: fecha o modal, dados permanecem no banco
-            onOpenChange(false);
-        } else {
-            // Criação: limpa o formulário para próximo cadastro
-            reset(getClienteDefaultValues(undefined));
-        }
+        onOpenChange(false);
     });
+
     const handleDelete = async () => {
-        if (!cliente?.id)
-            return;
+        if (!cliente?.id) return;
         await deleteCliente.mutateAsync(cliente.id);
         setDeleteDialogOpen(false);
         onOpenChange(false);
     };
+
     const isBusy = saveCliente.isPending || deleteCliente.isPending;
+
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
@@ -87,9 +103,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                 </FormField>
                 <FormField label="Status" error={errors.status?.message}>
                   <select {...register("status")} className={formControlClassName}>
-                    {statusOptions.map((status) => (<option key={status} value={status}>
-                        {status}
-                      </option>))}
+                    {statusOptions.map((status) => (<option key={status} value={status}>{status}</option>))}
                   </select>
                 </FormField>
               </div>) : (<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -104,9 +118,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                 </FormField>
                 <FormField label="Status" error={errors.status?.message}>
                   <select {...register("status")} className={formControlClassName}>
-                    {statusOptions.map((status) => (<option key={status} value={status}>
-                        {status}
-                      </option>))}
+                    {statusOptions.map((status) => (<option key={status} value={status}>{status}</option>))}
                   </select>
                 </FormField>
               </div>)}
@@ -127,10 +139,10 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
             </div>
 
             <div className="rounded-2xl border border-border bg-secondary/50 p-4">
-                     <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
+              <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                <FormField label={`CEP${cepLoading ? " (buscando..." : ""}`} error={errors.cep?.message} className="md:col-span-1">
-                  <input {...register("cep")} onBlur={handleCepBlur} placeholder="00000-000" className={formControlClassName}/>
+                <FormField label={`CEP${cepLoading ? " (buscando...)" : ""}`} error={cepError || errors.cep?.message} className="md:col-span-1">
+                  <input {...register("cep")} placeholder="00000-000" className={formControlClassName}/>
                 </FormField>
                 <FormField label="Rua" error={errors.rua?.message} className="md:col-span-3">
                   <input {...register("rua")} className={formControlClassName}/>
@@ -150,9 +162,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                 <FormField label="Estado" error={errors.estado?.message}>
                   <select {...register("estado")} className={formControlClassName}>
                     <option value="">Selecionar...</option>
-                    {BRAZIL_STATES.map((state) => (<option key={state.value} value={state.value}>
-                        {state.value} • {state.label}
-                      </option>))}
+                    {BRAZIL_STATES.map((state) => (<option key={state.value} value={state.value}>{state.value} • {state.label}</option>))}
                   </select>
                 </FormField>
               </div>
@@ -161,9 +171,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <FormField label="Origem" error={errors.origem?.message}>
                 <select {...register("origem")} className={formControlClassName}>
-                  {CLIENT_ORIGIN_OPTIONS.map((item) => (<option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>))}
+                  {CLIENT_ORIGIN_OPTIONS.map((item) => (<option key={item.value} value={item.value}>{item.label}</option>))}
                 </select>
               </FormField>
               <FormField label="Origem detalhada" error={errors.origem_detalhada?.message}>
@@ -175,29 +183,13 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
               <FormField label="Faturamento mensal" error={errors.faturamento_mensal?.message}>
                 <select {...register("faturamento_mensal")} className={formControlClassName}>
                   <option value="">Selecionar...</option>
-                  {[
-            "Até R$10.000",
-            "Entre R$10.000 a R$50.000",
-            "Entre R$50.000 a R$100.000",
-            "Entre R$100.000 a R$500.000",
-            "Acima de R$500.000",
-        ].map((item) => (<option key={item} value={item}>
-                      {item}
-                    </option>))}
+                  {["Até R$10.000","Entre R$10.000 a R$50.000","Entre R$50.000 a R$100.000","Entre R$100.000 a R$500.000","Acima de R$500.000"].map((item) => (<option key={item} value={item}>{item}</option>))}
                 </select>
               </FormField>
               <FormField label="Investe em marketing" error={errors.investe_em_marketing?.message} className="md:col-span-2">
                 <select {...register("investe_em_marketing")} className={formControlClassName}>
                   <option value="">Selecionar...</option>
-                  {[
-            "Ainda não",
-            "Sim, de R$500 a R$2.000 / mês",
-            "Sim, de R$2.000 a R$5.000 / mês",
-            "Sim, de R$5.000 a R$10.000 / mês",
-            "Sim, acima de R$10.000 / mês",
-        ].map((item) => (<option key={item} value={item}>
-                      {item}
-                    </option>))}
+                  {["Ainda não","Sim, de R$500 a R$2.000 / mês","Sim, de R$2.000 a R$5.000 / mês","Sim, de R$5.000 a R$10.000 / mês","Sim, acima de R$10.000 / mês"].map((item) => (<option key={item} value={item}>{item}</option>))}
                 </select>
               </FormField>
             </div>
@@ -209,14 +201,10 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {cliente?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
-                  Excluir cliente
-                </button>) : null}
+              {cliente?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Excluir cliente</button>) : null}
             </div>
             <div className="flex gap-3">
-              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>
-                Cancelar
-              </button>
+              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button>
               <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saveCliente.isPending ? "Salvando..." : "Salvar"}
               </button>
@@ -229,14 +217,10 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
-            <AlertDialogDescription className="text-muted-foreground">
-              Essa ação removerá o registro do CRM interno.
-            </AlertDialogDescription>
+            <AlertDialogDescription className="text-muted-foreground">Essa ação removerá o registro do CRM interno.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">
-              Cancelar
-            </AlertDialogCancel>
+            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
               {deleteCliente.isPending ? "Excluindo..." : "Excluir"}
             </AlertDialogAction>
