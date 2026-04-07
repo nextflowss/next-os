@@ -69,7 +69,7 @@ const CATALOG = {
       subtitulo: "Projetos",
       preco_visible: false,
       resumo: "Site profissional personalizado para apresentar sua marca com credibilidade, facilitar o contato e converter visitantes em clientes.",
-      entrega: "Site profissional responsivo + SEO + WhatsApp integrado",
+      entrega: "Site responsivo + SEO + WhatsApp integrado",
       inclui: ["Site institucional profissional responsivo", "Até 5 seções com design personalizado", "SEO básico on-page", "Botão WhatsApp integrado", "Formulário de contato", "Hospedagem guiada"],
       nao_inclui: ["Blog ou e-commerce", "Integração com CRM", "Gestão de conteúdo mensal"],
       ajustes: "2 rodadas de revisão",
