@@ -8,7 +8,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
 import { useDeleteContratoMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
-import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+import { addDays, createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 
 const NOME_CONTRATO_OPTIONS = [
   "Serviços de Marketing",
@@ -51,6 +51,17 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             mounted = false;
         };
     }, [contrato, open, setValue]);
+    const isEditing = Boolean(contrato?.id);
+    const dataInicio = watch("data_inicio");
+    const duracaoMeses = watch("duracao_minima_meses");
+
+    // Auto-calcula data_fim apenas no modo CREATE
+    useEffect(() => {
+        if (isEditing || !dataInicio || !duracaoMeses) return;
+        const endDate = addDays(dataInicio, Number(duracaoMeses) * 30);
+        setValue("data_fim", endDate, { shouldDirty: false });
+    }, [dataInicio, duracaoMeses, isEditing, setValue]);
+
     const selectedProductId = watch("produto_catalogo_id");
     const selectedClientId = watch("cliente_id");
     const selectedProduct = useMemo(() => catalogo.find((item) => item.id === selectedProductId) ?? null, [catalogo, selectedProductId]);
@@ -70,11 +81,17 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             });
         }
     };
-    const isEditing = Boolean(contrato?.id);
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...payload } = values;
-        await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
-        if (!isEditing) {
+        const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
+        if (!isEditing && saved?.id) {
+            const client = clientes.find((c) => c.id === values.cliente_id);
+            const product = catalogo.find((p) => p.id === values.produto_catalogo_id);
+            await createFinancialScheduleForContract({
+                contract: { ...payload, id: saved.id },
+                client,
+                product,
+            });
             reset(getContratoDefaultValues(undefined));
         }
         onOpenChange(false);

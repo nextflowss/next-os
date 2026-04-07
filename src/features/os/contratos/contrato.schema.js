@@ -22,12 +22,22 @@ export const contratoFormSchema = z.object({
     valor_mensal: z.coerce.number().positive("Informe um valor mensal maior que zero."),
     verba_anuncio: z.coerce.number().min(0, "Informe um valor válido.").default(0),
     renovacao: z.boolean().default(true),
-    duracao_minima_meses: z.coerce.number().min(0, "Informe um número válido.").default(3),
+    duracao_minima_meses: z.coerce.number().min(0, "Informe um número válido.").default(6),
     sla_aprovacao: z.string().trim().optional().default("SLA 24h"),
     link_pasta_cliente: z.string().trim().optional().default(""),
     observacoes: z.string().trim().optional().default(""),
 });
+function addDaysLocal(dateIso, days) {
+    const d = new Date(`${dateIso}T12:00:00`);
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
+}
+
 export function getContratoDefaultValues(contrato) {
+    const today = new Date().toISOString().slice(0, 10);
+    const duracao = Number(contrato?.duracao_minima_meses ?? 6);
+    const dataInicio = contrato?.data_inicio ?? today;
+    const dataFim = contrato?.data_fim ?? addDaysLocal(dataInicio, duracao * 30);
     return {
         id: contrato?.id,
         nome_contrato: contrato?.nome_contrato ?? "",
@@ -35,12 +45,12 @@ export function getContratoDefaultValues(contrato) {
         cliente_id: contrato?.cliente_id ?? "",
         produto_catalogo_id: contrato?.produto_catalogo_id ?? "",
         status_contrato: contrato?.status_contrato ?? "proposta",
-        data_inicio: contrato?.data_inicio ?? new Date().toISOString().slice(0, 10),
-        data_fim: contrato?.data_fim ?? "",
+        data_inicio: dataInicio,
+        data_fim: dataFim,
         valor_mensal: Number(contrato?.valor_mensal ?? 0),
         verba_anuncio: Number(contrato?.verba_anuncio ?? 0),
         renovacao: Boolean(contrato?.renovacao ?? true),
-        duracao_minima_meses: Number(contrato?.duracao_minima_meses ?? 3),
+        duracao_minima_meses: duracao,
         sla_aprovacao: contrato?.sla_aprovacao ?? "SLA 24h",
         link_pasta_cliente: contrato?.link_pasta_cliente ?? "",
         observacoes: contrato?.observacoes ?? "",

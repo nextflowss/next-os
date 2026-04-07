@@ -165,8 +165,9 @@ export function addDays(dateIso, days) {
 }
 
 // ── Helper: monta parcelas conforme a linha do produto ────────────────────
-// Retorna array de { registro_financeiro, valor_mensal, data_vencimento }
-export function buildFinancialInstallments({ contract, product, client, cycle, monthRef }) {
+// duracaoMeses: quando chamado por ciclo = 1 (comportamento original preservado)
+// quando chamado por contrato = duracao_minima_meses (gera todas as parcelas)
+export function buildFinancialInstallments({ contract, product, client, cycle, monthRef, duracaoMeses = 1 }) {
   const tipoContrato = product?.tipo_contrato || "recorrencia";
   const valorBase = Number(contract?.valor_mensal || product?.preco || 0);
   const dataInicio = contract?.data_inicio || "";
@@ -184,26 +185,31 @@ export function buildFinancialInstallments({ contract, product, client, cycle, m
     status_pagamento: "pendente",
   };
 
-  // ── RECORRÊNCIA / ASSINATURA: 50% no ato + 50% em 15 dias ──────────────
+  // ── RECORRÊNCIA / ASSINATURA: 2 cobranças por mês (50% + 50%) ──────────
   if (tipoContrato === "recorrencia" || tipoContrato === "assinatura") {
     const metade1 = Math.round(valorBase * 50) / 100;
     const metade2 = valorBase - metade1;
-    return [
-      {
+    const installments = [];
+    for (let m = 0; m < duracaoMeses; m++) {
+      const mesInicio = addDays(dataInicio, m * 30);
+      const mesRef = mesInicio.slice(0, 7);
+      installments.push({
         ...base,
-        registro_financeiro: `Parcela 1/2 - Assinatura ${ref} - ${nomeCliente}`,
+        registro_financeiro: `Parcela 1/2 - Assinatura ${mesRef} - ${nomeCliente}`,
         valor_mensal: metade1,
-        total_previsto: metade1 + base.verba_anuncio,
-        data_vencimento: dataInicio,
-      },
-      {
+        // verba de anúncio apenas na 1ª parcela do 1º mês
+        total_previsto: metade1 + (m === 0 ? base.verba_anuncio : 0),
+        data_vencimento: mesInicio,
+      });
+      installments.push({
         ...base,
-        registro_financeiro: `Parcela 2/2 - Assinatura ${ref} - ${nomeCliente}`,
+        registro_financeiro: `Parcela 2/2 - Assinatura ${mesRef} - ${nomeCliente}`,
         valor_mensal: metade2,
         total_previsto: metade2,
-        data_vencimento: addDays(dataInicio, 15),
-      },
-    ];
+        data_vencimento: addDays(mesInicio, 15),
+      });
+    }
+    return installments;
   }
 
   // ── PROJETO: 50% no ato + 50% na data final ────────────────────────────
@@ -261,6 +267,33 @@ export async function syncFinancialRecord(recordId) {
     saude_financeira: saude,
     total_previsto: Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0),
   });
+}
+
+// ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
+// Chamado ao criar contrato novo. Não vincula a ciclo (ciclo_mensal_id vazio).
+export async function createFinancialScheduleForContract({ contract, client, product }) {
+  const duracaoMeses = Number(contract.duracao_minima_meses || 1);
+  const installments = buildFinancialInstallments({ contract, product, client, duracaoMeses });
+
+  const allRecords = await base44.entities.Financeiro.list("-created_date", 500);
+  // Registros do contrato sem vínculo de ciclo
+  const existing = allRecords.filter((r) => r.contrato_id === contract.id && !r.ciclo_mensal_id);
+
+  for (let i = 0; i < installments.length; i++) {
+    let record;
+    if (existing[i]) {
+      record = await base44.entities.Financeiro.update(existing[i].id, installments[i]);
+    } else {
+      record = await base44.entities.Financeiro.create(installments[i]);
+    }
+    await syncFinancialRecord(record.id);
+  }
+
+  // Remove excedentes se houver
+  if (existing.length > installments.length) {
+    const extras = existing.slice(installments.length);
+    await Promise.allSettled(extras.map((r) => base44.entities.Financeiro.delete(r.id)));
+  }
 }
 
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
