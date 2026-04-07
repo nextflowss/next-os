@@ -156,6 +156,92 @@ export async function syncCycleMetrics(cycleId) {
   return updated;
 }
 
+// ── Helper: adiciona N dias corridos a uma data ISO (YYYY-MM-DD) ──────────
+export function addDays(dateIso, days) {
+  if (!dateIso) return "";
+  const d = new Date(`${dateIso}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// ── Helper: monta parcelas conforme a linha do produto ────────────────────
+// Retorna array de { registro_financeiro, valor_mensal, data_vencimento }
+export function buildFinancialInstallments({ contract, product, client, cycle, monthRef }) {
+  const tipoContrato = product?.tipo_contrato || "recorrencia";
+  const valorBase = Number(contract?.valor_mensal || product?.preco || 0);
+  const dataInicio = contract?.data_inicio || "";
+  const dataFim = contract?.data_fim || "";
+  const nomeCliente = client?.nome || cycle?.nome_ciclo || "";
+  const ref = monthRef || getCurrentMonthRef();
+
+  const base = {
+    ciclo_mensal_id: cycle?.id || "",
+    cliente_id: client?.id || cycle?.cliente_id || "",
+    contrato_id: contract?.id || "",
+    plano: product?.nome_produto || contract?.nome_contrato || "",
+    renovacao: Boolean(contract?.renovacao),
+    verba_anuncio: Number(contract?.verba_anuncio || 0),
+    status_pagamento: "pendente",
+  };
+
+  // ── RECORRÊNCIA / ASSINATURA: 50% no ato + 50% em 15 dias ──────────────
+  if (tipoContrato === "recorrencia" || tipoContrato === "assinatura") {
+    const metade1 = Math.round(valorBase * 50) / 100;
+    const metade2 = valorBase - metade1;
+    return [
+      {
+        ...base,
+        registro_financeiro: `Parcela 1/2 - Assinatura ${ref} - ${nomeCliente}`,
+        valor_mensal: metade1,
+        total_previsto: metade1 + base.verba_anuncio,
+        data_vencimento: dataInicio,
+      },
+      {
+        ...base,
+        registro_financeiro: `Parcela 2/2 - Assinatura ${ref} - ${nomeCliente}`,
+        valor_mensal: metade2,
+        total_previsto: metade2,
+        data_vencimento: addDays(dataInicio, 15),
+      },
+    ];
+  }
+
+  // ── PROJETO: 50% no ato + 50% na data final ────────────────────────────
+  if (tipoContrato === "projeto") {
+    const metade1 = Math.round(valorBase * 50) / 100;
+    const metade2 = valorBase - metade1;
+    // Se não houver data final, usa 30 dias como fallback
+    const vencimento2 = dataFim || addDays(dataInicio, 30);
+    return [
+      {
+        ...base,
+        registro_financeiro: `Entrada 50% - Projeto ${nomeCliente}`,
+        valor_mensal: metade1,
+        total_previsto: metade1,
+        data_vencimento: dataInicio,
+      },
+      {
+        ...base,
+        registro_financeiro: `Entrega final 50% - Projeto ${nomeCliente}`,
+        valor_mensal: metade2,
+        total_previsto: metade2,
+        data_vencimento: vencimento2,
+      },
+    ];
+  }
+
+  // ── ONE-DEMAND: pagamento integral no ato ────────────────────────────────
+  return [
+    {
+      ...base,
+      registro_financeiro: `Pagamento integral - One-demand ${nomeCliente}`,
+      valor_mensal: valorBase,
+      total_previsto: valorBase + base.verba_anuncio,
+      data_vencimento: dataInicio,
+    },
+  ];
+}
+
 export async function syncFinancialRecord(recordId) {
   if (!recordId) return null;
   const records = await base44.entities.Financeiro.list("-created_date", 500);
@@ -179,26 +265,34 @@ export async function syncFinancialRecord(recordId) {
 
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
   const allRecords = await base44.entities.Financeiro.list("-created_date", 500);
-  const existing = allRecords.find((item) => item.ciclo_mensal_id === cycle.id);
-  const payload = {
-    registro_financeiro: `${cycle.mes_referencia || getCurrentMonthRef()} - ${client?.nome || cycle.nome_ciclo}`,
-    ciclo_mensal_id: cycle.id,
-    cliente_id: client?.id || cycle.cliente_id,
-    contrato_id: contract?.id || cycle.contrato_id || "",
-    data_vencimento: cycle.prazo_do_mes || contract?.data_fim || "",
-    plano: product?.nome_produto || contract?.nome_contrato || "",
-    renovacao: Boolean(contract?.renovacao),
-    valor_mensal: Number(contract?.valor_mensal || product?.preco || 0),
-    verba_anuncio: Number(contract?.verba_anuncio || 0),
-    total_previsto: Number(contract?.valor_mensal || product?.preco || 0) + Number(contract?.verba_anuncio || 0),
-  };
+  // Todos os registros já existentes para este ciclo
+  const existingForCycle = allRecords.filter((item) => item.ciclo_mensal_id === cycle.id);
 
-  let record;
-  if (existing) record = await base44.entities.Financeiro.update(existing.id, payload);
-  else record = await base44.entities.Financeiro.create(payload);
+  const monthRef = cycle.mes_referencia || getCurrentMonthRef();
+  const installments = buildFinancialInstallments({ contract, product, client, cycle, monthRef });
 
-  await syncFinancialRecord(record.id);
-  return record;
+  const results = [];
+
+  for (let i = 0; i < installments.length; i++) {
+    const payload = installments[i];
+    const existing = existingForCycle[i]; // match por posição para não duplicar
+    let record;
+    if (existing) {
+      record = await base44.entities.Financeiro.update(existing.id, payload);
+    } else {
+      record = await base44.entities.Financeiro.create(payload);
+    }
+    await syncFinancialRecord(record.id);
+    results.push(record);
+  }
+
+  // Se havia mais registros antigos do que as novas parcelas, remover os excedentes
+  if (existingForCycle.length > installments.length) {
+    const extras = existingForCycle.slice(installments.length);
+    await Promise.allSettled(extras.map((r) => base44.entities.Financeiro.delete(r.id)));
+  }
+
+  return results;
 }
 
 export async function createTasksForCycle({ cycle, product, client, overwrite = false }) {
