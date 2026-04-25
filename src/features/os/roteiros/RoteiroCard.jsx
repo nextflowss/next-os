@@ -1,0 +1,334 @@
+// @ts-nocheck
+import { useState } from "react";
+import { ChevronDown, ChevronUp, Printer, Film, Clock, Mic, Monitor, RefreshCw } from "lucide-react";
+
+// ─── Print helpers ─────────────────────────────────────────────────────────────
+
+export function printRoteiroCliente(ideias, briefing) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) return;
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Roteiros de Vídeo – Versão Cliente</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111; background: #fff; padding: 32px; }
+    h1 { font-size: 24px; font-weight: 900; margin-bottom: 4px; color: #e91e8c; }
+    .subtitle { font-size: 13px; color: #666; margin-bottom: 32px; }
+    .ideia { page-break-inside: avoid; margin-bottom: 40px; border: 1.5px solid #e5e7eb; border-radius: 12px; padding: 24px; }
+    .ideia-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+    .ideia-title { font-size: 16px; font-weight: 800; color: #111; }
+    .badge { background: #fce7f3; color: #be185d; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
+    .video { background: #f9fafb; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+    .video-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+    .gancho { font-style: italic; color: #e91e8c; font-size: 13px; margin-bottom: 8px; }
+    .versao-cliente { font-size: 13px; color: #374151; line-height: 1.6; background: #fff; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; margin-top: 8px; }
+    .legenda { font-size: 12px; color: #555; margin-top: 8px; white-space: pre-wrap; }
+    .hashtags { font-size: 11px; color: #e91e8c; margin-top: 4px; }
+    @media print { body { padding: 16px; } .ideia { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>🎬 Roteiros de Vídeo</h1>
+  <p class="subtitle">${briefing || "Next OS – Geração de Roteiros IA"}</p>
+  ${ideias.map((ideia, i) => `
+    <div class="ideia">
+      <div class="ideia-header">
+        <div>
+          <p style="font-size:11px;color:#9ca3af;margin-bottom:2px">Ideia ${i + 1}</p>
+          <p class="ideia-title">${ideia.abordagem}</p>
+          <p style="font-size:12px;color:#6b7280;margin-top:2px">${ideia.objetivo}</p>
+        </div>
+        <span class="badge">${ideia.etapa_funil}</span>
+      </div>
+      ${(ideia.videos || []).map((v) => `
+        <div class="video">
+          <p class="video-title">📹 Vídeo ${v.numero} – ${v.titulo}</p>
+          <p class="gancho">🎯 ${v.gancho}</p>
+          <div class="versao-cliente">${v.versao_cliente || v.ideia_central}</div>
+          ${v.legenda ? `<p class="legenda"><strong>Legenda:</strong><br/>${v.legenda}</p>` : ""}
+          ${v.hashtags ? `<p class="hashtags">${v.hashtags}</p>` : ""}
+        </div>
+      `).join("")}
+    </div>
+  `).join("")}
+</body>
+</html>`;
+
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => printWindow.print(), 500);
+}
+
+export function printRoteiroVideomaker(ideias, briefing) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) return;
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Roteiros – Versão Videomaker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111; background: #fff; padding: 24px; font-size: 13px; }
+    h1 { font-size: 22px; font-weight: 900; margin-bottom: 4px; color: #e91e8c; }
+    .subtitle { font-size: 12px; color: #666; margin-bottom: 28px; }
+    .ideia { page-break-inside: avoid; margin-bottom: 48px; }
+    .ideia-title { font-size: 17px; font-weight: 800; border-bottom: 2px solid #e91e8c; padding-bottom: 6px; margin-bottom: 16px; }
+    .meta { display: flex; gap: 16px; font-size: 11px; color: #6b7280; margin-bottom: 16px; }
+    .video { border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .video-title { font-size: 14px; font-weight: 800; margin-bottom: 12px; color: #111; }
+    .take { background: #f9fafb; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
+    .take-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #9ca3af; margin-bottom: 6px; }
+    .take-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+    .field { display: flex; flex-direction: column; gap: 2px; }
+    .field-label { font-size: 10px; color: #9ca3af; font-weight: 600; text-transform: uppercase; }
+    .field-value { color: #111; line-height: 1.4; }
+    .fala { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 4px; padding: 6px 8px; font-style: italic; color: #9a3412; margin-top: 4px; grid-column: 1/-1; }
+    .cta-block { background: #fce7f3; border-radius: 6px; padding: 12px; margin-top: 10px; }
+    .cta-label { font-size: 11px; font-weight: 800; color: #be185d; margin-bottom: 6px; }
+    .checklist { margin-top: 10px; font-size: 11px; }
+    .checklist li { margin-bottom: 3px; list-style: none; padding-left: 16px; position: relative; }
+    .checklist li::before { content: "☐"; position: absolute; left: 0; }
+    .musica { font-size: 11px; color: #6b7280; margin-top: 6px; font-style: italic; }
+    @media print { .ideia { page-break-before: always; } .ideia:first-child { page-break-before: auto; } }
+  </style>
+</head>
+<body>
+  <h1>🎬 Roteiros – Versão Videomaker</h1>
+  <p class="subtitle">${briefing || "Next OS – Geração de Roteiros IA"}</p>
+  ${ideias.map((ideia, i) => `
+    <div class="ideia">
+      <p class="ideia-title">Ideia ${i + 1}: ${ideia.abordagem}</p>
+      <div class="meta">
+        <span>📊 ${ideia.etapa_funil}</span>
+        <span>🎯 ${ideia.objetivo}</span>
+      </div>
+      ${(ideia.videos || []).map((v) => `
+        <div class="video">
+          <p class="video-title">📹 Vídeo ${v.numero} – ${v.titulo}</p>
+          <p style="font-style:italic;color:#e91e8c;font-size:12px;margin-bottom:10px">🎯 Gancho: ${v.gancho}</p>
+          ${(v.takes || []).map((t) => `
+            <div class="take">
+              <p class="take-label">Take ${t.numero} – ${t.funcao}</p>
+              <div class="take-grid">
+                <div class="field"><span class="field-label">Imagem</span><span class="field-value">${t.imagem}</span></div>
+                <div class="field"><span class="field-label">Enquadramento</span><span class="field-value">${t.enquadramento}</span></div>
+                <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${t.texto_na_tela}</span></div>
+                <div class="field"><span class="field-label">Áudio / Tempo</span><span class="field-value">${t.audio} · ${t.tempo}</span></div>
+                ${t.fala_narracao && t.fala_narracao !== "N/A" ? `<p class="fala">"${t.fala_narracao}"</p>` : ""}
+              </div>
+            </div>
+          `).join("")}
+          <div class="cta-block">
+            <p class="cta-label">📢 CTA Final</p>
+            <div class="take-grid">
+              <div class="field"><span class="field-label">Imagem</span><span class="field-value">${v.cta_final?.imagem || "–"}</span></div>
+              <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${v.cta_final?.texto_na_tela || "–"}</span></div>
+              ${v.cta_final?.fala_narracao && v.cta_final.fala_narracao !== "N/A" ? `<p class="fala">"${v.cta_final.fala_narracao}"</p>` : ""}
+            </div>
+            <p style="font-size:12px;font-weight:700;margin-top:6px;color:#be185d">→ ${v.cta_final?.cta || "–"}</p>
+          </div>
+          ${v.checklist_videomaker?.length ? `
+            <ul class="checklist">${v.checklist_videomaker.map((item) => `<li>${item}</li>`).join("")}</ul>
+          ` : ""}
+          ${v.sugestao_musica ? `<p class="musica">🎵 ${v.sugestao_musica}</p>` : ""}
+        </div>
+      `).join("")}
+    </div>
+  `).join("")}
+</body>
+</html>`;
+
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => printWindow.print(), 500);
+}
+
+// ─── RoteiroVideoCard ──────────────────────────────────────────────────────────
+
+function TakeCard({ take, index }) {
+  return (
+    <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="rounded-lg bg-next-pink/15 px-2 py-0.5 text-xs font-bold text-next-pink">
+          Take {take.numero}
+        </span>
+        <span className="text-xs font-semibold text-foreground">{take.funcao}</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+          <Clock className="h-3 w-3" /> {take.tempo}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <p className="mb-0.5 font-semibold text-muted-foreground uppercase tracking-wide" style={{ fontSize: "10px" }}>Imagem</p>
+          <p className="text-foreground">{take.imagem}</p>
+        </div>
+        <div>
+          <p className="mb-0.5 font-semibold text-muted-foreground uppercase tracking-wide" style={{ fontSize: "10px" }}>Enquadramento</p>
+          <p className="text-foreground">{take.enquadramento}</p>
+        </div>
+        <div>
+          <p className="mb-0.5 font-semibold text-muted-foreground uppercase tracking-wide" style={{ fontSize: "10px" }}>
+            <Monitor className="inline h-3 w-3 mr-0.5" />Texto na Tela
+          </p>
+          <p className={take.texto_na_tela === "N/A" ? "text-muted-foreground italic" : "text-foreground"}>{take.texto_na_tela}</p>
+        </div>
+        <div>
+          <p className="mb-0.5 font-semibold text-muted-foreground uppercase tracking-wide" style={{ fontSize: "10px" }}>
+            <Mic className="inline h-3 w-3 mr-0.5" />Áudio
+          </p>
+          <p className="text-foreground">{take.audio}</p>
+        </div>
+      </div>
+      {take.fala_narracao && take.fala_narracao !== "N/A" && (
+        <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs italic text-amber-300">
+          "{take.fala_narracao}"
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VideoCard({ video }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="rounded-xl border border-border bg-card">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex w-full items-center gap-3 p-4 text-left"
+      >
+        <Film className="h-4 w-4 flex-shrink-0 text-next-pink" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold text-foreground">Vídeo {video.numero} – {video.titulo}</p>
+          <p className="text-xs text-next-pink italic mt-0.5 truncate">🎯 {video.gancho}</p>
+        </div>
+        {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+      </button>
+
+      {expanded && (
+        <div className="border-t border-border px-4 pb-4 pt-3 space-y-3">
+          <p className="text-xs text-muted-foreground">{video.ideia_central}</p>
+
+          {(video.takes || []).map((take) => (
+            <TakeCard key={take.numero} take={take} />
+          ))}
+
+          {/* CTA */}
+          {video.cta_final && (
+            <div className="rounded-xl border border-next-pink/20 bg-next-pink/5 p-4 space-y-2">
+              <p className="text-xs font-bold text-next-pink uppercase tracking-wide">📢 CTA Final</p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div><p className="text-muted-foreground" style={{ fontSize: "10px" }}>Imagem</p><p className="text-foreground">{video.cta_final.imagem}</p></div>
+                <div><p className="text-muted-foreground" style={{ fontSize: "10px" }}>Texto na Tela</p><p className="text-foreground">{video.cta_final.texto_na_tela}</p></div>
+              </div>
+              {video.cta_final.fala_narracao && video.cta_final.fala_narracao !== "N/A" && (
+                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs italic text-amber-300">
+                  "{video.cta_final.fala_narracao}"
+                </div>
+              )}
+              <p className="text-xs font-bold text-next-pink">→ {video.cta_final.cta}</p>
+            </div>
+          )}
+
+          {/* Detalhes extras */}
+          {video.sugestao_musica && (
+            <p className="text-xs text-muted-foreground italic">🎵 {video.sugestao_musica}</p>
+          )}
+          {video.legenda && (
+            <div className="rounded-lg bg-secondary p-3">
+              <p className="text-xs font-semibold text-foreground mb-1">Legenda</p>
+              <p className="text-xs text-muted-foreground whitespace-pre-wrap">{video.legenda}</p>
+            </div>
+          )}
+          {video.hashtags && (
+            <p className="text-xs text-next-pink">{video.hashtags}</p>
+          )}
+          {video.checklist_videomaker?.length > 0 && (
+            <div className="rounded-lg bg-secondary p-3">
+              <p className="text-xs font-semibold text-foreground mb-1">✅ Checklist Videomaker</p>
+              <ul className="space-y-1">
+                {video.checklist_videomaker.map((item, i) => (
+                  <li key={i} className="text-xs text-muted-foreground flex gap-2">
+                    <span className="text-foreground/30">☐</span>{item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {video.versao_cliente && (
+            <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-3">
+              <p className="text-xs font-semibold text-green-400 mb-1">📤 Versão Cliente</p>
+              <p className="text-xs text-muted-foreground">{video.versao_cliente}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function IdeiaCard({ ideia, index, onRegenerate }) {
+  const [expanded, setExpanded] = useState(true);
+
+  const funil_colors = {
+    "Topo": "bg-blue-500/10 text-blue-400 border-blue-500/20",
+    "Meio": "bg-amber-500/10 text-amber-400 border-amber-500/20",
+    "Fundo": "bg-green-500/10 text-green-400 border-green-500/20",
+  };
+  const funil_key = Object.keys(funil_colors).find((k) => ideia.etapa_funil?.includes(k)) || "Fundo";
+  const funil_class = funil_colors[funil_key];
+
+  return (
+    <div className="rounded-2xl border border-border bg-card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex w-full items-start gap-4 p-5 text-left hover:bg-secondary/30 transition-colors"
+      >
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-sm font-black text-white">
+          {index + 1}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-bold text-foreground">{ideia.abordagem}</p>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">{ideia.objetivo}</p>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${funil_class}`}>
+            {ideia.etapa_funil}
+          </span>
+          {expanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+          {onRegenerate && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRegenerate();
+              }}
+              title="Regenerar esta ideia"
+              className="ml-2 flex items-center text-next-pink hover:text-next-pink/80"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-border px-5 pb-5 pt-4 space-y-3">
+          {(ideia.videos || []).map((video) => (
+            <VideoCard key={video.numero} video={video} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
