@@ -1,0 +1,417 @@
+import { useCallback, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
+const entities = base44.entities;
+function getErrorMessage(error) {
+    if (error instanceof Error)
+        return error.message;
+    return "Ocorreu um erro inesperado.";
+}
+async function invalidate(queryClient, keys) {
+    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
+export function useClientes() {
+    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: () => entities.Cliente.list("-created_date", 500) });
+}
+export function useContratos() {
+    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: () => entities.Contrato.list("-created_date", 500) });
+}
+export function useCiclosMensais() {
+    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: () => entities.CicloMensal.list("-created_date", 500) });
+}
+export function usePecas() {
+    return useQuery({ queryKey: nextOsKeys.pecas(), queryFn: () => entities.PecaConteudo.list("ordem_da_peca", 500) });
+}
+export function useTarefas() {
+    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: () => entities.Tarefa.list("ordem", 500) });
+}
+export function useCatalogo() {
+    return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => entities.Catalogo.list("-created_date", 500) });
+}
+export function useFinanceiro() {
+    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: () => entities.Financeiro.list("-created_date", 500) });
+}
+export function useTrabalhos() {
+    return useQuery({ queryKey: nextOsKeys.trabalhos(), queryFn: () => entities.Trabalho.list("-created_date", 500) });
+}
+export function useSaveContratoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, data }) => {
+            if (id) {
+                const updated = await entities.Contrato.update(id, data);
+                if (updated.cliente_id)
+                    await syncClientStatusById(updated.cliente_id);
+                return updated;
+            }
+            const codigo_contrato = data.codigo_contrato || (await getNextContractCode());
+            const created = await entities.Contrato.create({ ...data, codigo_contrato });
+            if (created.cliente_id)
+                await syncClientStatusById(created.cliente_id);
+            return created;
+        },
+        onSuccess: async (_, variables) => {
+            await invalidate(queryClient, [
+                nextOsKeys.contratos(),
+                nextOsKeys.ciclos(),
+                nextOsKeys.tarefas(),
+                nextOsKeys.financeiro(),
+                nextOsKeys.clientes(),
+            ]);
+            toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useDeleteContratoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, clientId }) => {
+            await entities.Contrato.delete(id);
+            if (clientId)
+                await syncClientStatusById(clientId);
+            return true;
+        },
+        onSuccess: async () => {
+            await invalidate(queryClient, [
+                nextOsKeys.contratos(),
+                nextOsKeys.ciclos(),
+                nextOsKeys.tarefas(),
+                nextOsKeys.financeiro(),
+                nextOsKeys.clientes(),
+            ]);
+            toast.success("Contrato excluído com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useOpenContractCycleMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, }) => createCycleFlowFromContract({
+            contractId,
+            monthRef,
+            dueDate: dueDate ?? getLastDayOfMonth(monthRef),
+            overwriteTasks,
+        }),
+        onSuccess: async () => {
+            await invalidate(queryClient, [
+                nextOsKeys.contratos(),
+                nextOsKeys.ciclos(),
+                nextOsKeys.tarefas(),
+                nextOsKeys.financeiro(),
+                nextOsKeys.pecas(),
+                nextOsKeys.clientes(),
+            ]);
+            toast.success("Fluxo do mês atualizado com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useSavePecaMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, data }) => {
+            if (id)
+                return entities.PecaConteudo.update(id, data);
+            return entities.PecaConteudo.create(data);
+        },
+        onSuccess: async (_, variables) => {
+            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
+            toast.success(variables.id ? "Peça atualizada com sucesso." : "Peça criada com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useDeletePecaMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (pecaId) => entities.PecaConteudo.delete(pecaId),
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
+            toast.success("Peça excluída com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useTogglePublishedPecaMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (peca) => {
+            // quando marcar como publicado: status_da_peca vira "publicado";
+            // ao desmarcar, regride para "concluida" (aprovado/concluído)
+            return entities.PecaConteudo.update(peca.id, {
+                publicado: !peca.publicado,
+                status_da_peca: !peca.publicado ? "publicado" : "concluida",
+            });
+        },
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.pecas()]);
+            toast.success("Status da peça atualizado.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useSaveCatalogoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, data }) => {
+            if (id)
+                return entities.Catalogo.update(id, data);
+            return entities.Catalogo.create(data);
+        },
+        onSuccess: async (_, variables) => {
+            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            toast.success(variables.id ? "Produto atualizado com sucesso." : "Produto criado com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useSeedCatalogoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async () => seedCatalogDefaults(),
+        onSuccess: async (result) => {
+            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            toast.success(`Catálogo sincronizado. ${result.created.length} criados e ${result.updated.length} atualizados.`);
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useDeleteCatalogoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (catalogoId) => entities.Catalogo.delete(catalogoId),
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            toast.success("Produto excluído com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useToggleCatalogoVisibilityMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (item) => entities.Catalogo.update(item.id, { visivel_no_site: !item.visivel_no_site }),
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            toast.success("Visibilidade atualizada.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useSaveClienteMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, data }) => {
+            if (id)
+                return entities.Cliente.update(id, data);
+            return entities.Cliente.create(data);
+        },
+        onSuccess: async (_, variables) => {
+            await invalidate(queryClient, [nextOsKeys.clientes()]);
+            toast.success(variables.id ? "Cliente atualizado com sucesso." : "Cliente criado com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useDeleteClienteMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (clienteId) => entities.Cliente.delete(clienteId),
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
+            toast.success("Cliente excluído com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+function getCommonState(queries) {
+    return {
+        isLoading: queries.some((query) => query.isPending),
+        isFetching: queries.some((query) => query.isFetching),
+        error: queries.find((query) => query.error)?.error ?? null,
+        refetchAll: async () => Promise.all(queries.map((query) => query.refetch())),
+    };
+}
+export function useContratosPageData() {
+    const contratosQuery = useContratos();
+    const clientesQuery = useClientes();
+    const catalogoQuery = useCatalogo();
+    const ciclosQuery = useCiclosMensais();
+    const financeiroQuery = useFinanceiro();
+    const contratos = contratosQuery.data ?? [];
+    const clientes = clientesQuery.data ?? [];
+    const catalogo = catalogoQuery.data ?? [];
+    const ciclos = ciclosQuery.data ?? [];
+    const financeiro = financeiroQuery.data ?? [];
+    const currentMonthRef = useMemo(() => getCurrentMonthRef(), []);
+    const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
+    const catalogoById = useMemo(() => new Map(catalogo.map((produto) => [produto.id, produto])), [catalogo]);
+    const stats = useMemo(() => {
+        const totalMensal = contratos.reduce((acc, contrato) => acc + Number(contrato.valor_mensal ?? 0), 0);
+        return {
+            ativos: contratos.filter((item) => item.status_contrato === "ativo").length,
+            propostas: contratos.filter((item) => item.status_contrato === "proposta").length,
+            ticket: contratos.length > 0 ? totalMensal / contratos.length : 0,
+            aVencer: financeiro.filter((item) => Number(item.dias_para_vencer ?? 999) >= 0 && Number(item.dias_para_vencer ?? 999) <= 7).length,
+            inadimplentes: financeiro.filter((item) => item.saude_financeira === "inadimplente" || item.status_pagamento === "atrasado").length,
+        };
+    }, [contratos, financeiro]);
+    const getClienteById = useCallback((id) => (id ? clientesById.get(id) ?? null : null), [clientesById]);
+    const getProdutoById = useCallback((id) => (id ? catalogoById.get(id) ?? null : null), [catalogoById]);
+    const getCurrentCycleByContractId = useCallback((contractId) => ciclos.find((item) => item.contrato_id === contractId && item.mes_referencia === currentMonthRef) ?? null, [ciclos, currentMonthRef]);
+    const getFinanceiroByContratoId = useCallback((contractId) => financeiro.find((item) => item.contrato_id === contractId) ?? null, [financeiro]);
+    return {
+        contratos,
+        clientes,
+        catalogo,
+        ciclos,
+        financeiro,
+        stats,
+        currentMonthRef,
+        ...getCommonState([contratosQuery, clientesQuery, catalogoQuery, ciclosQuery, financeiroQuery]),
+        getClienteById,
+        getProdutoById,
+        getCurrentCycleByContractId,
+        getFinanceiroByContratoId,
+    };
+}
+export function usePecasPageData() {
+    const pecasQuery = usePecas();
+    const ciclosQuery = useCiclosMensais();
+    const clientesQuery = useClientes();
+    const pecas = pecasQuery.data ?? [];
+    const ciclos = ciclosQuery.data ?? [];
+    const clientes = clientesQuery.data ?? [];
+    const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
+    const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
+    const stats = useMemo(() => {
+        return {
+            total: pecas.length,
+            // peças marcadas como publicadas ou com status "publicado"
+            publicadas: pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length,
+            // peças em fase de aprovação
+            aprovacao: pecas.filter((item) => item.status_da_peca === "aprovacao").length,
+        };
+    }, [pecas]);
+    return {
+        pecas,
+        ciclos,
+        clientes,
+        stats,
+        ...getCommonState([pecasQuery, ciclosQuery, clientesQuery]),
+        getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
+        getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
+    };
+}
+export function useCatalogoPageData() {
+    const catalogoQuery = useCatalogo();
+    const contratosQuery = useContratos();
+    const items = catalogoQuery.data ?? [];
+    const contratos = contratosQuery.data ?? [];
+    const stats = useMemo(() => {
+        return {
+            total: items.length,
+            visiveis: items.filter((item) => item.visivel_no_site).length,
+            ativos: items.filter((item) => item.status === "ativo").length,
+            emUso: new Set(contratos.map((contrato) => contrato.produto_catalogo_id).filter(Boolean)).size,
+        };
+    }, [items, contratos]);
+    return {
+        items,
+        contratos,
+        stats,
+        ...getCommonState([catalogoQuery, contratosQuery]),
+    };
+}
+export function useClientesPageData() {
+    const clientesQuery = useClientes();
+    const contratosQuery = useContratos();
+    const clientes = clientesQuery.data ?? [];
+    const contratos = contratosQuery.data ?? [];
+    const stats = useMemo(() => ({
+        total: clientes.length,
+        leads: clientes.filter((item) => item.status === "lead").length,
+        ativos: clientes.filter((item) => item.status === "ativo").length,
+        pausados: clientes.filter((item) => item.status === "pausado").length,
+        encerrados: clientes.filter((item) => item.status === "encerrado").length,
+    }), [clientes]);
+    const contractCountByClientId = useMemo(() => {
+        const map = new Map();
+        contratos.forEach((contrato) => {
+            if (!contrato.cliente_id)
+                return;
+            map.set(contrato.cliente_id, (map.get(contrato.cliente_id) ?? 0) + 1);
+        });
+        return map;
+    }, [contratos]);
+    return {
+        clientes,
+        contratos,
+        stats,
+        ...getCommonState([clientesQuery, contratosQuery]),
+        getContractCount: (clientId) => contractCountByClientId.get(clientId) ?? 0,
+    };
+}
+export function useDashboardPageData() {
+    const clientesQuery = useClientes();
+    const contratosQuery = useContratos();
+    const ciclosQuery = useCiclosMensais();
+    const tarefasQuery = useTarefas();
+    const pecasQuery = usePecas();
+    const financeiroQuery = useFinanceiro();
+    const trabalhosQuery = useTrabalhos();
+    const clientes = clientesQuery.data ?? [];
+    const contratos = contratosQuery.data ?? [];
+    const ciclos = ciclosQuery.data ?? [];
+    const tarefas = tarefasQuery.data ?? [];
+    const pecas = pecasQuery.data ?? [];
+    const financeiro = financeiroQuery.data ?? [];
+    const trabalhos = trabalhosQuery.data ?? [];
+    const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
+    const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
+    const metrics = useMemo(() => {
+        const leads = clientes.filter((item) => item.status === "lead").length;
+        const clientesAtivos = clientes.filter((item) => item.status === "ativo").length;
+        const contratosAtivos = contratos.filter((item) => item.status_contrato === "ativo").length;
+        const ciclosRisco = ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).length;
+        const tarefasPendentes = tarefas.filter((item) => !(item.concluida || item.status === "concluida")).length;
+        const publicadas = pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length;
+        const previsto = financeiro.reduce((acc, item) => acc + Number(item.total_previsto || 0), 0);
+        return {
+            leads,
+            clientesAtivos,
+            contratosAtivos,
+            ciclosRisco,
+            tarefasPendentes,
+            publicadas,
+            previsto,
+            previstoFormatado: new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(previsto),
+        };
+    }, [clientes, contratos, ciclos, tarefas, pecas, financeiro]);
+    const riskCycles = useMemo(() => ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).slice(0, 5), [ciclos]);
+    const openTasks = useMemo(() => tarefas.filter((item) => !(item.concluida || item.status === "concluida")).slice(0, 6), [tarefas]);
+    const latestPieces = useMemo(() => pecas.slice(0, 6), [pecas]);
+    return {
+        clientes,
+        contratos,
+        ciclos,
+        tarefas,
+        pecas,
+        financeiro,
+        trabalhos,
+        metrics,
+        riskCycles,
+        openTasks,
+        latestPieces,
+        currentMonthRef: getCurrentMonthRef(),
+        humanMonthRef,
+        ...getCommonState([clientesQuery, contratosQuery, ciclosQuery, tarefasQuery, pecasQuery, financeiroQuery, trabalhosQuery]),
+        getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
+        getCycleById: (id) => (id ? ciclosById.get(id) ?? null : null),
+    };
+}
