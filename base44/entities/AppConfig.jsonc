@@ -1,0 +1,10 @@
+{
+  "name": "AppConfig",
+  "type": "object",
+  "properties": {
+    "openai_key": {
+      "type": "string",
+      "title": "OpenAI API Key"
+    }
+  }
+}
