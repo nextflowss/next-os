@@ -1,0 +1,24 @@
+// Definição da entidade AppConfig para guardar configurações globais da aplicação
+// Neste momento a entidade é usada para armazenar com segurança a chave da API OpenAI.
+// A chave fica persistida no backend (Base44) e não é exposta ao frontend. Apenas
+// administradores podem alterar este valor através da interface de configurações do
+// Next OS.
+{
+  // Nome singular e plural da entidade
+  "singularLabel": "App Config",
+  "pluralLabel": "App Configs",
+  // Endereço REST para a entidade (base44 gera automaticamente rotas a partir
+  // deste caminho). É importante que seja único dentro do sistema.
+  "restParams": "app-config",
+  // Grupo opcional para agrupar a entidade no painel do Base44
+  "group": "next",
+  // Campos disponíveis nesta entidade. No futuro outros campos de
+  // configuração global podem ser adicionados aqui.
+  "fields": {
+    "openai_key": {
+      "type": "string",
+      "label": "OpenAI API Key",
+      "required": false
+    }
+  }
+}
