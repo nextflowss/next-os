@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Plus, RefreshCw, Sparkles } from "lucide-react";
+import { ListChecks, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
@@ -23,6 +24,7 @@ export default function OSPecas() {
   const [modalOpen, setModalOpen] = useState(false);
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
+  const [tarefasDialog, setTarefasDialog] = useState(null);
 
   const { pecas, ciclos, clientes, stats, isLoading, isFetching, error, refetchAll, getClienteById, getCicloById } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
@@ -138,6 +140,17 @@ export default function OSPecas() {
                         )}
                         {peca.prazo ? <span className="text-xs text-muted-foreground">{peca.prazo}</span> : null}
                       </div>
+                      {/* Botão gerar tarefas */}
+                      <div className="mt-2 pt-2 border-t border-border/50">
+                        <button
+                          type="button"
+                          onClick={() => setTarefasDialog({ peca, ciclo, cliente })}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:border-next-cyan/30 hover:bg-next-cyan/5 hover:text-next-cyan transition-colors"
+                        >
+                          <ListChecks className="h-3 w-3" />
+                          Gerar tarefas da peça
+                        </button>
+                      </div>
                       {/* Exibe botão de roteiros apenas na etapa de Roteiro ou quando já houver roteiro salvo */}
                       {(peca.status_da_peca === "roteiro" || getSavedRoteiros(peca.id) || peca.roteiros_ia) && (
                         <div className="mt-2 pt-2 border-t border-border/50">
@@ -172,6 +185,16 @@ export default function OSPecas() {
         clientes={clientes}
         tarefas={tarefas}
       />
+
+      {tarefasDialog && (
+        <GerarTarefasPecaDialog
+          peca={tarefasDialog.peca}
+          ciclo={tarefasDialog.ciclo}
+          cliente={tarefasDialog.cliente}
+          onClose={() => setTarefasDialog(null)}
+          onSuccess={() => { setTarefasDialog(null); void refetchAll(); }}
+        />
+      )}
 
       <RoteiroIAModal
         open={roteiroModalOpen}
