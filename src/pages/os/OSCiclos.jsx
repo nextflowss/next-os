@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
-import { CheckSquare, Plus, RefreshCw, X } from "lucide-react";
+import { CheckSquare, Layers, Plus, RefreshCw, X } from "lucide-react";
+import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
 
 const SAUDE_COLORS = {
   otimo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -30,6 +31,7 @@ export default function OSCiclos() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
+  const [pecasDialog, setPecasDialog] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -151,7 +153,14 @@ export default function OSCiclos() {
                     <p className="text-sm text-foreground/60">{contrato?.nome_contrato || "Sem contrato vinculado"}</p>
                     <p className="text-xs text-muted-foreground">{produto?.nome_produto || "Sem produto"}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setPecasDialog({ ciclo, contrato, produto, cliente })}
+                      className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20"
+                    >
+                      <Layers className="h-4 w-4" />
+                      Gerar peças
+                    </button>
                     <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="text-sm text-foreground/50 transition-colors hover:text-foreground">Editar</button>
                     <button
                       onClick={() => void handleSync(ciclo.id)}
@@ -170,6 +179,17 @@ export default function OSCiclos() {
       )}
 
       {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} onClose={() => setModal(null)} onSave={load} /> : null}
+
+      {pecasDialog && (
+        <GerarPecasDialog
+          ciclo={pecasDialog.ciclo}
+          contrato={pecasDialog.contrato}
+          produto={pecasDialog.produto}
+          cliente={pecasDialog.cliente}
+          onClose={() => setPecasDialog(null)}
+          onSuccess={load}
+        />
+      )}
     </div>
   );
 }
