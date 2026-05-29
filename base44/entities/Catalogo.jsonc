@@ -16,7 +16,13 @@
     },
     "tipo_contrato": {
       "type": "string",
-      "title": "Tipo de Contrato"
+      "title": "Tipo de Contrato",
+      "enum": [
+        "recorrencia",
+        "assinatura",
+        "projeto",
+        "one-demand"
+      ]
     },
     "preco": {
       "type": "number",
@@ -33,6 +39,10 @@
     "entrega_padrao": {
       "type": "string",
       "title": "Entrega Padr\u00e3o"
+    },
+    "descricao_operacional": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o Operacional"
     },
     "inclui": {
       "type": "string",
@@ -56,12 +66,12 @@
     },
     "tem_trafego": {
       "type": "boolean",
-      "title": "Tem Tr\u00e1fego",
+      "title": "Inclui Tr\u00e1fego Pago",
       "default": false
     },
     "tem_relatorio": {
       "type": "boolean",
-      "title": "Tem Relat\u00f3rio",
+      "title": "Inclui Relat\u00f3rio",
       "default": false
     },
     "tem_check_semanal": {
@@ -69,9 +79,23 @@
       "title": "Tem Check Semanal",
       "default": false
     },
+    "inclui_consultoria": {
+      "type": "boolean",
+      "title": "Inclui Consultoria",
+      "default": false
+    },
+    "inclui_story_sazonal": {
+      "type": "boolean",
+      "title": "Inclui Story Sazonal",
+      "default": false
+    },
     "minimo_meses": {
       "type": "number",
       "title": "M\u00ednimo de Meses"
+    },
+    "prazo_padrao_dias": {
+      "type": "number",
+      "title": "Prazo Padr\u00e3o (dias)"
     },
     "qtd_videos": {
       "type": "number",
@@ -81,9 +105,34 @@
       "type": "number",
       "title": "Qtd Artes IA"
     },
+    "qtd_cards": {
+      "type": "number",
+      "title": "Qtd Cards / Carross\u00e9is"
+    },
+    "qtd_stories": {
+      "type": "number",
+      "title": "Qtd Stories"
+    },
+    "qtd_pecas_extras": {
+      "type": "number",
+      "title": "Qtd Pe\u00e7as Extras"
+    },
     "duracao_max_segundos": {
       "type": "number",
       "title": "Dura\u00e7\u00e3o M\u00e1x (segundos)"
+    },
+    "regra_financeira": {
+      "type": "string",
+      "title": "Regra Financeira",
+      "enum": [
+        "assinatura_mensal",
+        "50_50",
+        "a_vista"
+      ]
+    },
+    "tarefas_padrao": {
+      "type": "string",
+      "title": "Tarefas Padr\u00e3o (JSON ou lista)"
     },
     "relatorio_tipo": {
       "type": "string",
@@ -121,6 +170,7 @@
       "enum": [
         "ativo",
         "inativo",
+        "interno",
         "rascunho"
       ],
       "default": "ativo"
@@ -133,5 +183,23 @@
   },
   "required": [
     "nome_produto"
-  ]
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
 }
