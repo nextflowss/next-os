@@ -63,21 +63,13 @@
       "type": "string",
       "title": "Status",
       "enum": [
-        // briefing: fase inicial de coleta de informações
         "briefing",
-        // roteiro: criação de roteiro ou copy
         "roteiro",
-        // producao: fase de produção ou gravação
         "producao",
-        // revisao: revisão interna
-        "revisao",
-        // aprovacao: aguardando aprovação do cliente
-        "aprovacao",
-        // conclui­d a: peça aprovada e concluída
-        "concluida",
-        // publicado: fase de publicação ou postagem
+        "revisao_interna",
+        "aguardando_aprovacao",
+        "aprovado",
         "publicado",
-        // cancelado: peça cancelada
         "cancelado"
       ],
       "default": "briefing"
@@ -99,40 +91,57 @@
         "thumbnail",
         "outro"
       ]
-    }
-    ,
-    // Descrição detalhada da peça de conteúdo
-    "descricao": {
-      "type": "string",
-      "title": "Descrição",
-      "description": "Descrição do escopo e da mensagem da peça."
     },
-    // Orçamento estimado (horas ou valor) para produzir a peça
-    "orcamento": {
-      "type": "number",
-      "title": "Orçamento",
-      "description": "Valor ou esforço estimado para produzir esta peça."
-    },
-    // ID da tarefa principal à qual esta peça está vinculada
-    "tarefa_id": {
+    "data_publicacao_real": {
       "type": "string",
-      "title": "Tarefa relacionada",
-      "description": "Identificador da tarefa de nível superior à qual esta peça pertence."
+      "format": "date",
+      "title": "Data de Publica\u00e7\u00e3o Real"
     },
-    "roteiros_ia": {
-      // armazena o JSON dos roteiros gerados pelo assistente de IA
+    "roteiro_id": {
       "type": "string",
-      "title": "Roteiros IA"
+      "title": "Roteiro ID"
     },
-    "status_roteiro": {
-      // indica se já foi gerado um roteiro para esta peça
+    "comentario_cliente": {
       "type": "string",
-      "title": "Status do Roteiro",
-      "enum": ["sem_roteiro", "gerado"],
-      "default": "sem_roteiro"
+      "title": "Coment\u00e1rio do Cliente"
+    },
+    "prompt_ia": {
+      "type": "string",
+      "title": "Prompt Usado pela IA"
     }
   },
   "required": [
     "nome_peca"
-  ]
+  ],
+  "rls": {
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "data.responsavel": "{{user.email}}"
+        },
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
 }

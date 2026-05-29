@@ -2,28 +2,107 @@
   "name": "Contrato",
   "type": "object",
   "properties": {
-    "codigo_contrato": { "type": "string", "title": "Código do Contrato" },
-    "nome_contrato": { "type": "string", "title": "Nome do Contrato" },
-    "cliente_id": { "type": "string", "title": "Cliente ID" },
-    "produto_catalogo_id": { "type": "string", "title": "Produto do Catálogo ID" },
+    "codigo_contrato": {
+      "type": "string",
+      "title": "C\u00f3digo do Contrato"
+    },
+    "nome_contrato": {
+      "type": "string",
+      "title": "Nome do Contrato"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "produto_catalogo_id": {
+      "type": "string",
+      "title": "Produto do Cat\u00e1logo ID"
+    },
     "status_contrato": {
       "type": "string",
       "title": "Status",
-      "enum": ["ativo", "pausado", "encerrado", "proposta"],
+      "enum": [
+        "ativo",
+        "pausado",
+        "encerrado",
+        "proposta"
+      ],
       "default": "proposta"
     },
-    "data_inicio": { "type": "string", "format": "date", "title": "Data de Início" },
-    "data_fim": { "type": "string", "format": "date", "title": "Data de Fim" },
-    "valor_mensal": { "type": "number", "title": "Valor Mensal (R$)" },
-    "verba_anuncio": { "type": "number", "title": "Verba de Anúncio (R$)" },
-    "renovacao": { "type": "boolean", "title": "Renovação", "default": false },
-    "duracao_minima_meses": { "type": "number", "title": "Duração Mínima (meses)" },
-    "sla_aprovacao": { "type": "string", "title": "SLA de Aprovação" },
-    "link_pasta_cliente": { "type": "string", "title": "Link Pasta do Cliente" },
-    "observacoes": { "type": "string", "title": "Observações" }
-    ,
-    // Texto personalizado do contrato a ser impresso, opcional
-    "contrato_texto_personalizado": { "type": "string", "title": "Texto do Contrato Personalizado" }
+    "data_inicio": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de In\u00edcio"
+    },
+    "data_fim": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de Fim"
+    },
+    "valor_mensal": {
+      "type": "number",
+      "title": "Valor Mensal (R$)"
+    },
+    "verba_anuncio": {
+      "type": "number",
+      "title": "Verba de An\u00fancio (R$)"
+    },
+    "renovacao": {
+      "type": "boolean",
+      "title": "Renova\u00e7\u00e3o",
+      "default": false
+    },
+    "duracao_minima_meses": {
+      "type": "number",
+      "title": "Dura\u00e7\u00e3o M\u00ednima (meses)"
+    },
+    "sla_aprovacao": {
+      "type": "string",
+      "title": "SLA de Aprova\u00e7\u00e3o"
+    },
+    "link_pasta_cliente": {
+      "type": "string",
+      "title": "Link Pasta do Cliente"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "contrato_texto_personalizado": {
+      "type": "string",
+      "title": "Texto do Contrato Personalizado"
+    }
   },
-  "required": ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "data_inicio", "valor_mensal"]
+  "required": [
+    "nome_contrato",
+    "cliente_id"
+  ],
+  "rls": {
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
 }

@@ -78,10 +78,73 @@
     "verba_anuncio": {
       "type": "number",
       "title": "Verba de An\u00fancio (R$)"
+    },
+    "link_boleto": {
+      "type": "string",
+      "title": "Link do Boleto / Pagamento"
+    },
+    "metodo_pagamento": {
+      "type": "string",
+      "title": "M\u00e9todo de Pagamento",
+      "enum": [
+        "pix",
+        "boleto",
+        "cartao",
+        "dinheiro",
+        "transferencia",
+        "outro"
+      ]
+    },
+    "comprovante_url": {
+      "type": "string",
+      "title": "Comprovante (URL)"
     }
   },
   "required": [
     "registro_financeiro",
     "cliente_id"
-  ]
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
 }
