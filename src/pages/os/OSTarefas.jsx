@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
+import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
 
@@ -226,6 +227,7 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
   });
   const [saving, setSaving] = useState(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
+  const [revisarModalOpen, setRevisarModalOpen] = useState(false);
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
 
@@ -267,13 +269,22 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
 
         {/* Briefing IA */}
         <div className="mb-5">
-          <button
-            type="button"
-            onClick={() => setBriefingModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
-          >
-            <Wand2 className="h-4 w-4" /> Organizar briefing com IA
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setBriefingModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
+            >
+              <Wand2 className="h-4 w-4" /> Organizar briefing com IA
+            </button>
+            <button
+              type="button"
+              onClick={() => setRevisarModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20 transition-colors"
+            >
+              <Bot className="h-4 w-4" /> Revisar tarefa com IA
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -379,6 +390,20 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
               descricao: briefingFormatado || current.descricao,
               checklist: tarefasSugeridas || current.checklist,
               prazo: prazo || current.prazo,
+            }));
+          }}
+        />
+
+        <RevisarTarefaIAModal
+          open={revisarModalOpen}
+          onClose={() => setRevisarModalOpen(false)}
+          tarefa={form}
+          onSave={({ descricaoMelhorada, checklist, prioridade }) => {
+            setForm((current) => ({
+              ...current,
+              descricao: descricaoMelhorada || current.descricao,
+              checklist: checklist || current.checklist,
+              prioridade: prioridade || current.prioridade,
             }));
           }}
         />
