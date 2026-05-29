@@ -6,8 +6,10 @@ import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, pecaFormSchema } from "@/features/os/pecas/peca.schema";
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
-export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [] }) {
+import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
+export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [], contratos = [], catalogo = [] }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [iaModalOpen, setIaModalOpen] = useState(false);
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
     const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
@@ -19,8 +21,12 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         reset(getPecaDefaultValues(peca));
     }, [peca?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
+    const clienteId = watch("cliente_id");
     const status = watch("status_da_peca");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
+    const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle]);
+    const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
+    const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
         if (selectedCycle?.cliente_id) {
             setValue("cliente_id", selectedCycle.cliente_id, { shouldDirty: true });
@@ -61,6 +67,16 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar peça" : "Nova peça"} description="Cadastro editorial do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
+          {/* IA Button */}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setIaModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-4 py-2 text-sm font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
+            >
+              <span>✨</span> Gerar conteúdo com IA
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <FormField label="Nome da peça" required error={errors.nome_peca?.message}>
               <input {...register("nome_peca")} className={formControlClassName}/>
@@ -187,6 +203,21 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
           </div>
         </form>
       </BaseModal>
+
+      <GerarConteudoIAModal
+        open={iaModalOpen}
+        onClose={() => setIaModalOpen(false)}
+        peca={{ ...peca, ...Object.fromEntries(Object.entries({ nome_peca: watch("nome_peca"), tema_titulo: watch("tema_titulo"), tipo_de_peca: watch("tipo_de_peca"), canal: watch("canal"), comentario_cliente: watch("comentario_cliente") }).filter(([, v]) => v)) }}
+        ciclo={selectedCycle}
+        cliente={selectedCliente}
+        contrato={selectedContrato}
+        produto={selectedProduto}
+        onSave={(data) => {
+          if (data.legenda_pronta) setValue("legenda_pronta", data.legenda_pronta, { shouldDirty: true });
+          if (data.tema_titulo && !watch("tema_titulo")) setValue("tema_titulo", data.tema_titulo, { shouldDirty: true });
+          if (data.prompt_ia) setValue("prompt_ia", data.prompt_ia, { shouldDirty: true });
+        }}
+      />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
