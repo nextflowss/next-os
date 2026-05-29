@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
-import { useContratosPageData, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
-import { formatCurrencyBRL, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
+import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
+import { useContratosPageData } from "@/hooks/next-os/useNextOS";
+import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -24,6 +25,7 @@ const VIEW_OPTIONS = [
 
 export default function OSContratos() {
   const [selectedContrato, setSelectedContrato] = useState(null);
+  const [cicloDialog, setCicloDialog] = useState(null); // { contrato, cliente, produto, cicloExistente }
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
@@ -33,8 +35,6 @@ export default function OSContratos() {
     isLoading, isFetching, error, refetchAll,
     getClienteById, getProdutoById, getCurrentCycleByContractId, getFinanceiroByContratoId,
   } = useContratosPageData();
-
-  const openCycleMutation = useOpenContractCycleMutation();
 
   const filteredContracts = useMemo(() => {
     return contratos.filter((contrato) => {
@@ -59,8 +59,12 @@ export default function OSContratos() {
   const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedContrato(null); };
-  const handleOpenCycle = async (contractId) => {
-    await openCycleMutation.mutateAsync({ contractId, monthRef: currentMonthRef, dueDate: getLastDayOfMonth(currentMonthRef) });
+  const handleAbrirCicloDialog = (e, contrato) => {
+    e.stopPropagation();
+    const cliente = getClienteById(contrato.cliente_id);
+    const produto = getProdutoById(contrato.produto_catalogo_id);
+    const cicloExistente = getCurrentCycleByContractId(contrato.id);
+    setCicloDialog({ contrato, cliente, produto, cicloExistente });
   };
 
   return (
@@ -150,7 +154,7 @@ export default function OSContratos() {
                   const produto = getProdutoById(contrato.produto_catalogo_id);
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
                   const financeiro = getFinanceiroByContratoId(contrato.id);
-                  const isOpeningCycle = openCycleMutation.isPending && openCycleMutation.variables?.contractId === contrato.id;
+
                   return (
                     <tr
                       key={contrato.id}
@@ -186,15 +190,12 @@ export default function OSContratos() {
                           {/* Botão de ciclo separado do clique na linha. stopPropagation impede que a linha abra a edição. */}
                           <button
                             type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void handleOpenCycle(contrato.id);
-                            }}
-                            disabled={isOpeningCycle || contrato.status_contrato === "encerrado"}
+                            onClick={(e) => handleAbrirCicloDialog(e, contrato)}
+                            disabled={contrato.status_contrato === "encerrado"}
                             className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
                           >
-                            <RefreshCw className={`h-3.5 w-3.5 ${isOpeningCycle ? "animate-spin" : ""}`} />
-                            {currentCycle ? "Atualizar mês" : "Criar ciclo completo"}
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            {currentCycle ? "Atualizar ciclo" : "Gerar ciclo mensal"}
                           </button>
                         </div>
                       </td>
@@ -208,6 +209,16 @@ export default function OSContratos() {
       )}
 
       <ContratoModal open={modalOpen} onOpenChange={handleModalChange} contrato={selectedContrato} clientes={clientes} catalogo={catalogo} />
+
+      {cicloDialog && (
+        <GerarCicloDialog
+          contrato={cicloDialog.contrato}
+          cliente={cicloDialog.cliente}
+          produto={cicloDialog.produto}
+          cicloExistente={cicloDialog.cicloExistente}
+          onClose={() => setCicloDialog(null)}
+        />
+      )}
     </div>
   );
 }
