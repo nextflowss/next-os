@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Plus, RefreshCw, Search } from "lucide-react";
+import { DollarSign, Plus, RefreshCw, Search } from "lucide-react";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
+import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 
@@ -25,7 +26,8 @@ const VIEW_OPTIONS = [
 
 export default function OSContratos() {
   const [selectedContrato, setSelectedContrato] = useState(null);
-  const [cicloDialog, setCicloDialog] = useState(null); // { contrato, cliente, produto, cicloExistente }
+  const [cicloDialog, setCicloDialog] = useState(null);
+  const [cobrancasDialog, setCobrancasDialog] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
@@ -65,6 +67,12 @@ export default function OSContratos() {
     const produto = getProdutoById(contrato.produto_catalogo_id);
     const cicloExistente = getCurrentCycleByContractId(contrato.id);
     setCicloDialog({ contrato, cliente, produto, cicloExistente });
+  };
+  const handleAbrirCobrancasDialog = (e, contrato) => {
+    e.stopPropagation();
+    const cliente = getClienteById(contrato.cliente_id);
+    const produto = getProdutoById(contrato.produto_catalogo_id);
+    setCobrancasDialog({ contrato, cliente, produto });
   };
 
   return (
@@ -190,6 +198,15 @@ export default function OSContratos() {
                           {/* Botão de ciclo separado do clique na linha. stopPropagation impede que a linha abra a edição. */}
                           <button
                             type="button"
+                            onClick={(e) => handleAbrirCobrancasDialog(e, contrato)}
+                            disabled={contrato.status_contrato === "encerrado"}
+                            className="inline-flex items-center gap-2 rounded-xl bg-green-500/15 px-3 py-2 text-xs font-semibold text-green-400 hover:bg-green-500/20 disabled:opacity-50"
+                          >
+                            <DollarSign className="h-3.5 w-3.5" />
+                            Gerar cobranças
+                          </button>
+                          <button
+                            type="button"
                             onClick={(e) => handleAbrirCicloDialog(e, contrato)}
                             disabled={contrato.status_contrato === "encerrado"}
                             className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
@@ -217,6 +234,16 @@ export default function OSContratos() {
           produto={cicloDialog.produto}
           cicloExistente={cicloDialog.cicloExistente}
           onClose={() => setCicloDialog(null)}
+        />
+      )}
+
+      {cobrancasDialog && (
+        <GerarCobrancasDialog
+          contrato={cobrancasDialog.contrato}
+          produto={cobrancasDialog.produto}
+          cliente={cobrancasDialog.cliente}
+          onClose={() => setCobrancasDialog(null)}
+          onSuccess={() => { setCobrancasDialog(null); void refetchAll(); }}
         />
       )}
     </div>
