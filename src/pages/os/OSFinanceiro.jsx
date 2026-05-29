@@ -55,6 +55,7 @@ export default function OSFinanceiro() {
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
+  const [clienteFilter, setClienteFilter] = useState("todos");
 
   const load = async () => {
     setLoading(true);
@@ -89,11 +90,13 @@ export default function OSFinanceiro() {
   }), [items]);
 
   const filteredItems = useMemo(() => {
-    if (statusFilter === "todos") return items;
-    if (statusFilter === "vencidos") return items.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) < 0);
-    if (statusFilter === "a_vencer") return items.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) >= 0);
-    return items.filter((item) => item.status_pagamento === statusFilter);
-  }, [items, statusFilter]);
+    let result = items;
+    if (statusFilter === "vencidos") result = result.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) < 0);
+    else if (statusFilter === "a_vencer") result = result.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) >= 0);
+    else if (statusFilter !== "todos") result = result.filter((item) => item.status_pagamento === statusFilter);
+    if (clienteFilter !== "todos") result = result.filter((item) => item.cliente_id === clienteFilter);
+    return result;
+  }, [items, statusFilter, clienteFilter]);
 
   const handleSync = async (recordId) => {
     setSyncingId(recordId);
@@ -107,6 +110,8 @@ export default function OSFinanceiro() {
 
   const handleMarkPaid = async (event, item) => {
     event.stopPropagation();
+    const clienteNome = getCliente(item.cliente_id)?.nome || "este cliente";
+    if (!window.confirm(`Confirmar recebimento de ${formatCurrencyBRL(item.total_previsto)} de ${clienteNome}?`)) return;
     const today = new Date().toISOString().slice(0, 10);
     await base44.entities.Financeiro.update(item.id, {
       status_pagamento: "pago",
@@ -121,7 +126,7 @@ export default function OSFinanceiro() {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Financeiro & renovação</h1>
+          <h1 className="text-2xl sm:text-3xl font-black">Financeiro{" & "}renovação</h1>
           <p className="text-muted-foreground text-sm">Receita prevista, pagamentos e vencimentos</p>
         </div>
         <button onClick={() => setModal({ status_pagamento: "pendente", saude_financeira: "em_dia", renovacao: true })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
@@ -136,20 +141,19 @@ export default function OSFinanceiro() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-3">
-        <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Filtrar parcelas</span>
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="rounded-xl border border-border bg-secondary px-3 py-2 text-sm text-foreground focus:border-next-pink/50 focus:outline-none"
-        >
-          <option value="todos">Todas</option>
-          <option value="vencidos">Vencidas primeiro</option>
-          <option value="a_vencer">Mais próximas de vencer</option>
+        <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Filtrar</span>
+        <select value={clienteFilter} onChange={(event) => setClienteFilter(event.target.value)} className="rounded-xl border border-border bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none">
+          <option value="todos">Todos os clientes</option>
+          {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none">
+          <option value="todos">Todos os status</option>
+          <option value="vencidos">Vencidas</option>
+          <option value="a_vencer">A vencer</option>
           <option value="pendente">Pendentes</option>
           <option value="pago">Pagas</option>
           <option value="cancelado">Canceladas</option>
         </select>
-        <span className="text-xs text-muted-foreground">A lista já ordena vencidas e próximas de vencer no topo.</span>
       </div>
 
       {loading ? (
@@ -180,7 +184,7 @@ export default function OSFinanceiro() {
                   return (
                     <tr
                       key={item.id}
-                      className="border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors"
+                      className={`border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) < 0 ? "border-l-2 border-l-red-400" : ""}`}
                       onClick={() => setModal(item)}
                       style={{ cursor: "pointer" }}
                     >

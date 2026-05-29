@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { DollarSign, Plus, RefreshCw, Search } from "lucide-react";
+import { DollarSign, ExternalLink, Plus, RefreshCw, Search } from "lucide-react";
+import { Link } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
@@ -174,7 +175,14 @@ export default function OSContratos() {
                         <p className="text-sm font-semibold text-foreground">{contrato.nome_contrato}</p>
                         <p className="text-xs text-muted-foreground">{contrato.codigo_contrato || "—"}</p>
                       </td>
-                      <td className="px-4 py-3 align-top text-sm text-foreground/60 max-w-[120px] truncate">{cliente?.nome || "Cliente não encontrado"}</td>
+                      <td className="px-4 py-3 align-top">
+                        <p className="text-sm text-foreground/60 truncate max-w-[120px]">{cliente?.nome || "Cliente não encontrado"}</p>
+                        {cliente && (
+                          <Link to="/os/clientes" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-next-cyan hover:text-foreground transition-colors">
+                            <ExternalLink className="h-2.5 w-2.5" /> Ver cliente
+                          </Link>
+                        )}
+                      </td>
                       <td className="hidden lg:table-cell px-4 py-3 align-top text-sm text-foreground/50">{produto?.nome_produto || "Sem plano vinculado"}</td>
                       <td className="px-4 py-3 align-top">
                         <span className={`rounded-full border px-2 py-1 text-xs capitalize ${STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground"}`}>

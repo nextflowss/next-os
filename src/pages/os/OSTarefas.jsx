@@ -29,6 +29,7 @@ export default function OSTarefas() {
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
+  const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
 
@@ -55,13 +56,16 @@ export default function OSTarefas() {
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
 
+  const responsaveis = useMemo(() => [...new Set(tarefas.map((t) => t.responsavel).filter(Boolean))].sort(), [tarefas]);
+
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, tarefa.responsavel].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
     const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
     const matchStatus = statusFilter === "todos"
       || (statusFilter === "concluidas" ? tarefa.concluida : statusFilter === "pendentes" ? !tarefa.concluida : tarefa.status === statusFilter);
-    return matchSearch && matchCycle && matchStatus;
-  }), [tarefas, search, cycleFilter, statusFilter]);
+    const matchResponsavel = responsavelFilter === "todos" || tarefa.responsavel === responsavelFilter;
+    return matchSearch && matchCycle && matchStatus && matchResponsavel;
+  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
@@ -118,6 +122,11 @@ export default function OSTarefas() {
           <option value="concluidas">Concluídas</option>
           {['pendente', 'em_andamento', 'revisao', 'aprovacao', 'publicacao', 'concluida', 'cancelada'].map((status) => <option key={status} value={status}>{TASK_STATUS_LABELS[status] || status.replaceAll('_', ' ')}</option>)}
         </select>
+        <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
+          <option value="todos">Todos os responsáveis</option>
+          <option value="">Sem responsável</option>
+          {responsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
       </div>
 
       {loading ? (
@@ -160,8 +169,12 @@ export default function OSTarefas() {
                       <span>{ciclo?.nome_ciclo || "Sem ciclo"}</span>
                       {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
                       {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
-                      {tarefa.responsavel && <span>Responsável: {tarefa.responsavel}</span>}
-                      {tarefa.prazo && <span className={atrasada ? "text-red-400" : ""}>Prazo: {tarefa.prazo}</span>}
+                      {tarefa.responsavel ? (
+                        <span>Responsável: {tarefa.responsavel}</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-orange-400">⚠ Sem responsável</span>
+                      )}
+                      {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {tarefa.prazo}{atrasada && " ⚠"}</span>}
                     </div>
                     {(tarefa.checklist || tarefa.link_arquivo) && (
                       <div className="mt-2 space-y-1">

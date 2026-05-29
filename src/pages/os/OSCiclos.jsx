@@ -1,9 +1,10 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
-import { CheckSquare, Layers, Plus, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, Search, X } from "lucide-react";
 import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
 
 const SAUDE_COLORS = {
@@ -22,6 +23,17 @@ const STATUS_COLORS = {
   atrasado: "bg-red-500/10 text-red-400 border-red-500/20",
 };
 
+const STATUS_LABELS = {
+  planejamento: "Planejamento",
+  em_andamento: "Em andamento",
+  revisao: "Revisão",
+  aprovacao: "Aprovação",
+  concluido: "Concluído",
+  atrasado: "Atrasado",
+};
+
+const today = new Date().toISOString().slice(0, 10);
+
 export default function OSCiclos() {
   const [ciclos, setCiclos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -32,6 +44,10 @@ export default function OSCiclos() {
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
   const [pecasDialog, setPecasDialog] = useState(null);
+  const [search, setSearch] = useState("");
+  const [clienteFilter, setClienteFilter] = useState("todos");
+  const [statusFilter, setStatusFilter] = useState("todos");
+  const [saudeFilter, setSaudeFilter] = useState("todos");
 
   const load = async () => {
     setLoading(true);
@@ -53,9 +69,7 @@ export default function OSCiclos() {
     }
   };
 
-  useEffect(() => {
-    void load();
-  }, []);
+  useEffect(() => { void load(); }, []);
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getContrato = (id) => contratos.find((item) => item.id === id);
@@ -65,8 +79,18 @@ export default function OSCiclos() {
   const stats = useMemo(() => ({
     ativos: ciclos.filter((item) => item.status_do_ciclo !== "concluido").length,
     risco: ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo)).length,
+    atrasados: ciclos.filter((item) => item.status_do_ciclo !== "concluido" && item.prazo_do_mes && item.prazo_do_mes < today).length,
     concluidos: ciclos.filter((item) => item.status_do_ciclo === "concluido").length,
   }), [ciclos]);
+
+  const filtered = useMemo(() => ciclos.filter((c) => {
+    const cliente = getCliente(c.cliente_id);
+    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(search.toLowerCase()) || cliente?.nome?.toLowerCase().includes(search.toLowerCase());
+    const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
+    const matchStatus = statusFilter === "todos" || c.status_do_ciclo === statusFilter;
+    const matchSaude = saudeFilter === "todos" || c.saude_do_ciclo === saudeFilter;
+    return matchSearch && matchCliente && matchStatus && matchSaude;
+  }), [ciclos, search, clienteFilter, statusFilter, saudeFilter, clientes]);
 
   const handleSync = async (cycleId) => {
     setSyncingId(cycleId);
@@ -78,8 +102,14 @@ export default function OSCiclos() {
     }
   };
 
+  const activeClientes = useMemo(() => {
+    const ids = new Set(ciclos.map((c) => c.cliente_id).filter(Boolean));
+    return clientes.filter((c) => ids.has(c.id));
+  }, [ciclos, clientes]);
+
   return (
     <div>
+      {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Ciclos mensais</h1>
@@ -93,81 +123,164 @@ export default function OSCiclos() {
         </button>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Stats */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { label: "Ciclos ativos", value: stats.ativos },
-          { label: "Em atenção", value: stats.risco },
-          { label: "Concluídos", value: stats.concluidos },
+          { label: "Ativos", value: stats.ativos, color: "text-foreground" },
+          { label: "Em atenção / risco", value: stats.risco, color: "text-yellow-400" },
+          { label: "Com prazo vencido", value: stats.atrasados, color: "text-red-400" },
+          { label: "Concluídos", value: stats.concluidos, color: "text-green-400" },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border border-border bg-card p-4">
             <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
+            <p className={`text-2xl font-black ${card.color}`}>{card.value}</p>
           </div>
         ))}
+      </div>
+
+      {/* Filters */}
+      <div className="mb-5 flex flex-col gap-3 xl:flex-row">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por ciclo ou cliente..."
+            className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
+          />
+        </div>
+        <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
+          <option value="todos">Todos os clientes</option>
+          {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
+          <option value="todos">Todos os status</option>
+          {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <select value={saudeFilter} onChange={(e) => setSaudeFilter(e.target.value)} className={selectClass}>
+          <option value="todos">Toda saúde</option>
+          <option value="otimo">Ótimo</option>
+          <option value="bom">Bom</option>
+          <option value="atencao">Atenção</option>
+          <option value="critico">Crítico</option>
+        </select>
       </div>
 
       {loading ? (
         <div className="flex h-48 items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" />
         </div>
-      ) : ciclos.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo cadastrado.</div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo encontrado.</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {ciclos.map((ciclo) => {
+          {filtered.map((ciclo) => {
             const cliente = getCliente(ciclo.cliente_id);
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
             const financeiroItem = getFinanceiro(ciclo.id);
+            const isAtrasado = ciclo.status_do_ciclo !== "concluido" && ciclo.prazo_do_mes && ciclo.prazo_do_mes < today;
+            const semTarefas = (ciclo.total_tarefas || 0) === 0;
             return (
-              <div key={ciclo.id} className="rounded-2xl border border-border bg-card p-5">
+              <div
+                key={ciclo.id}
+                className={`rounded-2xl border bg-card p-5 ${isAtrasado ? "border-red-500/30" : "border-border"}`}
+              >
+                {/* Card header */}
                 <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="text-lg font-bold text-foreground">{ciclo.nome_ciclo}</h3>
-                    <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} • prazo {ciclo.prazo_do_mes || "—"}</p>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-lg font-bold text-foreground">{ciclo.nome_ciclo}</h3>
+                      {isAtrasado && (
+                        <span className="flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-400">
+                          <AlertTriangle className="h-2.5 w-2.5" /> Prazo vencido
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 flex-wrap">
+                      <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
+                      <p className="text-xs text-muted-foreground">·</p>
+                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {ciclo.prazo_do_mes || "—"}</p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span className={`rounded-full border px-2 py-1 text-xs font-medium capitalize ${SAUDE_COLORS[ciclo.saude_do_ciclo] || "border-border text-muted-foreground"}`}>{ciclo.saude_do_ciclo}</span>
+                  <div className="text-right flex flex-col items-end gap-2">
+                    <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[ciclo.saude_do_ciclo] || "border-border text-muted-foreground"}`}>{ciclo.saude_do_ciclo}</span>
                   </div>
                 </div>
 
+                {/* Alerts */}
+                {semTarefas && (
+                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-400">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Sem tarefas criadas. <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="underline hover:no-underline">Editar ciclo</button>
+                  </div>
+                )}
+
+                {/* Progress */}
                 <div className="mt-4">
                   <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                     <span>Progresso operacional</span>
-                    <span>{ciclo.percentual_do_ciclo || 0}%</span>
+                    <span className="font-medium text-foreground">{ciclo.percentual_do_ciclo || 0}%</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
-                    <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: `${ciclo.percentual_do_ciclo || 0}%` }} />
+                    <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan transition-all" style={{ width: `${ciclo.percentual_do_ciclo || 0}%` }} />
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <Info label="Status" value={ciclo.status_do_ciclo?.replaceAll("_", " ")} badgeClass={STATUS_COLORS[ciclo.status_do_ciclo]} />
-                  <Info label="Tarefas" value={`${ciclo.tarefas_concluidas || 0}/${ciclo.total_tarefas || 0}`} icon={<CheckSquare className="h-4 w-4 text-next-cyan" />} />
-                  <Info label="Financeiro" value={financeiroItem ? formatCurrencyBRL(financeiroItem.total_previsto) : "Não gerado"} />
+                {/* Info grid */}
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <Info
+                    label="Status"
+                    value={STATUS_LABELS[ciclo.status_do_ciclo] || ciclo.status_do_ciclo?.replaceAll("_", " ")}
+                    badgeClass={STATUS_COLORS[ciclo.status_do_ciclo]}
+                  />
+                  <Info
+                    label="Tarefas"
+                    value={`${ciclo.tarefas_concluidas || 0}/${ciclo.total_tarefas || 0}`}
+                    icon={<CheckSquare className="h-4 w-4 text-next-cyan" />}
+                  />
+                  <Info
+                    label="Financeiro"
+                    value={financeiroItem ? formatCurrencyBRL(financeiroItem.total_previsto) : "Não gerado"}
+                    highlight={!financeiroItem}
+                  />
                 </div>
 
+                {/* Footer */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <div>
-                    <p className="text-sm text-foreground/60">{contrato?.nome_contrato || "Sem contrato vinculado"}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-foreground/60">{contrato?.nome_contrato || "Sem contrato"}</p>
                     <p className="text-xs text-muted-foreground">{produto?.nome_produto || "Sem produto"}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {/* Abrir cliente */}
+                    {cliente && (
+                      <Link
+                        to="/os/clientes"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs text-foreground/50 hover:border-foreground/30 hover:text-foreground transition-colors"
+                        title={`Abrir cliente: ${cliente.nome}`}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
+                      </Link>
+                    )}
                     <button
                       onClick={() => setPecasDialog({ ciclo, contrato, produto, cliente })}
-                      className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20"
+                      className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-xs font-semibold text-next-purple hover:bg-next-purple/20"
                     >
-                      <Layers className="h-4 w-4" />
-                      Gerar peças
+                      <Layers className="h-3.5 w-3.5" /> Gerar peças
                     </button>
-                    <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="text-sm text-foreground/50 transition-colors hover:text-foreground">Editar</button>
+                    <button
+                      onClick={() => setModal({ ...ciclo, mode: "edit" })}
+                      className="text-xs text-foreground/50 transition-colors hover:text-foreground"
+                    >
+                      Editar
+                    </button>
                     <button
                       onClick={() => void handleSync(ciclo.id)}
                       disabled={syncingId === ciclo.id}
-                      className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
                     >
-                      <RefreshCw className={`h-4 w-4 ${syncingId === ciclo.id ? "animate-spin" : ""}`} />
+                      <RefreshCw className={`h-3.5 w-3.5 ${syncingId === ciclo.id ? "animate-spin" : ""}`} />
                       Recalcular
                     </button>
                   </div>
@@ -194,6 +307,7 @@ export default function OSCiclos() {
   );
 }
 
+/* ── Modal ───────────────────────────────────────────────── */
 function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
   const [form, setForm] = useState(
     modal.mode === "edit"
@@ -257,7 +371,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
   };
 
   const handleDelete = async () => {
-    if (!form.id || !window.confirm("Excluir este ciclo?")) return;
+    if (!form.id || !window.confirm(`Excluir o ciclo "${form.nome_ciclo}"? Esta ação não pode ser desfeita.`)) return;
     await base44.entities.CicloMensal.delete(form.id);
     await onSave();
     onClose();
@@ -285,26 +399,23 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
               </Field>
               <Field label="Status">
                 <select value={form.status_do_ciclo || "planejamento"} onChange={(event) => setForm((current) => ({ ...current, status_do_ciclo: event.target.value }))} className={inputClass}>
-                  {["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado"].map((status) => <option key={status} value={status}>{status}</option>)}
+                  {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Field>
               <Field label="Saúde">
                 <select value={form.saude_do_ciclo || "bom"} onChange={(event) => setForm((current) => ({ ...current, saude_do_ciclo: event.target.value }))} className={inputClass}>
-                  {["otimo", "bom", "atencao", "critico"].map((status) => <option key={status} value={status}>{status}</option>)}
+                  <option value="otimo">Ótimo</option>
+                  <option value="bom">Bom</option>
+                  <option value="atencao">Atenção</option>
+                  <option value="critico">Crítico</option>
                 </select>
               </Field>
             </div>
-            <Field label="Pasta do mês">
-              <input value={form.pasta_drive || ""} onChange={(event) => setForm((current) => ({ ...current, pasta_drive: event.target.value }))} className={inputClass} />
+            <Field label="Link da pasta (Drive)">
+              <input value={form.pasta_drive || ""} onChange={(event) => setForm((current) => ({ ...current, pasta_drive: event.target.value }))} placeholder="https://drive.google.com/..." className={inputClass} />
             </Field>
             <Field label="Observações / pendências">
               <textarea rows={4} value={form.observacoes_pendencias || ""} onChange={(event) => setForm((current) => ({ ...current, observacoes_pendencias: event.target.value }))} className={`${inputClass} resize-none`} />
-            </Field>
-            <Field label="Descrição do ciclo">
-              <textarea rows={3} value={form.descricao || ""} onChange={(event) => setForm((current) => ({ ...current, descricao: event.target.value }))} className={`${inputClass} resize-none`} />
-            </Field>
-            <Field label="Orçamento do ciclo">
-              <input type="number" value={form.orcamento || ""} onChange={(event) => setForm((current) => ({ ...current, orcamento: event.target.value }))} className={inputClass} />
             </Field>
           </div>
         ) : (
@@ -332,18 +443,18 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
             </label>
             <div className="rounded-2xl border border-border bg-secondary p-4">
               <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
-              <p className="mt-1 text-sm text-muted-foreground">Cliente: {selectedClient?.nome || "—"}</p>
-              <p className="text-sm text-muted-foreground">Plano: {selectedProduct?.nome_produto || "—"}</p>
-              <p className="text-sm text-muted-foreground">Mês: {humanMonthRef(form.monthRef)}</p>
-              <p className="text-sm text-muted-foreground">Tarefas padrão: 8</p>
-              <p className="text-sm text-muted-foreground">Peça padrão: Criar {selectedProduct?.qtd_videos || 0} vídeos</p>
+              <p className="mt-1 text-sm text-muted-foreground">Cliente: <strong className="text-foreground">{selectedClient?.nome || "—"}</strong></p>
+              <p className="text-sm text-muted-foreground">Plano: <strong className="text-foreground">{selectedProduct?.nome_produto || "—"}</strong></p>
+              <p className="text-sm text-muted-foreground">Mês: <strong className="text-foreground">{humanMonthRef(form.monthRef)}</strong></p>
             </div>
           </div>
         )}
 
         <div className="mt-6 flex items-center justify-between gap-3">
           <div>
-            {modal.mode === "edit" ? <button onClick={handleDelete} className="text-sm text-red-400 transition-colors hover:text-red-300">Excluir ciclo</button> : null}
+            {modal.mode === "edit" ? (
+              <button onClick={handleDelete} className="text-sm text-red-400 transition-colors hover:text-red-300">Excluir ciclo</button>
+            ) : null}
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
@@ -366,16 +477,21 @@ function Field({ label, children }) {
   );
 }
 
-function Info({ label, value, icon, badgeClass }) {
+function Info({ label, value, icon, badgeClass, highlight }) {
   return (
-    <div className="rounded-xl border border-border bg-secondary p-3">
+    <div className={`rounded-xl border p-3 ${highlight ? "border-yellow-500/20 bg-yellow-500/5" : "border-border bg-secondary"}`}>
       <p className="mb-1 text-xs text-muted-foreground">{label}</p>
       <div className="flex items-center gap-2">
         {icon}
-        {badgeClass ? <span className={`rounded-full border px-2 py-1 text-xs capitalize ${badgeClass}`}>{value}</span> : <p className="text-sm font-medium text-foreground">{value}</p>}
+        {badgeClass ? (
+          <span className={`rounded-full border px-2 py-0.5 text-xs capitalize ${badgeClass}`}>{value}</span>
+        ) : (
+          <p className={`text-xs font-medium ${highlight ? "text-yellow-400" : "text-foreground"}`}>{value}</p>
+        )}
       </div>
     </div>
   );
 }
 
 const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none placeholder:text-muted-foreground";
+const selectClass = "rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto focus:border-next-pink/50 focus:outline-none";

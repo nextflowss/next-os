@@ -20,6 +20,9 @@ const COLUMNS = [
 ];
 
 export default function OSPecas() {
+  const [search, setSearch] = useState("");
+  const [clienteFilter, setClienteFilter] = useState("todos");
+  const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
@@ -33,14 +36,32 @@ export default function OSPecas() {
   const tarefasQuery = useTarefas();
   const tarefas = tarefasQuery.data || [];
 
+  const today = new Date().toISOString().slice(0, 10);
+
+  const activeClientes = useMemo(() => {
+    const ids = new Set(pecas.map((p) => p.cliente_id || getCicloById(p.ciclo_mensal_id)?.cliente_id).filter(Boolean));
+    return clientes.filter((c) => ids.has(c.id));
+  }, [pecas, clientes, getCicloById]);
+
+  const activeResponsaveis = useMemo(() => [...new Set(pecas.map((p) => p.responsavel).filter(Boolean))].sort(), [pecas]);
+
+  const filteredPecas = useMemo(() => pecas.filter((p) => {
+    const ciclo = getCicloById(p.ciclo_mensal_id);
+    const clienteId = p.cliente_id || ciclo?.cliente_id;
+    const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
+    const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
+    const matchResponsavel = responsavelFilter === "todos" || p.responsavel === responsavelFilter;
+    return matchSearch && matchCliente && matchResponsavel;
+  }), [pecas, search, clienteFilter, responsavelFilter, getCicloById]);
+
   const grouped = useMemo(() => {
     const map = Object.fromEntries(COLUMNS.map((col) => [col.key, []]));
-    for (const peca of pecas) {
+    for (const peca of filteredPecas) {
       const key = COLUMNS.some((col) => col.key === peca.status_da_peca) ? peca.status_da_peca : "briefing";
       map[key].push(peca);
     }
     return map;
-  }, [pecas]);
+  }, [filteredPecas]);
 
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
   const handleEdit = (peca) => { setSelectedPeca(peca); setModalOpen(true); };
@@ -93,6 +114,27 @@ export default function OSPecas() {
         ))}
       </div>
 
+      {/* Filters */}
+      <div className="mb-5 flex flex-col gap-3 xl:flex-row">
+        <div className="relative flex-1">
+          <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar peça ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
+        </div>
+        <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
+          <option value="todos">Todos os clientes</option>
+          {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+        <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
+          <option value="todos">Todos os responsáveis</option>
+          {activeResponsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+        {(search || clienteFilter !== "todos" || responsavelFilter !== "todos") && (
+          <button type="button" onClick={() => { setSearch(""); setClienteFilter("todos"); setResponsavelFilter("todos"); }} className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/60 hover:text-foreground">
+            Limpar filtros
+          </button>
+        )}
+      </div>
+
       {isLoading ? <LoadingBlock /> : error ? (
         <ErrorBlock message="Não foi possível carregar as peças." onRetry={() => void refetchAll()} />
       ) : pecas.length === 0 ? <EmptyBlock message="Nenhuma peça cadastrada ainda." /> : (
@@ -109,12 +151,17 @@ export default function OSPecas() {
                   const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id);
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
                   return (
-                    <div key={peca.id} className="rounded-xl border border-border bg-secondary p-3">
+                    <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="text-sm font-semibold text-foreground">{peca.nome_peca}</p>
                           <p className="mt-1 text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
-                          <p className="text-xs text-muted-foreground">{ciclo?.nome_ciclo || "Sem ciclo"}</p>
+                          {!peca.responsavel && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[10px] text-orange-400">⚠ Sem responsável</span>
+                          )}
+                          {peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) && (
+                            <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400">⚠ Prazo vencido</span>
+                          )}
                         </div>
                         <button type="button" onClick={() => handleEdit(peca)}
                           className="text-xs text-foreground/40 hover:text-foreground">
