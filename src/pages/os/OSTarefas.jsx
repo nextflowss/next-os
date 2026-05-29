@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { CheckSquare, Link as LinkIcon, Plus, Search, Square, X } from "lucide-react";
+import { CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
 
@@ -224,6 +225,7 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
     };
   });
   const [saving, setSaving] = useState(false);
+  const [briefingModalOpen, setBriefingModalOpen] = useState(false);
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
 
@@ -258,9 +260,20 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
           <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
+        </div>
+
+        {/* Briefing IA */}
+        <div className="mb-5">
+          <button
+            type="button"
+            onClick={() => setBriefingModalOpen(true)}
+            className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
+          >
+            <Wand2 className="h-4 w-4" /> Organizar briefing com IA
+          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -356,6 +369,19 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
             </button>
           </div>
         </div>
+
+        <OrganizarBriefingIAModal
+          open={briefingModalOpen}
+          onClose={() => setBriefingModalOpen(false)}
+          onSave={({ briefingFormatado, tarefasSugeridas, prazo }) => {
+            setForm((current) => ({
+              ...current,
+              descricao: briefingFormatado || current.descricao,
+              checklist: tarefasSugeridas || current.checklist,
+              prazo: prazo || current.prazo,
+            }));
+          }}
+        />
       </div>
     </div>
   );

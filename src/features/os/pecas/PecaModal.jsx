@@ -7,9 +7,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { getPecaDefaultValues, pecaFormSchema } from "@/features/os/pecas/peca.schema";
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
+import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [], contratos = [], catalogo = [] }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
+    const [briefingModalOpen, setBriefingModalOpen] = useState(false);
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
     const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
@@ -67,8 +69,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar peça" : "Nova peça"} description="Cadastro editorial do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
-          {/* IA Button */}
-          <div className="flex justify-end">
+          {/* IA Buttons */}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setBriefingModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
+            >
+              <span>🪄</span> Organizar briefing com IA
+            </button>
             <button
               type="button"
               onClick={() => setIaModalOpen(true)}
@@ -203,6 +212,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
           </div>
         </form>
       </BaseModal>
+
+      <OrganizarBriefingIAModal
+        open={briefingModalOpen}
+        onClose={() => setBriefingModalOpen(false)}
+        onSave={({ briefingFormatado, prazo }) => {
+          if (briefingFormatado) setValue("comentario_cliente", briefingFormatado, { shouldDirty: true });
+          if (prazo && !watch("prazo")) setValue("prazo", prazo, { shouldDirty: true });
+        }}
+      />
 
       <GerarConteudoIAModal
         open={iaModalOpen}
