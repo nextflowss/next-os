@@ -4,10 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Bot, CheckCircle2, ChevronRight, Clock, Loader2, Send, Sparkles, User } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { IA_SECURITY_PROMPT, IA_ACTIONS } from "@/lib/ia-security";
-import { registrarAcaoIA } from "@/lib/registroIA";
 
-// ── Carregar dados do sistema para contexto ─────────────────────────────────
 function useSystemContext() {
   return useQuery({
     queryKey: ["central-ia-context"],
@@ -26,14 +23,11 @@ function useSystemContext() {
   });
 }
 
-// ── Serializar contexto para o prompt ───────────────────────────────────────
 function buildSystemContext(ctx) {
   if (!ctx) return "";
   const today = new Date().toISOString().slice(0, 10);
   const isOverdue = (d) => d && d < today;
-
   const clienteMap = Object.fromEntries(ctx.clientes.map((c) => [c.id, c.nome]));
-
   const tarefasAtrasadas = ctx.tarefas.filter((t) => isOverdue(t.prazo) && !["concluida", "cancelada"].includes(t.status));
   const cobrancasAtrasadas = ctx.financeiro.filter((f) => isOverdue(f.data_vencimento) && f.status_pagamento !== "pago");
   const pecasAprovacao = ctx.pecas.filter((p) => p.status_da_peca === "aguardando_aprovacao");
@@ -42,18 +36,18 @@ function buildSystemContext(ctx) {
 === CONTEXTO DO SISTEMA (${new Date().toLocaleDateString("pt-BR")}) ===
 
 CLIENTES ATIVOS (${ctx.clientes.filter((c) => c.status === "ativo").length} de ${ctx.clientes.length}):
-${ctx.clientes.map((c) => `- ${c.nome} | status: ${c.status} | responsável: ${c.responsavel_interno || "?"}`).join("\n")}
+${ctx.clientes.map((c) => `- ${c.nome} | status: ${c.status} | responsavel: ${c.responsavel_interno || "?"}`).join("\n")}
 
 CONTRATOS ATIVOS (${ctx.contratos.filter((c) => c.status_contrato === "ativo").length}):
 ${ctx.contratos.map((c) => `- ${c.nome_contrato} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_contrato} | valor: R$${c.valor_mensal || 0}`).join("\n")}
 
 CICLOS MENSAIS (${ctx.ciclos.length}):
-${ctx.ciclos.map((c) => `- ${c.nome_ciclo} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_do_ciclo} | saúde: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluído`).join("\n")}
+${ctx.ciclos.map((c) => `- ${c.nome_ciclo} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_do_ciclo} | saude: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluido`).join("\n")}
 
 TAREFAS ATRASADAS (${tarefasAtrasadas.length}):
 ${tarefasAtrasadas.slice(0, 30).map((t) => `- ${t.titulo} | cliente: ${clienteMap[t.cliente_id] || "?"} | prazo: ${t.prazo} | prioridade: ${t.prioridade}`).join("\n")}
 
-PEÇAS AGUARDANDO APROVAÇÃO (${pecasAprovacao.length}):
+PECAS AGUARDANDO APROVACAO (${pecasAprovacao.length}):
 ${pecasAprovacao.map((p) => `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_id] || "?"} | prazo: ${p.prazo || "?"}`).join("\n")}
 
 COBRANÇAS ATRASADAS (${cobrancasAtrasadas.length}):
@@ -61,31 +55,29 @@ ${cobrancasAtrasadas.map((f) => `- ${f.registro_financeiro} | cliente: ${cliente
 `.trim();
 }
 
-// ── Prompt do sistema ────────────────────────────────────────────────────────
 function buildSystemPrompt(ctx) {
-  return `Você é o assistente operacional interno da Next, uma agência de marketing digital.
-Seu papel é interpretar comandos em linguagem natural do gestor e ajudar com consultas, análises e sugestões.
+  return `Voce eh o assistente operacional interno da Next, uma agencia de marketing digital.
+Seu papel eh interpretar comandos em linguagem natural do gestor e ajudar com consultas, analises e sugestoes.
 
-${IA_SECURITY_PROMPT}
-
-=== INSTRUÇÕES GERAIS ===
-- Para consultas e análises (nível 1), responda diretamente em Markdown.
-- Para ações de nível 2, descreva o que será feito e termine com "Confirmar? (sim/não)".
-- Quando o usuário confirmar (sim/confirmar/ok), responda com ACTION_CONFIRMED:<chave_da_acao> na primeira linha.
-- Para ações de nível 3, recuse educadamente e oriente a fazer manualmente.
-- Use linguagem objetiva e direta, de gestor.
+REGRAS IMPORTANTES:
+1. Voce pode CONSULTAR, ANALISAR e SUGERIR livremente.
+2. Para acoes que ALTERAM dados (criar, editar), sempre pergunte confirmacao antes de executar.
+3. NUNCA exclua dados. Exclusao nao esta disponivel nesta versao.
+4. Seja objetivo, use linguagem de gestor.
+5. Quando sugerir acoes que precisam de confirmacao, deixe claro o que sera feito e peca "Confirmar? (sim/nao)".
+6. Para consultas, responda em Markdown.
 
 ${buildSystemContext(ctx)}`;
 }
 
 const SUGESTOES = [
   "Listar tarefas atrasadas",
-  "Resumir situação do cliente [nome]",
-  "Analisar gargalos da operação",
+  "Resumir situacao do cliente",
+  "Analisar gargalos da operacao",
   "Sugerir prioridades da semana",
-  "Gerar ideias de conteúdo para [cliente]",
-  "Quais clientes precisam de atenção?",
-  "Cobranças em atraso",
+  "Gerar ideias de conteudo para um cliente",
+  "Quais clientes precisam de atencao?",
+  "Cobrancas em atraso",
 ];
 
 export default function OSCentralIA() {
@@ -93,7 +85,7 @@ export default function OSCentralIA() {
     {
       id: "welcome",
       role: "assistant",
-      content: `Olá! Sou a Central IA da Next. Posso ajudar você a:\n\n- **Consultar** tarefas, clientes, ciclos e cobranças *(sem confirmação)*\n- **Analisar** gargalos e riscos operacionais *(sem confirmação)*\n- **Sugerir** prioridades e ideias de conteúdo *(sem confirmação)*\n- **Criar** ciclos, peças e tarefas *(requer confirmação + registro automático)*\n\n⚠️ Ações críticas como excluir dados, alterar valores de contrato ou marcar pagamentos **não estão disponíveis via IA**.\n\nDigite um comando abaixo ou escolha uma sugestão.`,
+      content: "Ola! Sou a Central IA da Next. Posso ajudar voce a:\n\n- **Consultar** tarefas, clientes, ciclos e cobranças\n- **Analisar** gargalos e riscos operacionais\n- **Sugerir** prioridades e ideias de conteudo\n- **Criar** ciclos, pecas e tarefas (com confirmacao)\n\nDigite um comando abaixo ou escolha uma sugestao.",
       ts: new Date(),
     },
   ]);
@@ -116,7 +108,6 @@ export default function OSCentralIA() {
     const userText = text || input.trim();
     if (!userText || loading) return;
     setInput("");
-
     addMessage({ role: "user", content: userText });
     setLoading(true);
     scrollToBottom();
@@ -125,9 +116,9 @@ export default function OSCentralIA() {
 
     try {
       const systemPrompt = buildSystemPrompt(ctx);
-      const conversationText = newHistory.map((m) =>
-        `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.content}`
-      ).join("\n\n");
+      const conversationText = newHistory
+        .map((m) => `${m.role === "user" ? "Usuario" : "Assistente"}: ${m.content}`)
+        .join("\n\n");
 
       const response = await base44.integrations.Core.InvokeLLM({
         prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${conversationText}\n\nAssistente:`,
@@ -135,47 +126,17 @@ export default function OSCentralIA() {
       });
 
       const responseText = typeof response === "string" ? response : JSON.stringify(response);
-
-      // Detectar ação de nível 2 confirmada (formato: ACTION_CONFIRMED:<chave>)
-      const actionMatch = responseText.match(/ACTION_CONFIRMED:(\w+)/);
-      const isActionConfirmed = !!actionMatch;
-      const confirmedActionKey = actionMatch?.[1] || null;
-      const cleanContent = isActionConfirmed
-        ? responseText.replace(/ACTION_CONFIRMED:\w+/, "").trim()
-        : responseText;
+      const isActionConfirmed = responseText.includes("ACTION_CONFIRMED");
 
       addMessage({
         role: "assistant",
-        content: cleanContent,
+        content: isActionConfirmed ? responseText.replace("ACTION_CONFIRMED", "").trim() : responseText,
         isAction: isActionConfirmed,
-        actionKey: confirmedActionKey,
       });
-
-      // Registrar automaticamente ações de nível 2 confirmadas no RegistroIA
-      if (isActionConfirmed && confirmedActionKey) {
-        const actionConfig = IA_ACTIONS[confirmedActionKey];
-        let user = null;
-        try { user = await base44.auth.me(); } catch (_) {}
-        await registrarAcaoIA({
-          tipo_acao: confirmedActionKey,
-          origem: "ia",
-          descricao: `[Central IA] ${actionConfig?.descricao || confirmedActionKey}`,
-          entidade_afetada: actionConfig?.entidade || "",
-          status: "executado",
-          precisa_aprovacao: true,
-          aprovado_por: user?.email || user?.full_name || "usuário",
-          usuario_solicitante: user?.email || user?.full_name || "",
-          observacoes: `Confirmado via Central IA. Comando original: "${userText}"`,
-        });
-      }
 
       setHistory([...newHistory, { role: "assistant", content: responseText }]);
     } catch (err) {
-      addMessage({
-        role: "assistant",
-        content: `❌ Erro ao processar: ${err?.message || "tente novamente."}`,
-        isError: true,
-      });
+      addMessage({ role: "assistant", content: `Erro ao processar: ${err?.message || "tente novamente."}`, isError: true });
     } finally {
       setLoading(false);
       scrollToBottom();
@@ -190,8 +151,7 @@ export default function OSCentralIA() {
   };
 
   return (
-    <div className="flex h-full flex-col" style={{ height: "calc(100vh - 88px)" }}>
-      {/* Header */}
+    <div className="flex flex-col" style={{ height: "calc(100vh - 96px)" }}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-next-pink/10">
@@ -199,7 +159,7 @@ export default function OSCentralIA() {
           </div>
           <div>
             <h1 className="text-2xl font-black text-foreground">Central IA</h1>
-            <p className="text-xs text-muted-foreground">Assistente operacional interno · ações críticas bloqueadas · nível 2 requer confirmação</p>
+            <p className="text-xs text-muted-foreground">Assistente operacional interno</p>
           </div>
         </div>
         {ctxLoading && (
@@ -209,10 +169,8 @@ export default function OSCentralIA() {
         )}
       </div>
 
-      {/* Chat área */}
       <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card">
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4 p-4">
           {messages.map((msg) => (
             <MessageBubble key={msg.id} msg={msg} />
           ))}
@@ -231,10 +189,9 @@ export default function OSCentralIA() {
           <div ref={bottomRef} />
         </div>
 
-        {/* Sugestões */}
         {messages.length <= 1 && (
           <div className="border-t border-border px-4 py-3">
-            <p className="mb-2 text-xs text-muted-foreground">Sugestões de comandos:</p>
+            <p className="mb-2 text-xs text-muted-foreground">Sugestoes de comandos:</p>
             <div className="flex flex-wrap gap-2">
               {SUGESTOES.map((s) => (
                 <button
@@ -251,7 +208,6 @@ export default function OSCentralIA() {
           </div>
         )}
 
-        {/* Input */}
         <div className="border-t border-border p-4">
           <div className="flex items-end gap-3">
             <textarea
@@ -272,11 +228,9 @@ export default function OSCentralIA() {
               <Send className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-muted-foreground">
-            <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-green-400" /> Nível 1: livre</span>
-            <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-yellow-400" /> Nível 2: requer confirmação + registro</span>
-            <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-red-400" /> Nível 3: bloqueado</span>
-          </div>
+          <p className="mt-2 text-[10px] text-muted-foreground">
+            A IA nao altera dados sem confirmacao. Exclusao de dados nao esta disponivel.
+          </p>
         </div>
       </div>
     </div>
@@ -293,7 +247,7 @@ function MessageBubble({ msg }) {
         {isUser ? <User className="h-4 w-4 text-foreground/50" /> : <Bot className="h-4 w-4 text-next-pink" />}
       </div>
 
-      <div className={`max-w-[80%] space-y-1 ${isUser ? "items-end" : "items-start"} flex flex-col`}>
+      <div className={`flex max-w-[80%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
         <div
           className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
             isUser
@@ -306,15 +260,15 @@ function MessageBubble({ msg }) {
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
           ) : (
-            <div className="prose prose-sm max-w-none text-foreground
-              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-3 [&_h2]:mb-1
+            <div className="prose prose-sm max-w-none
+              [&_h2]:mt-3 [&_h2]:mb-1 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground
               [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-foreground
-              [&_p]:text-sm [&_p]:text-foreground/85 [&_p]:my-1
+              [&_p]:my-1 [&_p]:text-sm [&_p]:text-foreground/85
               [&_li]:text-sm [&_li]:text-foreground/85
-              [&_ul]:pl-4 [&_ul]:my-1 [&_ul]:space-y-0.5
-              [&_ol]:pl-4 [&_ol]:my-1 [&_ol]:space-y-0.5
-              [&_strong]:text-foreground [&_strong]:font-semibold
-              [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:rounded [&_code]:text-xs">
+              [&_ul]:my-1 [&_ul]:space-y-0.5 [&_ul]:pl-4
+              [&_ol]:my-1 [&_ol]:space-y-0.5 [&_ol]:pl-4
+              [&_strong]:font-semibold [&_strong]:text-foreground
+              [&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:text-xs">
               <ReactMarkdown>{msg.content}</ReactMarkdown>
             </div>
           )}
@@ -325,7 +279,7 @@ function MessageBubble({ msg }) {
           {msg.ts?.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
           {msg.isAction && (
             <span className="ml-1 flex items-center gap-1 rounded-full border border-green-500/20 bg-green-500/10 px-2 py-0.5 text-green-400">
-              <CheckCircle2 className="h-2.5 w-2.5" /> Registrado no histórico
+              <CheckCircle2 className="h-2.5 w-2.5" /> Acao executada
             </span>
           )}
         </div>
