@@ -1,0 +1,9 @@
+{
+  "name": "Next Ag\u00eancia",
+  "site": {
+    "installCommand": "npm install",
+    "buildCommand": "npm run build",
+    "serveCommand": "npm run dev",
+    "outputDirectory": "./dist"
+  }
+}
