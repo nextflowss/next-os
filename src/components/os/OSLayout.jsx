@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Settings,
   Sparkles,
+  Sun,
   Users,
 } from "lucide-react";
 import NextLogo from "../NextLogo";
@@ -24,6 +25,7 @@ import ThemeToggle from "../ThemeToggle";
 import { base44 } from "@/api/base44Client";
 
 const navItems = [
+  { icon: Sun, label: "Hoje", to: "/os/hoje" },
   { icon: LayoutDashboard, label: "Dashboard", to: "/os" },
   { icon: Users, label: "Leads / Clientes", to: "/os/clientes" },
   { icon: FileText, label: "Contratos", to: "/os/contratos" },

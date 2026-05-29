@@ -25,6 +25,7 @@ import OSTarefas from "./pages/os/OSTarefas";
 import OSFinanceiro from "./pages/os/OSFinanceiro";
 import OSContratos from "./pages/os/OSContratos";
 import OSPecas from "./pages/os/OSPecas";
+import OSHoje from "./pages/os/OSHoje";
 import OSRoteiros from "./pages/os/OSRoteiros";
 import OSTrabalhos from "./pages/os/OSTrabalhos";
 import OSDocs from "./pages/os/OSDocs";
@@ -75,6 +76,7 @@ const AuthenticatedApp = () => {
         }
       >
         <Route path="/os" element={<OSDashboard />} />
+        <Route path="/os/hoje" element={<OSHoje />} />
         <Route path="/os/clientes" element={<OSClientes />} />
         <Route path="/os/contratos" element={<OSContratos />} />
         <Route path="/os/catalogo" element={<OSCatalogo />} />
