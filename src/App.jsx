@@ -28,6 +28,8 @@ import OSPecas from "./pages/os/OSPecas";
 import OSHoje from "./pages/os/OSHoje";
 import OSRoteiros from "./pages/os/OSRoteiros";
 import OSTrabalhos from "./pages/os/OSTrabalhos";
+import OSCentralIA from "./pages/os/OSCentralIA";
+import OSRegistroIA from "./pages/os/OSRegistroIA";
 import OSDocs from "./pages/os/OSDocs";
 import OSConfig from "./pages/os/OSConfig";
 
@@ -86,6 +88,8 @@ const AuthenticatedApp = () => {
         <Route path="/os/roteiros" element={<OSRoteiros />} />
         <Route path="/os/financeiro" element={<OSFinanceiro />} />
         <Route path="/os/trabalhos" element={<OSTrabalhos />} />
+        <Route path="/os/central-ia" element={<OSCentralIA />} />
+        <Route path="/os/registro-ia" element={<OSRegistroIA />} />
         <Route path="/os/docs" element={<OSDocs />} />
         <Route path="/os/config" element={<OSConfig />} />
       </Route>

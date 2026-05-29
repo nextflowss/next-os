@@ -4,7 +4,9 @@ import { useAuth } from "@/lib/AuthContext";
 import {
   BookMarked,
   BookOpen,
+  Bot,
   Briefcase,
+  ClipboardList,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -34,6 +36,8 @@ const navItems = [
   { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas" },
   { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas" },
   { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros" },
+  { icon: Bot, label: "Central IA", to: "/os/central-ia" },
+  { icon: ClipboardList, label: "Registro IA", to: "/os/registro-ia" },
   { icon: DollarSign, label: "Financeiro", to: "/os/financeiro" },
   { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos" },
   { icon: BookMarked, label: "Documentação", to: "/os/docs" },

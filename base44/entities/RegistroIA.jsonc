@@ -1,0 +1,109 @@
+{
+  "name": "RegistroIA",
+  "type": "object",
+  "properties": {
+    "tipo_acao": {
+      "type": "string",
+      "title": "Tipo de A\u00e7\u00e3o",
+      "enum": [
+        "criar_ciclo",
+        "gerar_pecas",
+        "gerar_tarefas",
+        "criar_cobranca",
+        "atualizar_status",
+        "organizar_briefing",
+        "revisar_tarefa",
+        "gerar_roteiro",
+        "gerar_resumo",
+        "sugestao_prioridade",
+        "analise_gargalo",
+        "outro"
+      ]
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "enum": [
+        "ia",
+        "automacao",
+        "manual_assistido"
+      ],
+      "default": "ia"
+    },
+    "entidade_afetada": {
+      "type": "string",
+      "title": "Entidade Afetada"
+    },
+    "registro_id": {
+      "type": "string",
+      "title": "ID do Registro Afetado"
+    },
+    "registro_nome": {
+      "type": "string",
+      "title": "Nome do Registro Afetado"
+    },
+    "descricao": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o da A\u00e7\u00e3o"
+    },
+    "dados_antes": {
+      "type": "string",
+      "title": "Dados Antes (JSON)"
+    },
+    "dados_depois": {
+      "type": "string",
+      "title": "Dados Depois (JSON)"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "executado",
+        "pendente",
+        "erro",
+        "cancelado"
+      ],
+      "default": "executado"
+    },
+    "precisa_aprovacao": {
+      "type": "boolean",
+      "title": "Precisa de Aprova\u00e7\u00e3o",
+      "default": false
+    },
+    "aprovado_por": {
+      "type": "string",
+      "title": "Aprovado Por"
+    },
+    "usuario_solicitante": {
+      "type": "string",
+      "title": "Usu\u00e1rio Solicitante"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "erro_detalhes": {
+      "type": "string",
+      "title": "Detalhes do Erro"
+    }
+  },
+  "required": [
+    "tipo_acao",
+    "origem",
+    "descricao"
+  ],
+  "rls": {
+    "create": {},
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
