@@ -205,25 +205,56 @@ function MessageBubble({ msg, copied, onCopy, onPDF }) {
   const isUser = msg.role === "user";
   const isProposal = !isUser && detectProposal(msg.content);
   return (
-    <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
-      {!isUser && <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/10"><Bot className="h-4 w-4 text-next-pink" /></div>}
-      <div className={`group max-w-[92%] rounded-2xl px-4 py-3 ${isUser ? "bg-next-pink text-white" : "bg-secondary text-foreground"}`}>
-        <div className={`prose prose-sm max-w-none ${isUser ? "prose-invert" : "dark:prose-invert"}`}>
-          <ReactMarkdown>{msg.content}</ReactMarkdown>
+    <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
+      {/* Avatar */}
+      <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl ${isUser ? "bg-next-pink/20" : "bg-next-pink/10"}`}>
+        {isUser ? <User className="h-4 w-4 text-next-pink" /> : <Bot className="h-4 w-4 text-next-pink" />}
+      </div>
+      {/* Bubble + actions */}
+      <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
+        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "rounded-tr-sm bg-next-pink text-white" : "rounded-tl-sm bg-secondary text-foreground"}`}>
+          {isUser ? (
+            <p className="whitespace-pre-wrap">{msg.content}</p>
+          ) : (
+            <div className="prose prose-sm max-w-none dark:prose-invert
+              [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-3 [&_h1]:mb-1
+              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1
+              [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:mt-2
+              [&_p]:my-1 [&_p]:text-sm
+              [&_li]:text-sm [&_ul]:my-1 [&_ol]:my-1
+              [&_table]:text-xs [&_th]:py-1 [&_td]:py-1
+              [&_strong]:font-semibold">
+              <ReactMarkdown>{msg.content}</ReactMarkdown>
+            </div>
+          )}
         </div>
-        <div className={`mt-2 flex items-center gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
-          <button type="button" onClick={onCopy} className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] transition-colors ${isUser ? "bg-white/10 text-white/80 hover:bg-white/20" : "bg-card text-muted-foreground hover:text-next-pink"}`}>
-            <Copy className="h-2.5 w-2.5" /> {copied ? "Copiado" : "Copiar"}
+        {/* Action buttons — outside the bubble */}
+        <div className="flex items-center gap-1.5 px-1">
+          <button
+            type="button"
+            onClick={onCopy}
+            className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Copy className="h-2.5 w-2.5" />
+            {copied ? "Copiado!" : "Copiar"}
           </button>
           {isProposal && (
-            <button type="button" onClick={onPDF} className="flex items-center gap-1 rounded-lg bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20">
+            <button
+              type="button"
+              onClick={onPDF}
+              className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
+            >
               <Download className="h-2.5 w-2.5" /> PDF Proposta
             </button>
           )}
-          {msg.ts && <span className="flex items-center gap-1 text-[10px] text-muted-foreground"><Clock className="h-2.5 w-2.5" />{msg.ts.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
+          {msg.ts && (
+            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Clock className="h-2.5 w-2.5" />
+              {msg.ts.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          )}
         </div>
       </div>
-      {isUser && <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/20"><User className="h-4 w-4 text-next-pink" /></div>}
     </div>
   );
 }

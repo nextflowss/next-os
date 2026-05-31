@@ -67,12 +67,32 @@ function extractTitle(content = "") {
 
 export function isProposalContent(content = "") {
   const text = String(content || "").toLowerCase();
-  return (
-    text.includes("proposta comercial") ||
-    text.includes("investimento") && text.includes("escopo") ||
-    text.includes("condições comerciais") ||
-    text.includes("próximos passos") && text.includes("next")
-  );
+  // Must have a clear proposal header marker
+  const hasHeader =
+    /^#\s+proposta\s+comercial/im.test(content) ||
+    /^##\s+proposta\s+comercial/im.test(content);
+  if (!hasHeader) return false;
+  // Must have at least 3 distinct structural sections of a final proposal
+  const sectionSignals = [
+    "apresentação",
+    "diagnóstico",
+    "contexto do cliente",
+    "objetivo da proposta",
+    "solução recomendada",
+    "escopo",
+    "metodologia",
+    "cronograma",
+    "investimento",
+    "condições comerciais",
+    "forma de pagamento",
+    "validade da proposta",
+    "próximos passos",
+    "encerramento",
+    "serviços inclusos",
+    "plano recomendado",
+  ];
+  const matched = sectionSignals.filter((s) => text.includes(s));
+  return matched.length >= 3;
 }
 
 const CSS = `
