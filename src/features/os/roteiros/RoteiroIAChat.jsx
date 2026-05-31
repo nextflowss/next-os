@@ -179,16 +179,33 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     if (conversaId) saveMessage(conversaId, "user", text, userOrder).catch(() => {});
 
     try {
-      const historyForAPI = newMessages
-        .filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE))
-        .map((m, i) => {
-          if (m.role === "user" && i === 1 && contextPrefix) {
-            return { role: "user", content: userContent };
-          }
-          return { role: m.role, content: m.content };
-        });
+      // Detecta nova solicitação de roteiros para evitar contaminação de numeração antiga
+      const isNewRoteiroRequest = /\d+\s*v[íi]deo|v[íi]deo.{0,10}\d+|quero\s+\d+|gere?\s+\d+|novos?\s+roteiros?|cria[r]?.{0,10}\d+\s*roteiro/i.test(text);
+      const hasPreviousRoteiros = newMessages.some(m => m.role === "assistant" && m.content.includes("**Vídeo"));
 
-      const responseText = await sendMessageToAgent(historyForAPI);
+      const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
+
+      // Se for nova geração com histórico antigo, envia apenas a mensagem atual (numeração sempre começa em Vídeo 1)
+      const historyForAPI = (isNewRoteiroRequest && hasPreviousRoteiros)
+        ? [{ role: "user", content: contextPrefix ? `${contextPrefix}\n\n${text}` : text }]
+        : apiBase.map((m, i) => {
+            if (m.role === "user" && i === 0 && contextPrefix) {
+              return { role: "user", content: userContent };
+            }
+            return { role: m.role, content: m.content };
+          });
+
+      let responseText = await sendMessageToAgent(historyForAPI);
+      // Validação anti-genérico: reescreve automaticamente se muitas frases proibidas forem detectadas
+      const GENERIC_PHRASES = ["visite nossa loja","não perca essa chance","não perca essa oportunidade","momentos inesquecíveis","qualidade incrível","registre seus melhores momentos","torça com estilo","presente perfeito","venha conferir","aproveite essa promoção","capture cada detalhe","momentos únicos","emocione quem você ama"];
+      if (GENERIC_PHRASES.filter(p => responseText.toLowerCase().includes(p)).length >= 3) {
+        const rewriteHistory = [
+          ...historyForAPI,
+          { role: "assistant", content: responseText },
+          { role: "user", content: "Reescreva todos os roteiros usando falas mais humanas e naturais, cenas graváveis na loja, CTAs diretos para WhatsApp, ganchos mais fortes e sem frases genéricas. Mantenha o mesmo número de vídeos e o formato original." }
+        ];
+        responseText = await sendMessageToAgent(rewriteHistory);
+      }
       const parsed = parseAgentResponse(responseText);
 
       if (parsed.type === "roteiros") {
@@ -251,7 +268,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       const historyForAPI = newMessages
         .filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE))
         .map((m, i) => {
-          if (m.role === "user" && i === 1 && getContextMessage()) {
+          if (m.role === "user" && i === 0 && getContextMessage()) {
             const contextPrefix = getContextMessage();
             return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
           }
