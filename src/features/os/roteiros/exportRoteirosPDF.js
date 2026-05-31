@@ -140,13 +140,13 @@ const BASE_CSS = `
 
   /* ── Seção de vídeo ── */
   .video-section {
-    margin: 24px 48px 0;
+    margin: 20px 40px 0;
     border: 1px solid #E5E5E5;
     border-radius: 6px;
     overflow: hidden;
-    page-break-inside: avoid;
   }
-  .video-section + .video-section { page-break-before: always; }
+  .video-section + .video-section { margin-top: 24px; }
+  .video-header { page-break-after: avoid; }
   .video-header {
     background: #111111; color: #FFFFFF;
     padding: 14px 20px;
@@ -363,7 +363,7 @@ function renderVideoVM(v) {
         <div class="hr"></div>
         ${renderTakeVM(v.take1, 1)}
         ${renderTakeVM(v.take2, 2)}
-        ${v.take3 ? renderTakeVM(v.take3, 3) : ""}
+        ${renderTakeVM(v.take3, 3)}
         ${ctaHtml}
         <div class="hr"></div>
         <div class="extras-grid">
@@ -372,8 +372,10 @@ function renderVideoVM(v) {
         </div>
         ${v.legenda ? `<div class="legenda-box"><strong>Legenda:</strong> ${esc(v.legenda)}</div>` : ""}
         ${v.hashtags ? `<div class="hashtag">${esc(v.hashtags)}</div>` : ""}
-        ${checklistItems ? `<div style="margin-top:12px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" style="margin-top:4px">${checklistItems}</ul></div>` : ""}
-        ${v.versao_cliente ? `<div style="margin-top:10px;padding:10px 14px;background:#F0FFF4;border:1px solid #00E5E5;border-radius:4px;font-size:12px"><strong style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#00897B">Versão cliente:</strong> ${esc(v.versao_cliente)}</div>` : ""}
+        <div style="page-break-inside: avoid;">
+          ${checklistItems ? `<div style="margin-top:10px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" style="margin-top:4px">${checklistItems}</ul></div>` : ""}
+          ${v.versao_cliente ? `<div style="margin-top:8px;padding:10px 14px;background:#F0FFF4;border:1px solid #00E5E5;border-radius:4px;font-size:12px"><strong style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#00897B">Versão cliente:</strong> ${esc(v.versao_cliente)}</div>` : ""}
+        </div>
       </div>
     </div>`;
 }
