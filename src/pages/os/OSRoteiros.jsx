@@ -38,7 +38,7 @@ export default function OSRoteiros() {
   };
 
   return (
-    <div className="flex flex-col gap-0 h-full">
+    <div className="flex h-[calc(100vh-96px)] min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
       <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
@@ -63,7 +63,7 @@ export default function OSRoteiros() {
       </div>
 
       {/* Main layout: sidebar + chat */}
-      <div className="flex gap-4 items-stretch" style={{ minHeight: 0 }}>
+      <div className="flex min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
         {sidebarOpen && (
           <ConversasSidebar
@@ -75,7 +75,7 @@ export default function OSRoteiros() {
         )}
 
         {/* Chat area */}
-        <div className="flex-1 min-w-0">
+        <div className="flex min-h-0 flex-1 min-w-0">
           <RoteiroIAChat
             key={chatKey}
             activeConversaId={activeConversaId}
