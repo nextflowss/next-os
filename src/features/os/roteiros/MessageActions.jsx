@@ -23,7 +23,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
   const isCopied = copiedId === msgId;
 
   return (
-    <div className="flex items-center gap-1.5 px-1 mt-1.5 flex-wrap">
+    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
       {/* Copiar */}
       <button
         type="button"
