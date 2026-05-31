@@ -144,8 +144,8 @@ export function exportRelatorioPDF(content, titulo = "Relatório Central IA", su
   <!-- Cabeçalho compacto (NÃO ocupa página inteira) -->
   <div class="doc-header">
     <div class="brand-block">
-      <div class="brand-name">NEXT<span>.</span></div>
-      <div class="brand-sub">Central IA &nbsp;·&nbsp; Next Agência Digital</div>
+      <img src="https://media.base44.com/images/public/69caf8088ce80d700995055d/bafa0e69f_15.png" alt="Next Agência" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
+      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Central IA · Next OS</div>
     </div>
     <div class="doc-date">Gerado em: ${today}</div>
   </div>

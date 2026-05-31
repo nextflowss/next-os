@@ -227,8 +227,8 @@ function docHeader(versaoLabel, clienteNome, canal, total) {
   return `
   <div class="doc-header">
     <div>
-      <div class="brand-name">NEXT<span>.</span></div>
-      <div class="brand-sub">Assistente de Roteiros IA &nbsp;·&nbsp; Next Agência</div>
+      <img src="https://media.base44.com/images/public/69caf8088ce80d700995055d/bafa0e69f_15.png" alt="Next Agência" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
+      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Assistente de Roteiros IA · Next Agência</div>
     </div>
     <div class="doc-meta">
       Gerado em: ${todayBR()}
