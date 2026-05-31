@@ -1,22 +1,22 @@
 // @ts-nocheck
 /**
  * exportRelatorioPDF.js
- * Gera PDFs profissionais a partir das respostas da Central IA.
- * Usa window.open() + CSS para impressão — sem dependências de canvas.
+ * Gera PDF profissional a partir das respostas da Central IA.
+ * Layout compacto — conteúdo começa na página 1, sem folha de rosto separada.
+ * Paleta: preto #111111, magenta #FF00C8, ciano #00E5E5, fundo branco.
  */
+
+// ─── Markdown → HTML ──────────────────────────────────────────────────────────
 
 function markdownToHTML(md) {
   if (!md) return "";
   return md
-    // Headers
     .replace(/^### (.+)$/gm, "<h3>$1</h3>")
     .replace(/^## (.+)$/gm, "<h2>$1</h2>")
     .replace(/^# (.+)$/gm, "<h1>$1</h1>")
-    // Bold/italic
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    // Markdown tables
-    .replace(/\|(.+)\|\n\|[-| ]+\|\n((?:\|.+\|\n?)*)/g, (match, header, rows) => {
+    .replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
       const ths = header.split("|").filter(Boolean).map(h => `<th>${h.trim()}</th>`).join("");
       const trs = rows.trim().split("\n").map(row => {
         const tds = row.split("|").filter(Boolean).map(d => `<td>${d.trim()}</td>`).join("");
@@ -24,17 +24,101 @@ function markdownToHTML(md) {
       }).join("");
       return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
     })
-    // Unordered lists
     .replace(/^[-*] (.+)$/gm, "<li>$1</li>")
-    .replace(/(<li>.*<\/li>)/s, "<ul>$1</ul>")
-    // Ordered lists
+    .replace(/(<li>[\s\S]*?<\/li>)/g, "<ul>$1</ul>")
     .replace(/^\d+\. (.+)$/gm, "<li>$1</li>")
-    // Horizontal rules
     .replace(/^---$/gm, "<hr>")
-    // Line breaks
     .replace(/\n\n/g, "</p><p>")
     .replace(/\n/g, "<br>");
 }
+
+// ─── CSS ──────────────────────────────────────────────────────────────────────
+
+const CSS = `
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; color: #111111; background: #fff; font-size: 13px; }
+
+  /* ── Cabeçalho compacto — sem page-break, sem 100vh ── */
+  .doc-header {
+    padding: 20px 48px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 3px solid #111111;
+    padding-bottom: 14px;
+  }
+  .doc-header .brand-block {}
+  .doc-header .brand-name {
+    font-size: 20px; font-weight: 900; letter-spacing: -0.5px; color: #111111;
+  }
+  .doc-header .brand-name span { color: #FF00C8; }
+  .doc-header .brand-sub {
+    font-size: 10px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px;
+  }
+  .doc-header .doc-date {
+    font-size: 11px; color: #555555; text-align: right;
+  }
+  .accent-bar {
+    height: 3px;
+    background: linear-gradient(90deg, #FF00C8 0%, #00E5E5 100%);
+    margin: 0 48px;
+  }
+
+  /* ── Título do relatório ── */
+  .doc-title-section {
+    padding: 24px 48px 0;
+  }
+  .doc-title-section h1 {
+    font-size: 22px; font-weight: 900; color: #111111; line-height: 1.2; margin-bottom: 4px;
+  }
+  .doc-title-section .doc-subtitle {
+    font-size: 12px; color: #555555;
+  }
+  .title-divider {
+    margin: 16px 48px 0;
+    border: none; border-top: 1px solid #E5E5E5;
+  }
+
+  /* ── Conteúdo ── */
+  .content { padding: 20px 48px 48px; }
+  h1 { font-size: 16px; font-weight: 800; color: #111111; margin: 22px 0 8px; border-left: 3px solid #FF00C8; padding-left: 10px; }
+  h2 { font-size: 14px; font-weight: 700; color: #111111; margin: 18px 0 6px; }
+  h3 { font-size: 13px; font-weight: 600; color: #333333; margin: 14px 0 4px; }
+  p { font-size: 13px; line-height: 1.7; color: #333333; margin: 6px 0; }
+  ul, ol { padding-left: 18px; margin: 6px 0; }
+  li { font-size: 13px; line-height: 1.7; color: #333333; margin: 2px 0; }
+  strong { font-weight: 700; color: #111111; }
+  em { font-style: italic; color: #444444; }
+  hr { border: none; border-top: 1px solid #E5E5E5; margin: 16px 0; }
+
+  /* ── Tabelas ── */
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12px; page-break-inside: avoid; }
+  thead { background: #111111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  th { background: #111111; color: #FFFFFF; font-weight: 700; padding: 9px 12px; text-align: left; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; }
+  td { padding: 8px 12px; border-bottom: 1px solid #E5E5E5; color: #333333; }
+  tr:nth-child(even) td { background: #F5F5F7; }
+  tr:hover td { background: #F0F0F5; }
+
+  /* ── Rodapé ── */
+  .doc-footer {
+    margin-top: 40px; padding: 14px 48px;
+    border-top: 2px solid #111111;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; color: #555555;
+  }
+  .doc-footer .footer-brand { font-weight: 700; color: #111111; }
+  .doc-footer .footer-accent { color: #FF00C8; }
+
+  @media print {
+    thead, .doc-header, .accent-bar {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .content { padding-top: 16px; }
+  }
+`;
+
+// ─── Export ───────────────────────────────────────────────────────────────────
 
 export function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "") {
   if (!content || content.trim().length < 10) {
@@ -42,82 +126,52 @@ export function exportRelatorioPDF(content, titulo = "Relatório Central IA", su
     return;
   }
 
-  const today = new Date().toLocaleDateString("pt-BR", {
-    day: "2-digit", month: "long", year: "numeric",
-  });
+  const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(content);
 
   const win = window.open("", "_blank");
-  if (!win) {
-    alert("Permita pop-ups para baixar o PDF.");
-    return;
-  }
+  if (!win) { alert("Permita pop-ups para baixar o PDF."); return; }
 
   win.document.write(`<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <title>${titulo}</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: 'Arial', sans-serif;
-      color: #1a1a2e;
-      background: #fff;
-    }
-    /* Cover */
-    .cover {
-      background: linear-gradient(135deg, #d6167a 0%, #7c3aed 100%);
-      color: white;
-      padding: 60px 50px 50px;
-      min-height: 220px;
-      page-break-after: always;
-    }
-    .cover .brand { font-size: 13px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; opacity: 0.8; margin-bottom: 24px; }
-    .cover h1 { font-size: 32px; font-weight: 800; line-height: 1.2; margin-bottom: 12px; }
-    .cover .subtitle { font-size: 16px; opacity: 0.85; margin-bottom: 32px; }
-    .cover .meta { font-size: 12px; opacity: 0.7; border-top: 1px solid rgba(255,255,255,0.3); padding-top: 16px; }
-    /* Content */
-    .content { padding: 48px 50px; max-width: 800px; margin: 0 auto; }
-    h1 { font-size: 22px; font-weight: 800; color: #1a1a2e; margin: 28px 0 12px; border-bottom: 2px solid #d6167a; padding-bottom: 8px; }
-    h2 { font-size: 17px; font-weight: 700; color: #2d1b69; margin: 22px 0 8px; }
-    h3 { font-size: 14px; font-weight: 600; color: #4a4a6a; margin: 16px 0 6px; }
-    p { font-size: 13px; line-height: 1.7; color: #333; margin: 8px 0; }
-    ul, ol { padding-left: 20px; margin: 8px 0; }
-    li { font-size: 13px; line-height: 1.7; color: #333; margin: 3px 0; }
-    strong { font-weight: 700; color: #1a1a2e; }
-    em { font-style: italic; }
-    hr { border: none; border-top: 1px solid #e5e7eb; margin: 20px 0; }
-    /* Tables */
-    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 12px; }
-    th { background: #f3f0ff; color: #2d1b69; font-weight: 700; padding: 10px 12px; text-align: left; border: 1px solid #e0d9ff; }
-    td { padding: 9px 12px; border: 1px solid #e9e9f0; color: #333; }
-    tr:nth-child(even) td { background: #fafafa; }
-    /* Print */
-    @media print {
-      .cover { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      body { print-color-adjust: exact; }
-    }
-    .footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: center; }
-  </style>
+  <style>${CSS}</style>
 </head>
 <body>
-  <div class="cover">
-    <div class="brand">Next Agência Digital</div>
-    <h1>${titulo}</h1>
-    ${subtitulo ? `<div class="subtitle">${subtitulo}</div>` : ""}
-    <div class="meta">Gerado em: ${today} &nbsp;|&nbsp; Central IA — Next OS</div>
+
+  <!-- Cabeçalho compacto (NÃO ocupa página inteira) -->
+  <div class="doc-header">
+    <div class="brand-block">
+      <div class="brand-name">NEXT<span>.</span></div>
+      <div class="brand-sub">Central IA &nbsp;·&nbsp; Next Agência Digital</div>
+    </div>
+    <div class="doc-date">Gerado em: ${today}</div>
   </div>
+  <div class="accent-bar"></div>
+
+  <!-- Título do relatório — ainda na página 1 -->
+  <div class="doc-title-section">
+    <h1 style="border:none;padding:0;margin-bottom:4px;font-size:20px">${titulo}</h1>
+    ${subtitulo ? `<div class="doc-subtitle">${subtitulo}</div>` : ""}
+  </div>
+  <hr class="title-divider">
+
+  <!-- Conteúdo principal -->
   <div class="content">
     <p>${htmlContent}</p>
-    <div class="footer">Relatório gerado automaticamente pela Central IA · Next Agência Digital</div>
   </div>
+
+  <!-- Rodapé -->
+  <div class="doc-footer">
+    <div><span class="footer-brand">NEXT.</span> Relatório gerado automaticamente pela <span class="footer-accent">Central IA</span></div>
+    <div>${today}</div>
+  </div>
+
   <script>
-    window.onload = function () {
-      setTimeout(function () { window.print(); }, 300);
-    };
-  </script>
+    window.onload = function () { setTimeout(function () { window.print(); }, 350); };
+  <\/script>
 </body>
 </html>`);
   win.document.close();
