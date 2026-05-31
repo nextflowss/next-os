@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { base44 } from "@/api/base44Client";
+import { ExternalLink, FolderOpen, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
@@ -10,6 +12,8 @@ import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 
 export function ClienteModal({ open, onOpenChange, cliente }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [driveLoading, setDriveLoading] = useState(false);
+    const [driveError, setDriveError] = useState("");
     const [cepLoading, setCepLoading] = useState(false);
     const [cepError, setCepError] = useState("");
     const lastFetchedCep = useRef("");
@@ -79,6 +83,23 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
     };
 
     const isBusy = saveCliente.isPending || deleteCliente.isPending;
+
+    const handleCreateDriveFolder = async () => {
+        if (!cliente?.id) return;
+        setDriveLoading(true);
+        setDriveError("");
+        try {
+            const res = await base44.functions.invoke("createClientDriveFolder", { clienteId: cliente.id });
+            if (res.data?.error) throw new Error(res.data.error);
+            // Fecha e reabre para recarregar os dados do cliente
+            onOpenChange(false);
+            setTimeout(() => onOpenChange(true), 300);
+        } catch (err) {
+            setDriveError(err.message || "Erro ao criar pasta no Drive.");
+        } finally {
+            setDriveLoading(false);
+        }
+    };
 
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
@@ -193,6 +214,35 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                 </select>
               </FormField>
             </div>
+
+            {/* Google Drive */}
+            {cliente?.id && (
+              <div className="rounded-2xl border border-border bg-secondary/50 p-4">
+                <p className="mb-3 text-sm font-semibold text-foreground flex items-center gap-2">
+                  <FolderOpen className="h-4 w-4 text-next-pink" /> Pasta no Google Drive
+                </p>
+                {cliente.driveFolderUrl ? (
+                  <div className="flex flex-col gap-2">
+                    <a href={cliente.driveFolderUrl} target="_blank" rel="noopener noreferrer"
+                      className="flex items-center gap-2 rounded-xl bg-green-500/10 border border-green-500/20 px-4 py-2.5 text-sm font-semibold text-green-400 hover:bg-green-500/20 transition-colors w-fit">
+                      <ExternalLink className="h-4 w-4" /> Abrir pasta no Drive
+                    </a>
+                    {cliente.driveFolderCreatedAt && (
+                      <p className="text-xs text-muted-foreground">Criada em {new Date(cliente.driveFolderCreatedAt).toLocaleDateString("pt-BR")}</p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <button type="button" onClick={handleCreateDriveFolder} disabled={driveLoading}
+                      className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:opacity-80 disabled:opacity-50 w-fit">
+                      {driveLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderOpen className="h-4 w-4" />}
+                      {driveLoading ? "Criando pasta..." : "Criar pasta no Drive"}
+                    </button>
+                    {driveError && <p className="text-xs text-red-400">{driveError}</p>}
+                  </div>
+                )}
+              </div>
+            )}
 
             <FormField label="Observações" error={errors.observacoes?.message}>
               <textarea rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>

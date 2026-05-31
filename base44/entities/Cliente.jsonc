@@ -129,9 +129,78 @@
       "type": "boolean",
       "title": "Duplicidade Sinalizada",
       "default": false
+    },
+    "driveFolderId": {
+      "type": "string",
+      "title": "Drive Folder ID"
+    },
+    "driveFolderUrl": {
+      "type": "string",
+      "title": "Drive Folder URL"
+    },
+    "driveFolderCreatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Drive Folder Criado em"
+    },
+    "drivePropostasFolderId": {
+      "type": "string",
+      "title": "Drive Propostas Folder ID"
+    },
+    "driveRoteirosFolderId": {
+      "type": "string",
+      "title": "Drive Roteiros Folder ID"
+    },
+    "driveLogotiposFolderId": {
+      "type": "string",
+      "title": "Drive Logotipos Folder ID"
+    },
+    "driveImagensFolderId": {
+      "type": "string",
+      "title": "Drive Imagens Folder ID"
+    },
+    "driveVideosBrutosFolderId": {
+      "type": "string",
+      "title": "Drive V\u00eddeos Brutos Folder ID"
+    },
+    "driveTakesFolderId": {
+      "type": "string",
+      "title": "Drive Takes Folder ID"
+    },
+    "driveArquivosFinaisFolderId": {
+      "type": "string",
+      "title": "Drive Arquivos Finais Folder ID"
     }
   },
   "required": [
     "nome"
-  ]
+  ],
+  "rls": {
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "data.responsavel_interno": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.responsavel_interno": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
 }
