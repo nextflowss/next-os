@@ -79,6 +79,21 @@ function parseCTA(videoContent) {
   };
 }
 
+
+function parseCronograma(videoContent) {
+  const regex = /\*\*Cronograma de postagem:\*\*([\s\S]*?)(?=\*\*Sugest|\*\*Legenda|\*\*Hashtags|\*\*Checklist|\*\*Versão|$)/i;
+  const m = videoContent.match(regex);
+  if (!m) return null;
+  const raw = m[1];
+  const data = extractBullet(raw, "Data sugerida");
+  const horario = extractBullet(raw, "Horário sugerido");
+  const canal = extractBullet(raw, "Canal");
+  const objetivo = extractBullet(raw, "Objetivo da postagem");
+  const observacao = extractBullet(raw, "Observação estratégica");
+  if (!data && !horario && !canal && !objetivo && !observacao) return null;
+  return { data, horario, canal, objetivo, observacao };
+}
+
 function parseVideo(block) {
   const c = block.content;
   return {
@@ -95,12 +110,14 @@ function parseVideo(block) {
     take2: parseTake(c, 2),
     take3: parseTake(c, 3),
     cta: parseCTA(c),
+    cronograma: parseCronograma(c),
     edicao: extractField(c, "Sugestão de edição"),
     musica: extractField(c, "Sugestão de música/trilha"),
     legenda: extractField(c, "Legenda"),
     hashtags: extractField(c, "Hashtags"),
     checklist: extractField(c, "Checklist para o videomaker gravar"),
     versao_cliente: extractField(c, "Versão resumida para enviar ao cliente"),
+    sugestao_postagem_cliente: extractField(c, "Sugestão de postagem para cliente"),
   };
 }
 
@@ -254,6 +271,32 @@ function docFooter() {
   </div>`;
 }
 
+
+function renderCronograma(v, compact = false) {
+  const c = v.cronograma;
+  if (!c) return "";
+  if (compact) {
+    const when = [c.data, c.horario].filter(Boolean).join(" às ");
+    return `
+      <div class="schedule-box">
+        <div class="schedule-title">Sugestão de postagem</div>
+        ${when ? `<div><span class="lbl">Postar em:</span> <strong>${esc(when)}</strong></div>` : ""}
+        ${c.objetivo ? `<div style="margin-top:4px"><span class="lbl">Objetivo:</span> ${esc(c.objetivo)}</div>` : ""}
+      </div>`;
+  }
+  return `
+    <div class="schedule-box">
+      <div class="schedule-title">Cronograma de postagem</div>
+      <div class="schedule-grid">
+        ${c.data ? `<div><span class="lbl">Data sugerida:</span> ${esc(c.data)}</div>` : ""}
+        ${c.horario ? `<div><span class="lbl">Horário sugerido:</span> ${esc(c.horario)}</div>` : ""}
+        ${c.canal ? `<div><span class="lbl">Canal:</span> ${esc(c.canal)}</div>` : ""}
+        ${c.objetivo ? `<div><span class="lbl">Objetivo:</span> ${esc(c.objetivo)}</div>` : ""}
+        ${c.observacao ? `<div class="full"><span class="lbl">Observação estratégica:</span> ${esc(c.observacao)}</div>` : ""}
+      </div>
+    </div>`;
+}
+
 // ─── Versão Cliente ───────────────────────────────────────────────────────────
 
 function renderVideoCliente(v) {
@@ -298,6 +341,7 @@ function renderVideoCliente(v) {
         ${v.gancho ? `<div class="gancho-box">"${esc(v.gancho)}"</div>` : ""}
         ${cenas}
         ${ctaHtml}
+        ${renderCronograma(v, true)}
         ${aprovarItems ? `<div class="approve-box"><div class="approve-label">O que aprovar</div><ul class="checklist-ul">${aprovarItems}</ul></div>` : ""}
       </div>
     </div>`;
@@ -365,6 +409,7 @@ function renderVideoVM(v) {
         ${renderTakeVM(v.take2, 2)}
         ${renderTakeVM(v.take3, 3)}
         ${ctaHtml}
+        ${renderCronograma(v, false)}
         <div class="hr"></div>
         <div class="extras-grid">
           ${v.edicao ? `<div class="extra-card"><div class="extra-label">Edição</div>${esc(v.edicao)}</div>` : ""}
