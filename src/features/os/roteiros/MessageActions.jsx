@@ -9,15 +9,17 @@ import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 
 export function isRoteiroContent(content) {
   if (!content) return false;
-  const c = content;
-  return (
-    (c.includes("**Vídeo") && (c.includes("**Take") || c.includes("**Título do vídeo"))) ||
-    c.includes("Take 1:") ||
-    c.includes("**Take 1:**") ||
-    c.includes("CTA final:") ||
-    c.includes("Checklist para o videomaker")
-  );
+  const c = String(content);
+
+  // Só mostra botões de PDF quando a mensagem realmente contém roteiro final.
+  // Planejamento, briefing, orientação e conversa livre não devem liberar exportação.
+  const hasVideoBlock = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?\s*(?:V[ÍI]DEO|Vídeo|Video)\s*\d+/i.test(c);
+  const hasTakeOrScene = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Take\s*1|Cena\s*1):?/i.test(c);
+  const hasCTA = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:CTA\s*final|Chamada\s*final):?/i.test(c);
+
+  return hasVideoBlock && (hasTakeOrScene || hasCTA);
 }
+
 
 export default function MessageActions({ content, clienteNome = "", canal = "", copiedId, msgId, onCopy }) {
   const isCopied = copiedId === msgId;
