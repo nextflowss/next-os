@@ -7,7 +7,7 @@
 import { base44 } from "@/api/base44Client";
 
 export async function getOrCreateConversa(pecaId = null, tipo = "roteiro") {
-  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing" };
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
 
   // Busca a conversa ativa mais recente do tipo.
@@ -73,7 +73,7 @@ export async function renameConversa(id, titulo) {
 }
 
 export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro") {
-  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing" };
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
     await base44.entities.ConversaIA.update(conversaId, { status: "arquivada" }).catch(() => {});
@@ -89,7 +89,7 @@ export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro")
 
 /** Sempre cria uma conversa nova — nunca reutiliza existente. */
 export async function createNewConversa(tipo = "roteiro") {
-  const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing" };
+  const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing", proposta: "Nova proposta" };
   const label = labelMap[tipo] || "Novo chat";
   return base44.entities.ConversaIA.create({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
