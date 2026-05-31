@@ -216,20 +216,22 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
             </div>
 
             {/* Google Drive */}
-            {cliente?.id && (
+            {cliente?.id && (() => {
+              const hasDriveFolder = !!(cliente.driveFolderUrl || cliente.driveFolderId);
+              const driveUrl = cliente.driveFolderUrl ||
+                (cliente.driveFolderId ? `https://drive.google.com/drive/folders/${cliente.driveFolderId}` : null);
+              return (
               <div className="rounded-2xl border border-border bg-secondary/50 p-4">
                 <p className="mb-3 text-sm font-semibold text-foreground flex items-center gap-2">
                   <FolderOpen className="h-4 w-4 text-next-pink" /> Pasta no Google Drive
                 </p>
-                {cliente.driveFolderUrl ? (
+                {hasDriveFolder ? (
                   <div className="flex flex-col gap-2">
-                    <a href={cliente.driveFolderUrl} target="_blank" rel="noopener noreferrer"
+                    <button type="button" onClick={() => window.open(driveUrl, "_blank")}
                       className="flex items-center gap-2 rounded-xl bg-green-500/10 border border-green-500/20 px-4 py-2.5 text-sm font-semibold text-green-400 hover:bg-green-500/20 transition-colors w-fit">
                       <ExternalLink className="h-4 w-4" /> Abrir pasta no Drive
-                    </a>
-                    {cliente.driveFolderCreatedAt && (
-                      <p className="text-xs text-muted-foreground">Criada em {new Date(cliente.driveFolderCreatedAt).toLocaleDateString("pt-BR")}</p>
-                    )}
+                    </button>
+                    <p className="text-xs text-muted-foreground">Pasta já criada para este cliente.</p>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -242,7 +244,8 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             <FormField label="Observações" error={errors.observacoes?.message}>
               <textarea rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
