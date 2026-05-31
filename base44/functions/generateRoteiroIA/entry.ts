@@ -157,7 +157,13 @@ COLETA DE INFORMAÇÕES:
 - Se faltar alguma informação crítica (ex.: sem nicho e produto), faça uma pergunta direta e objetiva.
 - Quando tiver informações suficientes, avise que vai gerar e produza os roteiros.
 
-Nunca inclua explicações fora do JSON quando for gerar o resultado final.`;
+REGRA CRÍTICA DE RESPOSTA — LEIA COM ATENÇÃO:
+Quando tiver informações suficientes para gerar os roteiros, sua resposta INTEIRA deve ser exclusivamente o JSON válido.
+JAMAIS escreva qualquer texto antes ou depois do JSON.
+JAMAIS diga frases como: "vou gerar agora", "aguarde um momento", "estou preparando", "perfeito", "ótimo", "aqui estão os roteiros", "vou começar", "um momento", ou similares.
+A primeira linha da resposta deve ser { e a última deve ser }.
+Nenhum texto fora do JSON é permitido. Qualquer texto fora do JSON invalida toda a resposta.
+Nunca inclua explicações, comentários ou markdown fora do JSON quando for gerar o resultado final.`;
 
 Deno.serve(async (req) => {
   try {
@@ -198,7 +204,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: OPENAI_MODEL,
         temperature: 0.8,
-        max_tokens: 6000,
+        max_tokens: 16000,
         messages: [
           { role: "system", content: AGENT_SYSTEM_PROMPT },
           ...messages,

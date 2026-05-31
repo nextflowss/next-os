@@ -229,31 +229,37 @@ export async function sendMessageToAgent(messages) {
 // ─── Parser de resposta ───────────────────────────────────────────────────────
 
 export function parseAgentResponse(content) {
-  // Tenta extrair JSON da resposta
   const trimmed = content.trim();
 
-  // Resposta JSON pura
+  // 1. Resposta é JSON puro
   if (trimmed.startsWith("{")) {
     try {
       const parsed = JSON.parse(trimmed);
-      // Aceita tanto "roteiros_gerados" quanto "roteiros.gerados" (variações comuns do modelo)
       if (parsed.status === "roteiros_gerados" || parsed.status === "roteiros.gerados") {
         return { type: "roteiros", data: parsed };
       }
-    } catch {
-      // continua
-    }
+    } catch {}
   }
 
-  // JSON dentro de markdown (fallback)
+  // 2. JSON dentro de markdown
   const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (jsonMatch) {
     try {
       const parsed = JSON.parse(jsonMatch[1].trim());
       if (parsed.status === "roteiros_gerados") return { type: "roteiros", data: parsed };
-    } catch {
-      // continua
-    }
+    } catch {}
+  }
+
+  // 3. JSON embutido com texto antes (ex: "Perfeito! {\"status\"...").
+  // Captura o bloco JSON mesmo que a IA insira texto preambülo.
+  const startIdx = trimmed.indexOf('{"status"');
+  if (startIdx !== -1) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(startIdx));
+      if (parsed.status === "roteiros_gerados" || parsed.status === "roteiros.gerados") {
+        return { type: "roteiros", data: parsed };
+      }
+    } catch {}
   }
 
   return { type: "text", data: content };
