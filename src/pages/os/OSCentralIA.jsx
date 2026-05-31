@@ -9,7 +9,8 @@ import {
 import ReactMarkdown from "react-markdown";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import {
-  getOrCreateConversa, loadMessages, saveMessage,
+  downloadConversationText,
+  getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage,
   updateConversa, archiveAndNew, deleteConversa,
   createNewConversa,
 } from "@/features/os/roteiros/conversaIAService";
@@ -21,7 +22,7 @@ function useSystemContext() {
   return useQuery({
     queryKey: ["central-ia-context"],
     queryFn: async () => {
-      const [tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo] = await Promise.all([
+      const [tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo, conversas, memoriaMensagens] = await Promise.all([
         base44.entities.Tarefa.list("-prazo", 300),
         base44.entities.PecaConteudo.list("-updated_date", 200),
         base44.entities.CicloMensal.list("-created_date", 200),
@@ -29,8 +30,10 @@ function useSystemContext() {
         base44.entities.Contrato.list("-created_date", 200),
         base44.entities.Financeiro.list("data_vencimento", 200),
         base44.entities.Catalogo.list("-created_date", 500),
+        base44.entities.ConversaIA.list("-data_ultima_interacao", 80),
+        base44.entities.MensagemIA.list("-created_date", 500),
       ]);
-      return { tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo };
+      return { tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo, conversas, memoriaMensagens };
     },
     staleTime: 120_000,
   });
@@ -68,22 +71,31 @@ ${cobrancasAtrasadas.map((f) => `- ${f.registro_financeiro} | cliente: ${cliente
 
 CATÁLOGO DE PRODUTOS (${ctx.catalogo?.length || 0} produtos):
 ${(ctx.catalogo || []).map((p) => `- ${p.nome_produto} | linha: ${p.linha || "?"} | tipo: ${p.tipo_contrato || "?"} | preço: ${p.faixa_preco_publica || p.preco_publico_resumo || (p.preco ? `R$${p.preco}` : "sob consulta")} | status: ${p.status} | site: ${p.visivel_no_site ? "visível" : "oculto"} | destaque: ${p.destaque_site ? "sim" : "não"} | vídeos: ${p.qtd_videos || 0} | tráfego: ${p.tem_trafego ? "sim" : "não"} | relatório: ${p.tem_relatorio ? "sim" : "não"} | consultoria: ${p.inclui_consultoria ? "sim" : "não"} | entrega: ${p.entrega_padrao || "?"}`).join("\n")}
+
+MEMÓRIA RECENTE DAS CONVERSAS IA:
+Conversas recentes:
+${(ctx.conversas || []).slice(0, 20).map((c) => `- ${c.titulo || "Sem título"} | tipo: ${c.tipo} | última: ${c.ultima_mensagem || ""}`).join("\n")}
+
+Mensagens recentes:
+${(ctx.memoriaMensagens || []).slice(0, 80).reverse().map((m) => `- ${m.role === "user" ? "Usuário" : "Assistente"}: ${String(m.conteudo || "").slice(0, 500)}`).join("\n")}
 `.trim();
 }
 
 function buildSystemPrompt(ctx) {
   return `Você é a Central IA da Next, uma agência de marketing digital.
-Seu papel é interpretar comandos em linguagem natural do gestor e ajudar com consultas, análises e sugestões sobre operação, clientes, finanças e catálogo de produtos.
-Você tem acesso ao catálogo completo de produtos da Next. Use esses dados para responder sobre produtos, preços, pacotes, serviços, diferenças entre planos e visibilidade no site. Prefira tabelas estruturadas quando responder sobre catálogo.
+Seu papel é atuar como um assistente real do gestor: conversar, lembrar contexto, interpretar comandos em linguagem natural, consultar dados internos, analisar, planejar, criar textos, revisar decisões e sugerir próximos passos sobre operação, clientes, finanças, catálogo, marketing, sistemas, contratos, tarefas e rotina da agência.
+Você tem acesso ao catálogo completo de produtos da Next e à memória recente das conversas salvas. Use esses dados para responder sobre produtos, preços, pacotes, serviços, diferenças entre planos, visibilidade no site e histórico do que já foi discutido. Prefira tabelas estruturadas quando responder sobre catálogo.
 
 REGRAS IMPORTANTES:
 1. Você pode CONSULTAR, ANALISAR e SUGERIR livremente.
 2. Para ações que ALTERAM dados (criar, editar), sempre pergunte confirmação antes de executar.
 3. NUNCA exclua dados. Exclusão não está disponível nesta versão.
-4. Seja objetivo, use linguagem de gestor.
-5. Quando sugerir ações que precisam de confirmação, deixe claro o que será feito e peça "Confirmar? (sim/não)".
-6. Para consultas, responda em Markdown com tabelas quando for útil.
-7. Quando o usuário pedir relatório ou análise estruturada, formate com ## Título, ### Seções, e tabelas Markdown.
+4. Seja objetivo, use linguagem de gestor, mas converse normalmente quando o usuário fizer perguntas abertas.
+5. Use a memória recente quando o usuário disser "você lembra", "conversa anterior", "o que falamos" ou pedir continuidade.
+6. Quando o usuário pedir algo fora dos dados internos, ajude com raciocínio, planejamento, texto, estratégia e análise. Se depender de dado externo atualizado que você não acessa pela API, deixe claro e peça a informação ou sugira como conferir.
+7. Quando sugerir ações que precisam de confirmação, deixe claro o que será feito e peça "Confirmar? (sim/não)".
+8. Para consultas, responda em Markdown com tabelas quando for útil.
+9. Quando o usuário pedir relatório ou análise estruturada, formate com ## Título, ### Seções e tabelas Markdown.
 
 ${buildSystemContext(ctx)}`;
 }
@@ -189,7 +201,11 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     setLoading(true);
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
 
-    if (conversaId) saveMessage(conversaId, "user", userText, userOrder).catch(() => {});
+    if (conversaId) {
+      saveMessage(conversaId, "user", userText, userOrder).catch(() => {});
+      updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova conversa") }).catch(() => {});
+      onConversaChange?.(conversaId);
+    }
 
     try {
       const systemPrompt = buildSystemPrompt(ctx);
@@ -230,6 +246,12 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     navigator.clipboard.writeText(content);
     setCopied(id);
     setTimeout(() => setCopied(null), 1500);
+  };
+
+  const handleDownloadConversation = () => {
+    const exportable = messages.filter((m) => m.id !== "welcome");
+    if (exportable.length <= 0) return;
+    downloadConversationText(exportable, "central-ia");
   };
 
   const handleKey = (e) => {
@@ -288,6 +310,18 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
       {/* Input */}
       <div className="border-t border-border p-4">
+        {messages.length > 1 && (
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              onClick={handleDownloadConversation}
+              className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-80"
+              title="Baixar histórico da conversa"
+            >
+              <Download className="h-3.5 w-3.5" /> Baixar histórico
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-3">
           <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
             placeholder="Digite um comando... (Enter para enviar)"
@@ -318,7 +352,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied }) {
         {isUser ? <User className="h-4 w-4 text-foreground/50" /> : <Bot className="h-4 w-4 text-next-pink" />}
       </div>
 
-      <div className={`flex max-w-[80%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
+      <div className={`flex max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
         <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser ? "bg-next-pink/10 text-foreground"
           : isError ? "border border-red-500/20 bg-red-500/5 text-red-400"
