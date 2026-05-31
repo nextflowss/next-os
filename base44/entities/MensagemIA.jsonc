@@ -1,0 +1,57 @@
+{
+  "name": "MensagemIA",
+  "type": "object",
+  "properties": {
+    "conversa_id": {
+      "type": "string",
+      "title": "Conversa ID"
+    },
+    "role": {
+      "type": "string",
+      "title": "Role",
+      "enum": [
+        "user",
+        "assistant",
+        "system"
+      ],
+      "default": "user"
+    },
+    "conteudo": {
+      "type": "string",
+      "title": "Conte\u00fado"
+    },
+    "tipo_conteudo": {
+      "type": "string",
+      "title": "Tipo",
+      "enum": [
+        "texto",
+        "roteiro",
+        "json",
+        "erro",
+        "outro"
+      ],
+      "default": "texto"
+    },
+    "ordem": {
+      "type": "number",
+      "title": "Ordem"
+    }
+  },
+  "required": [
+    "conversa_id",
+    "conteudo",
+    "role"
+  ],
+  "rls": {
+    "create": {},
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

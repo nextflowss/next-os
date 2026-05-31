@@ -4,6 +4,7 @@ import { Bot, Send, Loader2, Trash2, Printer, User, Sparkles } from "lucide-reac
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { base44 } from "@/api/base44Client";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
+import { getOrCreateConversa, loadMessages, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -58,6 +59,12 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   // enviar requisições à OpenAI.
   // null = verificando, true = configurado, false = não configurado
   const [configured, setConfigured] = useState(null);
+  const [conversaId, setConversaId] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [showHistory, setShowHistory] = useState(false);
+  const [conversations, setConversations] = useState([]);
+  const [loadingConvs, setLoadingConvs] = useState(false);
+  const [msgOrder, setMsgOrder] = useState(0);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -78,6 +85,27 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       }
     }
     checkStatus();
+  }, []);
+
+  // Carrega ou cria conversa ativa e restaura histórico ao montar
+  useEffect(() => {
+    async function initConversa() {
+      setLoadingHistory(true);
+      try {
+        const conversa = await getOrCreateConversa(pecaId);
+        setConversaId(conversa.id);
+        const msgs = await loadMessages(conversa.id);
+        if (msgs.length > 0) {
+          setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
+          setMsgOrder(msgs.length);
+        }
+      } catch (e) {
+        console.error("Erro ao inicializar conversa", e);
+      } finally {
+        setLoadingHistory(false);
+      }
+    }
+    initConversa();
   }, []);
 
   // Carrega roteiros salvos se existirem
@@ -118,21 +146,23 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     setError("");
     setInput("");
 
-    // Mensagens para a API (sem a mensagem de boas-vindas)
     const apiMessages = messages.filter((m) => m.role !== "assistant" || m !== WELCOME_MESSAGE);
     const contextPrefix = apiMessages.length === 0 ? getContextMessage() : null;
     const userContent = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
 
     const newMessages = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
+    const userOrder = msgOrder + 1;
+    setMsgOrder(userOrder);
     setLoading(true);
 
+    // Persiste mensagem do usuário (não bloqueia o fluxo principal)
+    if (conversaId) saveMessage(conversaId, "user", text, userOrder).catch(() => {});
+
     try {
-      // Prepara histórico para API (exclui a welcome message inicial)
       const historyForAPI = newMessages
         .filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE))
         .map((m, i) => {
-          // Injeta contexto na primeira mensagem do usuário
           if (m.role === "user" && i === 1 && contextPrefix) {
             return { role: "user", content: userContent };
           }
@@ -143,14 +173,11 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       const parsed = parseAgentResponse(responseText);
 
       if (parsed.type === "roteiros") {
-        // Gerou roteiros!
         const data = parsed.data;
         setRoteiros(data.ideias);
         setBriefing(data.resumo_briefing || "");
 
-        // Salva vinculado à peça
         if (pecaId) {
-          // Salva localmente e envia para o backend
           saveRoteiros(pecaId, data);
           try {
             await base44.entities.PecaConteudo.update(pecaId, {
@@ -163,16 +190,22 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
           onRoteirosSalvos?.(data);
         }
 
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: "assistant",
-            content: `✅ Perfeito! Gerei **${data.ideias?.length || 4} ideias de roteiro** com base no seu briefing.\n\nRole para baixo para ver os roteiros completos. Você pode imprimir a **versão cliente** (resumida) ou a **versão videomaker** (completa com takes e detalhes técnicos).`,
-          },
-        ]);
+        const assistantContent = `✅ Perfeito! Gerei **${data.ideias?.length || 4} ideias de roteiro** com base no seu briefing.\n\nRole para baixo para ver os roteiros completos. Você pode imprimir a **versão cliente** (resumida) ou a **versão videomaker** (completa com takes e detalhes técnicos).`;
+        const aiOrder = userOrder + 1;
+        setMsgOrder(aiOrder);
+        setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
+        if (conversaId) {
+          saveMessage(conversaId, "assistant", assistantContent, aiOrder).catch(() => {});
+          updateConversa(conversaId, assistantContent).catch(() => {});
+        }
       } else {
-        // Resposta normal (coleta de info)
+        const aiOrder = userOrder + 1;
+        setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
+        if (conversaId) {
+          saveMessage(conversaId, "assistant", responseText, aiOrder).catch(() => {});
+          updateConversa(conversaId, responseText).catch(() => {});
+        }
       }
     } catch (err) {
       setError(err.message || "Erro ao conectar com a OpenAI.");
@@ -259,13 +292,49 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     }
   };
 
-  const handleClear = () => {
-    if (!window.confirm("Limpar roteiros e reiniciar o chat?")) return;
+  const handleClear = async () => {
+    if (!window.confirm("Iniciar nova conversa? A conversa atual fica salva no histórico.")) return;
+    try {
+      const nova = await archiveAndNew(conversaId, pecaId);
+      setConversaId(nova.id);
+    } catch {}
     setMessages([WELCOME_MESSAGE]);
     setRoteiros(null);
     setBriefing("");
     setError("");
+    setMsgOrder(0);
     if (pecaId) clearRoteiros(pecaId);
+  };
+
+  const handleOpenHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next && conversations.length === 0) {
+      setLoadingConvs(true);
+      try {
+        const convs = await listConversas(15);
+        setConversations(convs);
+      } catch {} finally {
+        setLoadingConvs(false);
+      }
+    }
+  };
+
+  const handleLoadConversa = async (id) => {
+    setLoadingHistory(true);
+    setShowHistory(false);
+    try {
+      const msgs = await loadMessages(id);
+      setMessages(msgs.length > 0 ? msgs.map((m) => ({ role: m.role, content: m.conteudo })) : [WELCOME_MESSAGE]);
+      setMsgOrder(msgs.length);
+      setConversaId(id);
+      setRoteiros(null);
+      setBriefing("");
+    } catch {
+      setError("Erro ao carregar histórico da conversa.");
+    } finally {
+      setLoadingHistory(false);
+    }
   };
 
   const hasApiKey = configured === true;
@@ -303,12 +372,21 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={handleOpenHistory}
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                showHistory ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Histórico
+            </button>
             {(roteiros || messages.length > 1) && (
               <button
                 type="button"
                 onClick={handleClear}
                 className="rounded-xl border border-border bg-secondary p-2 text-xs text-muted-foreground hover:text-foreground"
-                title="Limpar e reiniciar"
+                title="Nova conversa"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -318,6 +396,44 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       )}
 
       {/* API Key warning */}
+      {/* Painel de histórico */}
+      {showHistory && (
+        <div className="rounded-2xl border border-border bg-card p-4">
+          <p className="mb-3 text-sm font-bold text-foreground">Conversas anteriores</p>
+          {loadingConvs ? (
+            <p className="text-xs text-muted-foreground">Carregando...</p>
+          ) : conversations.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Nenhuma conversa salva ainda.</p>
+          ) : (
+            <div className="space-y-2">
+              {conversations.map((c) => (
+                <div key={c.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${c.id === conversaId ? "border-next-pink/30 bg-next-pink/5" : "border-border bg-secondary"}`}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{c.titulo}</p>
+                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{c.ultima_mensagem || "Sem mensagens"}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                      c.status === "ativa" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border text-muted-foreground"
+                    }`}>{c.status}</span>
+                    {c.id !== conversaId && (
+                      <button
+                        type="button"
+                        onClick={() => handleLoadConversa(c.id)}
+                        className="rounded-lg border border-border px-2 py-1 text-[10px] font-semibold text-foreground hover:border-next-pink/30 hover:text-next-pink"
+                      >
+                        Abrir
+                      </button>
+                    )}
+                    {c.id === conversaId && <span className="text-[10px] text-next-pink font-semibold">Ativa</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {configured === null && (
         <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs text-muted-foreground">
           Verificando configuração da API...
@@ -333,6 +449,11 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       <div className="flex flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-[280px] max-h-[380px]">
+          {loadingHistory && (
+            <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
+            </div>
+          )}
           {messages.map((msg, i) => (
             <MessageBubble key={i} msg={msg} />
           ))}
