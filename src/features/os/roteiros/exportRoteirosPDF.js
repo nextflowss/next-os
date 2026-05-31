@@ -16,26 +16,48 @@ function esc(text) {
   return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function stripMd(text) {
+  return String(text || "")
+    .trim()
+    .replace(/^\s*[-•]\s*/, "")
+    .replace(/^\s*#{1,6}\s*/, "")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "")
+    .trim();
+}
+
 function extractField(text, fieldName) {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`\\*\\*${escaped}:\\*\\*\\s*(.+?)(?=\\n\\*\\*|\\n---|\\n\\n|$)`, "s");
-  const m = text.match(regex);
-  return m ? m[1].trim().replace(/\*\*/g, "").replace(/\*/g, "") : "";
+  const patterns = [
+    new RegExp(`\\*\\*${escaped}:\\*\\*\\s*(.+?)(?=\\n\\s*\\*\\*[^\\n]{1,80}:\\*\\*|\\n\\s*#{1,6}\\s|\\n\\s*---|$)`, "is"),
+    new RegExp(`(?:^|\\n)\\s*${escaped}:\\s*(.+?)(?=\\n\\s*(?:[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\\n:]{1,80}:|#{1,6}\\s|(?:\\*\\*)?(?:Take\\s*\\d+|CTA\\s*final|Cronograma|Sugestão|Legenda|Hashtags|Checklist|Versão|Vídeo\\s*\\d+))|\\n\\s*---|$)`, "is"),
+  ];
+  for (const regex of patterns) {
+    const m = text.match(regex);
+    if (m?.[1]) return stripMd(m[1]);
+  }
+  return "";
 }
 
 function extractBullet(text, fieldName) {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`- ${escaped}:\\s*(.+?)(?=\\n-|$)`, "s");
-  const m = text.match(regex);
-  return m ? m[1].trim().replace(/\*\*/g, "").replace(/\*/g, "") : "";
+  const patterns = [
+    new RegExp(`(?:^|\\n)\\s*[-•]\\s*\\*\\*${escaped}:\\*\\*\\s*(.+?)(?=\\n\\s*[-•]\\s*(?:\\*\\*)?[^\\n]{1,80}:|\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?(?:Take\\s*\\d+|CTA\\s*final|Cronograma|Sugestão|Legenda|Hashtags|Checklist|Versão)|$)`, "is"),
+    new RegExp(`(?:^|\\n)\\s*[-•]?\\s*${escaped}:\\s*(.+?)(?=\\n\\s*[-•]?\\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\\n:]{1,80}:|\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?(?:Take\\s*\\d+|CTA\\s*final|Cronograma|Sugestão|Legenda|Hashtags|Checklist|Versão)|$)`, "is"),
+  ];
+  for (const regex of patterns) {
+    const m = text.match(regex);
+    if (m?.[1]) return stripMd(m[1]);
+  }
+  return "";
 }
 
 function splitVideoBlocks(text) {
   const positions = [];
-  const regex = /\*\*Vídeo (\d+)\*\*/g;
+  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?\s*(?:V\s*[ÍI]\s*D\s*E\s*O|V[ÍI]DEO|Vídeo|Video)\s*(\d+)\b[^\n]*/gi;
   let m;
   while ((m = regex.exec(text)) !== null) {
-    positions.push({ index: m.index, num: parseInt(m[1], 10) });
+    positions.push({ index: m.index + (m[0].startsWith("\n") ? 1 : 0), num: parseInt(m[1], 10) });
   }
   return positions.map((pos, i) => ({
     num: pos.num,
@@ -46,7 +68,7 @@ function splitVideoBlocks(text) {
 function parseTake(videoContent, takeNum) {
   const next = takeNum + 1;
   const regex = new RegExp(
-    `\\*\\*Take ${takeNum}:\\*\\*([\\s\\S]*?)(?=\\*\\*Take ${next}:|\\*\\*CTA final|\\*\\*Sugest|$)`,
+    `(?:^|\\n)\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?Take\\s*${takeNum}:?(?:\\*\\*)?([\\s\\S]*?)(?=\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?Take\\s*${next}:?|\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?CTA\\s*final|\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?Cronograma|\\n\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?Sugest|$)`,
     "i"
   );
   const m = videoContent.match(regex);
@@ -54,42 +76,41 @@ function parseTake(videoContent, takeNum) {
   const raw = m[1].trim();
   if (/^N\/A/i.test(raw)) return null;
   return {
-    funcao: extractBullet(raw, "Função do take"),
-    imagem: extractBullet(raw, "Imagem"),
-    enquadramento: extractBullet(raw, "Enquadramento"),
-    texto_tela: extractBullet(raw, "Texto na tela"),
-    audio: extractBullet(raw, "Áudio"),
-    fala: extractBullet(raw, "Fala/narração"),
-    tempo: extractBullet(raw, "Tempo"),
+    funcao: extractBullet(raw, "Função do take") || extractBullet(raw, "Função") || extractField(raw, "Função do take") || extractField(raw, "Função"),
+    imagem: extractBullet(raw, "Imagem") || extractField(raw, "Imagem"),
+    enquadramento: extractBullet(raw, "Enquadramento") || extractField(raw, "Enquadramento"),
+    texto_tela: extractBullet(raw, "Texto na tela") || extractField(raw, "Texto na tela"),
+    audio: extractBullet(raw, "Áudio") || extractField(raw, "Áudio"),
+    fala: extractBullet(raw, "Fala/narração") || extractBullet(raw, "Fala") || extractBullet(raw, "Narração") || extractField(raw, "Fala/narração") || extractField(raw, "Fala") || extractField(raw, "Narração"),
+    tempo: extractBullet(raw, "Tempo") || extractField(raw, "Tempo"),
   };
 }
 
 function parseCTA(videoContent) {
-  const regex = /\*\*CTA final:\*\*([\s\S]*?)(?=\*\*Sugest|\*\*Legenda|$)/i;
+  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?CTA\s*final:?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Cronograma|Sugest|Legenda|Hashtags|Checklist|Versão)|$)/i;
   const m = videoContent.match(regex);
   if (!m) return null;
   const raw = m[1];
   return {
-    imagem: extractBullet(raw, "Imagem"),
-    enquadramento: extractBullet(raw, "Enquadramento"),
-    texto_tela: extractBullet(raw, "Texto na tela"),
-    audio: extractBullet(raw, "Áudio"),
-    fala: extractBullet(raw, "Fala/narração"),
-    cta: extractBullet(raw, "CTA"),
+    imagem: extractBullet(raw, "Imagem") || extractField(raw, "Imagem"),
+    enquadramento: extractBullet(raw, "Enquadramento") || extractField(raw, "Enquadramento"),
+    texto_tela: extractBullet(raw, "Texto na tela") || extractField(raw, "Texto na tela"),
+    audio: extractBullet(raw, "Áudio") || extractField(raw, "Áudio"),
+    fala: extractBullet(raw, "Fala/narração") || extractBullet(raw, "Fala") || extractField(raw, "Fala/narração") || extractField(raw, "Fala"),
+    cta: extractBullet(raw, "CTA") || extractBullet(raw, "Ação") || extractField(raw, "CTA") || extractField(raw, "Ação"),
   };
 }
 
-
 function parseCronograma(videoContent) {
-  const regex = /\*\*Cronograma de postagem:\*\*([\s\S]*?)(?=\*\*Sugest|\*\*Legenda|\*\*Hashtags|\*\*Checklist|\*\*Versão|$)/i;
+  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:CRONOGRAMA DE POSTAGEM|Cronograma de postagem|SUGESTÃO DE POSTAGEM|Sugestão de postagem):?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Sugestão de edição|Legenda|Hashtags|Checklist|Versão resumida|Vídeo\s*\d+)|$)/i;
   const m = videoContent.match(regex);
   if (!m) return null;
   const raw = m[1];
-  const data = extractBullet(raw, "Data sugerida");
-  const horario = extractBullet(raw, "Horário sugerido");
-  const canal = extractBullet(raw, "Canal");
-  const objetivo = extractBullet(raw, "Objetivo da postagem");
-  const observacao = extractBullet(raw, "Observação estratégica");
+  const data = extractBullet(raw, "Data sugerida") || extractBullet(raw, "Postar em") || extractField(raw, "Data sugerida") || extractField(raw, "Postar em");
+  const horario = extractBullet(raw, "Horário sugerido") || extractField(raw, "Horário sugerido");
+  const canal = extractBullet(raw, "Canal") || extractField(raw, "Canal");
+  const objetivo = extractBullet(raw, "Objetivo da postagem") || extractBullet(raw, "Objetivo") || extractField(raw, "Objetivo da postagem") || extractField(raw, "Objetivo");
+  const observacao = extractBullet(raw, "Observação estratégica") || extractField(raw, "Observação estratégica");
   if (!data && !horario && !canal && !objetivo && !observacao) return null;
   return { data, horario, canal, objetivo, observacao };
 }
@@ -425,6 +446,9 @@ function renderVideoVM(v) {
     </div>`;
 }
 
+// Observação: não existe fallback de exportação em texto livre.
+// O PDF deve sair somente no layout formatado de roteiros.
+
 // ─── Open PDF window ──────────────────────────────────────────────────────────
 
 function openPDF(htmlBody, title) {
@@ -447,12 +471,34 @@ function openPDF(htmlBody, title) {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
+function assertValidRoteirosForPDF(videos) {
+  if (!videos || videos.length === 0) {
+    alert(
+      "Não foi possível montar o PDF formatado. A resposta atual não está no formato de roteiro completo. Gere os roteiros finais primeiro ou peça para a IA reformatar em: Vídeo 1, Take 1, Take 2, CTA final, Cronograma e Checklist."
+    );
+    return false;
+  }
+
+  const invalid = videos.find((v) => {
+    const hasBasic = v.titulo || v.gancho || v.ideia || v.objetivo;
+    const hasScene = v.take1 || v.take2 || v.cta;
+    return !hasBasic || !hasScene;
+  });
+
+  if (invalid) {
+    alert(
+      "O conteúdo encontrado parece incompleto para exportar no layout de roteiro. Peça para a IA reformatar os roteiros completos antes de baixar o PDF."
+    );
+    return false;
+  }
+
+  return true;
+}
+
 export function exportPDFCliente(text, clienteNome = "", canal = "") {
   const videos = parseRoteirosFromText(text);
-  if (videos.length === 0) {
-    alert("Não foi possível encontrar roteiros para exportar. Gere ou salve os roteiros primeiro.");
-    return;
-  }
+  if (!assertValidRoteirosForPDF(videos)) return;
+
   const header = docHeader("Versão Cliente — Para Aprovação", clienteNome, canal, videos.length);
   const cards = videos.map(v => renderVideoCliente(v)).join("");
   openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Cliente");
@@ -460,10 +506,8 @@ export function exportPDFCliente(text, clienteNome = "", canal = "") {
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "") {
   const videos = parseRoteirosFromText(text);
-  if (videos.length === 0) {
-    alert("Não foi possível encontrar roteiros para exportar. Gere ou salve os roteiros primeiro.");
-    return;
-  }
+  if (!assertValidRoteirosForPDF(videos)) return;
+
   const header = docHeader("Versão Videomaker — Produção", clienteNome, canal, videos.length);
   const cards = videos.map(v => renderVideoVM(v)).join("");
   openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Videomaker");
