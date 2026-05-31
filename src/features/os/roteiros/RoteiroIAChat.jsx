@@ -154,6 +154,107 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     return parts.join(" | ");
   };
 
+  const hasStrongNewGenerationIntent = (text = "") => {
+    const normalized = text.toLowerCase();
+    return /(^|\s)(gere|gerar|crie|criar|faça|fazer|quero|preciso|monte|montar|produza|gera|cria)(\s|\S){0,80}(\d+\s*(vídeo|video|roteiro|ideia)|roteiros|vídeos|videos|ideias)/i.test(normalized)
+      || /(nova\s+gera[cç][aã]o|gerar\s+do\s+zero|come[cç]ar\s+do\s+zero|roteiros\s+novos|novos\s+roteiros)/i.test(normalized);
+  };
+
+  const buildCleanGenerationMessage = (text) => {
+    const contextPrefix = getContextMessage();
+    const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico, use cenas graváveis em loja/ambiente real e CTAs comerciais fortes para a ação desejada.`;
+  };
+
+  const countGenericProblems = (content = "") => {
+    const lower = content.toLowerCase();
+    const genericPhrases = [
+      "visite nossa loja",
+      "não perca essa chance",
+      "não perca essa oportunidade",
+      "momentos inesquecíveis",
+      "qualidade incrível",
+      "registre seus melhores momentos",
+      "torça com estilo",
+      "presente perfeito",
+      "venha conferir",
+      "aproveite essa promoção",
+      "capture cada detalhe",
+      "momentos únicos",
+      "emocione quem você ama",
+      "durar para sempre",
+      "cada dia pode ser especial",
+      "melhor festa junina da sua vida",
+      "smartphone ideal",
+      "compartilhe a emoção com quem ama",
+      "celebrar com estilo",
+      "capture momentos",
+      "eterniza sorrisos"
+    ];
+    const hardScenes = [
+      "telão",
+      "multidão",
+      "pessoas dançando quadrilha",
+      "dançando quadrilha",
+      "jantar romântico",
+      "casais usando",
+      "cliente celebrando um gol",
+      "fogueiras e balões",
+      "grandes festas"
+    ];
+    const weakCtas = [
+      "ação: visitar a loja",
+      "cta: visitar a loja",
+      "visite nossa loja",
+      "venha garantir",
+      "garanta seu",
+      "escolha seu novo"
+    ];
+
+    return {
+      generic: genericPhrases.filter((p) => lower.includes(p)).length,
+      hardScenes: hardScenes.filter((p) => lower.includes(p)).length,
+      weakCtas: weakCtas.filter((p) => lower.includes(p)).length,
+      startsAtWrongNumber: /\*\*vídeo\s+[5-9]\b|vídeo\s+[5-9]\b/i.test(content),
+    };
+  };
+
+  const shouldRewriteResponse = (content = "") => {
+    const problems = countGenericProblems(content);
+    return problems.startsAtWrongNumber || problems.generic >= 1 || problems.hardScenes >= 1 || problems.weakCtas >= 1;
+  };
+
+  const rewriteWeakRoteiros = async (historyForAPI, responseText, originalText) => {
+    let improved = responseText;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (!shouldRewriteResponse(improved)) break;
+
+      const rewriteHistory = [
+        ...historyForAPI,
+        { role: "assistant", content: improved },
+        {
+          role: "user",
+          content: `REPROVADO NO CHECKLIST DE QUALIDADE. Reescreva completamente a resposta anterior, mantendo a solicitação original do usuário: "${originalText}".
+
+Regras obrigatórias para a reescrita:
+1. Comece obrigatoriamente em **Vídeo 1**. Não use Vídeo 5, Vídeo 6, Vídeo 7 ou continuação de histórico.
+2. Não use frases genéricas como: "visite nossa loja", "não perca essa chance", "momentos inesquecíveis", "qualidade incrível", "presente perfeito", "torça com estilo", "capture cada detalhe", "momentos únicos", "durar para sempre".
+3. Troque cenas difíceis por cenas reais e fáceis: loja, balcão, vitrine, vendedor falando, produto na mão, embalagem, teste de câmera, tela do WhatsApp, cliente simulado e atendimento.
+4. Não use cenas como telão, multidão, quadrilha encenada, jantar romântico produzido, cliente celebrando gol ou casal em cena complexa.
+5. O CTA deve ser direto e comercial, preferencialmente WhatsApp quando fizer sentido. Exemplo: "Chama no WhatsApp e veja os modelos disponíveis hoje".
+6. Cada vídeo precisa ter abordagem, gancho e ideia central realmente diferentes.
+7. Produto principal sempre como protagonista. Bônus/oferta apenas como apoio natural.
+8. Mantenha o formato completo com Take 1, Take 2, Take 3 quando necessário e CTA final.`
+        }
+      ];
+
+      improved = await sendMessageToAgent(rewriteHistory);
+    }
+
+    return improved;
+  };
+
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading) return;
@@ -165,10 +266,6 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     setError("");
     setInput("");
 
-    const apiMessages = messages.filter((m) => m.role !== "assistant" || m !== WELCOME_MESSAGE);
-    const contextPrefix = apiMessages.length === 0 ? getContextMessage() : null;
-    const userContent = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-
     const newMessages = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
     const userOrder = msgOrder + 1;
@@ -179,33 +276,22 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     if (conversaId) saveMessage(conversaId, "user", text, userOrder).catch(() => {});
 
     try {
-      // Detecta nova solicitação de roteiros para evitar contaminação de numeração antiga
-      const isNewRoteiroRequest = /\d+\s*v[íi]deo|v[íi]deo.{0,10}\d+|quero\s+\d+|gere?\s+\d+|novos?\s+roteiros?|cria[r]?.{0,10}\d+\s*roteiro/i.test(text);
-      const hasPreviousRoteiros = newMessages.some(m => m.role === "assistant" && m.content.includes("**Vídeo"));
-
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
+      const contextPrefix = getContextMessage();
+      const isNewGeneration = hasStrongNewGenerationIntent(text);
 
-      // Se for nova geração com histórico antigo, envia apenas a mensagem atual (numeração sempre começa em Vídeo 1)
-      const historyForAPI = (isNewRoteiroRequest && hasPreviousRoteiros)
-        ? [{ role: "user", content: contextPrefix ? `${contextPrefix}\n\n${text}` : text }]
+      // Para nova leva de roteiros, não envia histórico antigo. Isso evita contaminação e Vídeo 5/6/7/8.
+      const historyForAPI = isNewGeneration
+        ? [{ role: "user", content: buildCleanGenerationMessage(text) }]
         : apiBase.map((m, i) => {
             if (m.role === "user" && i === 0 && contextPrefix) {
-              return { role: "user", content: userContent };
+              return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
             }
             return { role: m.role, content: m.content };
           });
 
       let responseText = await sendMessageToAgent(historyForAPI);
-      // Validação anti-genérico: reescreve automaticamente se muitas frases proibidas forem detectadas
-      const GENERIC_PHRASES = ["visite nossa loja","não perca essa chance","não perca essa oportunidade","momentos inesquecíveis","qualidade incrível","registre seus melhores momentos","torça com estilo","presente perfeito","venha conferir","aproveite essa promoção","capture cada detalhe","momentos únicos","emocione quem você ama"];
-      if (GENERIC_PHRASES.filter(p => responseText.toLowerCase().includes(p)).length >= 3) {
-        const rewriteHistory = [
-          ...historyForAPI,
-          { role: "assistant", content: responseText },
-          { role: "user", content: "Reescreva todos os roteiros usando falas mais humanas e naturais, cenas graváveis na loja, CTAs diretos para WhatsApp, ganchos mais fortes e sem frases genéricas. Mantenha o mesmo número de vídeos e o formato original." }
-        ];
-        responseText = await sendMessageToAgent(rewriteHistory);
-      }
+      responseText = await rewriteWeakRoteiros(historyForAPI, responseText, text);
       const parsed = parseAgentResponse(responseText);
 
       if (parsed.type === "roteiros") {
@@ -231,9 +317,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
-          const isRoteiro = assistantContent.includes("**Vídeo") || assistantContent.includes("**Take");
           saveMessage(conversaId, "assistant", assistantContent, aiOrder).catch(() => {});
-          updateConversa(conversaId, assistantContent, isRoteiro ? { possui_roteiros: true } : {}).catch(() => {});
+          updateConversa(conversaId, assistantContent, { possui_roteiros: true }).catch(() => {});
           onConversaChange?.(conversaId);
         }
       } else {
