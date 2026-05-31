@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send, Loader2, Trash2, Printer, User, Sparkles } from "lucide-react";
+import { Bot, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { base44 } from "@/api/base44Client";
@@ -13,7 +13,7 @@ const WELCOME_MESSAGE = {
   content: "Oi! 👋 Sou seu assistente de roteiros do **Next OS**.\n\nMe conta sobre o vídeo que você quer criar. Pode começar com:\n• O nicho ou segmento do cliente\n• O produto principal\n• O canal (Reels, TikTok, Stories, Shorts...)\n• Quantos vídeos você quer gerar\n\nVou fazer perguntas só se precisar de mais alguma info!",
 };
 
-function MessageBubble({ msg }) {
+function MessageBubble({ msg, onCopy, copiedId, msgId }) {
   const isUser = msg.role === "user";
 
   const formatted = msg.content
@@ -21,18 +21,31 @@ function MessageBubble({ msg }) {
     .replace(/\n/g, "<br/>");
 
   return (
-    <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
+    <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
       <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${isUser ? "bg-next-pink" : "bg-secondary border border-border"}`}>
         {isUser
           ? <User className="h-4 w-4 text-white" />
           : <Bot className="h-4 w-4 text-next-pink" />}
       </div>
-      <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-        isUser
-          ? "rounded-tr-sm bg-next-pink text-white"
-          : "rounded-tl-sm bg-secondary text-foreground"
-      }`}>
-        <span dangerouslySetInnerHTML={{ __html: formatted }} />
+      <div className="flex flex-col gap-1" style={{ maxWidth: "80%" }}>
+        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+          isUser
+            ? "rounded-tr-sm bg-next-pink text-white"
+            : "rounded-tl-sm bg-secondary text-foreground"
+        }`}>
+          <span dangerouslySetInnerHTML={{ __html: formatted }} />
+        </div>
+        {isUser && onCopy && (
+          <button
+            type="button"
+            onClick={() => onCopy(msg.content, msgId)}
+            className="flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] text-next-pink hover:bg-next-pink/20 transition-colors font-semibold"
+            title="Copiar mensagem"
+          >
+            <Copy className="h-2.5 w-2.5" />
+            {copiedId === msgId ? "Copiada!" : "Copiar"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -510,7 +523,7 @@ Regras obrigatórias para a reescrita:
           )}
           {messages.map((msg, i) => (
             <div key={i}>
-              <MessageBubble msg={msg} />
+              <MessageBubble msg={msg} onCopy={handleCopy} copiedId={copiedId} msgId={i} />
               {msg.role === "assistant" && isRoteiroContent(msg.content) && (
                 <div className="ml-11">
                   <MessageActions
