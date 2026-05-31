@@ -6,10 +6,12 @@
  */
 import { base44 } from "@/api/base44Client";
 
-export async function getOrCreateConversa(pecaId = null) {
-  // Busca a conversa ativa mais recente do tipo roteiro
+export async function getOrCreateConversa(pecaId = null, tipo = "roteiro") {
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing" };
+  const label = labelMap[tipo] || "Chat IA";
+  // Busca a conversa ativa mais recente do tipo
   const all = await base44.entities.ConversaIA.filter(
-    { tipo: "roteiro", status: "ativa" },
+    { tipo, status: "ativa" },
     "-data_ultima_interacao",
     1
   );
@@ -17,8 +19,8 @@ export async function getOrCreateConversa(pecaId = null) {
 
   // Não existe — cria nova
   return base44.entities.ConversaIA.create({
-    titulo: "Roteiro IA — " + new Date().toLocaleDateString("pt-BR"),
-    tipo: "roteiro",
+    titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
+    tipo,
     status: "ativa",
     peca_conteudo_id: pecaId || undefined,
     data_ultima_interacao: new Date().toISOString(),
@@ -55,19 +57,21 @@ export async function renameConversa(id, titulo) {
   return base44.entities.ConversaIA.update(id, { titulo });
 }
 
-export async function archiveAndNew(conversaId, pecaId = null) {
+export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro") {
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing" };
+  const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
     await base44.entities.ConversaIA.update(conversaId, { status: "arquivada" }).catch(() => {});
   }
   return base44.entities.ConversaIA.create({
-    titulo: "Roteiro IA — " + new Date().toLocaleDateString("pt-BR"),
-    tipo: "roteiro",
+    titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
+    tipo,
     status: "ativa",
     peca_conteudo_id: pecaId || undefined,
     data_ultima_interacao: new Date().toISOString(),
   });
 }
 
-export async function listConversas(limit = 15) {
-  return base44.entities.ConversaIA.filter({ tipo: "roteiro" }, "-data_ultima_interacao", limit);
+export async function listConversas(limit = 15, tipo = "roteiro") {
+  return base44.entities.ConversaIA.filter({ tipo }, "-data_ultima_interacao", limit);
 }

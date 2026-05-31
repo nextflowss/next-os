@@ -14,7 +14,7 @@ function formatDate(iso) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh }) {
+export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh, tipo = "roteiro" }) {
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -23,7 +23,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   const load = async () => {
     setLoading(true);
     try {
-      const convs = await listConversas(30);
+      const convs = await listConversas(30, tipo);
       // Filtra excluídas
       setConversations(convs.filter((c) => c.status !== "excluida"));
     } catch {}
@@ -129,10 +129,10 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
                   <span className="text-[10px] text-muted-foreground">
                     {formatDate(c.data_ultima_interacao)}
                   </span>
-                  {c.possui_roteiros && (
+                  {(c.possui_roteiros || c.possui_relatorio) && (
                     <span className="inline-flex items-center gap-0.5 rounded-full border border-next-pink/20 bg-next-pink/10 px-1.5 py-0.5 text-[9px] font-semibold text-next-pink">
                       <Sparkles className="h-2 w-2" />
-                      roteiros
+                      {c.possui_relatorio ? "relatório" : "roteiros"}
                     </span>
                   )}
                   {c.status === "arquivada" && (

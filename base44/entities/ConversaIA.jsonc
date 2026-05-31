@@ -59,6 +59,11 @@
       "type": "number",
       "title": "Quantidade de Roteiros",
       "default": 0
+    },
+    "possui_relatorio": {
+      "type": "boolean",
+      "title": "Possui Relat\u00f3rio",
+      "default": false
     }
   },
   "required": [
