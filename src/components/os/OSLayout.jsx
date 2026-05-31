@@ -134,7 +134,7 @@ export default function OSLayout() {
             <div key={group.label}>
               {!collapsed ? (
                 <button type="button" onClick={() => toggleGroup(group.label)}
-                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold tracking-wide transition-all ${
                     groupActive ? "text-next-pink" : "text-foreground/40 hover:text-foreground/70"
                   }`}>
                   <span>{group.label}</span>
