@@ -56,8 +56,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   // Carrega a chave da API do backend. Por motivos de segurança, a chave
   // não é visível no painel de configuração, mas é recuperada aqui para
   // enviar requisições à OpenAI.
-  const [apiKey, setApiKey] = useState("");
-  const [keyLoaded, setKeyLoaded] = useState(false);
+  // null = verificando, true = configurado, false = não configurado
+  const [configured, setConfigured] = useState(null);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -67,22 +67,17 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
-  // Busca a chave OpenAI salva no backend assim que o componente monta.
+  // Verifica no backend se OPENAI_API_KEY está configurada — sem expor a chave.
   useEffect(() => {
-    async function fetchKey() {
+    async function checkStatus() {
       try {
-        const configs = await base44.entities.AppConfig.list("-created_date", 20);
-        if (configs && configs.length > 0) {
-          const configWithKey = configs.find((item) => item.openai_key) || configs[0];
-          setApiKey(configWithKey.openai_key || "");
-        }
-      } catch (err) {
-        console.error("Erro ao buscar chave da API OpenAI", err);
-      } finally {
-        setKeyLoaded(true);
+        const res = await base44.functions.invoke('generateRoteiroIA', { check_only: true });
+        setConfigured(!!res.data?.configured);
+      } catch {
+        setConfigured(false);
       }
     }
-    fetchKey();
+    checkStatus();
   }, []);
 
   // Carrega roteiros salvos se existirem
@@ -115,8 +110,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading) return;
-    if (!apiKey) {
-      setError("Configure sua chave da API OpenAI nas Configurações do Next OS.");
+    if (!configured) {
+      setError("Configure a chave OPENAI_API_KEY em Base44 Dashboard → Settings → Secrets para usar o Roteiro IA.");
       return;
     }
 
@@ -144,7 +139,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
           return { role: m.role, content: m.content };
         });
 
-      const responseText = await sendMessageToAgent(historyForAPI, apiKey);
+      const responseText = await sendMessageToAgent(historyForAPI);
       const parsed = parseAgentResponse(responseText);
 
       if (parsed.type === "roteiros") {
@@ -188,7 +183,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
 
   // Regenerar uma ideia específica sem resetar o chat
   const handleRegenerateIdea = async (index) => {
-    if (!apiKey || loading) return;
+    if (!configured || loading) return;
     setError("");
     setLoading(true);
     try {
@@ -206,7 +201,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
           }
           return { role: m.role, content: m.content };
         });
-      const responseText = await sendMessageToAgent(historyForAPI, apiKey);
+      const responseText = await sendMessageToAgent(historyForAPI);
       const parsed = parseAgentResponse(responseText);
       if (parsed.type === "roteiros") {
         // Substitui apenas a ideia regenerada
@@ -273,7 +268,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     if (pecaId) clearRoteiros(pecaId);
   };
 
-  const hasApiKey = Boolean(apiKey);
+  const hasApiKey = configured === true;
 
   return (
     <div className="flex flex-col gap-4">
@@ -323,9 +318,14 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       )}
 
       {/* API Key warning */}
-      {!hasApiKey && (
+      {configured === null && (
+        <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs text-muted-foreground">
+          Verificando configuração da API...
+        </div>
+      )}
+      {configured === false && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
-          ⚠️ Chave da API OpenAI não configurada. Vá em <strong>Configurações</strong> e insira sua chave para usar o Roteiro IA.
+          ⚠️ Configure <strong>OPENAI_API_KEY</strong> em <strong>Base44 Dashboard → Settings → Secrets</strong> para liberar o Assistente de Roteiros IA.
         </div>
       )}
 

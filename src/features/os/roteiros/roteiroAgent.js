@@ -1,4 +1,6 @@
 // @ts-nocheck
+import { base44 } from "@/api/base44Client";
+
 /**
  * roteiroAgent.js
  * Agente OpenAI para geração de roteiros de vídeo no Next OS
@@ -212,39 +214,16 @@ COLETA DE INFORMAÇÕES:
 
 Nunca inclua explicações fora do JSON quando for gerar o resultado final.`;
 
-// ─── Chamada à API OpenAI ─────────────────────────────────────────────────────
+// ─── Chamada à API OpenAI (via função backend segura) ───────────────────────
 
-export async function sendMessageToAgent(messages, apiKey) {
-  // A chave de API deve ser fornecida explicitamente pelo chamador. Não
-  // utilizamos fallback para evitar a dependência do localStorage. Se
-  // estiver vazia, lançamos um erro para que a chamada seja bloqueada.
-  const key = apiKey;
-  if (!key) throw new Error("API key da OpenAI não configurada.");
-
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${key}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o",
-      temperature: 0.8,
-      max_tokens: 6000,
-      messages: [
-        { role: "system", content: AGENT_SYSTEM_PROMPT },
-        ...messages,
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Erro ${response.status} na API OpenAI`);
-  }
-
-  const data = await response.json();
-  return data.choices?.[0]?.message?.content || "";
+export async function sendMessageToAgent(messages) {
+  // A chave OpenAI fica nos Secrets do Base44 e é lida apenas pelo backend.
+  // O frontend nunca recebe nem envia a chave — apenas o histórico de mensagens.
+  const res = await base44.functions.invoke('generateRoteiroIA', { messages });
+  if (res.data?.error) throw new Error(res.data.error);
+  const content = res.data?.content;
+  if (!content) throw new Error('Resposta vazia da IA. Tente novamente.');
+  return content;
 }
 
 // ─── Parser de resposta ───────────────────────────────────────────────────────

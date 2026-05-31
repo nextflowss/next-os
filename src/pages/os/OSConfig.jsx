@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { resolveNextOSData } from "@/lib/nextos";
-import { CheckCircle2, Settings, TriangleAlert, Key, Eye, EyeOff } from "lucide-react";
+import { CheckCircle2, Settings, TriangleAlert, Key } from "lucide-react";
 // Importa o cliente Base44 para acessar a nova entidade AppConfig. A chave
 // OpenAI agora é armazenada no backend e não mais no localStorage.
 import { base44 } from "@/api/base44Client";
@@ -10,11 +10,7 @@ export default function OSConfig() {
   const [diagnostics, setDiagnostics] = useState(null);
   // Armazena a chave digitada pelo usuário. Não expomos a chave existente
   // salva no backend; apenas permitimos cadastrar/atualizar.
-  const [openAIKey, setOpenAIKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [keySaved, setKeySaved] = useState(false);
-  const [keyExists, setKeyExists] = useState(false);
-  const [configId, setConfigId] = useState(null);
+  const [openaiConfigured, setOpenaiConfigured] = useState(null);
 
   useEffect(() => {
     resolveNextOSData().then((data) => {
@@ -26,44 +22,19 @@ export default function OSConfig() {
     });
   }, []);
 
-  // Busca a configuração global no backend (AppConfig). Não retornamos o
-  // valor da chave OpenAI para o frontend, apenas verificamos se existe.
+  // Verifica via função backend se OPENAI_API_KEY está configurada nos Secrets.
+  // A chave nunca é retornada ao frontend — apenas um boolean.
   useEffect(() => {
-    async function fetchConfig() {
+    async function checkOpenAI() {
       try {
-        const configs = await base44.entities.AppConfig.list("-created_date", 20);
-        if (configs && configs.length > 0) {
-          const configWithKey = configs.find((item) => item.openai_key) || configs[0];
-          setConfigId(configWithKey.id);
-          // Se houver chave salva, marcamos keyExists para exibir a mensagem
-          // de que a API já está configurada. O valor não é exibido no campo.
-          setKeyExists(!!configWithKey.openai_key);
-        }
-      } catch (err) {
-        console.error("Erro ao buscar configuração AppConfig", err);
+        const res = await base44.functions.invoke('generateRoteiroIA', { check_only: true });
+        setOpenaiConfigured(!!res.data?.configured);
+      } catch {
+        setOpenaiConfigured(false);
       }
     }
-    fetchConfig();
+    checkOpenAI();
   }, []);
-
-  const handleSaveKey = async () => {
-    const trimmed = openAIKey.trim();
-    if (!trimmed) return;
-    try {
-      if (configId) {
-        await base44.entities.AppConfig.update(configId, { openai_key: trimmed });
-      } else {
-        const created = await base44.entities.AppConfig.create({ openai_key: trimmed });
-        setConfigId(created.id);
-      }
-      setOpenAIKey("");
-      setKeyExists(true);
-      setKeySaved(true);
-      setTimeout(() => setKeySaved(false), 2500);
-    } catch (err) {
-      console.error("Erro ao salvar chave OpenAI", err);
-    }
-  };
 
   const items = diagnostics ? [
     { label: "Contratos sem produto", value: diagnostics.contractsWithoutProduct },
@@ -109,56 +80,50 @@ export default function OSConfig() {
       {/* OpenAI API Key */}
       <div className="bg-card border border-border rounded-2xl p-6 mt-6">
         <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-next-pink/10">
-            <Key className="h-4 w-4 text-next-pink" />
+          <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${openaiConfigured ? "bg-green-500/10" : "bg-next-pink/10"}`}>
+            <Key className={`h-4 w-4 ${openaiConfigured ? "text-green-400" : "text-next-pink"}`} />
           </div>
-          <div>
+          <div className="flex-1">
             <h2 className="text-lg font-bold text-foreground">API OpenAI – Roteiros IA</h2>
             <p className="text-xs text-muted-foreground">Necessária para gerar roteiros de vídeo com IA</p>
           </div>
-        </div>
-
-        <div className="flex gap-3">
-          <div className="relative flex-1">
-            <input
-              type={showKey ? "text" : "password"}
-              value={openAIKey}
-              onChange={(e) => setOpenAIKey(e.target.value)}
-              placeholder="sk-proj-..."
-              className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30"
-            />
-            <button
-              type="button"
-              onClick={() => setShowKey((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+          <div>
+            {openaiConfigured === null && <span className="text-xs text-muted-foreground">Verificando...</span>}
+            {openaiConfigured === true && (
+              <span className="flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> OpenAI configurada
+              </span>
+            )}
+            {openaiConfigured === false && (
+              <span className="flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-400">
+                ⚠ Não configurada
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={handleSaveKey}
-            disabled={!openAIKey.trim()}
-            className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition-all disabled:opacity-40 ${
-              keySaved
-                ? "bg-green-500 text-white"
-                : "bg-next-pink text-white hover:bg-next-pink/90"
-            }`}
-          >
-            {keySaved ? "✓ Salvo!" : "Salvar"}
-          </button>
         </div>
 
-        <div className="mt-3 space-y-1">
+        {openaiConfigured === false && (
+          <div className="rounded-xl border border-border bg-secondary p-4 space-y-2 text-sm">
+            <p className="font-semibold text-foreground">Como configurar:</p>
+            <ol className="space-y-1.5 text-muted-foreground list-decimal pl-4">
+              <li>Acesse <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="text-next-pink underline">platform.openai.com/api-keys</a> e gere sua chave</li>
+              <li>No <strong>Base44 Dashboard</strong>, vá em <strong>Settings → Secrets</strong></li>
+              <li>Adicione um secret com nome <code className="rounded bg-foreground/10 px-1 text-xs">OPENAI_API_KEY</code> e cole sua chave</li>
+              <li>Recarregue esta página — o status será atualizado automaticamente</li>
+            </ol>
+          </div>
+        )}
+
+        {openaiConfigured === true && (
+          <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
+            ✓ Chave configurada com segurança nos Secrets do Base44. A chave nunca é exposta no navegador. Modelo ativo: <strong>{"gpt-4o-mini"}</strong>.
+          </div>
+        )}
+
+        <div className="mt-3">
           <p className="text-xs text-muted-foreground">
-            🔒 A chave é armazenada em um <strong>segredo no backend</strong> (Base44) e não fica disponível no navegador.
+            🔒 A chave é armazenada nos <strong>Secrets do Base44</strong> e acessada apenas no backend. Nunca chega ao navegador.
           </p>
-          <p className="text-xs text-muted-foreground">
-            Acesse <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="text-next-pink underline">platform.openai.com/api-keys</a> para gerar sua chave. O modelo utilizado é <strong>GPT-4o</strong>.
-          </p>
-          {keyExists && (
-            <p className="text-xs text-green-400 mt-1">✓ Chave configurada — Roteiros IA habilitado</p>
-          )}
         </div>
       </div>
     </div>
