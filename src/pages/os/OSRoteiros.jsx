@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Menu, Sparkles, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
+import { createNewConversa } from "@/features/os/roteiros/conversaIAService";
 
 export default function OSRoteiros() {
   const [activeConversaId, setActiveConversaId] = useState(null);
@@ -28,8 +29,10 @@ export default function OSRoteiros() {
   };
 
   // Called by sidebar "+ Novo chat" button
-  const handleNewChat = () => {
-    setActiveConversaId(null);
+  // Cria sempre uma conversa nova — nunca reutiliza a conversa ativa existente.
+  const handleNewChat = async () => {
+    const nova = await createNewConversa("roteiro");
+    setActiveConversaId(nova.id);
     setChatKey((k) => k + 1);
     setSidebarRefresh((r) => r + 1);
   };

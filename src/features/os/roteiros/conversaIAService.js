@@ -72,6 +72,18 @@ export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro")
   });
 }
 
+/** Sempre cria uma conversa nova — nunca reutiliza existente. */
+export async function createNewConversa(tipo = "roteiro") {
+  const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing" };
+  const label = labelMap[tipo] || "Novo chat";
+  return base44.entities.ConversaIA.create({
+    titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
+    tipo,
+    status: "ativa",
+    data_ultima_interacao: new Date().toISOString(),
+  });
+}
+
 export async function listConversas(limit = 15, tipo = "roteiro") {
   return base44.entities.ConversaIA.filter({ tipo }, "-data_ultima_interacao", limit);
 }

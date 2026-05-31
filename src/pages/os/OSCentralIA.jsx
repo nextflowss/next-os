@@ -11,6 +11,7 @@ import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import {
   getOrCreateConversa, loadMessages, saveMessage,
   updateConversa, archiveAndNew, deleteConversa,
+  createNewConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
 
@@ -391,8 +392,10 @@ export default function OSCentralIA() {
     setChatKey((k) => k + 1);
   };
 
-  const handleNewChat = () => {
-    setActiveConversaId(null);
+  // Creates a brand-new conversation — never reuses an existing active one.
+  const handleNewChat = async () => {
+    const nova = await createNewConversa("central_ia");
+    setActiveConversaId(nova.id);
     setChatKey((k) => k + 1);
     setSidebarRefresh((r) => r + 1);
   };
