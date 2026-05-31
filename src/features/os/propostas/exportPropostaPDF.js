@@ -1,10 +1,11 @@
 // @ts-nocheck
 /**
- * Exportador de Proposta Comercial IA — Next Agência.
- * Gera PDF personalizado com logo e paleta da marca.
+ * Exportador de Proposta Comercial IA - Next Agência.
+ * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
  */
 
 const NEXT_LOGO_URL = "https://media.base44.com/images/public/69caf8088ce80d700995055d/bafa0e69f_15.png";
+const NEXT_CNPJ = "51.057.096/0001-65";
 
 function escapeHTML(str = "") {
   return String(str)
@@ -15,8 +16,34 @@ function escapeHTML(str = "") {
     .replace(/'/g, "&#039;");
 }
 
+function normalizeProposalMarkdown(content = "") {
+  let text = String(content || "").replace(/\r\n/g, "\n").trim();
+
+  // Remove conversas antes da proposta final. Ex.: "Perfeito! Vou gerar agora..."
+  const start = text.search(/^\s*#{0,3}\s*Proposta\s+Comercial\b/im);
+  if (start > 0) text = text.slice(start).trim();
+
+  // Remove mensagens pós-geração que não pertencem à proposta.
+  const stopSignals = [
+    /^\s*Proposta\s+gerada\s+com\s+sucesso!?/im,
+    /^\s*Deseja\s+que\s+eu\s+ajuste/im,
+    /^\s*Se\s+quiser,?\s+eu\s+posso/im,
+    /^\s*Se\s+precisar,?\s+eu\s+posso/im,
+    /^\s*Pronto[!.]?\s+.*$/im,
+  ];
+  for (const signal of stopSignals) {
+    const match = text.search(signal);
+    if (match > 0) text = text.slice(0, match).trim();
+  }
+
+  // Converte links markdown para texto legível no PDF impresso.
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+
+  return text.trim();
+}
+
 function markdownToHTML(md = "") {
-  let html = escapeHTML(md);
+  let html = escapeHTML(normalizeProposalMarkdown(md));
 
   html = html
     .replace(/^### (.+)$/gm, "<h3>$1</h3>")
@@ -39,7 +66,7 @@ function markdownToHTML(md = "") {
   let out = "";
   let inList = false;
   for (const line of lines) {
-    const bullet = line.match(/^[-*]\s+(.+)$/);
+    const bullet = line.match(/^[-*✅🚀📅💳📱📧🌟💡⏱️]\s*(.+)$/);
     const numbered = line.match(/^\d+\.\s+(.+)$/);
     if (bullet || numbered) {
       if (!inList) { out += "<ul>"; inList = true; }
@@ -58,21 +85,22 @@ function markdownToHTML(md = "") {
 }
 
 function extractTitle(content = "") {
-  const h1 = content.match(/^#\s+(.+)$/m);
+  const clean = normalizeProposalMarkdown(content);
+  const h1 = clean.match(/^#\s+(.+)$/m);
   if (h1?.[1]) return h1[1].trim();
-  const h2 = content.match(/^##\s+(.+)$/m);
+  const h2 = clean.match(/^##\s+(.+)$/m);
   if (h2?.[1]) return h2[1].trim();
-  return "Proposta Comercial";
+  const plain = clean.match(/^\s*Proposta\s+Comercial\s*[—-]\s*(.+)$/im);
+  if (plain?.[1]) return `Proposta Comercial — ${plain[1].trim()}`;
+  return "Proposta Comercial Next";
 }
 
 export function isProposalContent(content = "") {
-  const text = String(content || "").toLowerCase();
-  // Must have a clear proposal header marker
-  const hasHeader =
-    /^#\s+proposta\s+comercial/im.test(content) ||
-    /^##\s+proposta\s+comercial/im.test(content);
+  const clean = normalizeProposalMarkdown(content);
+  const text = String(clean || "").toLowerCase();
+  const hasHeader = /^\s*#{0,3}\s*proposta\s+comercial\b/im.test(clean);
   if (!hasHeader) return false;
-  // Must have at least 3 distinct structural sections of a final proposal
+
   const sectionSignals = [
     "apresentação",
     "diagnóstico",
@@ -97,57 +125,83 @@ export function isProposalContent(content = "") {
 
 const CSS = `
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #111111; background: #ffffff; font-size: 13px; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #141217; background: #ffffff; font-size: 13px; }
   .page { width: 100%; }
+  .brand-strip { height: 7px; background: linear-gradient(90deg, #FF00C8 0%, #7A2CFF 48%, #00E5E5 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cover {
-    min-height: 180px;
-    padding: 34px 48px 28px;
-    background: linear-gradient(135deg, #09090B 0%, #17121d 48%, #2a0825 100%);
-    color: #ffffff;
+    min-height: 170px;
+    padding: 26px 46px 24px;
+    background: linear-gradient(135deg, #FFFFFF 0%, #FBF7FF 48%, #FFF3FB 100%);
+    color: #141217;
+    border-bottom: 1px solid #EBE7F1;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-  .logo { height: 38px; object-fit: contain; margin-bottom: 14px; }
-  .tag { font-size: 10px; letter-spacing: 2.4px; text-transform: uppercase; color: rgba(255,255,255,0.72); }
-  .date { font-size: 11px; color: rgba(255,255,255,0.72); text-align: right; white-space: nowrap; }
-  .cover h1 { margin-top: 28px; max-width: 640px; font-size: 30px; line-height: 1.05; font-weight: 900; letter-spacing: -0.8px; }
-  .cover p { margin-top: 10px; max-width: 620px; color: rgba(255,255,255,0.78); font-size: 13px; line-height: 1.6; }
-  .accent { height: 5px; background: linear-gradient(90deg, #FF00C8 0%, #00E5E5 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .content { padding: 28px 48px 42px; }
-  h1 { font-size: 22px; line-height: 1.2; font-weight: 900; margin: 22px 0 12px; color: #111111; }
-  h2 { font-size: 17px; line-height: 1.25; font-weight: 850; margin: 24px 0 10px; padding-left: 12px; border-left: 4px solid #FF00C8; color: #111111; break-after: avoid; }
-  h3 { font-size: 14px; line-height: 1.3; font-weight: 800; margin: 16px 0 6px; color: #24202a; }
-  p { font-size: 13px; line-height: 1.68; color: #33313a; margin: 6px 0; }
-  strong { color: #111111; font-weight: 800; }
-  em { color: #444; }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .logo-wrap {
+    width: 96px; min-height: 46px; padding: 9px 12px;
+    border-radius: 16px;
+    background: #111114;
+    box-shadow: 0 10px 22px rgba(17,17,20,.12);
+    display: flex; align-items: center; justify-content: center;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .logo { max-width: 76px; max-height: 28px; object-fit: contain; }
+  .tag { font-size: 10px; letter-spacing: 2.2px; text-transform: uppercase; color: #6E6877; font-weight: 800; }
+  .company { margin-top: 5px; font-size: 10.5px; color: #3B3742; font-weight: 700; }
+  .date-card {
+    min-width: 128px; padding: 10px 12px;
+    border: 1px solid #E6E0EE;
+    border-radius: 14px;
+    background: rgba(255,255,255,.78);
+    text-align: right; font-size: 10.5px; color: #6E6877;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .date-card strong { color: #141217; font-size: 11px; }
+  .cover h1 { margin-top: 24px; max-width: 720px; font-size: 29px; line-height: 1.08; font-weight: 900; letter-spacing: -.8px; color: #141217; }
+  .cover p { margin-top: 10px; max-width: 720px; color: #4F4A56; font-size: 13px; line-height: 1.55; }
+  .pill-row { display:flex; flex-wrap:wrap; gap: 8px; margin-top: 15px; }
+  .pill { border: 1px solid #E6E0EE; background:#fff; border-radius:999px; padding:6px 10px; font-size:10.5px; font-weight:800; color:#3B3742; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .content { padding: 26px 46px 40px; }
+  .content > h1:first-child { display: none; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 900; margin: 20px 0 12px; color: #141217; }
+  h2 { font-size: 16.5px; line-height: 1.25; font-weight: 900; margin: 22px 0 10px; padding: 10px 12px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 12px 12px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h3 { font-size: 14px; line-height: 1.3; font-weight: 850; margin: 15px 0 6px; color: #24202a; }
+  p { font-size: 12.6px; line-height: 1.62; color: #383441; margin: 6px 0; }
+  strong { color: #141217; font-weight: 850; }
+  em { color: #4E4858; }
   ul { padding-left: 18px; margin: 8px 0 12px; }
-  li { font-size: 13px; line-height: 1.65; color: #33313a; margin: 3px 0; }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0 18px; font-size: 12px; page-break-inside: avoid; }
-  thead { background: #111111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  th { background: #111111; color: #ffffff; padding: 9px 10px; text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; }
-  td { padding: 8px 10px; border-bottom: 1px solid #E7E7EA; color: #33313a; vertical-align: top; }
-  tr:nth-child(even) td { background: #F7F7FA; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  hr { border: none; border-top: 1px solid #E7E7EA; margin: 18px 0; }
-  .signature { margin-top: 32px; padding: 18px 20px; border: 1px solid #E7E7EA; border-radius: 18px; background: #FAFAFC; page-break-inside: avoid; }
+  li { font-size: 12.6px; line-height: 1.62; color: #383441; margin: 3px 0; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 14px 0 18px; font-size: 11.5px; page-break-inside: avoid; border: 1px solid #E7E2EE; border-radius: 14px; overflow: hidden; }
+  thead { background: #F2E8FF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  th { background: #F2E8FF; color: #241B2F; padding: 9px 10px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .45px; border-bottom: 1px solid #E1D7EA; }
+  td { padding: 8px 10px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: #FCFAFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
+  .signature { margin-top: 30px; padding: 18px 20px; border: 1px solid #E7E2EE; border-radius: 18px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .signature strong { color: #FF00C8; }
-  .footer { margin-top: 34px; padding-top: 14px; border-top: 2px solid #111111; display: flex; justify-content: space-between; gap: 24px; font-size: 10px; color: #666; }
-  .footer b { color: #111111; }
+  .signature .small { font-size: 10.5px; color: #6E6877; margin-top: 3px; }
+  .footer { margin-top: 28px; padding-top: 13px; border-top: 2px solid #141217; display: flex; justify-content: space-between; gap: 24px; font-size: 10px; color: #6E6877; }
+  .footer b { color: #141217; }
   @media print {
     @page { margin: 0.45in; }
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 `;
 
-export function exportPropostaPDF(content, titulo = "Proposta Comercial") {
-  if (!isProposalContent(content)) {
+export function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
+  const cleanContent = normalizeProposalMarkdown(content);
+  if (!isProposalContent(cleanContent)) {
     alert("Essa mensagem ainda não parece uma proposta comercial final. Peça para a IA gerar a proposta final antes de exportar.");
     return;
   }
 
-  const finalTitle = titulo || extractTitle(content);
+  const extractedTitle = extractTitle(cleanContent);
+  const finalTitle = extractedTitle || titulo || "Proposta Comercial Next";
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
-  const htmlContent = markdownToHTML(content);
+  const htmlContent = markdownToHTML(cleanContent);
   const win = window.open("", "_blank");
   if (!win) { alert("Permita pop-ups para gerar o PDF da proposta."); return; }
 
@@ -160,27 +214,35 @@ export function exportPropostaPDF(content, titulo = "Proposta Comercial") {
 </head>
 <body>
   <div class="page">
+    <div class="brand-strip"></div>
     <section class="cover">
       <div class="topbar">
-        <div>
-          <img class="logo" src="${NEXT_LOGO_URL}" alt="Next Agência" />
-          <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
+        <div class="brand">
+          <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next Agência" /></div>
+          <div>
+            <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
+            <div class="company">Next Agência · CNPJ ${NEXT_CNPJ}</div>
+          </div>
         </div>
-        <div class="date">Gerado em<br><strong style="color:#fff">${today}</strong></div>
+        <div class="date-card">Gerado em<br><strong>${today}</strong></div>
       </div>
       <h1>${escapeHTML(finalTitle)}</h1>
-      <p>Documento personalizado pela Next Agência para apresentar estratégia, escopo, entregáveis, investimento e próximos passos.</p>
+      <p>Documento comercial personalizado para apresentar diagnóstico, solução recomendada, escopo, investimento e próximos passos com clareza profissional.</p>
+      <div class="pill-row">
+        <span class="pill">Proposta personalizada</span>
+        <span class="pill">Escopo estratégico</span>
+        <span class="pill">PDF Next OS</span>
+      </div>
     </section>
-    <div class="accent"></div>
     <main class="content">
       ${htmlContent}
       <div class="signature">
         <p><strong>NEXT.</strong> Agência de Marketing, Desenvolvimento, IA, Design e Impressos.</p>
-        <p>Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
+        <p class="small">CNPJ ${NEXT_CNPJ} · Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
       <div class="footer">
         <div><b>NEXT.</b> Proposta Comercial</div>
-        <div>${today}</div>
+        <div>CNPJ ${NEXT_CNPJ} · ${today}</div>
       </div>
     </main>
   </div>
