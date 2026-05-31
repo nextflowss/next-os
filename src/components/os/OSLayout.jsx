@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Briefcase,
+  ChevronDown,
   ClipboardList,
   CheckSquare,
   ChevronLeft,
@@ -14,6 +15,7 @@ import {
   Film,
   FileText,
   FileSignature,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -27,30 +29,74 @@ import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import { base44 } from "@/api/base44Client";
 
-const navItems = [
-  { icon: Sun, label: "Hoje", to: "/os/hoje" },
-  { icon: LayoutDashboard, label: "Dashboard", to: "/os" },
-  { icon: Users, label: "Leads / Clientes", to: "/os/clientes" },
-  { icon: FileText, label: "Contratos", to: "/os/contratos" },
-  { icon: BookOpen, label: "Catálogo", to: "/os/catalogo" },
-  { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos" },
-  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas" },
-  { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas" },
-  { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros" },
-  { icon: Bot, label: "Central IA", to: "/os/central-ia" },
-  { icon: FileSignature, label: "Propostas IA", to: "/os/propostas" },
-  { icon: ClipboardList, label: "Registro IA", to: "/os/registro-ia" },
-  { icon: DollarSign, label: "Financeiro", to: "/os/financeiro" },
-  { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos" },
-  { icon: BookMarked, label: "Documentação", to: "/os/docs" },
-  { icon: Settings, label: "Configurações", to: "/os/config" },
+const navGroups = [
+  {
+    single: true,
+    icon: Sun,
+    label: "Hoje",
+    to: "/os/hoje",
+  },
+  {
+    label: "Comercial",
+    items: [
+      { icon: Users, label: "Clientes e Leads", to: "/os/clientes" },
+      { icon: FileSignature, label: "Propostas IA", to: "/os/propostas" },
+      { icon: FileText, label: "Contratos", to: "/os/contratos" },
+      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro" },
+    ],
+  },
+  {
+    label: "Produção",
+    items: [
+      { icon: LayoutDashboard, label: "Visão Geral", to: "/os" },
+      { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos" },
+      { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas" },
+      { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros" },
+      { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas" },
+    ],
+  },
+  {
+    label: "Inteligência",
+    items: [
+      { icon: Bot, label: "Central IA", to: "/os/central-ia" },
+      { icon: History, label: "Histórico IA", to: "/os/registro-ia" },
+    ],
+  },
+  {
+    label: "Produtos e Portfólio",
+    items: [
+      { icon: BookOpen, label: "Catálogo", to: "/os/catalogo" },
+      { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos" },
+    ],
+  },
+  {
+    label: "Sistema",
+    items: [
+      { icon: BookMarked, label: "Documentação", to: "/os/docs" },
+      { icon: Settings, label: "Configurações", to: "/os/config" },
+    ],
+  },
 ];
 
 export default function OSLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState({});
   const { pathname } = useLocation();
   const { user } = useAuth();
+
+  const isGroupActive = (group) =>
+    group.items?.some((item) =>
+      item.to === "/os" ? pathname === "/os" : pathname.startsWith(item.to)
+    );
+
+  const toggleGroup = (label) =>
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+
+  const isExpanded = (group) =>
+    openGroups[group.label] !== undefined
+      ? openGroups[group.label]
+      : isGroupActive(group);
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col">
@@ -64,24 +110,59 @@ export default function OSLayout() {
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-2">
-        {navItems.map(({ icon: Icon, label, to }) => {
-          const active = pathname === to || (to !== "/os" && pathname.startsWith(to));
+      <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+        {navGroups.map((group) => {
+          if (group.single) {
+            const Icon = group.icon;
+            const active = pathname === group.to || pathname.startsWith(group.to + "/");
+            return (
+              <Link key={group.to} to={group.to} onClick={() => setMobileOpen(false)}
+                title={collapsed ? group.label : undefined}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all ${
+                  active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
+                }`}>
+                <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
+                {!collapsed && <span className="truncate">{group.label}</span>}
+              </Link>
+            );
+          }
+
+          const groupActive = isGroupActive(group);
+          const expanded = !collapsed && isExpanded(group);
+
           return (
-            <Link
-              key={to}
-              to={to}
-              onClick={() => setMobileOpen(false)}
-              title={collapsed ? label : undefined}
-              className={`mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all ${
-                active
-                  ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink"
-                  : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
-              }`}
-            >
-              <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
-              {!collapsed ? <span className="truncate">{label}</span> : null}
-            </Link>
+            <div key={group.label}>
+              {!collapsed ? (
+                <button type="button" onClick={() => toggleGroup(group.label)}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+                    groupActive ? "text-next-pink" : "text-foreground/40 hover:text-foreground/70"
+                  }`}>
+                  <span>{group.label}</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${
+                    expanded ? "rotate-180" : ""
+                  }`} />
+                </button>
+              ) : null}
+              {(expanded || collapsed) && (
+                <div className={collapsed ? "" : "mt-0.5 space-y-0.5"}>
+                  {group.items.map(({ icon: Icon, label, to }) => {
+                    const active = to === "/os" ? pathname === "/os" : pathname.startsWith(to);
+                    return (
+                      <Link key={to} to={to} onClick={() => setMobileOpen(false)}
+                        title={collapsed ? label : undefined}
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all ${
+                          collapsed ? "justify-center" : "pl-4"
+                        } ${
+                          active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
+                        }`}>
+                        <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
+                        {!collapsed && <span className="truncate">{label}</span>}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
       </nav>
