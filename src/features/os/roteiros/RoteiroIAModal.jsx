@@ -14,7 +14,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteNome, cicloNom
       />
 
       {/* Panel */}
-      <div className="relative z-10 w-full max-w-3xl mt-4 rounded-2xl border border-border bg-background shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative z-10 w-full max-w-6xl mt-4 rounded-2xl border border-border bg-background shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
@@ -33,7 +33,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteNome, cicloNom
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-hidden p-5">
           <RoteiroIAChat
             pecaId={peca?.id}
             pecaNome={peca?.nome_peca}
