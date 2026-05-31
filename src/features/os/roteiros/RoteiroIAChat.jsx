@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Send, Loader2, Trash2, Printer, User, Sparkles } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
+import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { base44 } from "@/api/base44Client";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { getOrCreateConversa, loadMessages, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
@@ -337,8 +338,23 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {/* PDF buttons — JSON structured roteiros (from Peça context) */}
-            {roteiros && (
+            {/* PDF export — formato texto (novo) */}
+            {hasTextRoteiros && (
+              <>
+                <button type="button"
+                  onClick={() => exportPDFCliente(lastRoteiroText, clienteNome)}
+                  className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
+                  <Printer className="h-3.5 w-3.5" /> PDF Cliente
+                </button>
+                <button type="button"
+                  onClick={() => exportPDFVideomaker(lastRoteiroText, clienteNome)}
+                  className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
+                  <Printer className="h-3.5 w-3.5" /> PDF Videomaker
+                </button>
+              </>
+            )}
+            {/* PDF export — formato JSON estruturado (contexto de Peça) */}
+            {roteiros && !hasTextRoteiros && (
               <>
                 <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing)}
                   className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
@@ -346,21 +362,9 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
                 </button>
                 <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
-                  <Printer className="h-3.5 w-3.5" /> PDF Agência
+                  <Printer className="h-3.5 w-3.5" /> PDF Videomaker
                 </button>
               </>
-            )}
-            {/* Imprimir para roteiros em formato texto */}
-            {!roteiros && hasTextRoteiros && (
-              <button type="button"
-                onClick={() => {
-                  const win = window.open("", "_blank");
-                  win.document.write(`<html><head><title>Roteiros</title><style>body{font-family:sans-serif;max-width:800px;margin:40px auto;line-height:1.6}pre{white-space:pre-wrap}</style></head><body><pre>${lastRoteiroText.replace(/</g,'&lt;')}</pre><script>window.print()<\/script></body></html>`);
-                  win.document.close();
-                }}
-                className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
-                <Printer className="h-3.5 w-3.5" /> Imprimir roteiros
-              </button>
             )}
             {messages.length > 1 && (
               <button type="button" onClick={handleClear}
