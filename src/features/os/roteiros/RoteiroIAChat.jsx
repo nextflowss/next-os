@@ -6,6 +6,7 @@ import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { base44 } from "@/api/base44Client";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { getOrCreateConversa, loadMessages, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
+import MessageActions, { isRoteiroContent } from "./MessageActions";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -70,6 +71,13 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const [roteiros, setRoteiros] = useState(null);
   const [briefing, setBriefing] = useState("");
   const [error, setError] = useState("");
+  const [copiedId, setCopiedId] = useState(null);
+
+  const handleCopy = (content, id) => {
+    navigator.clipboard.writeText(content)
+      .then(() => { setCopiedId(id); setTimeout(() => setCopiedId(null), 1800); })
+      .catch(() => { setCopiedId("error_" + id); setTimeout(() => setCopiedId(null), 1800); });
+  };
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -399,7 +407,19 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
             </div>
           )}
           {messages.map((msg, i) => (
-            <MessageBubble key={i} msg={msg} />
+            <div key={i}>
+              <MessageBubble msg={msg} />
+              {msg.role === "assistant" && isRoteiroContent(msg.content) && (
+                <MessageActions
+                  content={msg.content}
+                  clienteNome={clienteNome}
+                  canal={canal}
+                  copiedId={copiedId}
+                  msgId={i}
+                  onCopy={handleCopy}
+                />
+              )}
+            </div>
           ))}
           {loading && <TypingIndicator />}
           <div ref={bottomRef} />
