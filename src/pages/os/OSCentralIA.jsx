@@ -1,20 +1,22 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/AuthContext";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bot, ChevronRight, Clock, Copy, Download, Loader2,
-  Menu, Send, Sparkles, User, X,
+  AlertTriangle, Bot, CheckCircle2, ChevronRight, Clock,
+  Copy, Download, Loader2, Menu, Send, Sparkles, User, X, XCircle,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import {
-  downloadConversationText,
-  getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage,
-  updateConversa, archiveAndNew, deleteConversa,
-  createNewConversa,
+  createNewConversa, downloadConversationText, getOrCreateConversa,
+  loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
+import {
+  executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
+} from "@/features/os/centralIA/centralIAActions";
 
 // ─── System context ───────────────────────────────────────────────────────────
 
@@ -51,51 +53,79 @@ function buildSystemContext(ctx) {
   return `
 === CONTEXTO DO SISTEMA (${new Date().toLocaleDateString("pt-BR")}) ===
 
-CLIENTES ATIVOS (${ctx.clientes.filter((c) => c.status === "ativo").length} de ${ctx.clientes.length}):
-${ctx.clientes.map((c) => `- ${c.nome} | status: ${c.status} | responsavel: ${c.responsavel_interno || "?"}`).join("\n")}
+CLIENTES (${ctx.clientes.length} total | ${ctx.clientes.filter((c) => c.status === "ativo").length} ativos):
+${ctx.clientes.map((c) => `- [ID:${c.id}] ${c.nome} | status: ${c.status} | responsavel: ${c.responsavel_interno || "?"} | email: ${c.email || "?"} | whatsapp: ${c.telefone_whatsapp || "?"}`).join("\n")}
 
-CONTRATOS ATIVOS (${ctx.contratos.filter((c) => c.status_contrato === "ativo").length}):
-${ctx.contratos.map((c) => `- ${c.nome_contrato} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_contrato} | valor: R$${c.valor_mensal || 0}`).join("\n")}
+CONTRATOS (${ctx.contratos.length} total | ${ctx.contratos.filter((c) => c.status_contrato === "ativo").length} ativos):
+${ctx.contratos.map((c) => `- [ID:${c.id}] ${c.nome_contrato} | clienteId: ${c.cliente_id} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_contrato} | valor: R$${c.valor_mensal || 0} | inicio: ${c.data_inicio || "?"} | fim: ${c.data_fim || "?"}`).join("\n")}
 
 CICLOS MENSAIS (${ctx.ciclos.length}):
-${ctx.ciclos.map((c) => `- ${c.nome_ciclo} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_do_ciclo} | saude: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluido`).join("\n")}
+${ctx.ciclos.map((c) => `- [ID:${c.id}] ${c.nome_ciclo} | clienteId: ${c.cliente_id} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_do_ciclo} | saude: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluido`).join("\n")}
 
 TAREFAS ATRASADAS (${tarefasAtrasadas.length}):
-${tarefasAtrasadas.slice(0, 30).map((t) => `- ${t.titulo} | cliente: ${clienteMap[t.cliente_id] || "?"} | prazo: ${t.prazo} | prioridade: ${t.prioridade}`).join("\n")}
+${tarefasAtrasadas.slice(0, 30).map((t) => `- [ID:${t.id}] ${t.titulo} | clienteId: ${t.cliente_id} | cliente: ${clienteMap[t.cliente_id] || "?"} | prazo: ${t.prazo} | prioridade: ${t.prioridade} | status: ${t.status}`).join("\n")}
 
 PECAS AGUARDANDO APROVACAO (${pecasAprovacao.length}):
-${pecasAprovacao.map((p) => `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_id] || "?"} | prazo: ${p.prazo || "?"}`).join("\n")}
+${pecasAprovacao.map((p) => `- [ID:${p.id}] ${p.nome_peca} | clienteId: ${p.cliente_id} | cliente: ${clienteMap[p.cliente_id] || "?"} | prazo: ${p.prazo || "?"}`).join("\n")}
 
 COBRANCAS ATRASADAS (${cobrancasAtrasadas.length}):
-${cobrancasAtrasadas.map((f) => `- ${f.registro_financeiro} | cliente: ${clienteMap[f.cliente_id] || "?"} | vencimento: ${f.data_vencimento} | R$${f.total_previsto || 0}`).join("\n")}
+${cobrancasAtrasadas.map((f) => `- [ID:${f.id}] ${f.registro_financeiro} | clienteId: ${f.cliente_id} | cliente: ${clienteMap[f.cliente_id] || "?"} | vencimento: ${f.data_vencimento} | R$${f.total_previsto || 0} | status: ${f.status_pagamento}`).join("\n")}
 
 CATÁLOGO DE PRODUTOS (${ctx.catalogo?.length || 0} produtos):
-${(ctx.catalogo || []).map((p) => `- ${p.nome_produto} | linha: ${p.linha || "?"} | tipo: ${p.tipo_contrato || "?"} | preço: ${p.faixa_preco_publica || p.preco_publico_resumo || (p.preco ? `R$${p.preco}` : "sob consulta")} | status: ${p.status} | site: ${p.visivel_no_site ? "visível" : "oculto"} | destaque: ${p.destaque_site ? "sim" : "não"} | vídeos: ${p.qtd_videos || 0} | tráfego: ${p.tem_trafego ? "sim" : "não"} | relatório: ${p.tem_relatorio ? "sim" : "não"} | consultoria: ${p.inclui_consultoria ? "sim" : "não"} | entrega: ${p.entrega_padrao || "?"}`).join("\n")}
-
-MEMÓRIA RECENTE DAS CONVERSAS IA:
-Conversas recentes:
-${(ctx.conversas || []).slice(0, 20).map((c) => `- ${c.titulo || "Sem título"} | tipo: ${c.tipo} | última: ${c.ultima_mensagem || ""}`).join("\n")}
-
-Mensagens recentes:
-${(ctx.memoriaMensagens || []).slice(0, 80).reverse().map((m) => `- ${m.role === "user" ? "Usuário" : "Assistente"}: ${String(m.conteudo || "").slice(0, 500)}`).join("\n")}
+${(ctx.catalogo || []).map((p) => `- [ID:${p.id}] ${p.nome_produto} | linha: ${p.linha || "?"} | tipo: ${p.tipo_contrato || "?"} | preço: ${p.faixa_preco_publica || p.preco_publico_resumo || (p.preco ? `R$${p.preco}` : "sob consulta")} | status: ${p.status}`).join("\n")}
 `.trim();
 }
 
 function buildSystemPrompt(ctx) {
   return `Você é a Central IA da Next, uma agência de marketing digital.
-Seu papel é atuar como um assistente real do gestor: conversar, lembrar contexto, interpretar comandos em linguagem natural, consultar dados internos, analisar, planejar, criar textos, revisar decisões e sugerir próximos passos sobre operação, clientes, finanças, catálogo, marketing, sistemas, contratos, tarefas e rotina da agência.
-Você tem acesso ao catálogo completo de produtos da Next e à memória recente das conversas salvas. Use esses dados para responder sobre produtos, preços, pacotes, serviços, diferenças entre planos, visibilidade no site e histórico do que já foi discutido. Prefira tabelas estruturadas quando responder sobre catálogo.
+Seu papel é atuar como assistente operacional REAL: consultar, analisar, criar, editar e excluir dados do sistema com segurança.
 
-REGRAS IMPORTANTES:
-1. Você pode CONSULTAR, ANALISAR e SUGERIR livremente.
-2. Para ações que ALTERAM dados (criar, editar), sempre pergunte confirmação antes de executar.
-3. NUNCA exclua dados. Exclusão não está disponível nesta versão.
-4. Seja objetivo, use linguagem de gestor, mas converse normalmente quando o usuário fizer perguntas abertas.
-5. Use a memória recente quando o usuário disser "você lembra", "conversa anterior", "o que falamos" ou pedir continuidade.
-6. Quando o usuário pedir algo fora dos dados internos, ajude com raciocínio, planejamento, texto, estratégia e análise. Se depender de dado externo atualizado que você não acessa pela API, deixe claro e peça a informação ou sugira como conferir.
-7. Quando sugerir ações que precisam de confirmação, deixe claro o que será feito e peça "Confirmar? (sim/não)".
-8. Para consultas, responda em Markdown com tabelas quando for útil.
-9. Quando o usuário pedir relatório ou análise estruturada, formate com ## Título, ### Seções e tabelas Markdown.
+━━━ REGRA FUNDAMENTAL ━━━
+VOCÊ NUNCA PODE DIZER "cadastrei", "criei", "atualizei", "apaguei" ou similar SEM ter emitido um bloco de ação e aguardado a execução real.
+Se não emitir um bloco de ação, você está apenas gerando texto — e deve deixar isso CLARO ao usuário.
+
+━━━ COMO EXECUTAR AÇÕES REAIS ━━━
+
+Para criação/atualização imediata (sem risco), emita:
+%%ACTION%%
+{"operation":"create","entity":"NomeDaEntidade","data":{...campos}}
+%%END_ACTION%%
+
+Para operações sensíveis (exclusão, encerrar contrato, alterar valores, marcar pagamento), emita:
+%%CONFIRM%%
+{"operation":"delete","entity":"NomeDaEntidade","id":"ID_REAL","confirmMessage":"Descrição clara do que será feito","actionLabel":"Texto do botão"}
+%%END_CONFIRM%%
+
+Entidades disponíveis (use exatamente esses nomes):
+- Cliente → campos principais: nome, status (lead/ativo/pausado/encerrado), email, telefone_whatsapp, instagram, cidade, responsavel_interno, observacoes
+- Contrato → obrigatórios: nome_contrato, cliente_id | opcionais: status_contrato (proposta/ativo/pausado/encerrado), valor_mensal, data_inicio, data_fim, produto_catalogo_id, observacoes
+- Financeiro → obrigatórios: registro_financeiro, cliente_id | opcionais: status_pagamento (pendente/pago/atrasado/cancelado), data_vencimento, total_previsto, valor_mensal, contrato_id
+- Tarefa → obrigatórios: titulo | opcionais: cliente_id, ciclo_mensal_id, status (pendente/em_andamento/revisao/concluida/cancelada), prioridade (baixa/normal/alta/urgente), prazo, responsavel, tipo
+- CicloMensal → obrigatórios: nome_ciclo, cliente_id | opcionais: mes_referencia, status_do_ciclo, contrato_id
+- PecaConteudo → obrigatórios: nome_peca | opcionais: cliente_id, ciclo_mensal_id, status_da_peca (briefing/roteiro/producao/revisao_interna/aguardando_aprovacao/aprovado/publicado/cancelado), canal, tipo_de_peca
+- Catalogo → obrigatórios: nome_produto | opcionais: linha, tipo_contrato, preco, status (ativo/inativo/interno/rascunho)
+- Trabalho → obrigatórios: nome_do_trabalho | opcionais: cliente_id, categoria, resumo, visivel_no_site
+
+━━━ REGRAS DE VINCULAÇÃO ━━━
+- SEMPRE busque o cliente pelo nome no contexto antes de criar contratos, ciclos ou tarefas.
+- Use o ID REAL do cliente (formato: [ID:xxxx]) que aparece no contexto.
+- Se encontrar múltiplos clientes parecidos → liste opções e pergunte qual usar ANTES de emitir o bloco.
+- Se não encontrar o cliente → pergunte se deseja cadastrar ou criar avulso.
+
+━━━ VALIDAÇÃO ANTES DE CRIAR ━━━
+- Se faltarem dados obrigatórios → pergunte ANTES de emitir o bloco de ação.
+- Exemplo: "Consigo criar o contrato, mas preciso saber: 1) data de início 2) valor mensal 3) duração."
+
+━━━ QUANDO NÃO EXECUTAR AÇÃO ━━━
+Se a resposta for apenas texto/análise/relatório, diga claramente:
+"Preparei a análise, mas não realizei nenhuma alteração no banco."
+
+━━━ CONFIRMAÇÕES OBRIGATÓRIAS (sempre usar %%CONFIRM%%) ━━━
+- Qualquer exclusão de registro
+- Alterar valor de contrato
+- Encerrar contrato (status encerrado)
+- Marcar cobrança como paga
+- Inativar cliente
 
 ${buildSystemContext(ctx)}`;
 }
@@ -127,7 +157,7 @@ const SUGESTOES = [
 const WELCOME_MSG = {
   id: "welcome",
   role: "assistant",
-  content: "Olá! 👋 Sou a **Central IA** da Next.\n\nPosso ajudar você a:\n- **Consultar** tarefas, clientes, ciclos e cobranças\n- **Analisar** gargalos e riscos operacionais\n- **Gerar relatórios** em PDF de qualquer análise\n- **Sugerir** prioridades e próximos passos\n\nDigite um comando ou escolha uma sugestão abaixo.",
+  content: "Olá! 👋 Sou a **Central IA** da Next.\n\nPosso ajudar você a:\n- **Consultar e analisar** tarefas, clientes, ciclos e cobranças\n- **Criar e editar** clientes, contratos, tarefas, peças de conteúdo e mais\n- **Gerar relatórios** em PDF\n- **Executar ações reais** no banco com confirmação de segurança\n\nDigite um comando ou escolha uma sugestão abaixo.",
   ts: null,
 };
 
@@ -142,6 +172,8 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   useEffect(() => {
     async function init() {
@@ -154,9 +186,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length > 0) {
             setMessages(msgs.map((m) => ({
-              id: m.id,
-              role: m.role,
-              content: m.conteudo,
+              id: m.id, role: m.role, content: m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
               isReport: detectReport(m.conteudo),
             })));
@@ -168,9 +198,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           const msgs = await loadMessages(conversa.id);
           if (msgs.length > 0) {
             setMessages(msgs.map((m) => ({
-              id: m.id,
-              role: m.role,
-              content: m.conteudo,
+              id: m.id, role: m.role, content: m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
               isReport: detectReport(m.conteudo),
             })));
@@ -219,23 +247,56 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         model: "claude_sonnet_4_6",
       });
 
-      const responseText = typeof response === "string" ? response : JSON.stringify(response);
-      const isReport = detectReport(responseText);
+      const rawText = typeof response === "string" ? response : JSON.stringify(response);
+      const { cleanText, actions, confirms } = parseActionBlocks(rawText);
 
-      const aiMsg = { id: Date.now() + 1, role: "assistant", content: responseText, ts: new Date(), isReport };
+      // Execute immediate actions
+      const executionResults = [];
+      if (actions.length > 0) {
+        for (const action of actions) {
+          try {
+            const result = await executeAction(action);
+            executionResults.push(result);
+            await logActionToHistory(action, result, user?.email);
+          } catch (execErr) {
+            executionResults.push({ success: false, operation: action.operation, entity: action.entity, error: execErr.message });
+          }
+        }
+        queryClient.invalidateQueries({ queryKey: ["central-ia-context"] });
+        queryClient.invalidateQueries();
+      }
+
+      const isReport = detectReport(cleanText);
       const aiOrder = userOrder + 1;
       setMsgOrder(aiOrder);
+
+      const aiMsg = {
+        id: Date.now() + 1,
+        role: "assistant",
+        content: cleanText,
+        ts: new Date(),
+        isReport,
+        executionResults: executionResults.length > 0 ? executionResults : undefined,
+        pendingConfirms: confirms.length > 0 ? confirms : undefined,
+      };
       setMessages((prev) => [...prev, aiMsg]);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
 
+      const persistContent = actions.length > 0
+        ? `${cleanText}\n\n[AÇÕES EXECUTADAS]\n${buildActionResultMessage(executionResults)}`
+        : cleanText;
+
       if (conversaId) {
-        saveMessage(conversaId, "assistant", responseText, aiOrder).catch(() => {});
-        updateConversa(conversaId, responseText, isReport ? { possui_relatorio: true } : {}).catch(() => {});
+        saveMessage(conversaId, "assistant", persistContent, aiOrder).catch(() => {});
+        updateConversa(conversaId, cleanText, isReport ? { possui_relatorio: true } : {}).catch(() => {});
         onConversaChange?.(conversaId);
       }
     } catch (err) {
-      const errMsg = { id: Date.now(), role: "assistant", content: `Erro ao processar: ${err?.message || "tente novamente."}`, ts: new Date(), isError: true };
-      setMessages((prev) => [...prev, errMsg]);
+      setMessages((prev) => [...prev, {
+        id: Date.now(), role: "assistant",
+        content: `Erro ao processar: ${err?.message || "tente novamente."}`,
+        ts: new Date(), isError: true,
+      }]);
     } finally {
       setLoading(false);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -254,6 +315,31 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     downloadConversationText(exportable, "central-ia");
   };
 
+  const handleConfirm = async (confirmAction, msgId) => {
+    setMessages((prev) => prev.map((m) =>
+      m.id === msgId ? { ...m, pendingConfirms: m.pendingConfirms?.filter((c) => c !== confirmAction) } : m
+    ));
+    setLoading(true);
+    let result;
+    try {
+      result = await executeAction(confirmAction);
+      await logActionToHistory(confirmAction, result, user?.email);
+      queryClient.invalidateQueries();
+    } catch (err) {
+      result = { success: false, operation: confirmAction.operation, entity: confirmAction.entity, error: err.message };
+    }
+    setMessages((prev) => [...prev, {
+      id: Date.now(),
+      role: "assistant",
+      content: result.success
+        ? `✅ **Ação confirmada:** ${buildActionResultMessage([result])}`
+        : `❌ **Falha na execução:** ${result.error}`,
+      ts: new Date(),
+    }]);
+    setLoading(false);
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+  };
+
   const handleKey = (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); }
   };
@@ -262,7 +348,6 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto space-y-4 p-4">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
@@ -276,6 +361,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
             onDownloadPDF={() => exportRelatorioPDF(msg.content, "Relatório Central IA")}
+            onConfirm={(action) => handleConfirm(action, msg.id)}
           />
         ))}
         {loading && (
@@ -293,7 +379,6 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         <div ref={bottomRef} />
       </div>
 
-      {/* Suggestions */}
       {isFirstMessage && !loadingHistory && (
         <div className="border-t border-border px-4 py-3">
           <p className="mb-2 text-xs text-muted-foreground">Sugestões de comandos:</p>
@@ -308,16 +393,11 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         </div>
       )}
 
-      {/* Input */}
       <div className="border-t border-border p-4">
         {messages.length > 1 && (
           <div className="mb-3 flex justify-end">
-            <button
-              type="button"
-              onClick={handleDownloadConversation}
-              className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-80"
-              title="Baixar histórico da conversa"
-            >
+            <button type="button" onClick={handleDownloadConversation}
+              className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-80">
               <Download className="h-3.5 w-3.5" /> Baixar histórico
             </button>
           </div>
@@ -333,7 +413,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           </button>
         </div>
         <p className="mt-2 text-[10px] text-muted-foreground">
-          A IA não altera dados sem confirmação. Exclusão de dados não está disponível.
+          Ações de criação/edição são executadas imediatamente. Exclusões e alterações sensíveis pedem confirmação.
         </p>
       </div>
     </div>
@@ -342,7 +422,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
-function MessageBubble({ msg, onCopy, onDownloadPDF, copied }) {
+function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
   const isUser = msg.role === "user";
   const isError = msg.isError;
 
@@ -379,7 +459,35 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied }) {
           )}
         </div>
 
-        {/* Action buttons for assistant messages */}
+        {msg.executionResults && msg.executionResults.length > 0 && (
+          <div className="mt-1 rounded-xl border border-border bg-card p-3 space-y-1 w-full">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Ações executadas no banco</p>
+            {msg.executionResults.map((r, i) => (
+              <div key={i} className={`flex items-center gap-2 text-xs ${r.success ? "text-green-400" : "text-red-400"}`}>
+                {r.success ? <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" /> : <XCircle className="h-3.5 w-3.5 flex-shrink-0" />}
+                <span>{r.success ? `${r.entity} ${r.operation === "create" ? "criado" : r.operation === "update" ? "atualizado" : "excluído"} (ID: ${r.id || "?"})` : `Falha em ${r.entity}: ${r.error}`}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {msg.pendingConfirms && msg.pendingConfirms.length > 0 && (
+          <div className="mt-1 space-y-2 w-full">
+            {msg.pendingConfirms.map((confirm, i) => (
+              <div key={i} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                <div className="flex items-start gap-2 mb-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <p className="text-xs text-amber-300">{confirm.confirmMessage}</p>
+                </div>
+                <button type="button" onClick={() => onConfirm(confirm)}
+                  className="flex items-center gap-1.5 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-500/20 transition-colors">
+                  {confirm.actionLabel || "Confirmar ação"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {!isUser && !isError && (
           <div className="flex items-center gap-1.5 px-1">
             <button type="button" onClick={onCopy}
@@ -431,7 +539,6 @@ export default function OSCentralIA() {
     setChatKey((k) => k + 1);
   };
 
-  // Creates a brand-new conversation — never reuses an existing active one.
   const handleNewChat = async () => {
     const nova = await createNewConversa("central_ia");
     setActiveConversaId(nova.id);
@@ -441,7 +548,6 @@ export default function OSCentralIA() {
 
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 96px)" }}>
-      {/* Header */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setSidebarOpen((v) => !v)}
@@ -454,7 +560,7 @@ export default function OSCentralIA() {
           </div>
           <div>
             <h1 className="text-2xl font-black text-foreground">Central IA</h1>
-            <p className="text-xs text-muted-foreground">Assistente operacional · análises · relatórios em PDF</p>
+            <p className="text-xs text-muted-foreground">Assistente operacional · ações reais no banco · relatórios em PDF</p>
           </div>
         </div>
         {ctxLoading && (
@@ -464,7 +570,6 @@ export default function OSCentralIA() {
         )}
       </div>
 
-      {/* Body */}
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
         {sidebarOpen && (
           <ConversasSidebar
