@@ -58,7 +58,8 @@ Deno.serve(async (req) => {
     if (!user) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const { clienteId } = body;
+    // Aceita tanto chamada direta do frontend ({ clienteId }) quanto da automação ({ event.entity_id })
+    const clienteId = body.clienteId || body.event?.entity_id;
     if (!clienteId) return Response.json({ error: "clienteId é obrigatório" }, { status: 400 });
 
     // Busca o cliente
