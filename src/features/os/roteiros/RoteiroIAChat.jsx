@@ -173,6 +173,35 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
       || /(nova\s+gera[cç][aã]o|gerar\s+do\s+zero|come[cç]ar\s+do\s+zero|roteiros\s+novos|novos\s+roteiros)/i.test(normalized);
   };
 
+
+
+  const buildStrategicBriefingQuestion = (text = "") => {
+    const contextPrefix = getContextMessage();
+    const contextLine = contextPrefix ? `\n\nContexto já identificado: ${contextPrefix}` : "";
+    return `Antes de gerar os roteiros, preciso fechar a estratégia para eles não saírem soltos.${contextLine}\n\nMe responde, de forma direta:\n\n1. Qual é o objetivo principal? Ex.: venda direta, WhatsApp, reconhecimento, engajamento, prova social, lançamento, oferta.\n2. Qual é o formato/canal? Ex.: Reels, Stories, TikTok, Shorts, Ads ou orgânico.\n3. Esses roteiros serão usados por quanto tempo? Ex.: semana, 15 dias, mês inteiro ou campanha específica.\n4. Como vai funcionar a estratégia da campanha? Ex.: alternar venda direta, demonstração, prova social, urgência, bastidores.\n5. Como você quer o cronograma de postagens? Ex.: 2x por semana, 3x por semana, dias alternados, horários específicos ou deixar a IA sugerir.\n6. Qual é o CTA principal? Ex.: chamar no WhatsApp, visitar loja, comprar, comentar, salvar.\n\nDepois que você responder, eu gero os roteiros completos e já coloco o cronograma de postagem no PDF do videomaker.`;
+  };
+
+  const needsStrategicBriefing = (text = "") => {
+    const lower = text.toLowerCase();
+    const asksForRoteiros = hasStrongNewGenerationIntent(text);
+    if (!asksForRoteiros) return false;
+
+    const hasObjective = /(objetivo|venda direta|vender|whatsapp|reconhecimento|engajamento|tr[aá]fego|lan[cç]amento|prova social|oferta|capta[cç][aã]o)/i.test(lower);
+    const hasFormat = /(formato|reels|stories|story|tiktok|shorts|ads|an[uú]ncio|org[aâ]nico|tr[aá]fego pago)/i.test(lower);
+    const hasPeriod = /(m[eê]s inteiro|mensal|semana|15 dias|quinzena|campanha|at[eé] acabar|durante o m[eê]s)/i.test(lower);
+    const hasStrategy = /(estrat[eé]gia|alternar|funil|aquecimento|prova|urg[eê]ncia|demonstra[cç][aã]o|bastidores|obje[cç][aã]o|calend[aá]rio)/i.test(lower);
+    const hasSchedule = /(cronograma|postagem|postagens|postar|datas|hor[aá]rios|dias alternados|vezes por semana|diariamente)/i.test(lower);
+    const hasCta = /(cta|chamar|chama|whatsapp|comprar|visitar|loja|comentar|salvar|seguir)/i.test(lower);
+
+    // Se faltar qualquer bloco estratégico essencial, primeiro pergunta e só depois gera.
+    return !(hasObjective && hasFormat && hasPeriod && hasStrategy && hasSchedule && hasCta);
+  };
+
+  const isStrategicBriefingAnswer = () => {
+    const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+    return !!lastAssistant?.content?.includes("Antes de gerar os roteiros, preciso fechar a estratégia");
+  };
+
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
@@ -288,10 +317,24 @@ Regras obrigatórias para a reescrita:
     // Persiste mensagem do usuário (não bloqueia o fluxo principal)
     if (conversaId) saveMessage(conversaId, "user", text, userOrder).catch(() => {});
 
+    if (needsStrategicBriefing(text) && !isStrategicBriefingAnswer()) {
+      const question = buildStrategicBriefingQuestion(text);
+      const aiOrder = userOrder + 1;
+      setMsgOrder(aiOrder);
+      setMessages((prev) => [...prev, { role: "assistant", content: question }]);
+      if (conversaId) {
+        saveMessage(conversaId, "assistant", question, aiOrder).catch(() => {});
+        updateConversa(conversaId, question, {}).catch(() => {});
+        onConversaChange?.(conversaId);
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
-      const isNewGeneration = hasStrongNewGenerationIntent(text);
+      const isNewGeneration = hasStrongNewGenerationIntent(text) || isStrategicBriefingAnswer();
 
       // Para nova leva de roteiros, não envia histórico antigo. Isso evita contaminação e Vídeo 5/6/7/8.
       const historyForAPI = isNewGeneration
