@@ -53,7 +53,7 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true }) {
+export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
   // Carrega a chave da API do backend. Por motivos de segurança, a chave
   // não é visível no painel de configuração, mas é recuperada aqui para
   // enviar requisições à OpenAI.
@@ -61,9 +61,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const [configured, setConfigured] = useState(null);
   const [conversaId, setConversaId] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
-  const [showHistory, setShowHistory] = useState(false);
-  const [conversations, setConversations] = useState([]);
-  const [loadingConvs, setLoadingConvs] = useState(false);
+
   const [msgOrder, setMsgOrder] = useState(0);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
@@ -87,17 +85,29 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     checkStatus();
   }, []);
 
-  // Carrega ou cria conversa ativa e restaura histórico ao montar
+  // Carrega conversa ao montar (activeConversaId controlado pelo pai via key={chatKey})
   useEffect(() => {
     async function initConversa() {
       setLoadingHistory(true);
       try {
-        const conversa = await getOrCreateConversa(pecaId);
-        setConversaId(conversa.id);
-        const msgs = await loadMessages(conversa.id);
-        if (msgs.length > 0) {
-          setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
-          setMsgOrder(msgs.length);
+        if (activeConversaId) {
+          // Conversa específica selecionada no sidebar
+          setConversaId(activeConversaId);
+          const msgs = await loadMessages(activeConversaId);
+          if (msgs.length > 0) {
+            setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
+            setMsgOrder(msgs.length);
+          }
+        } else {
+          // Busca ou cria conversa ativa
+          const conversa = await getOrCreateConversa(pecaId);
+          setConversaId(conversa.id);
+          const msgs = await loadMessages(conversa.id);
+          if (msgs.length > 0) {
+            setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
+            setMsgOrder(msgs.length);
+          }
+          onConversaChange?.(conversa.id);
         }
       } catch (e) {
         console.error("Erro ao inicializar conversa", e);
@@ -195,16 +205,20 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
+          const isRoteiro = assistantContent.includes("**Vídeo") || assistantContent.includes("**Take");
           saveMessage(conversaId, "assistant", assistantContent, aiOrder).catch(() => {});
-          updateConversa(conversaId, assistantContent).catch(() => {});
+          updateConversa(conversaId, assistantContent, isRoteiro ? { possui_roteiros: true } : {}).catch(() => {});
+          onConversaChange?.(conversaId);
         }
       } else {
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
         if (conversaId) {
+          const isRoteiro = responseText.includes("**Vídeo") || responseText.includes("**Take");
           saveMessage(conversaId, "assistant", responseText, aiOrder).catch(() => {});
-          updateConversa(conversaId, responseText).catch(() => {});
+          updateConversa(conversaId, responseText, isRoteiro ? { possui_roteiros: true } : {}).catch(() => {});
+          onConversaChange?.(conversaId);
         }
       }
     } catch (err) {
@@ -293,49 +307,20 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   };
 
   const handleClear = async () => {
-    if (!window.confirm("Iniciar nova conversa? A conversa atual fica salva no histórico.")) return;
-    try {
-      const nova = await archiveAndNew(conversaId, pecaId);
-      setConversaId(nova.id);
-    } catch {}
-    setMessages([WELCOME_MESSAGE]);
-    setRoteiros(null);
-    setBriefing("");
-    setError("");
-    setMsgOrder(0);
+    if (messages.length <= 1) return;
+    if (!window.confirm("Iniciar nova conversa? A atual fica salva no histórico.")) return;
+    try { await archiveAndNew(conversaId, pecaId); } catch {}
     if (pecaId) clearRoteiros(pecaId);
+    onConversaChange?.(null); // Sinaliza para o pai criar novo chat (incrementa chatKey)
   };
 
-  const handleOpenHistory = async () => {
-    const next = !showHistory;
-    setShowHistory(next);
-    if (next && conversations.length === 0) {
-      setLoadingConvs(true);
-      try {
-        const convs = await listConversas(15);
-        setConversations(convs);
-      } catch {} finally {
-        setLoadingConvs(false);
-      }
-    }
-  };
-
-  const handleLoadConversa = async (id) => {
-    setLoadingHistory(true);
-    setShowHistory(false);
-    try {
-      const msgs = await loadMessages(id);
-      setMessages(msgs.length > 0 ? msgs.map((m) => ({ role: m.role, content: m.conteudo })) : [WELCOME_MESSAGE]);
-      setMsgOrder(msgs.length);
-      setConversaId(id);
-      setRoteiros(null);
-      setBriefing("");
-    } catch {
-      setError("Erro ao carregar histórico da conversa.");
-    } finally {
-      setLoadingHistory(false);
-    }
-  };
+  // Detecta se há roteiros em formato texto nas mensagens
+  const hasTextRoteiros = messages.some(
+    (m) => m.role === "assistant" && (m.content.includes("**Vídeo") || m.content.includes("**Take 1"))
+  );
+  const lastRoteiroText = [...messages].reverse().find(
+    (m) => m.role === "assistant" && (m.content.includes("**Vídeo") || m.content.includes("**Take 1"))
+  )?.content || "";
 
   const hasApiKey = configured === true;
 
@@ -352,42 +337,35 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {/* PDF buttons — JSON structured roteiros (from Peça context) */}
             {roteiros && (
               <>
-                <button
-                  type="button"
-                  onClick={() => printRoteiroCliente(roteiros, briefing)}
-                  className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Versão Cliente
+                <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing)}
+                  className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
+                  <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
-                <button
-                  type="button"
-                  onClick={() => printRoteiroVideomaker(roteiros, briefing)}
-                  className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Versão Videomaker
+                <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing)}
+                  className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
+                  <Printer className="h-3.5 w-3.5" /> PDF Agência
                 </button>
               </>
             )}
-            <button
-              type="button"
-              onClick={handleOpenHistory}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                showHistory ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Histórico
-            </button>
-            {(roteiros || messages.length > 1) && (
-              <button
-                type="button"
-                onClick={handleClear}
+            {/* Imprimir para roteiros em formato texto */}
+            {!roteiros && hasTextRoteiros && (
+              <button type="button"
+                onClick={() => {
+                  const win = window.open("", "_blank");
+                  win.document.write(`<html><head><title>Roteiros</title><style>body{font-family:sans-serif;max-width:800px;margin:40px auto;line-height:1.6}pre{white-space:pre-wrap}</style></head><body><pre>${lastRoteiroText.replace(/</g,'&lt;')}</pre><script>window.print()<\/script></body></html>`);
+                  win.document.close();
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
+                <Printer className="h-3.5 w-3.5" /> Imprimir roteiros
+              </button>
+            )}
+            {messages.length > 1 && (
+              <button type="button" onClick={handleClear}
                 className="rounded-xl border border-border bg-secondary p-2 text-xs text-muted-foreground hover:text-foreground"
-                title="Nova conversa"
-              >
+                title="Nova conversa">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
@@ -395,44 +373,6 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
         </div>
       )}
 
-      {/* API Key warning */}
-      {/* Painel de histórico */}
-      {showHistory && (
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="mb-3 text-sm font-bold text-foreground">Conversas anteriores</p>
-          {loadingConvs ? (
-            <p className="text-xs text-muted-foreground">Carregando...</p>
-          ) : conversations.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nenhuma conversa salva ainda.</p>
-          ) : (
-            <div className="space-y-2">
-              {conversations.map((c) => (
-                <div key={c.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${c.id === conversaId ? "border-next-pink/30 bg-next-pink/5" : "border-border bg-secondary"}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-foreground">{c.titulo}</p>
-                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{c.ultima_mensagem || "Sem mensagens"}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] ${
-                      c.status === "ativa" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border text-muted-foreground"
-                    }`}>{c.status}</span>
-                    {c.id !== conversaId && (
-                      <button
-                        type="button"
-                        onClick={() => handleLoadConversa(c.id)}
-                        className="rounded-lg border border-border px-2 py-1 text-[10px] font-semibold text-foreground hover:border-next-pink/30 hover:text-next-pink"
-                      >
-                        Abrir
-                      </button>
-                    )}
-                    {c.id === conversaId && <span className="text-[10px] text-next-pink font-semibold">Ativa</span>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       {configured === null && (
         <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs text-muted-foreground">

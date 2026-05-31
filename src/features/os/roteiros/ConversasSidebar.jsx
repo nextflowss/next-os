@@ -1,0 +1,151 @@
+// @ts-nocheck
+import { useEffect, useState } from "react";
+import { MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
+import { listConversas, deleteConversa } from "./conversaIAService";
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const now = new Date();
+  const diff = now - d;
+  if (diff < 60_000) return "agora";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}min`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
+
+export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh }) {
+  const [conversations, setConversations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const convs = await listConversas(30);
+      // Filtra excluídas
+      setConversations(convs.filter((c) => c.status !== "excluida"));
+    } catch {}
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); }, [refresh]);
+
+  const handleDelete = async (e, id) => {
+    e.stopPropagation();
+    if (!window.confirm("Excluir esta conversa? Esta ação não pode ser desfeita.")) return;
+    setDeleting(id);
+    try {
+      await deleteConversa(id);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (activeConversaId === id) onNewChat();
+    } catch {}
+    finally { setDeleting(null); }
+  };
+
+  const filtered = conversations.filter((c) => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return (
+      c.titulo?.toLowerCase().includes(q) ||
+      c.ultima_mensagem?.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="flex h-full w-64 flex-shrink-0 flex-col rounded-2xl border border-border bg-card overflow-hidden">
+      {/* Header */}
+      <div className="border-b border-border p-3">
+        <button
+          type="button"
+          onClick={onNewChat}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-3 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90 transition-colors"
+        >
+          <Plus className="h-4 w-4" />
+          Novo chat
+        </button>
+      </div>
+
+      {/* Search */}
+      <div className="border-b border-border px-3 py-2">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar conversa..."
+            className="w-full rounded-lg border border-border bg-secondary py-1.5 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50"
+          />
+        </div>
+      </div>
+
+      {/* List */}
+      <div className="flex-1 overflow-y-auto py-1">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            Carregando...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-10 text-center">
+            <MessageSquare className="mx-auto mb-2 h-8 w-8 text-muted-foreground/30" />
+            <p className="text-xs text-muted-foreground">
+              {search ? "Nenhuma conversa encontrada." : "Nenhuma conversa ainda."}
+            </p>
+          </div>
+        ) : (
+          filtered.map((c) => {
+            const isActive = c.id === activeConversaId;
+            return (
+              <div
+                key={c.id}
+                onClick={() => onSelect(c.id)}
+                className={`group relative mx-1 my-0.5 cursor-pointer rounded-xl px-3 py-2.5 transition-colors ${
+                  isActive
+                    ? "bg-next-pink/10 border border-next-pink/20"
+                    : "hover:bg-secondary border border-transparent"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <p className={`truncate text-xs font-semibold leading-tight ${isActive ? "text-next-pink" : "text-foreground"}`}>
+                    {c.titulo || "Sem título"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDelete(e, c.id)}
+                    disabled={deleting === c.id}
+                    className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded p-0.5 text-muted-foreground hover:text-red-400"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+                {c.ultima_mensagem && (
+                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground leading-tight">
+                    {c.ultima_mensagem}
+                  </p>
+                )}
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] text-muted-foreground">
+                    {formatDate(c.data_ultima_interacao)}
+                  </span>
+                  {c.possui_roteiros && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-next-pink/20 bg-next-pink/10 px-1.5 py-0.5 text-[9px] font-semibold text-next-pink">
+                      <Sparkles className="h-2 w-2" />
+                      roteiros
+                    </span>
+                  )}
+                  {c.status === "arquivada" && (
+                    <span className="rounded-full border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                      arquivada
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

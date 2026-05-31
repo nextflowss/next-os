@@ -1,25 +1,85 @@
 // @ts-nocheck
-import { Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
+import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 
 export default function OSRoteiros() {
+  const [activeConversaId, setActiveConversaId] = useState(null);
+  const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
+  const [sidebarRefresh, setSidebarRefresh] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Called by RoteiroIAChat when it creates or updates a conversa
+  const handleConversaChange = (id) => {
+    setSidebarRefresh((r) => r + 1);
+    if (id === null) {
+      // "Nova conversa" requested from within chat
+      setActiveConversaId(null);
+      setChatKey((k) => k + 1);
+    }
+  };
+
+  // Called by sidebar when user picks a conversa
+  const handleSelectConversa = (id) => {
+    if (id === activeConversaId) return;
+    setActiveConversaId(id);
+    setChatKey((k) => k + 1);
+  };
+
+  // Called by sidebar "+ Novo chat" button
+  const handleNewChat = () => {
+    setActiveConversaId(null);
+    setChatKey((k) => k + 1);
+    setSidebarRefresh((r) => r + 1);
+  };
+
   return (
-    <div>
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2">
-            <Sparkles className="h-7 w-7 text-next-pink" />
-            Assistente de Roteiros IA
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Gere roteiros completos de vídeo com inteligência artificial. Para vincular a uma peça, use o botão "Gerar Roteiro IA" no board de peças.
-          </p>
+    <div className="flex flex-col gap-0 h-full">
+      {/* Page header */}
+      <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground"
+            title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}
+          >
+            {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2">
+              <Sparkles className="h-6 w-6 text-next-pink" />
+              Assistente de Roteiros IA
+            </h1>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Gere roteiros profissionais para Reels, TikTok, Stories e Ads.
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="max-w-3xl">
-        {/* Oculta o cabeçalho interno do chat neste contexto */}
-        <RoteiroIAChat showHeader={false} />
+      {/* Main layout: sidebar + chat */}
+      <div className="flex gap-4 items-stretch" style={{ minHeight: 0 }}>
+        {/* Sidebar */}
+        {sidebarOpen && (
+          <ConversasSidebar
+            activeConversaId={activeConversaId}
+            onSelect={handleSelectConversa}
+            onNewChat={handleNewChat}
+            refresh={sidebarRefresh}
+          />
+        )}
+
+        {/* Chat area */}
+        <div className="flex-1 min-w-0">
+          <RoteiroIAChat
+            key={chatKey}
+            activeConversaId={activeConversaId}
+            onConversaChange={handleConversaChange}
+            showHeader={false}
+          />
+        </div>
       </div>
     </div>
   );

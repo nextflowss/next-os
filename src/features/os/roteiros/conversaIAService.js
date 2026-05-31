@@ -39,11 +39,20 @@ export async function saveMessage(conversaId, role, conteudo, ordem) {
   });
 }
 
-export async function updateConversa(conversaId, ultimaMensagem) {
+export async function updateConversa(conversaId, ultimaMensagem, extra = {}) {
   return base44.entities.ConversaIA.update(conversaId, {
     ultima_mensagem: ultimaMensagem.slice(0, 300),
     data_ultima_interacao: new Date().toISOString(),
+    ...extra,
   });
+}
+
+export async function deleteConversa(id) {
+  return base44.entities.ConversaIA.update(id, { status: "excluida" });
+}
+
+export async function renameConversa(id, titulo) {
+  return base44.entities.ConversaIA.update(id, { titulo });
 }
 
 export async function archiveAndNew(conversaId, pecaId = null) {
