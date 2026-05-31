@@ -410,14 +410,16 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
             <div key={i}>
               <MessageBubble msg={msg} />
               {msg.role === "assistant" && isRoteiroContent(msg.content) && (
-                <MessageActions
-                  content={msg.content}
-                  clienteNome={clienteNome}
-                  canal={canal}
-                  copiedId={copiedId}
-                  msgId={i}
-                  onCopy={handleCopy}
-                />
+                <div className="ml-11">
+                  <MessageActions
+                    content={msg.content}
+                    clienteNome={clienteNome}
+                    canal={canal}
+                    copiedId={copiedId}
+                    msgId={i}
+                    onCopy={handleCopy}
+                  />
+                </div>
               )}
             </div>
           ))}
