@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
-import { MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
-import { listConversas, deleteConversa } from "./conversaIAService";
+import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
+import { exportConversaById, listConversas, deleteConversa } from "./conversaIAService";
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -19,6 +19,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState(null);
+  const [exporting, setExporting] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -31,6 +32,19 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   };
 
   useEffect(() => { load(); }, [refresh]);
+
+
+  const handleExport = async (e, conversa) => {
+    e.stopPropagation();
+    setExporting(conversa.id);
+    try {
+      await exportConversaById(conversa);
+    } catch {
+      window.alert("Não foi possível baixar o histórico dessa conversa.");
+    } finally {
+      setExporting(null);
+    }
+  };
 
   const handleDelete = async (e, id) => {
     e.stopPropagation();
@@ -111,14 +125,26 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
                   <p className={`truncate text-xs font-semibold leading-tight ${isActive ? "text-next-pink" : "text-foreground"}`}>
                     {c.titulo || "Sem título"}
                   </p>
-                  <button
-                    type="button"
-                    onClick={(e) => handleDelete(e, c.id)}
-                    disabled={deleting === c.id}
-                    className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded p-0.5 text-muted-foreground hover:text-red-400"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                  <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={(e) => handleExport(e, c)}
+                      disabled={exporting === c.id}
+                      className="rounded p-0.5 text-muted-foreground hover:text-next-pink"
+                      title="Baixar histórico"
+                    >
+                      <Download className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDelete(e, c.id)}
+                      disabled={deleting === c.id}
+                      className="rounded p-0.5 text-muted-foreground hover:text-red-400"
+                      title="Excluir conversa"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
                 {c.ultima_mensagem && (
                   <p className="mt-0.5 truncate text-[10px] text-muted-foreground leading-tight">
