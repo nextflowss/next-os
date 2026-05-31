@@ -27,7 +27,18 @@ export const catalogoFormSchema = z.object({
     tem_trafego: z.boolean().default(false),
     tem_relatorio: z.boolean().default(false),
     tem_check_semanal: z.boolean().default(false),
-    status: z.enum(["ativo", "inativo", "rascunho"]).default("ativo"),
+    inclui_consultoria: z.boolean().default(false),
+    inclui_story_sazonal: z.boolean().default(false),
+    descricao_operacional: z.string().trim().optional().default(""),
+    prazo_padrao_dias: z.coerce.number().min(0).default(0),
+    qtd_cards: z.coerce.number().min(0).default(0),
+    qtd_stories: z.coerce.number().min(0).default(0),
+    qtd_pecas_extras: z.coerce.number().min(0).default(0),
+    regra_financeira: z.string().trim().optional().default(""),
+    tarefas_padrao: z.string().trim().optional().default(""),
+    imagem_capa_site: z.string().trim().optional().default(""),
+    ultima_revisao: z.string().trim().optional().default(""),
+    status: z.enum(["ativo", "inativo", "interno", "rascunho"]).default("ativo"),
 });
 export function getCatalogoDefaultValues(item) {
     return {
@@ -58,6 +69,17 @@ export function getCatalogoDefaultValues(item) {
         tem_trafego: Boolean(item?.tem_trafego ?? false),
         tem_relatorio: Boolean(item?.tem_relatorio ?? false),
         tem_check_semanal: Boolean(item?.tem_check_semanal ?? false),
+        inclui_consultoria: Boolean(item?.inclui_consultoria ?? false),
+        inclui_story_sazonal: Boolean(item?.inclui_story_sazonal ?? false),
+        descricao_operacional: item?.descricao_operacional ?? "",
+        prazo_padrao_dias: Number(item?.prazo_padrao_dias ?? 0),
+        qtd_cards: Number(item?.qtd_cards ?? 0),
+        qtd_stories: Number(item?.qtd_stories ?? 0),
+        qtd_pecas_extras: Number(item?.qtd_pecas_extras ?? 0),
+        regra_financeira: item?.regra_financeira ?? "",
+        tarefas_padrao: item?.tarefas_padrao ?? "",
+        imagem_capa_site: item?.imagem_capa_site ?? "",
+        ultima_revisao: item?.ultima_revisao ?? "",
         status: item?.status ?? "ativo",
     };
 }

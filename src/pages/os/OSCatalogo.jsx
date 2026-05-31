@@ -8,6 +8,7 @@ import { formatCurrencyBRL } from "@/lib/nextos";
 export default function OSCatalogo() {
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
+    const [syncDialogOpen, setSyncDialogOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [lineFilter, setLineFilter] = useState("todos");
     const { items, stats, isLoading, isFetching, error, refetchAll } = useCatalogoPageData();
@@ -53,7 +54,7 @@ export default function OSCatalogo() {
           <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/> Atualizar
           </button>
-          <button type="button" onClick={() => void seedCatalog.mutateAsync()} className="flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20" disabled={seedCatalog.isPending}>
+          <button type="button" onClick={() => setSyncDialogOpen(true)} className="flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20" disabled={seedCatalog.isPending}>
             <Wand2 className="h-4 w-4"/> {seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo"}
           </button>
           <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
@@ -131,5 +132,19 @@ export default function OSCatalogo() {
         </div>)}
 
       <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem}/>
+
+      {syncDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
+          <div className="mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="mb-2 text-lg font-bold text-foreground">Sincronizar catálogo</h3>
+            <p className="mb-1 text-sm text-muted-foreground">Esta ação cria produtos padrão que ainda não existem no catálogo.</p>
+            <p className="mb-5 text-xs text-amber-400">⚠️ Produtos já existentes podem ter seus campos sobrescritos pelos valores padrão. Confirme apenas se quiser restaurar os padrões.</p>
+            <div className="flex gap-3 justify-end">
+              <button type="button" onClick={() => setSyncDialogOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm text-foreground">Cancelar</button>
+              <button type="button" onClick={async () => { setSyncDialogOpen(false); await seedCatalog.mutateAsync(); }} className="rounded-xl bg-next-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-next-cyan/90">Confirmar sincronização</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>);
 }

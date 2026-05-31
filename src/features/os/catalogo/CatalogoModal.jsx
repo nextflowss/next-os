@@ -54,6 +54,9 @@ export function CatalogoModal({ open, onOpenChange, item }) {
             <FormField label="Aprovação" error={errors.aprovacao?.message}><input {...register("aprovacao")} className={formControlClassName}/></FormField>
             <FormField label="Garantia" error={errors.garantia?.message}><input {...register("garantia")} className={formControlClassName}/></FormField>
             <FormField label="Tipo de relatório" error={errors.relatorio_tipo?.message}><input {...register("relatorio_tipo")} className={formControlClassName}/></FormField>
+            <FormField label="Descrição operacional" error={errors.descricao_operacional?.message} className="md:col-span-2"><textarea rows={2} {...register("descricao_operacional")} className={`${formControlClassName} resize-none`}/></FormField>
+            <FormField label="Tarefas padrão" error={errors.tarefas_padrao?.message} className="md:col-span-2"><textarea rows={2} {...register("tarefas_padrao")} placeholder="JSON ou lista separada por ;" className={`${formControlClassName} resize-none`}/></FormField>
+            <FormField label="Imagem capa site (URL)" error={errors.imagem_capa_site?.message} className="md:col-span-2"><input {...register("imagem_capa_site")} className={formControlClassName}/></FormField>
           </div>
 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -63,10 +66,23 @@ export function CatalogoModal({ open, onOpenChange, item }) {
             <FormField label="Qtd artes IA" error={errors.qtd_artes_ia?.message}><input type="number" {...register("qtd_artes_ia")} className={formControlClassName}/></FormField>
             <FormField label="Duração máx (s)" error={errors.duracao_max_segundos?.message}><input type="number" {...register("duracao_max_segundos")} className={formControlClassName}/></FormField>
             <FormField label="Ordem site" error={errors.ordem_exibicao_site?.message}><input type="number" {...register("ordem_exibicao_site")} className={formControlClassName}/></FormField>
+            <FormField label="Prazo padrão (dias)" error={errors.prazo_padrao_dias?.message}><input type="number" {...register("prazo_padrao_dias")} className={formControlClassName}/></FormField>
+            <FormField label="Qtd cards" error={errors.qtd_cards?.message}><input type="number" {...register("qtd_cards")} className={formControlClassName}/></FormField>
+            <FormField label="Qtd stories" error={errors.qtd_stories?.message}><input type="number" {...register("qtd_stories")} className={formControlClassName}/></FormField>
+            <FormField label="Qtd peças extras" error={errors.qtd_pecas_extras?.message}><input type="number" {...register("qtd_pecas_extras")} className={formControlClassName}/></FormField>
           </div>
 
+          <FormField label="Regra financeira" error={errors.regra_financeira?.message}>
+            <select {...register("regra_financeira")} className={formControlClassName}>
+              <option value="">Selecionar...</option>
+              <option value="assinatura_mensal">Assinatura mensal</option>
+              <option value="50_50">50/50</option>
+              <option value="a_vista">À vista</option>
+            </select>
+          </FormField>
+
           <div className="flex flex-wrap gap-4">
-            {[{ field: "visivel_no_site", label: "Visível no Site" }, { field: "destaque_site", label: "Destaque no Site" }, { field: "tem_trafego", label: "Tem Tráfego" }, { field: "tem_relatorio", label: "Tem Relatório" }, { field: "tem_check_semanal", label: "Tem Check Semanal" }].map(({ field, label }) => (<label key={field} className="flex cursor-pointer items-center gap-2">
+            {[{ field: "visivel_no_site", label: "Visível no Site" }, { field: "destaque_site", label: "Destaque no Site" }, { field: "tem_trafego", label: "Tem Tráfego" }, { field: "tem_relatorio", label: "Tem Relatório" }, { field: "tem_check_semanal", label: "Tem Check Semanal" }, { field: "inclui_consultoria", label: "Inclui Consultoria" }, { field: "inclui_story_sazonal", label: "Inclui Story Sazonal" }].map(({ field, label }) => (<label key={field} className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" {...register(field)} className="h-4 w-4 accent-pink-500"/>
                 <span className="text-sm text-white/60">{label}</span>
               </label>))}
@@ -74,7 +90,7 @@ export function CatalogoModal({ open, onOpenChange, item }) {
 
           <FormField label="Status" error={errors.status?.message}>
             <select {...register("status")} className={formControlClassName}>
-              {["ativo", "inativo", "rascunho"].map((status) => <option key={status} value={status}>{status}</option>)}
+              {["ativo", "inativo", "interno", "rascunho"].map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
           </FormField>
 

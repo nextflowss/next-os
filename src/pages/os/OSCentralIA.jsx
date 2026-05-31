@@ -21,15 +21,16 @@ function useSystemContext() {
   return useQuery({
     queryKey: ["central-ia-context"],
     queryFn: async () => {
-      const [tarefas, pecas, ciclos, clientes, contratos, financeiro] = await Promise.all([
+      const [tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo] = await Promise.all([
         base44.entities.Tarefa.list("-prazo", 300),
         base44.entities.PecaConteudo.list("-updated_date", 200),
         base44.entities.CicloMensal.list("-created_date", 200),
         base44.entities.Cliente.list("-created_date", 200),
         base44.entities.Contrato.list("-created_date", 200),
         base44.entities.Financeiro.list("data_vencimento", 200),
+        base44.entities.Catalogo.list("-created_date", 500),
       ]);
-      return { tarefas, pecas, ciclos, clientes, contratos, financeiro };
+      return { tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo };
     },
     staleTime: 120_000,
   });
@@ -64,12 +65,16 @@ ${pecasAprovacao.map((p) => `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_
 
 COBRANCAS ATRASADAS (${cobrancasAtrasadas.length}):
 ${cobrancasAtrasadas.map((f) => `- ${f.registro_financeiro} | cliente: ${clienteMap[f.cliente_id] || "?"} | vencimento: ${f.data_vencimento} | R$${f.total_previsto || 0}`).join("\n")}
+
+CATÁLOGO DE PRODUTOS (${ctx.catalogo?.length || 0} produtos):
+${(ctx.catalogo || []).map((p) => `- ${p.nome_produto} | linha: ${p.linha || "?"} | tipo: ${p.tipo_contrato || "?"} | preço: ${p.faixa_preco_publica || p.preco_publico_resumo || (p.preco ? `R$${p.preco}` : "sob consulta")} | status: ${p.status} | site: ${p.visivel_no_site ? "visível" : "oculto"} | destaque: ${p.destaque_site ? "sim" : "não"} | vídeos: ${p.qtd_videos || 0} | tráfego: ${p.tem_trafego ? "sim" : "não"} | relatório: ${p.tem_relatorio ? "sim" : "não"} | consultoria: ${p.inclui_consultoria ? "sim" : "não"} | entrega: ${p.entrega_padrao || "?"}`).join("\n")}
 `.trim();
 }
 
 function buildSystemPrompt(ctx) {
   return `Você é a Central IA da Next, uma agência de marketing digital.
-Seu papel é interpretar comandos em linguagem natural do gestor e ajudar com consultas, análises e sugestões.
+Seu papel é interpretar comandos em linguagem natural do gestor e ajudar com consultas, análises e sugestões sobre operação, clientes, finanças e catálogo de produtos.
+Você tem acesso ao catálogo completo de produtos da Next. Use esses dados para responder sobre produtos, preços, pacotes, serviços, diferenças entre planos e visibilidade no site. Prefira tabelas estruturadas quando responder sobre catálogo.
 
 REGRAS IMPORTANTES:
 1. Você pode CONSULTAR, ANALISAR e SUGERIR livremente.
