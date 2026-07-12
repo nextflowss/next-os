@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 const entities = base44.entities;
@@ -23,7 +24,13 @@ export function useCiclosMensais() {
     return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: () => entities.CicloMensal.list("-created_date", 500) });
 }
 export function usePecas() {
-    return useQuery({ queryKey: nextOsKeys.pecas(), queryFn: () => entities.PecaConteudo.list("ordem_da_peca", 500) });
+    return useQuery({
+        queryKey: nextOsKeys.pecas(),
+        queryFn: async () => {
+            const pecas = await entities.PecaConteudo.list("ordem_da_peca", 500);
+            return pecas.map(normalizePecaStatusRecord);
+        },
+    });
 }
 export function useTarefas() {
     return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: () => entities.Tarefa.list("ordem", 500) });
@@ -142,10 +149,10 @@ export function useTogglePublishedPecaMutation() {
     return useMutation({
         mutationFn: async (peca) => {
             // quando marcar como publicado: status_da_peca vira "publicado";
-            // ao desmarcar, regride para "concluida" (aprovado/concluído)
+            // ao desmarcar, regride para o último status oficial antes da publicação
             return entities.PecaConteudo.update(peca.id, {
                 publicado: !peca.publicado,
-                status_da_peca: !peca.publicado ? "publicado" : "concluida",
+                status_da_peca: !peca.publicado ? "publicado" : "aprovado",
             });
         },
         onSuccess: async () => {
@@ -295,7 +302,7 @@ export function usePecasPageData() {
             // peças marcadas como publicadas ou com status "publicado"
             publicadas: pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length,
             // peças em fase de aprovação
-            aprovacao: pecas.filter((item) => item.status_da_peca === "aprovacao").length,
+            aprovacao: pecas.filter((item) => item.status_da_peca === "aguardando_aprovacao").length,
         };
     }, [pecas]);
     return {

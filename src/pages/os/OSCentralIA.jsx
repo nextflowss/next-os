@@ -14,6 +14,7 @@ import {
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
+import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import {
   executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
 } from "@/features/os/centralIA/centralIAActions";
@@ -35,7 +36,7 @@ function useSystemContext() {
         base44.entities.ConversaIA.list("-data_ultima_interacao", 80),
         base44.entities.MensagemIA.list("-created_date", 500),
       ]);
-      return { tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo, conversas, memoriaMensagens };
+      return { tarefas, pecas: pecas.map(normalizePecaStatusRecord), ciclos, clientes, contratos, financeiro, catalogo, conversas, memoriaMensagens };
     },
     staleTime: 120_000,
   });
