@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight, ChevronRight } from "lucide-react";
-import NextLogo from "../components/NextLogo";
 import ThemeToggle from "../components/ThemeToggle";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
 import { WORKS } from "../data/worksData";

@@ -7,7 +7,6 @@ import {
   Bot,
   Briefcase,
   ChevronDown,
-  ClipboardList,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
