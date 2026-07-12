@@ -1,4 +1,39 @@
 import { z } from "zod";
+
+export const PECA_STATUS_OPTIONS = [
+    { value: "briefing", label: "Briefing" },
+    { value: "roteiro", label: "Roteiro" },
+    { value: "producao", label: "Produção" },
+    { value: "revisao_interna", label: "Revisão interna" },
+    { value: "aguardando_aprovacao", label: "Aguardando aprovação" },
+    { value: "aprovado", label: "Aprovado" },
+    { value: "publicado", label: "Publicado" },
+    { value: "cancelado", label: "Cancelado" },
+];
+
+export const PECA_STATUS_VALUES = PECA_STATUS_OPTIONS.map((option) => option.value);
+
+const LEGACY_PECA_STATUS_MAP = {
+    revisao: "revisao_interna",
+    aprovacao: "aguardando_aprovacao",
+    concluida: "aprovado",
+};
+
+export function normalizePecaStatus(status) {
+    if (!status)
+        return "briefing";
+    return LEGACY_PECA_STATUS_MAP[status] ?? status;
+}
+
+export function normalizePecaStatusRecord(peca) {
+    if (!peca)
+        return peca;
+    const status = normalizePecaStatus(peca.status_da_peca);
+    if (status === peca.status_da_peca)
+        return peca;
+    return { ...peca, status_da_peca: status };
+}
+
 export const pecaFormSchema = z.object({
     id: z.string().optional(),
     nome_peca: z.string().trim().min(1, "Informe o nome da peça."),
@@ -11,18 +46,8 @@ export const pecaFormSchema = z.object({
     tipo_de_peca: z
         .enum(["video_curto", "reels", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "outro"])
         .default("reels"),
-    // status da peça unificado com termos padronizados
     status_da_peca: z
-        .enum([
-            "briefing",
-            "roteiro",
-            "producao",
-            "revisao",
-            "aprovacao",
-            "concluida",
-            "publicado",
-            "cancelado",
-        ])
+        .enum(PECA_STATUS_VALUES)
         .default("briefing"),
     prazo: z.string().optional().default(""),
     ordem_da_peca: z.coerce.number().min(0, "Informe uma ordem válida.").default(0),
@@ -45,7 +70,7 @@ export function getPecaDefaultValues(peca) {
         cliente_id: peca?.cliente_id ?? "",
         canal: peca?.canal ?? "Instagram",
         tipo_de_peca: peca?.tipo_de_peca ?? "reels",
-        status_da_peca: peca?.status_da_peca ?? "briefing",
+        status_da_peca: normalizePecaStatus(peca?.status_da_peca),
         prazo: peca?.prazo ?? "",
         ordem_da_peca: Number(peca?.ordem_da_peca ?? 0),
         responsavel: peca?.responsavel ?? "",

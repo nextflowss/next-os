@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
-import { getPecaDefaultValues, pecaFormSchema } from "@/features/os/pecas/peca.schema";
+import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
@@ -131,9 +131,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
 
             <FormField label="Status" error={errors.status_da_peca?.message}>
               <select {...register("status_da_peca")} className={formControlClassName}>
-                {["briefing", "roteiro", "producao", "revisao", "aprovacao", "concluida", "publicado", "cancelado"].map((item) => (
-                  <option key={item} value={item}>
-                    {item}
+                {PECA_STATUS_OPTIONS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
                   </option>
                 ))}
               </select>

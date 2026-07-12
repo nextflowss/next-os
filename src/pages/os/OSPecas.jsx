@@ -3,21 +3,12 @@ import { ListChecks, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
+import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
 import { usePecasPageData, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
 
-// Colunas do board editorial seguindo a nomenclatura padronizada da EAP
-const COLUMNS = [
-  { key: "briefing", label: "Briefing" },
-  { key: "roteiro", label: "Roteiro" },
-  { key: "producao", label: "Produção" },
-  { key: "revisao", label: "Revisão" },
-  { key: "aprovacao", label: "Aprovação" },
-  { key: "concluida", label: "Concluída" },
-  { key: "publicado", label: "Publicado" },
-  { key: "cancelado", label: "Cancelado" },
-];
+const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
 export default function OSPecas() {
   const [search, setSearch] = useState("");
@@ -57,7 +48,8 @@ export default function OSPecas() {
   const grouped = useMemo(() => {
     const map = Object.fromEntries(COLUMNS.map((col) => [col.key, []]));
     for (const peca of filteredPecas) {
-      const key = COLUMNS.some((col) => col.key === peca.status_da_peca) ? peca.status_da_peca : "briefing";
+      const normalizedStatus = normalizePecaStatus(peca.status_da_peca);
+      const key = COLUMNS.some((col) => col.key === normalizedStatus) ? normalizedStatus : "briefing";
       map[key].push(peca);
     }
     return map;
@@ -175,7 +167,7 @@ export default function OSPecas() {
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-2">
                         {/* Botão de publicação aparece apenas para peças a partir do status Revisão */}
-                        {(["revisao", "aprovacao", "concluida", "publicado"].includes(peca.status_da_peca)) && (
+                        {(["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) && (
                           <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling}
                             className={`rounded-lg border px-2 py-1 text-xs ${
                               peca.publicado

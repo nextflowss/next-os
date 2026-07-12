@@ -14,6 +14,7 @@ import {
   UserX,
 } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
+import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -50,7 +51,7 @@ function useHojeData() {
         base44.entities.CicloMensal.list("-created_date", 500),
         base44.entities.Contrato.list("-created_date", 500),
       ]);
-      return { tarefas, pecas, financeiro, clientes, ciclos, contratos };
+      return { tarefas, pecas: pecas.map(normalizePecaStatusRecord), financeiro, clientes, ciclos, contratos };
     },
     staleTime: 60_000,
   });
@@ -69,7 +70,7 @@ export default function OSHoje() {
     const tarefasAtrasadas = tarefas.filter((t) => isOverdue(t.prazo) && !["concluida", "cancelada"].includes(t.status));
     const tarefasSemResponsavel = tarefas.filter((t) => !t.responsavel && !["concluida", "cancelada"].includes(t.status));
 
-    const pecasRevisao = pecas.filter((p) => ["revisao_interna", "revisao"].includes(p.status_da_peca));
+    const pecasRevisao = pecas.filter((p) => p.status_da_peca === "revisao_interna");
     const pecasAprovacao = pecas.filter((p) => p.status_da_peca === "aguardando_aprovacao");
 
     const cobrancasHoje = financeiro.filter((f) => isToday(f.data_vencimento) && f.status_pagamento !== "pago");
