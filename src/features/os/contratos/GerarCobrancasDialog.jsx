@@ -1,8 +1,10 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
+import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { X, CheckCircle2, AlertTriangle, DollarSign } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 function addDays(dateIso, days) {
   if (!dateIso) return "";
@@ -122,7 +124,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
 
       for (const cobranca of toCreate) {
         const { _tipo, _descricao, ...payload } = cobranca;
-        await base44.entities.Financeiro.create({ ...payload, observacoes: _descricao });
+        unwrapCommandResult(await criarRegistroFinanceiro({ ...payload, observacoes: _descricao }));
       }
 
       setCreated(toCreate.length);
