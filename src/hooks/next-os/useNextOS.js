@@ -5,6 +5,7 @@ import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
+import { alterarPublicacaoPeca, atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
@@ -148,8 +149,8 @@ export function useSavePecaMutation() {
             { id, data }
         ) => {
             if (id)
-                return entities.PecaConteudo.update(id, data);
-            return entities.PecaConteudo.create(data);
+                return unwrapCommandResult(await atualizarPeca(id, data));
+            return unwrapCommandResult(await criarPeca(data));
         },
         onSuccess: async (_, variables) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
@@ -161,7 +162,7 @@ export function useSavePecaMutation() {
 export function useDeletePecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ pecaId) => entities.PecaConteudo.delete(pecaId),
+        mutationFn: async (/** @type {string} */ pecaId) => unwrapCommandResult(await excluirPeca(pecaId)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Peça excluída com sucesso.");
@@ -175,10 +176,7 @@ export function useTogglePublishedPecaMutation() {
         mutationFn: async (/** @type {TogglePublishedPecaMutationVariables} */ peca) => {
             // quando marcar como publicado: status_da_peca vira "publicado";
             // ao desmarcar, regride para o último status oficial antes da publicação
-            return entities.PecaConteudo.update(peca.id, {
-                publicado: !peca.publicado,
-                status_da_peca: !peca.publicado ? "publicado" : "aprovado",
-            });
+            return unwrapCommandResult(await alterarPublicacaoPeca(peca.id, !peca.publicado));
         },
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.pecas()]);

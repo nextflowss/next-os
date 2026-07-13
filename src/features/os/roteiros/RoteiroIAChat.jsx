@@ -4,9 +4,11 @@ import { Bot, Download, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } f
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { base44 } from "@/api/base44Client";
+import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
 import MessageActions, { isRoteiroContent } from "./MessageActions";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -319,10 +321,7 @@ Regras obrigatórias para a reescrita:
         if (pecaId) {
           saveRoteiros(pecaId, data);
           try {
-            await base44.entities.PecaConteudo.update(pecaId, {
-              roteiros_ia: JSON.stringify(data),
-              status_roteiro: "gerado",
-            });
+            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data));
           } catch (e) {
             console.error("Erro ao salvar roteiros no backend", e);
           }
@@ -404,10 +403,7 @@ Regras obrigatórias para a reescrita:
           };
           saveRoteiros(pecaId, updatedData);
           try {
-            await base44.entities.PecaConteudo.update(pecaId, {
-              roteiros_ia: JSON.stringify(updatedData),
-              status_roteiro: "gerado",
-            });
+            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData));
           } catch (e) {
             console.error("Erro ao atualizar roteiros no backend", e);
           }
