@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
+import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
@@ -64,13 +65,13 @@ export function useSaveContratoMutation() {
             { id, data }
         ) => {
             if (id) {
-                const updated = await entities.Contrato.update(id, data);
+                const updated = unwrapCommandResult(await atualizarContrato(id, data));
                 if (updated.cliente_id)
                     await syncClientStatusById(updated.cliente_id);
                 return updated;
             }
             const codigo_contrato = data.codigo_contrato || (await getNextContractCode());
-            const created = await entities.Contrato.create({ ...data, codigo_contrato });
+            const created = unwrapCommandResult(await criarContrato({ ...data, codigo_contrato }));
             if (created.cliente_id)
                 await syncClientStatusById(created.cliente_id);
             return created;
@@ -95,7 +96,7 @@ export function useDeleteContratoMutation() {
             /** @type {DeleteContratoMutationVariables} */
             { id, clientId }
         ) => {
-            await entities.Contrato.delete(id);
+            unwrapCommandResult(await excluirContrato(id));
             if (clientId)
                 await syncClientStatusById(clientId);
             return true;
