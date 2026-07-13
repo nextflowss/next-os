@@ -13,17 +13,21 @@ function splitItems(str) {
   return str.split("\n").map((s) => s.trim()).filter(Boolean);
 }
 
+function isOneDemand(tipo) {
+  return tipo === "one-demand" || tipo === "one_demand";
+}
+
 function getAcento(tipo) {
   if (tipo === "recorrencia" || tipo === "assinatura") return "text-next-pink";
   if (tipo === "projeto") return "text-next-cyan";
-  if (tipo === "one-demand") return "text-next-purple";
+  if (isOneDemand(tipo)) return "text-next-purple";
   return "text-foreground/50";
 }
 
 function getTabKey(tipo) {
   if (tipo === "recorrencia" || tipo === "assinatura") return "recorrencia";
   if (tipo === "projeto") return "projetos";
-  if (tipo === "one-demand") return "onedemand";
+  if (isOneDemand(tipo)) return "onedemand";
   return "onedemand";
 }
 
