@@ -40,6 +40,7 @@ export const catalogoFormSchema = z.object({
     ultima_revisao: z.string().trim().optional().default(""),
     status: z.enum(["ativo", "inativo", "interno", "rascunho"]).default("ativo"),
 });
+/** @returns {import("zod").input<typeof catalogoFormSchema>} */
 export function getCatalogoDefaultValues(item) {
     return {
         id: item?.id,

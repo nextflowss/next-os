@@ -68,11 +68,12 @@ const questions = [
   required: true
 }];
 
+/** @typedef {Partial<Record<"nome" | "email" | "telefone_whatsapp" | "instagram" | "site" | "investe_em_marketing" | "faturamento_mensal", string>>} QuizAnswers */
 
 export default function Quiz() {
   const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = useState(/** @type {QuizAnswers} */ ({}));
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");

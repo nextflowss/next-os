@@ -35,6 +35,7 @@ function addDaysLocal(dateIso, days) {
     return d.toISOString().slice(0, 10);
 }
 
+/** @returns {import("zod").input<typeof contratoFormSchema>} */
 export function getContratoDefaultValues(contrato) {
     const today = new Date().toISOString().slice(0, 10);
     const duracao = Number(contrato?.duracao_minima_meses ?? 6);

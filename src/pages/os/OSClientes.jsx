@@ -147,7 +147,7 @@ export default function OSClientes() {
                           <div>
                             <p className="flex items-center gap-1 text-sm font-medium text-foreground">
                               {cliente.nome}
-                              {cliente.duplicidade_sinalizada ? <AlertTriangle className="h-3 w-3 text-yellow-400" title="Possível duplicidade"/> : null}
+                              {cliente.duplicidade_sinalizada ? <AlertTriangle {...{ className: "h-3 w-3 text-yellow-400", title: "Possível duplicidade" }}/> : null}
                             </p>
                             <p className="text-xs text-muted-foreground">{cliente.tipo_pessoa === "pj" ? cliente.nome_fantasia || "Pessoa Jurídica" : "Pessoa Física"}</p>
                           </div>

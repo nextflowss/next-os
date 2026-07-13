@@ -41,6 +41,7 @@ export const clienteFormSchema = z
         }
     }
 });
+/** @returns {import("zod").input<typeof clienteFormSchema>} */
 export function getClienteDefaultValues(cliente) {
     return {
         id: cliente?.id,

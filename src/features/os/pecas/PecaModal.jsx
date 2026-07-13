@@ -8,6 +8,9 @@ import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/fea
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
+
+/** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
+
 export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [], contratos = [], catalogo = [] }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
@@ -18,6 +21,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         resolver: zodResolver(pecaFormSchema),
         defaultValues: getPecaDefaultValues(peca),
     });
+    const watchFormValue = /** @type {import("react-hook-form").UseFormWatch<PecaFormValues>} */ (watch);
+    const setFormValue = /** @type {import("react-hook-form").UseFormSetValue<PecaFormValues>} */ (setValue);
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getPecaDefaultValues(peca));
@@ -43,6 +48,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     const isEditing = Boolean(peca?.id);
     const onSubmit = handleSubmit(async (values) => {
         // preparar payload converte orcamento para número quando informado
+        /** @type {Omit<typeof values, "orcamento"> & { orcamento?: string | number }} */
         const payload = {
             ...values,
             cliente_id: values.cliente_id || selectedCycle?.cliente_id || "",
@@ -217,7 +223,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         open={briefingModalOpen}
         onClose={() => setBriefingModalOpen(false)}
         onSave={({ briefingFormatado, prazo }) => {
-          if (briefingFormatado) setValue("comentario_cliente", briefingFormatado, { shouldDirty: true });
+          if (briefingFormatado) setFormValue("comentario_cliente", briefingFormatado, { shouldDirty: true });
           if (prazo && !watch("prazo")) setValue("prazo", prazo, { shouldDirty: true });
         }}
       />
@@ -225,7 +231,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
       <GerarConteudoIAModal
         open={iaModalOpen}
         onClose={() => setIaModalOpen(false)}
-        peca={{ ...peca, ...Object.fromEntries(Object.entries({ nome_peca: watch("nome_peca"), tema_titulo: watch("tema_titulo"), tipo_de_peca: watch("tipo_de_peca"), canal: watch("canal"), comentario_cliente: watch("comentario_cliente") }).filter(([, v]) => v)) }}
+        peca={{ ...peca, ...Object.fromEntries(Object.entries({ nome_peca: watch("nome_peca"), tema_titulo: watch("tema_titulo"), tipo_de_peca: watch("tipo_de_peca"), canal: watch("canal"), comentario_cliente: watchFormValue("comentario_cliente") }).filter(([, v]) => v)) }}
         ciclo={selectedCycle}
         cliente={selectedCliente}
         contrato={selectedContrato}
@@ -233,7 +239,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         onSave={(data) => {
           if (data.legenda_pronta) setValue("legenda_pronta", data.legenda_pronta, { shouldDirty: true });
           if (data.tema_titulo && !watch("tema_titulo")) setValue("tema_titulo", data.tema_titulo, { shouldDirty: true });
-          if (data.prompt_ia) setValue("prompt_ia", data.prompt_ia, { shouldDirty: true });
+          if (data.prompt_ia) setFormValue("prompt_ia", data.prompt_ia, { shouldDirty: true });
         }}
       />
 
