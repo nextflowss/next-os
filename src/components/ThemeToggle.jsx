@@ -7,6 +7,9 @@ const SIZES = {
   md: { pill: "p-1 gap-1",   btn: "h-8 w-8", icon: "h-3.5 w-3.5" },
 };
 
+/**
+ * @param {{ fixed?: boolean, compact?: boolean, size?: "xs" | "sm" | "md" }} props
+ */
 export default function ThemeToggle({ fixed = false, compact = false, size }) {
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme !== "light";
