@@ -1,11 +1,13 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { atualizarTarefa, concluirTarefa, criarTarefa, excluirTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -74,10 +76,10 @@ export default function OSTarefas() {
   }), [tarefas]);
 
   const toggleConcluida = async (tarefa) => {
-    await base44.entities.Tarefa.update(tarefa.id, {
-      concluida: !tarefa.concluida,
-      status: !tarefa.concluida ? "concluida" : "pendente",
-    });
+    const result = tarefa.concluida
+      ? await reabrirTarefa(tarefa.id)
+      : await concluirTarefa(tarefa.id);
+    unwrapCommandResult(result);
     if (tarefa.ciclo_mensal_id) await syncCycleMetrics(tarefa.ciclo_mensal_id);
     await load();
   };
@@ -255,8 +257,8 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
       orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
     };
     if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
-    if (form.id) await base44.entities.Tarefa.update(form.id, payload);
-    else await base44.entities.Tarefa.create(payload);
+    if (form.id) unwrapCommandResult(await atualizarTarefa(form.id, payload));
+    else unwrapCommandResult(await criarTarefa(payload));
     if (payload.ciclo_mensal_id) await syncCycleMetrics(payload.ciclo_mensal_id);
     setSaving(false);
     onSave();
@@ -266,7 +268,7 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
   const handleDelete = async () => {
     if (!form.id || !window.confirm("Excluir esta tarefa?")) return;
     const cycleId = form.ciclo_mensal_id;
-    await base44.entities.Tarefa.delete(form.id);
+    unwrapCommandResult(await excluirTarefa(form.id));
     if (cycleId) await syncCycleMetrics(cycleId);
     onSave();
     onClose();
