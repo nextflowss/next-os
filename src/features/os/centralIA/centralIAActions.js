@@ -13,7 +13,6 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 const ENTITIES = {
   Financeiro: base44.entities.Financeiro,
   Tarefa: base44.entities.Tarefa,
-  CicloMensal: base44.entities.CicloMensal,
   PecaConteudo: base44.entities.PecaConteudo,
 };
 

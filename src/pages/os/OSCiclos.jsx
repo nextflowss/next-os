@@ -2,8 +2,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
+import { atualizarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
+import { unwrapCommandResult } from "@/services/core/command-result";
 import { AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, Search, X } from "lucide-react";
 import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
 
@@ -338,7 +340,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
     setSaving(true);
     try {
       if (modal.mode === "edit") {
-        await base44.entities.CicloMensal.update(form.id, {
+        unwrapCommandResult(await atualizarCiclo(form.id, {
           nome_ciclo: form.nome_ciclo,
           cliente_id: form.cliente_id,
           contrato_id: form.contrato_id,
@@ -351,7 +353,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           pasta_drive: form.pasta_drive,
           descricao: form.descricao,
           orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
-        });
+        }));
         await syncCycleMetrics(form.id);
       } else {
         await createCycleFlowFromContract({
@@ -372,7 +374,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
 
   const handleDelete = async () => {
     if (!form.id || !window.confirm(`Excluir o ciclo "${form.nome_ciclo}"? Esta ação não pode ser desfeita.`)) return;
-    await base44.entities.CicloMensal.delete(form.id);
+    unwrapCommandResult(await excluirCiclo(form.id));
     await onSave();
     onClose();
   };
