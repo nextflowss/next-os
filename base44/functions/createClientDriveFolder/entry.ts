@@ -20,6 +20,16 @@ const SUBFOLDER_KEYS = [
   "driveArquivosFinaisFolderId",
 ];
 
+// Funções Base44 são autocontidas; este adaptador mantém a escrita service-role
+// de Cliente atrás da mesma fronteira de serviço usada pelos demais chamadores.
+function createClienteService(clienteEntity) {
+  return {
+    update(id, payload) {
+      return clienteEntity.update(id, payload);
+    },
+  };
+}
+
 async function createFolder(name, parentId, accessToken) {
   const res = await fetch("https://www.googleapis.com/drive/v3/files", {
     method: "POST",
@@ -54,6 +64,7 @@ async function shareFolder(folderId, email, accessToken) {
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
+    const clienteService = createClienteService(base44.asServiceRole.entities.Cliente);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Não autorizado" }, { status: 401 });
 
@@ -114,7 +125,7 @@ Deno.serve(async (req) => {
       driveFolderCreatedAt: new Date().toISOString(),
       ...subfolderIds,
     };
-    await base44.asServiceRole.entities.Cliente.update(clienteId, updateData);
+    await clienteService.update(clienteId, updateData);
 
     return Response.json({ ok: true, driveFolderId: clienteFolderId, driveFolderUrl: clienteFolderUrl });
   } catch (error) {

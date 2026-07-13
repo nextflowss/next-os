@@ -1,15 +1,15 @@
 // @ts-nocheck
 /**
  * Camada de execução de ações reais no banco para a Central IA.
- * Trabalho e Catalogo usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
+ * Cliente, Trabalho e Catalogo usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
  */
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
 const ENTITIES = {
-  Cliente: base44.entities.Cliente,
   Contrato: base44.entities.Contrato,
   Financeiro: base44.entities.Financeiro,
   Tarefa: base44.entities.Tarefa,
@@ -18,6 +18,7 @@ const ENTITIES = {
 };
 
 export async function executeAction(action) {
+  if (action.entity === "Cliente") return executeClienteAction(action);
   if (action.entity === "Catalogo") return executeCatalogoAction(action);
   if (action.entity === "Trabalho") return executeTrabalhoAction(action);
 
@@ -37,6 +38,30 @@ export async function executeAction(action) {
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
       await entity.delete(action.id);
+      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+    }
+    default:
+      throw new Error(`Operação desconhecida: ${action.operation}`);
+  }
+}
+
+async function executeClienteAction(action) {
+  switch (action.operation) {
+    case "create": {
+      const result = await criarCliente(action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "create", entity: action.entity, id: data.id, data };
+    }
+    case "update": {
+      if (!action.id) throw new Error("ID obrigatório para atualização.");
+      const result = await atualizarCliente(action.id, action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "update", entity: action.entity, id: action.id, data };
+    }
+    case "delete": {
+      if (!action.id) throw new Error("ID obrigatório para exclusão.");
+      const result = await excluirCliente(action.id);
+      unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
     default:

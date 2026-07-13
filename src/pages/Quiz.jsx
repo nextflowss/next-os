@@ -2,7 +2,8 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowLeft, Check } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { criarCliente } from "@/commands/clientes/cliente.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
 import NextLogo from "../components/NextLogo";
 
 const questions = [
@@ -117,7 +118,7 @@ export default function Quiz() {
       origem_detalhada: "site_next_quero_saber_mais",
       duplicidade_sinalizada: false
     };
-    await base44.entities.Cliente.create(payload);
+    unwrapCommandResult(await criarCliente(payload));
     setDone(true);
     setSubmitting(false);
   };
