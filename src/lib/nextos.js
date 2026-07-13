@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
 import { criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
@@ -145,13 +146,13 @@ export async function syncCycleMetrics(cycleId) {
   const status = deriveCycleStatus({ percentual, dueDate: cycle.prazo_do_mes });
   const saude = deriveCycleHealth({ percentual, dueDate: cycle.prazo_do_mes, status });
 
-  const updated = await base44.entities.CicloMensal.update(cycleId, {
+  const updated = unwrapCommandResult(await atualizarCiclo(cycleId, {
     total_tarefas: total,
     tarefas_concluidas: completed,
     percentual_do_ciclo: percentual,
     status_do_ciclo: status,
     saude_do_ciclo: saude,
-  });
+  }));
 
   if (cycle.cliente_id) {
     await syncClientStatusById(cycle.cliente_id);
@@ -486,16 +487,16 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
 
   let cycle = existing;
   if (existing) {
-    cycle = await base44.entities.CicloMensal.update(existing.id, cyclePayload);
+    cycle = unwrapCommandResult(await atualizarCiclo(existing.id, cyclePayload));
   } else {
-    cycle = await base44.entities.CicloMensal.create({
+    cycle = unwrapCommandResult(await criarCiclo({
       ...cyclePayload,
       status_do_ciclo: "planejamento",
       saude_do_ciclo: "bom",
       percentual_do_ciclo: 0,
       total_tarefas: 0,
       tarefas_concluidas: 0,
-    });
+    }));
   }
 
   await createTasksForCycle({ cycle, product, client, overwrite: overwriteTasks });

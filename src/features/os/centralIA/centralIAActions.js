@@ -1,10 +1,11 @@
 // @ts-nocheck
 /**
  * Camada de execução de ações reais no banco para a Central IA.
- * Cliente, Contrato, Trabalho, Catalogo e Tarefa usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
+ * Cliente, Contrato, Trabalho, Catalogo, CicloMensal e Tarefa usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
  */
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { atualizarCiclo, criarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
@@ -13,7 +14,6 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 
 const ENTITIES = {
   Financeiro: base44.entities.Financeiro,
-  CicloMensal: base44.entities.CicloMensal,
   PecaConteudo: base44.entities.PecaConteudo,
 };
 
@@ -22,6 +22,7 @@ export async function executeAction(action) {
   if (action.entity === "Contrato") return executeContratoAction(action);
   if (action.entity === "Catalogo") return executeCatalogoAction(action);
   if (action.entity === "Trabalho") return executeTrabalhoAction(action);
+  if (action.entity === "CicloMensal") return executeCicloAction(action);
   if (action.entity === "Tarefa") return executeTarefaAction(action);
 
   const entity = ENTITIES[action.entity];
@@ -135,6 +136,30 @@ async function executeTrabalhoAction(action) {
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
       const result = await excluirTrabalho(action.id);
+      unwrapCommandResult(result);
+      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+    }
+    default:
+      throw new Error(`Operação desconhecida: ${action.operation}`);
+  }
+}
+
+async function executeCicloAction(action) {
+  switch (action.operation) {
+    case "create": {
+      const result = await criarCiclo(action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "create", entity: action.entity, id: data.id, data };
+    }
+    case "update": {
+      if (!action.id) throw new Error("ID obrigatório para atualização.");
+      const result = await atualizarCiclo(action.id, action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "update", entity: action.entity, id: action.id, data };
+    }
+    case "delete": {
+      if (!action.id) throw new Error("ID obrigatório para exclusão.");
+      const result = await excluirCiclo(action.id);
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
