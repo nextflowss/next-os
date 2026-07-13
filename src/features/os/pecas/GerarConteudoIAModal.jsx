@@ -100,6 +100,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
       const prompt = buildPrompt(peca, ciclo, cliente, contrato, produto);
       const res = await base44.integrations.Core.InvokeLLM({
         prompt,
+        model: "gpt_5_5",
         response_json_schema: {
           type: "object",
           properties: Object.fromEntries(SECTIONS.map((s) => [s.key, { type: "string" }])),

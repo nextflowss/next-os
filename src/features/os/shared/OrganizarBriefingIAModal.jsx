@@ -52,6 +52,7 @@ ${rawText}
 Organize as informações nos campos abaixo. Se algum campo não foi mencionado, deixe o valor como string vazia "". Não invente informações. Seja direto e claro.
 
 Retorne APENAS o JSON, sem texto adicional.`,
+        model: "gpt_5_5",
         response_json_schema: {
           type: "object",
           properties: Object.fromEntries(FIELDS.map((f) => [f.key, { type: "string" }])),

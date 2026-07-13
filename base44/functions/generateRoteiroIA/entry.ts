@@ -1,7 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 // Modelo OpenAI utilizado. Para trocar, altere esta constante e faça redeploy.
-const OPENAI_MODEL = "gpt-4.1";
+const OPENAI_MODEL = "gpt-5.5";
 
 const AGENT_SYSTEM_PROMPT = `PROMPT MESTRE — AGENTE DE ROTEIROS IA V2
 

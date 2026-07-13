@@ -108,7 +108,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
     try {
       const res = await base44.integrations.Core.InvokeLLM({
         prompt: buildPrompt(sections, clienteMap),
-        model: "claude_sonnet_4_6",
+        model: "gpt_5_5",
       });
       setResumo(typeof res === "string" ? res : JSON.stringify(res));
       setGeradoEm(new Date());
