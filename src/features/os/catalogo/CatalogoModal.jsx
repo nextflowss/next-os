@@ -82,7 +82,7 @@ export function CatalogoModal({ open, onOpenChange, item }) {
           </FormField>
 
           <div className="flex flex-wrap gap-4">
-            {[{ field: "visivel_no_site", label: "Visível no Site" }, { field: "destaque_site", label: "Destaque no Site" }, { field: "tem_trafego", label: "Tem Tráfego" }, { field: "tem_relatorio", label: "Tem Relatório" }, { field: "tem_check_semanal", label: "Tem Check Semanal" }, { field: "inclui_consultoria", label: "Inclui Consultoria" }, { field: "inclui_story_sazonal", label: "Inclui Story Sazonal" }].map(({ field, label }) => (<label key={field} className="flex cursor-pointer items-center gap-2">
+            {(/** @type {const} */ ([{ field: "visivel_no_site", label: "Visível no Site" }, { field: "destaque_site", label: "Destaque no Site" }, { field: "tem_trafego", label: "Tem Tráfego" }, { field: "tem_relatorio", label: "Tem Relatório" }, { field: "tem_check_semanal", label: "Tem Check Semanal" }, { field: "inclui_consultoria", label: "Inclui Consultoria" }, { field: "inclui_story_sazonal", label: "Inclui Story Sazonal" }])).map(({ field, label }) => (<label key={field} className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" {...register(field)} className="h-4 w-4 accent-pink-500"/>
                 <span className="text-sm text-white/60">{label}</span>
               </label>))}

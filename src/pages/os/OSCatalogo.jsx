@@ -98,7 +98,7 @@ export default function OSCatalogo() {
                     </div>
                   </div>
 
-                  <button type="button" onClick={() => void toggleVisibility.mutateAsync(item)} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
+                  <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
                     {item.visivel_no_site ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4"/>}
                   </button>
                 </div>

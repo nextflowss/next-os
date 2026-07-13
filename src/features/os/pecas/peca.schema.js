@@ -11,7 +11,16 @@ export const PECA_STATUS_OPTIONS = [
     { value: "cancelado", label: "Cancelado" },
 ];
 
-export const PECA_STATUS_VALUES = PECA_STATUS_OPTIONS.map((option) => option.value);
+export const PECA_STATUS_VALUES = /** @type {[
+    "briefing",
+    "roteiro",
+    "producao",
+    "revisao_interna",
+    "aguardando_aprovacao",
+    "aprovado",
+    "publicado",
+    "cancelado",
+]} */ (PECA_STATUS_OPTIONS.map((option) => option.value));
 
 const LEGACY_PECA_STATUS_MAP = {
     revisao: "revisao_interna",
@@ -61,6 +70,7 @@ export const pecaFormSchema = z.object({
     orcamento: z.string().trim().optional().default(""),
     tarefa_id: z.string().trim().optional().default(""),
 });
+/** @returns {import("zod").input<typeof pecaFormSchema>} */
 export function getPecaDefaultValues(peca) {
     return {
         id: peca?.id,
