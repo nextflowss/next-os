@@ -1,16 +1,16 @@
 // @ts-nocheck
 /**
  * Camada de execução de ações reais no banco para a Central IA.
- * Cliente, Trabalho e Catalogo usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
+ * Cliente, Contrato, Trabalho e Catalogo usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
  */
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
+import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
 const ENTITIES = {
-  Contrato: base44.entities.Contrato,
   Financeiro: base44.entities.Financeiro,
   Tarefa: base44.entities.Tarefa,
   CicloMensal: base44.entities.CicloMensal,
@@ -19,6 +19,7 @@ const ENTITIES = {
 
 export async function executeAction(action) {
   if (action.entity === "Cliente") return executeClienteAction(action);
+  if (action.entity === "Contrato") return executeContratoAction(action);
   if (action.entity === "Catalogo") return executeCatalogoAction(action);
   if (action.entity === "Trabalho") return executeTrabalhoAction(action);
 
@@ -38,6 +39,30 @@ export async function executeAction(action) {
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
       await entity.delete(action.id);
+      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+    }
+    default:
+      throw new Error(`Operação desconhecida: ${action.operation}`);
+  }
+}
+
+async function executeContratoAction(action) {
+  switch (action.operation) {
+    case "create": {
+      const result = await criarContrato(action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "create", entity: action.entity, id: data.id, data };
+    }
+    case "update": {
+      if (!action.id) throw new Error("ID obrigatório para atualização.");
+      const result = await atualizarContrato(action.id, action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "update", entity: action.entity, id: action.id, data };
+    }
+    case "delete": {
+      if (!action.id) throw new Error("ID obrigatório para exclusão.");
+      const result = await excluirContrato(action.id);
+      unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
     default:
