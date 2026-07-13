@@ -1,9 +1,11 @@
 // @ts-nocheck
 /**
  * Camada de execução de ações reais no banco para a Central IA.
- * Todas as operações usam o SDK base44 diretamente.
+ * Trabalho usa comandos explícitos; as demais entidades ainda usam o SDK diretamente.
  */
 import { base44 } from "@/api/base44Client";
+import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 const ENTITIES = {
   Cliente: base44.entities.Cliente,
@@ -13,10 +15,11 @@ const ENTITIES = {
   CicloMensal: base44.entities.CicloMensal,
   PecaConteudo: base44.entities.PecaConteudo,
   Catalogo: base44.entities.Catalogo,
-  Trabalho: base44.entities.Trabalho,
 };
 
 export async function executeAction(action) {
+  if (action.entity === "Trabalho") return executeTrabalhoAction(action);
+
   const entity = ENTITIES[action.entity];
   if (!entity) throw new Error(`Entidade desconhecida: ${action.entity}`);
 
@@ -33,6 +36,30 @@ export async function executeAction(action) {
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
       await entity.delete(action.id);
+      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+    }
+    default:
+      throw new Error(`Operação desconhecida: ${action.operation}`);
+  }
+}
+
+async function executeTrabalhoAction(action) {
+  switch (action.operation) {
+    case "create": {
+      const result = await criarTrabalho(action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "create", entity: action.entity, id: data.id, data };
+    }
+    case "update": {
+      if (!action.id) throw new Error("ID obrigatório para atualização.");
+      const result = await atualizarTrabalho(action.id, action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "update", entity: action.entity, id: action.id, data };
+    }
+    case "delete": {
+      if (!action.id) throw new Error("ID obrigatório para exclusão.");
+      const result = await excluirTrabalho(action.id);
+      unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
     default:
