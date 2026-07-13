@@ -1,0 +1,27 @@
+import { base44 } from "@/api/base44Client";
+import { createBase44ServiceError } from "@/services/core/service-error";
+
+async function executeTrabalhoWrite(operation, write) {
+  try {
+    return await write();
+  } catch (error) {
+    throw createBase44ServiceError(error, {
+      entity: "Trabalho",
+      operation,
+    });
+  }
+}
+
+export const trabalhoService = {
+  create(payload) {
+    return executeTrabalhoWrite("create", () => base44.entities.Trabalho.create(payload));
+  },
+
+  update(id, payload) {
+    return executeTrabalhoWrite("update", () => base44.entities.Trabalho.update(id, payload));
+  },
+
+  delete(id) {
+    return executeTrabalhoWrite("delete", () => base44.entities.Trabalho.delete(id));
+  },
+};

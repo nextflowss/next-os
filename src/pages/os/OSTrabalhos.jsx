@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
 import { Plus, X } from "lucide-react";
 
 export default function OSTrabalhos() {
@@ -86,8 +88,10 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
   const handleSave = async () => {
     setSaving(true);
     const payload = { ...form, ordem_exibicao: Number(form.ordem_exibicao || 0) };
-    if (form.id) await base44.entities.Trabalho.update(form.id, payload);
-    else await base44.entities.Trabalho.create(payload);
+    const result = form.id
+      ? await atualizarTrabalho(form.id, payload)
+      : await criarTrabalho(payload);
+    unwrapCommandResult(result);
     setSaving(false);
     onSave();
     onClose();
@@ -95,7 +99,8 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
 
   const handleDelete = async () => {
     if (!form.id || !window.confirm("Excluir este trabalho?")) return;
-    await base44.entities.Trabalho.delete(form.id);
+    const result = await excluirTrabalho(form.id);
+    unwrapCommandResult(result);
     onSave();
     onClose();
   };
