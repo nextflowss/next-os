@@ -2,9 +2,11 @@ import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
+import { unwrapCommandResult } from "@/services/core/command-result";
 const entities = base44.entities;
 
 /** @typedef {Record<string, unknown>} EntityPayload */
@@ -190,9 +192,10 @@ export function useSaveCatalogoMutation() {
             /** @type {SaveMutationVariables} */
             { id, data }
         ) => {
-            if (id)
-                return entities.Catalogo.update(id, data);
-            return entities.Catalogo.create(data);
+            const result = id
+                ? await atualizarProdutoOferta(id, data)
+                : await criarProdutoOferta(data);
+            return unwrapCommandResult(result);
         },
         onSuccess: async (_, variables) => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
@@ -215,7 +218,7 @@ export function useSeedCatalogoMutation() {
 export function useDeleteCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ catalogoId) => entities.Catalogo.delete(catalogoId),
+        mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await excluirProdutoOferta(catalogoId)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
             toast.success("Produto excluído com sucesso.");
@@ -226,7 +229,7 @@ export function useDeleteCatalogoMutation() {
 export function useToggleCatalogoVisibilityMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {ToggleCatalogoVisibilityMutationVariables} */ item) => entities.Catalogo.update(item.id, { visivel_no_site: !item.visivel_no_site }),
+        mutationFn: async (/** @type {ToggleCatalogoVisibilityMutationVariables} */ item) => unwrapCommandResult(await atualizarProdutoOferta(item.id, { visivel_no_site: !item.visivel_no_site })),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
             toast.success("Visibilidade atualizada.");
