@@ -1,5 +1,25 @@
+/// <reference types="vite/client" />
+
 const isNode = typeof window === 'undefined';
-const windowObj = isNode ? { localStorage: new Map() } : window;
+
+/** @returns {Pick<Storage, "getItem" | "setItem" | "removeItem">} */
+const createMemoryStorage = () => {
+	/** @type {Map<string, string>} */
+	const values = new Map();
+	return {
+		getItem(key) {
+			return values.get(key) ?? null;
+		},
+		setItem(key, value) {
+			values.set(key, value);
+		},
+		removeItem(key) {
+			values.delete(key);
+		},
+	};
+};
+
+const windowObj = isNode ? { localStorage: createMemoryStorage() } : window;
 const storage = windowObj.localStorage;
 
 const toSnakeCase = (str) => {
