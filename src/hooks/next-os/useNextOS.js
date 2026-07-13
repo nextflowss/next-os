@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
@@ -244,9 +245,10 @@ export function useSaveClienteMutation() {
             /** @type {SaveMutationVariables} */
             { id, data }
         ) => {
-            if (id)
-                return entities.Cliente.update(id, data);
-            return entities.Cliente.create(data);
+            const result = id
+                ? await atualizarCliente(id, data)
+                : await criarCliente(data);
+            return unwrapCommandResult(result);
         },
         onSuccess: async (_, variables) => {
             await invalidate(queryClient, [nextOsKeys.clientes()]);
@@ -258,7 +260,7 @@ export function useSaveClienteMutation() {
 export function useDeleteClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ clienteId) => entities.Cliente.delete(clienteId),
+        mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await excluirCliente(clienteId)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
             toast.success("Cliente excluído com sucesso.");

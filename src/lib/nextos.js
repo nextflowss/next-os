@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { atualizarCliente } from "@/commands/clientes/cliente.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -125,7 +126,7 @@ export async function syncClientStatusById(clientId) {
   const relatedContracts = contracts.filter((item) => item.cliente_id === clientId);
   const inferredStatus = inferClientStatusFromContracts(relatedContracts);
   if (client.status === inferredStatus) return client;
-  return base44.entities.Cliente.update(clientId, { status: inferredStatus });
+  return unwrapCommandResult(await atualizarCliente(clientId, { status: inferredStatus }));
 }
 
 export async function syncCycleMetrics(cycleId) {
