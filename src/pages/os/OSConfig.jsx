@@ -116,7 +116,7 @@ export default function OSConfig() {
 
         {openaiConfigured === true && (
           <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
-            ✓ Chave configurada com segurança nos Secrets do Base44. A chave nunca é exposta no navegador. Modelo ativo: <strong>{"gpt-4o-mini"}</strong>.
+            ✓ Chave configurada com segurança nos Secrets do Base44. A chave nunca é exposta no navegador. Modelo ativo: <strong>{"gpt-4.1"}</strong>.
           </div>
         )}
 
