@@ -3,7 +3,23 @@ import { base44 } from '@/api/base44Client';
 import { appParams } from '@/lib/app-params';
 import { createAxiosClient } from '@base44/sdk/dist/utils/axios-client';
 
-const AuthContext = createContext();
+/** @typedef {Awaited<ReturnType<typeof base44.auth.me>>} AuthUser */
+/**
+ * @typedef {Object} AuthContextValue
+ * @property {AuthUser | null} user
+ * @property {boolean} isAuthenticated
+ * @property {boolean} isLoadingAuth
+ * @property {boolean} isLoadingPublicSettings
+ * @property {{ type: string, message: string } | null} authError
+ * @property {unknown} appPublicSettings
+ * @property {(shouldRedirect?: boolean) => void} logout
+ * @property {() => void} navigateToLogin
+ * @property {() => Promise<void>} checkAppState
+ */
+
+const AuthContext = createContext(
+  /** @type {AuthContextValue | undefined} */ (undefined)
+);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);

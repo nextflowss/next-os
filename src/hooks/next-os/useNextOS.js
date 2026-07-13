@@ -6,6 +6,15 @@ import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 const entities = base44.entities;
+
+/** @typedef {Record<string, unknown>} EntityPayload */
+/** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
+/** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
+/** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean }} OpenContractCycleMutationVariables */
+/** @typedef {{ id: string, publicado?: boolean }} TogglePublishedPecaMutationVariables */
+/** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
+
 function getErrorMessage(error) {
     if (error instanceof Error)
         return error.message;
@@ -47,7 +56,10 @@ export function useTrabalhos() {
 export function useSaveContratoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, data }) => {
+        mutationFn: async (
+            /** @type {SaveContratoMutationVariables} */
+            { id, data }
+        ) => {
             if (id) {
                 const updated = await entities.Contrato.update(id, data);
                 if (updated.cliente_id)
@@ -76,7 +88,10 @@ export function useSaveContratoMutation() {
 export function useDeleteContratoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, clientId }) => {
+        mutationFn: async (
+            /** @type {DeleteContratoMutationVariables} */
+            { id, clientId }
+        ) => {
             await entities.Contrato.delete(id);
             if (clientId)
                 await syncClientStatusById(clientId);
@@ -98,7 +113,10 @@ export function useDeleteContratoMutation() {
 export function useOpenContractCycleMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, }) => createCycleFlowFromContract({
+        mutationFn: async (
+            /** @type {OpenContractCycleMutationVariables} */
+            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, }
+        ) => createCycleFlowFromContract({
             contractId,
             monthRef,
             dueDate: dueDate ?? getLastDayOfMonth(monthRef),
@@ -121,7 +139,10 @@ export function useOpenContractCycleMutation() {
 export function useSavePecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, data }) => {
+        mutationFn: async (
+            /** @type {SaveMutationVariables} */
+            { id, data }
+        ) => {
             if (id)
                 return entities.PecaConteudo.update(id, data);
             return entities.PecaConteudo.create(data);
@@ -136,7 +157,7 @@ export function useSavePecaMutation() {
 export function useDeletePecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (pecaId) => entities.PecaConteudo.delete(pecaId),
+        mutationFn: async (/** @type {string} */ pecaId) => entities.PecaConteudo.delete(pecaId),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Peça excluída com sucesso.");
@@ -147,7 +168,7 @@ export function useDeletePecaMutation() {
 export function useTogglePublishedPecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (peca) => {
+        mutationFn: async (/** @type {TogglePublishedPecaMutationVariables} */ peca) => {
             // quando marcar como publicado: status_da_peca vira "publicado";
             // ao desmarcar, regride para o último status oficial antes da publicação
             return entities.PecaConteudo.update(peca.id, {
@@ -165,7 +186,10 @@ export function useTogglePublishedPecaMutation() {
 export function useSaveCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, data }) => {
+        mutationFn: async (
+            /** @type {SaveMutationVariables} */
+            { id, data }
+        ) => {
             if (id)
                 return entities.Catalogo.update(id, data);
             return entities.Catalogo.create(data);
@@ -191,7 +215,7 @@ export function useSeedCatalogoMutation() {
 export function useDeleteCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (catalogoId) => entities.Catalogo.delete(catalogoId),
+        mutationFn: async (/** @type {string} */ catalogoId) => entities.Catalogo.delete(catalogoId),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
             toast.success("Produto excluído com sucesso.");
@@ -202,7 +226,7 @@ export function useDeleteCatalogoMutation() {
 export function useToggleCatalogoVisibilityMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (item) => entities.Catalogo.update(item.id, { visivel_no_site: !item.visivel_no_site }),
+        mutationFn: async (/** @type {ToggleCatalogoVisibilityMutationVariables} */ item) => entities.Catalogo.update(item.id, { visivel_no_site: !item.visivel_no_site }),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
             toast.success("Visibilidade atualizada.");
@@ -213,7 +237,10 @@ export function useToggleCatalogoVisibilityMutation() {
 export function useSaveClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, data }) => {
+        mutationFn: async (
+            /** @type {SaveMutationVariables} */
+            { id, data }
+        ) => {
             if (id)
                 return entities.Cliente.update(id, data);
             return entities.Cliente.create(data);
@@ -228,7 +255,7 @@ export function useSaveClienteMutation() {
 export function useDeleteClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (clienteId) => entities.Cliente.delete(clienteId),
+        mutationFn: async (/** @type {string} */ clienteId) => entities.Cliente.delete(clienteId),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
             toast.success("Cliente excluído com sucesso.");
