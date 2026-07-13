@@ -1,7 +1,9 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
+import { criarPeca } from "@/commands/producao/peca.commands";
 import { X, Layers, CheckCircle2, AlertTriangle, Film, Image, BookImage, Star, Megaphone } from "lucide-react";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 function buildPecasPreview(produto) {
   if (!produto) return [];
@@ -71,7 +73,7 @@ export function GerarPecasDialog({ ciclo, contrato, produto, cliente, onClose, o
 
       for (let i = 0; i < toCreate.length; i++) {
         const peca = toCreate[i];
-        await base44.entities.PecaConteudo.create({
+        unwrapCommandResult(await criarPeca({
           nome_peca: peca.nome_peca,
           tipo_de_peca: peca.tipo_de_peca,
           status_da_peca: "briefing",
@@ -83,7 +85,7 @@ export function GerarPecasDialog({ ciclo, contrato, produto, cliente, onClose, o
           responsavel: cliente?.responsavel_interno || "",
           publicado: false,
           ordem_da_peca: i + 1 + skippedCount,
-        });
+        }));
       }
 
       setCreated(toCreate.length);

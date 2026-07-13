@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
+import { criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -376,7 +377,9 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
 
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
-    await Promise.allSettled(existing.map((piece) => base44.entities.PecaConteudo.delete(piece.id)));
+    await Promise.allSettled(existing.map(async (piece) => {
+      unwrapCommandResult(await excluirPeca(piece.id));
+    }));
   }
 
   const slug = product?.slug || "";
@@ -411,45 +414,45 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
 
   // Peça principal de vídeos
   if (qtdVideos > 0) {
-    const piece = await base44.entities.PecaConteudo.create({
+    const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
       nome_peca: `Criar ${qtdVideos} vídeos`,
       ordem_da_peca: ordem++,
       tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
-    });
+    }));
     pieces.push(piece);
   }
 
   // Story sazonal (sem quantidade de vídeo)
   if (gerarStory) {
-    const piece = await base44.entities.PecaConteudo.create({
+    const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
       nome_peca: "Criar story sazonal",
       ordem_da_peca: ordem++,
       tipo_de_peca: "stories",
-    });
+    }));
     pieces.push(piece);
   }
 
   // Elaborar consultoria (apenas para planos com tráfego pago)
   if (gerarConsultoria) {
-    const piece = await base44.entities.PecaConteudo.create({
+    const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
       nome_peca: "Elaborar consultoria",
       ordem_da_peca: ordem++,
       tipo_de_peca: "outro",
-    });
+    }));
     pieces.push(piece);
   }
 
   // Fallback: se nenhuma peça foi gerada
   if (pieces.length === 0) {
-    const piece = await base44.entities.PecaConteudo.create({
+    const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
       nome_peca: "Criar conteúdo do mês",
       ordem_da_peca: 1,
       tipo_de_peca: "outro",
-    });
+    }));
     pieces.push(piece);
   }
 
