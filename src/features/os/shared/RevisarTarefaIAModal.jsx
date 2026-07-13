@@ -33,6 +33,7 @@ DADOS DA TAREFA:
 Analise com base nos critérios: cliente, objetivo, descrição clara, prazo, responsável, formato da entrega, referência, CTA (quando for conteúdo), material necessário, prioridade e status correto.
 
 Retorne APENAS o JSON com esta estrutura exata:`,
+        model: "gpt_5_5",
         response_json_schema: {
           type: "object",
           properties: {

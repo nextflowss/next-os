@@ -321,7 +321,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
       const response = await base44.integrations.Core.InvokeLLM({
         prompt,
-        model: "claude_sonnet_4_6",
+        model: "gpt_5_5",
       });
       const responseText = typeof response === "string" ? response : JSON.stringify(response);
       const aiMsg = { id: Date.now() + 1, role: "assistant", content: responseText, ts: new Date() };

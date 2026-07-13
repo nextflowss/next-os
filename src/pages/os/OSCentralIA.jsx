@@ -245,7 +245,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
       const response = await base44.integrations.Core.InvokeLLM({
         prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${historyLines}\n\nAssistente:`,
-        model: "claude_sonnet_4_6",
+        model: "gpt_5_5",
       });
 
       const rawText = typeof response === "string" ? response : JSON.stringify(response);
