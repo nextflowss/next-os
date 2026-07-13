@@ -1,7 +1,9 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro, marcarRegistroFinanceiroComoPago } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
+import { unwrapCommandResult } from "@/services/core/command-result";
 import { CheckCircle2, Plus, RefreshCw, X } from "lucide-react";
 
 const STATUS_C = {
@@ -113,12 +115,7 @@ export default function OSFinanceiro() {
     const clienteNome = getCliente(item.cliente_id)?.nome || "este cliente";
     if (!window.confirm(`Confirmar recebimento de ${formatCurrencyBRL(item.total_previsto)} de ${clienteNome}?`)) return;
     const today = new Date().toISOString().slice(0, 10);
-    await base44.entities.Financeiro.update(item.id, {
-      status_pagamento: "pago",
-      saude_financeira: "em_dia",
-      data_pagamento: today,
-      dias_para_vencer: 0,
-    });
+    unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, today));
     await load();
   };
 
@@ -246,8 +243,8 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
       total_previsto: Number(form.valor_mensal || 0) + Number(form.verba_anuncio || 0),
     };
     let result;
-    if (form.id) result = await base44.entities.Financeiro.update(form.id, payload);
-    else result = await base44.entities.Financeiro.create(payload);
+    if (form.id) result = unwrapCommandResult(await atualizarRegistroFinanceiro(form.id, payload));
+    else result = unwrapCommandResult(await criarRegistroFinanceiro(payload));
     if (result?.id) await syncFinancialRecord(result.id);
     setSaving(false);
     onSave();
@@ -256,7 +253,7 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
 
   const handleDelete = async () => {
     if (!form.id || !window.confirm("Excluir este registro?")) return;
-    await base44.entities.Financeiro.delete(form.id);
+    unwrapCommandResult(await excluirRegistroFinanceiro(form.id));
     onSave();
     onClose();
   };

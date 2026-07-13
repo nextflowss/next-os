@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
+import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
 import { criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
@@ -267,12 +268,12 @@ export async function syncFinancialRecord(recordId) {
         ? "atrasado"
         : record.status_pagamento || "pendente";
   const saude = deriveFinancialHealth({ status, daysToDue });
-  return base44.entities.Financeiro.update(recordId, {
+  return unwrapCommandResult(await atualizarRegistroFinanceiro(recordId, {
     dias_para_vencer: daysToDue,
     status_pagamento: status,
     saude_financeira: saude,
     total_previsto: Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0),
-  });
+  }));
 }
 
 // ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
@@ -288,9 +289,9 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   for (let i = 0; i < installments.length; i++) {
     let record;
     if (existing[i]) {
-      record = await base44.entities.Financeiro.update(existing[i].id, installments[i]);
+      record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing[i].id, installments[i]));
     } else {
-      record = await base44.entities.Financeiro.create(installments[i]);
+      record = unwrapCommandResult(await criarRegistroFinanceiro(installments[i]));
     }
     await syncFinancialRecord(record.id);
   }
@@ -298,7 +299,9 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   // Remove excedentes se houver
   if (existing.length > installments.length) {
     const extras = existing.slice(installments.length);
-    await Promise.allSettled(extras.map((r) => base44.entities.Financeiro.delete(r.id)));
+    await Promise.allSettled(extras.map(async (r) => {
+      unwrapCommandResult(await excluirRegistroFinanceiro(r.id));
+    }));
   }
 }
 
@@ -317,9 +320,9 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
     const existing = existingForCycle[i]; // match por posição para não duplicar
     let record;
     if (existing) {
-      record = await base44.entities.Financeiro.update(existing.id, payload);
+      record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing.id, payload));
     } else {
-      record = await base44.entities.Financeiro.create(payload);
+      record = unwrapCommandResult(await criarRegistroFinanceiro(payload));
     }
     await syncFinancialRecord(record.id);
     results.push(record);
@@ -328,7 +331,9 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
   // Se havia mais registros antigos do que as novas parcelas, remover os excedentes
   if (existingForCycle.length > installments.length) {
     const extras = existingForCycle.slice(installments.length);
-    await Promise.allSettled(extras.map((r) => base44.entities.Financeiro.delete(r.id)));
+    await Promise.allSettled(extras.map(async (r) => {
+      unwrapCommandResult(await excluirRegistroFinanceiro(r.id));
+    }));
   }
 
   return results;

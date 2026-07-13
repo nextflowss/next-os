@@ -1,21 +1,18 @@
 // @ts-nocheck
 /**
  * Camada de execução de ações reais no banco para a Central IA.
- * Cliente, Contrato, Trabalho, Catalogo, CicloMensal, Tarefa e PecaConteudo usam comandos explícitos; as demais entidades ainda usam o SDK diretamente.
+ * Todas as entidades de negócio habilitadas usam comandos explícitos.
  */
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
+import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
 import { atualizarTarefa, criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
-
-const ENTITIES = {
-  Financeiro: base44.entities.Financeiro,
-};
 
 export async function executeAction(action) {
   if (action.entity === "Cliente") return executeClienteAction(action);
@@ -25,28 +22,9 @@ export async function executeAction(action) {
   if (action.entity === "CicloMensal") return executeCicloAction(action);
   if (action.entity === "Tarefa") return executeTarefaAction(action);
   if (action.entity === "PecaConteudo") return executePecaAction(action);
+  if (action.entity === "Financeiro") return executeFinanceiroAction(action);
 
-  const entity = ENTITIES[action.entity];
-  if (!entity) throw new Error(`Entidade desconhecida: ${action.entity}`);
-
-  switch (action.operation) {
-    case "create": {
-      const result = await entity.create(action.data);
-      return { success: true, operation: "create", entity: action.entity, id: result.id, data: result };
-    }
-    case "update": {
-      if (!action.id) throw new Error("ID obrigatório para atualização.");
-      const result = await entity.update(action.id, action.data);
-      return { success: true, operation: "update", entity: action.entity, id: action.id, data: result };
-    }
-    case "delete": {
-      if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      await entity.delete(action.id);
-      return { success: true, operation: "delete", entity: action.entity, id: action.id };
-    }
-    default:
-      throw new Error(`Operação desconhecida: ${action.operation}`);
-  }
+  throw new Error(`Entidade desconhecida: ${action.entity}`);
 }
 
 async function executeContratoAction(action) {
@@ -209,6 +187,30 @@ async function executePecaAction(action) {
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
       const result = await excluirPeca(action.id);
+      unwrapCommandResult(result);
+      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+    }
+    default:
+      throw new Error(`Operação desconhecida: ${action.operation}`);
+  }
+}
+
+async function executeFinanceiroAction(action) {
+  switch (action.operation) {
+    case "create": {
+      const result = await criarRegistroFinanceiro(action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "create", entity: action.entity, id: data.id, data };
+    }
+    case "update": {
+      if (!action.id) throw new Error("ID obrigatório para atualização.");
+      const result = await atualizarRegistroFinanceiro(action.id, action.data);
+      const data = unwrapCommandResult(result);
+      return { success: true, operation: "update", entity: action.entity, id: action.id, data };
+    }
+    case "delete": {
+      if (!action.id) throw new Error("ID obrigatório para exclusão.");
+      const result = await excluirRegistroFinanceiro(action.id);
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
