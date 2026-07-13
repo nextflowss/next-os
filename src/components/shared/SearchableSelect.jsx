@@ -5,6 +5,27 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
+/**
+ * @typedef {Object} SearchableSelectOption
+ * @property {string} value
+ * @property {string} label
+ * @property {string} [description]
+ * @property {string[]} [keywords]
+ */
+
+/**
+ * @typedef {Object} SearchableSelectProps
+ * @property {string} value
+ * @property {(value: string) => void} onChange
+ * @property {SearchableSelectOption[]} options
+ * @property {string} [placeholder]
+ * @property {string} [searchPlaceholder]
+ * @property {string} [emptyText]
+ * @property {boolean} [disabled]
+ * @property {string} [className]
+ */
+
+/** @param {SearchableSelectProps} props */
 export function SearchableSelect({
   value,
   onChange,
