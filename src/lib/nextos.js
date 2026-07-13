@@ -2,6 +2,7 @@
 import { base44 } from "@/api/base44Client";
 import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
+import { criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -341,14 +342,16 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
   }
 
   if (existing.length > 0 && overwrite) {
-    await Promise.allSettled(existing.map((task) => base44.entities.Tarefa.delete(task.id)));
+    await Promise.allSettled(existing.map(async (task) => {
+      unwrapCommandResult(await excluirTarefa(task.id));
+    }));
   }
 
   const templates = normalizeTaskTemplates(product?.qtd_videos || 4);
   const tasks = [];
 
   for (const template of templates) {
-    const task = await base44.entities.Tarefa.create({
+    const task = unwrapCommandResult(await criarTarefa({
       titulo: template.titulo,
       ciclo_mensal_id: cycle.id,
       cliente_id: cycle.cliente_id,
@@ -361,7 +364,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
       status: "pendente",
       tipo: template.tipo,
       checklist: "",
-    });
+    }));
     tasks.push(task);
   }
 

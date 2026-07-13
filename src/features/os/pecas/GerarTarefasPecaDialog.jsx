@@ -1,7 +1,9 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
+import { criarTarefa } from "@/commands/producao/tarefa.commands";
 import { X, CheckCircle2, AlertTriangle, ListChecks } from "lucide-react";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 const TEMPLATES = {
   video: [
@@ -62,7 +64,7 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, onClose, onSucces
 
       for (let i = 0; i < toCreate.length; i++) {
         const tmpl = toCreate[i];
-        await base44.entities.Tarefa.create({
+        unwrapCommandResult(await criarTarefa({
           titulo: tmpl.titulo,
           tipo: tmpl.tipo,
           ciclo_mensal_id: peca.ciclo_mensal_id || "",
@@ -74,7 +76,7 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, onClose, onSucces
           prioridade: "normal",
           concluida: false,
           ordem: i + 1 + skippedCount,
-        });
+        }));
       }
 
       setCreated(toCreate.length);
