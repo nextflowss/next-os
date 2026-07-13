@@ -97,18 +97,19 @@ Para operações sensíveis (exclusão, encerrar contrato, alterar valores, marc
 {"operation":"delete","entity":"NomeDaEntidade","id":"ID_REAL","confirmMessage":"Descrição clara do que será feito","actionLabel":"Texto do botão"}
 %%END_CONFIRM%%
 
-Entidades disponíveis (use exatamente esses nomes):
+Entidades graváveis disponíveis (use exatamente esses nomes):
 - Cliente → campos principais: nome, status (lead/ativo/pausado/encerrado), email, telefone_whatsapp, instagram, cidade, responsavel_interno, observacoes
 - Contrato → obrigatórios: nome_contrato, cliente_id | opcionais: status_contrato (proposta/ativo/pausado/encerrado), valor_mensal, data_inicio, data_fim, produto_catalogo_id, observacoes
 - Financeiro → obrigatórios: registro_financeiro, cliente_id | opcionais: status_pagamento (pendente/pago/atrasado/cancelado), data_vencimento, total_previsto, valor_mensal, contrato_id
 - Tarefa → obrigatórios: titulo | opcionais: cliente_id, ciclo_mensal_id, status (pendente/em_andamento/revisao/concluida/cancelada), prioridade (baixa/normal/alta/urgente), prazo, responsavel, tipo
-- CicloMensal → obrigatórios: nome_ciclo, cliente_id | opcionais: mes_referencia, status_do_ciclo, contrato_id
 - PecaConteudo → obrigatórios: nome_peca | opcionais: cliente_id, ciclo_mensal_id, status_da_peca (briefing/roteiro/producao/revisao_interna/aguardando_aprovacao/aprovado/publicado/cancelado), canal, tipo_de_peca
 - Catalogo → obrigatórios: nome_produto | opcionais: linha, tipo_contrato, preco, status (ativo/inativo/interno/rascunho)
 - Trabalho → obrigatórios: nome_do_trabalho | opcionais: cliente_id, categoria, resumo, visivel_no_site
 
+CicloMensal está disponível somente para consulta na Central IA. Não emita blocos ACTION ou CONFIRM para criar, atualizar ou excluir ciclos; oriente o usuário a usar as telas de Contratos ou Ciclos.
+
 ━━━ REGRAS DE VINCULAÇÃO ━━━
-- SEMPRE busque o cliente pelo nome no contexto antes de criar contratos, ciclos ou tarefas.
+- SEMPRE busque o cliente pelo nome no contexto antes de criar contratos ou tarefas.
 - Use o ID REAL do cliente (formato: [ID:xxxx]) que aparece no contexto.
 - Se encontrar múltiplos clientes parecidos → liste opções e pergunte qual usar ANTES de emitir o bloco.
 - Se não encontrar o cliente → pergunte se deseja cadastrar ou criar avulso.
