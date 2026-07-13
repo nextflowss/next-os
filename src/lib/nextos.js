@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { base44 } from "@/api/base44Client";
+import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
@@ -511,11 +513,11 @@ export async function seedCatalogDefaults() {
     const key = item.slug || item.nome_produto;
     if (REMOVED_CATALOG_SLUGS.includes(key)) {
       try {
-        await base44.entities.Catalogo.delete(item.id);
+        unwrapCommandResult(await excluirProdutoOferta(item.id));
         removed.push(item);
       } catch (error) {
         console.warn("Não foi possível excluir item antigo do catálogo", item, error);
-        await base44.entities.Catalogo.update(item.id, { status: "inativo", visivel_no_site: false });
+        unwrapCommandResult(await atualizarProdutoOferta(item.id, { status: "inativo", visivel_no_site: false }));
       }
     }
   }
@@ -533,9 +535,9 @@ export async function seedCatalogDefaults() {
       refreshedItems.find((current) => current.nome_produto === item.nome_produto);
 
     if (existing) {
-      updated.push(await base44.entities.Catalogo.update(existing.id, item));
+      updated.push(unwrapCommandResult(await atualizarProdutoOferta(existing.id, item)));
     } else {
-      created.push(await base44.entities.Catalogo.create(item));
+      created.push(unwrapCommandResult(await criarProdutoOferta(item)));
     }
   }
 
