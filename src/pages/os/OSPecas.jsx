@@ -7,6 +7,7 @@ import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/pe
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
 import { usePecasPageData, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
+import { MetricGrid } from "@/components/os/MetricGrid";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
@@ -93,18 +94,12 @@ export default function OSPecas() {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total de peças", value: stats.total },
           { label: "Publicadas", value: stats.publicadas },
           { label: "Aguardando aprovação", value: stats.aprovacao },
-        ].map((card) => (
-          <div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
-          </div>
-        ))}
-      </div>
+          { label: "Em produÃ§Ã£o", value: stats.producao },
+        ]} />
 
       {/* Filters */}
       <div className="mb-5 flex flex-col gap-3 xl:flex-row">

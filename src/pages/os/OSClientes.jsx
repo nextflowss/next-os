@@ -5,6 +5,7 @@ import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageSt
 import { ClienteModal } from "@/features/os/clientes/ClienteModal";
 import { useClientesPageData } from "@/hooks/next-os/useNextOS";
 import { CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
+import { MetricGrid } from "@/components/os/MetricGrid";
 const STATUS_COLORS = {
     lead: "bg-next-pink/10 text-next-pink border-next-pink/20",
     ativo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -77,18 +78,14 @@ export default function OSClientes() {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-5">
-        {[
+      <MetricGrid className="sm:grid-cols-3" items={[
             { label: "Total", value: stats.total },
             { label: "Leads", value: stats.leads },
             { label: "Ativos", value: stats.ativos },
             { label: "Pausados", value: stats.pausados },
             { label: "Encerrados", value: stats.encerrados },
-        ].map((card) => (<div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
-          </div>))}
-      </div>
+            { label: "Com contratos", value: stats.comContratos },
+        ]} />
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
         <div className="relative flex-1">

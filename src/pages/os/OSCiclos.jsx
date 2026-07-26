@@ -8,6 +8,7 @@ import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, get
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, Search, X } from "lucide-react";
 import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
+import { MetricGrid } from "@/components/os/MetricGrid";
 
 const SAUDE_COLORS = {
   otimo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -126,19 +127,12 @@ export default function OSCiclos() {
       </div>
 
       {/* Stats */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Ativos", value: stats.ativos, color: "text-foreground" },
           { label: "Em atenção / risco", value: stats.risco, color: "text-yellow-400" },
           { label: "Com prazo vencido", value: stats.atrasados, color: "text-red-400" },
           { label: "Concluídos", value: stats.concluidos, color: "text-green-400" },
-        ].map((card) => (
-          <div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className={`text-2xl font-black ${card.color}`}>{card.value}</p>
-          </div>
-        ))}
-      </div>
+        ]} />
 
       {/* Filters */}
       <div className="mb-5 flex flex-col gap-3 xl:flex-row">
