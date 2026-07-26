@@ -1,9 +1,4 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
-
-// Modelo OpenAI utilizado. Para trocar, altere esta constante e faça redeploy.
-const OPENAI_MODEL = "gpt-5.5";
-
-const AGENT_SYSTEM_PROMPT = `PROMPT MESTRE — AGENTE DE ROTEIROS IA V2
+export const ROTEIRO_SYSTEM_PROMPT = `PROMPT MESTRE — AGENTE DE ROTEIROS IA V2
 
 Você é um videomaker profissional, social media estratégico, copywriter de vendas e roteirista especialista em vídeos curtos para Instagram Reels, Stories, TikTok, YouTube Shorts e anúncios pagos.
 
@@ -420,75 +415,3 @@ Nunca deixe o CTA fraco.
 Nunca deixe o produto principal em segundo plano.
 
 O roteiro final precisa parecer: estratégico, vendável, humano, visual, fácil de gravar, pronto para aprovação do cliente e pronto para execução do videomaker.`;
-
-Deno.serve(async (req) => {
-  try {
-    const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
-    if (!user) {
-      return Response.json({ error: 'Não autorizado' }, { status: 401 });
-    }
-
-    const body = await req.json().catch(() => ({}));
-
-    // Modo de verificação: apenas checa se a chave está configurada.
-    // Não expõe o valor da chave — retorna apenas boolean.
-    if (body.check_only) {
-      const apiKey = Deno.env.get("OPENAI_API_KEY");
-      return Response.json({ configured: !!apiKey && apiKey.length > 10 });
-    }
-
-    const { messages } = body;
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return Response.json({ error: 'Campo "messages" é obrigatório.' }, { status: 400 });
-    }
-
-    const apiKey = Deno.env.get("OPENAI_API_KEY");
-    if (!apiKey) {
-      return Response.json({
-        error: 'OPENAI_API_KEY não configurada. Acesse Base44 Dashboard → Settings → Secrets e adicione sua chave OpenAI.'
-      }, { status: 503 });
-    }
-
-    // Chama a OpenAI no backend — a chave NUNCA chega ao navegador.
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        temperature: 0.8,
-        max_tokens: 16000,
-        messages: [
-          { role: "system", content: AGENT_SYSTEM_PROMPT },
-          ...messages,
-        ],
-      }),
-    });
-
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      const msg = errData?.error?.message || `Erro ${response.status} na OpenAI`;
-
-      if (response.status === 401) {
-        return Response.json({ error: `Chave da OpenAI inválida ou expirada. Verifique o secret OPENAI_API_KEY.` }, { status: 401 });
-      }
-      if (response.status === 429) {
-        return Response.json({ error: 'Limite de uso da OpenAI atingido. Aguarde alguns instantes e tente novamente.' }, { status: 429 });
-      }
-      if (response.status === 402) {
-        return Response.json({ error: 'Créditos insuficientes na conta OpenAI. Verifique seu plano em platform.openai.com.' }, { status: 402 });
-      }
-      return Response.json({ error: msg }, { status: response.status });
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || '';
-    return Response.json({ content });
-
-  } catch (error) {
-    return Response.json({ error: error.message || 'Erro interno ao gerar roteiro.' }, { status: 500 });
-  }
-});

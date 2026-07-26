@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import {
   Bot, ChevronRight, Clock, Copy, Download, FileText,
   Loader2, Menu, Send, User, X,
@@ -324,10 +325,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         .join("\n\n");
       const prompt = `${buildPropostaPrompt(ctx, searchCtxRef.current.text)}\n\n=== CONVERSA ATUAL ===\n${history}\n\nAssistente:`;
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt,
-        model: "gpt_5_5",
-      });
+      const response = await invokeNextosAI("propostas-ia", { prompt });
       const responseText = typeof response === "string" ? response : JSON.stringify(response);
       const aiMsg = { id: Date.now() + 1, role: "assistant", content: responseText, ts: new Date() };
       const aiOrder = userOrder + 1;

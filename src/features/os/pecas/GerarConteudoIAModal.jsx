@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import { X, Sparkles, Save, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 
 const SECTIONS = [
@@ -98,14 +98,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
     setStep("loading");
     try {
       const prompt = buildPrompt(peca, ciclo, cliente, contrato, produto);
-      const res = await base44.integrations.Core.InvokeLLM({
-        prompt,
-        model: "gpt_5_5",
-        response_json_schema: {
-          type: "object",
-          properties: Object.fromEntries(SECTIONS.map((s) => [s.key, { type: "string" }])),
-        },
-      });
+      const res = await invokeNextosAI("gerar-conteudo-peca", { prompt });
       setResult(res);
       setEdited({ ...res });
       setStep("done");

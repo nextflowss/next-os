@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Download, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
-import { base44 } from "@/api/base44Client";
+import { isNextosAIGatewayReady } from "@/services/ai/nextosAIGateway";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
@@ -71,10 +71,7 @@ function TypingIndicator() {
 }
 
 export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
-  // Carrega a chave da API do backend. Por motivos de segurança, a chave
-  // não é visível no painel de configuração, mas é recuperada aqui para
-  // enviar requisições à OpenAI.
-  // null = verificando, true = configurado, false = não configurado
+  // null = verificando, true = gateway pronto, false = configuração pendente
   const [configured, setConfigured] = useState(null);
   const [conversaId, setConversaId] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
@@ -96,12 +93,11 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
-  // Verifica no backend se OPENAI_API_KEY está configurada — sem expor a chave.
+  // O health do gateway só informa prontidão; nunca expõe a chave.
   useEffect(() => {
     async function checkStatus() {
       try {
-        const res = await base44.functions.invoke('generateRoteiroIA', { check_only: true });
-        setConfigured(!!res.data?.configured);
+        setConfigured(await isNextosAIGatewayReady());
       } catch {
         setConfigured(false);
       }
@@ -274,7 +270,7 @@ Regras obrigatórias para a reescrita:
     const text = input.trim();
     if (!text || loading) return;
     if (!configured) {
-      setError("Configure a chave OPENAI_API_KEY em Base44 Dashboard → Settings → Secrets para usar o Roteiro IA.");
+      setError("O gateway de IA não está disponível. Tente novamente mais tarde.");
       return;
     }
 
@@ -521,7 +517,7 @@ Regras obrigatórias para a reescrita:
       )}
       {configured === false && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
-          ⚠️ Configure <strong>OPENAI_API_KEY</strong> em <strong>Base44 Dashboard → Settings → Secrets</strong> para liberar o Assistente de Roteiros IA.
+          ⚠️ O gateway de IA não está disponível no momento. Contate a administração.
         </div>
       )}
 

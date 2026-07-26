@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import { X, Bot, RefreshCw, Save, CheckCircle2, AlertCircle, Info } from "lucide-react";
 
 export function RevisarTarefaIAModal({ open, onClose, tarefa, onSave }) {
@@ -14,8 +14,7 @@ export function RevisarTarefaIAModal({ open, onClose, tarefa, onSave }) {
     setStep("loading");
     setConfirmingSave(false);
     try {
-      const res = await base44.integrations.Core.InvokeLLM({
-        prompt: `Você é um gerente de projetos experiente em agências digitais.
+      const res = await invokeNextosAI("revisar-tarefa", { prompt: `Você é um gerente de projetos experiente em agências digitais.
 
 Analise a tarefa abaixo e avalie se está clara o suficiente para a equipe executar sem precisar perguntar nada.
 
@@ -32,21 +31,7 @@ DADOS DA TAREFA:
 
 Analise com base nos critérios: cliente, objetivo, descrição clara, prazo, responsável, formato da entrega, referência, CTA (quando for conteúdo), material necessário, prioridade e status correto.
 
-Retorne APENAS o JSON com esta estrutura exata:`,
-        model: "gpt_5_5",
-        response_json_schema: {
-          type: "object",
-          properties: {
-            resumo: { type: "string" },
-            pontos_claros: { type: "array", items: { type: "string" } },
-            pontos_faltando: { type: "array", items: { type: "string" } },
-            descricao_melhorada: { type: "string" },
-            checklist_execucao: { type: "string" },
-            prioridade_sugerida: { type: "string", enum: ["baixa", "normal", "alta", "urgente"] },
-            nota_clareza: { type: "number" },
-          },
-        },
-      });
+Retorne APENAS o JSON com esta estrutura exata:` });
       setResult(res);
       setStep("result");
     } catch (err) {
