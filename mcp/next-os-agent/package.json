@@ -1,0 +1,11 @@
+{
+  "name": "next-os-operational-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/agent.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "node scripts/check-readonly.mjs"
+  }
+}
