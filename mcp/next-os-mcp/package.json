@@ -1,0 +1,13 @@
+{
+  "name": "next-os-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "health": "node src/healthcheck.mjs",
+    "test": "node test/mcp.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "node scripts/check-readonly.mjs"
+  }
+}
