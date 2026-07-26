@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, restaurarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
-import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
-import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
-import { alterarPublicacaoPeca, atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
+import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
+import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
+import { alterarPublicacaoPeca, arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
@@ -29,31 +29,31 @@ async function invalidate(queryClient, keys) {
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 export function useClientes() {
-    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: () => entities.Cliente.list("-created_date", 500) });
+    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await entities.Cliente.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
 }
 export function useContratos() {
-    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: () => entities.Contrato.list("-created_date", 500) });
+    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: async () => (await entities.Contrato.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
 }
 export function useCiclosMensais() {
-    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: () => entities.CicloMensal.list("-created_date", 500) });
+    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await entities.CicloMensal.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
 }
 export function usePecas() {
     return useQuery({
         queryKey: nextOsKeys.pecas(),
         queryFn: async () => {
             const pecas = await entities.PecaConteudo.list("ordem_da_peca", 500);
-            return pecas.map(normalizePecaStatusRecord);
+            return pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord);
         },
     });
 }
 export function useTarefas() {
-    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: () => entities.Tarefa.list("ordem", 500) });
+    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await entities.Tarefa.list("ordem", 500)).filter((item) => item.arquivado !== true) });
 }
 export function useCatalogo() {
     return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => entities.Catalogo.list("-created_date", 500) });
 }
 export function useFinanceiro() {
-    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: () => entities.Financeiro.list("-created_date", 500) });
+    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: async () => (await entities.Financeiro.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
 }
 export function useTrabalhos() {
     return useQuery({
@@ -100,7 +100,7 @@ export function useDeleteContratoMutation() {
             /** @type {DeleteContratoMutationVariables} */
             { id, clientId }
         ) => {
-            unwrapCommandResult(await excluirContrato(id));
+            unwrapCommandResult(await arquivarContrato(id));
             if (clientId)
                 await syncClientStatusById(clientId);
             return true;
@@ -165,7 +165,7 @@ export function useSavePecaMutation() {
 export function useDeletePecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ pecaId) => unwrapCommandResult(await excluirPeca(pecaId)),
+        mutationFn: async (/** @type {string} */ pecaId) => unwrapCommandResult(await arquivarPeca(pecaId)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Peça excluída com sucesso.");
@@ -273,7 +273,7 @@ export function useSaveClienteMutation() {
 export function useDeleteClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await excluirCliente(clienteId)),
+        mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await arquivarCliente(clienteId)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
             toast.success("Cliente excluído com sucesso.");

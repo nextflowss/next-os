@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { pecaService } from "@/services/producao/peca.service";
 
 function executePecaCommand(command, operation, id, auditOptions, execute, audit) {
@@ -18,10 +18,11 @@ export function criarPeca(payload, auditOptions = {}) {
 
 export function atualizarPeca(id, payload, auditOptions = {}) { return atualizarPecaAuditoria("AtualizarPeca", id, payload, auditOptions); }
 
-export function excluirPeca(id, auditOptions = {}) {
+export function arquivarPeca(id, motivo = "", auditOptions = {}) {
   let before;
-  return executePecaCommand("ExcluirPeca", "delete", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
+  return executePecaCommand("ArquivarPeca", "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext }));
 }
+export function restaurarPeca(id, auditOptions = {}) { let before; return executePecaCommand("RestaurarPeca", "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext })); }
 
 export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
   return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { publicado, status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions);

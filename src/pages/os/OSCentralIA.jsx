@@ -36,7 +36,7 @@ function useSystemContext() {
         base44.entities.ConversaIA.list("-data_ultima_interacao", 80),
         base44.entities.MensagemIA.list("-created_date", 500),
       ]);
-      return { tarefas, pecas: pecas.map(normalizePecaStatusRecord), ciclos, clientes, contratos, financeiro, catalogo: catalogo.filter((item) => item.arquivado !== true), conversas, memoriaMensagens };
+      return { tarefas: tarefas.filter((item) => item.arquivado !== true), pecas: pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord), ciclos: ciclos.filter((item) => item.arquivado !== true), clientes: clientes.filter((item) => item.arquivado !== true), contratos: contratos.filter((item) => item.arquivado !== true), financeiro: financeiro.filter((item) => item.arquivado !== true), catalogo: catalogo.filter((item) => item.arquivado !== true), conversas, memoriaMensagens };
     },
     staleTime: 120_000,
   });

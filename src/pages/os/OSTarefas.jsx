@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { atualizarTarefa, concluirTarefa, criarTarefa, excluirTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
+import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
@@ -43,9 +43,9 @@ export default function OSTarefas() {
         base44.entities.Cliente.list("-created_date", 500),
         base44.entities.CicloMensal.list("-created_date", 500),
       ]);
-      setTarefas(tarefasData);
-      setClientes(clientesData);
-      setCiclos(ciclosData);
+      setTarefas(tarefasData.filter((item) => item.arquivado !== true));
+      setClientes(clientesData.filter((item) => item.arquivado !== true));
+      setCiclos(ciclosData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
@@ -266,9 +266,9 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
   };
 
   const handleDelete = async () => {
-    if (!form.id || !window.confirm("Excluir esta tarefa?")) return;
+    if (!form.id || !window.confirm("Arquivar esta tarefa?")) return;
     const cycleId = form.ciclo_mensal_id;
-    unwrapCommandResult(await excluirTarefa(form.id));
+    unwrapCommandResult(await arquivarTarefa(form.id));
     if (cycleId) await syncCycleMetrics(cycleId);
     onSave();
     onClose();
@@ -386,7 +386,7 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
 
         <div className="flex items-center justify-between gap-3 mt-6">
           <div>
-            {form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Excluir tarefa</button>}
+            {form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar tarefa</button>}
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>

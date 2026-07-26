@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { cicloService } from "@/services/ciclos/ciclo.service";
 
 function executeCicloCommand(command, operation, id, auditOptions, execute, audit) {
@@ -16,7 +16,8 @@ export function atualizarCiclo(id, payload, auditOptions = {}) {
   return executeCicloCommand("AtualizarCiclo", "update", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after: cicloService.getById(id), command: context.command, context: context.auditContext }));
 }
 
-export function excluirCiclo(id, auditOptions = {}) {
+export function arquivarCiclo(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeCicloCommand("ExcluirCiclo", "delete", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
+  return executeCicloCommand("ArquivarCiclo", "update", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after: cicloService.getById(id), command: context.command, context: context.auditContext }));
 }
+export function restaurarCiclo(id, auditOptions = {}) { let before; return executeCicloCommand("RestaurarCiclo", "update", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after: cicloService.getById(id), command: context.command, context: context.auditContext })); }

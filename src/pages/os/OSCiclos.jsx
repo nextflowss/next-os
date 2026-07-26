@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { atualizarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
+import { arquivarCiclo, atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -61,11 +61,11 @@ export default function OSCiclos() {
         base44.entities.Catalogo.list("-created_date", 500),
         base44.entities.Financeiro.list("-created_date", 500),
       ]);
-      setCiclos(ciclosData);
-      setClientes(clientesData);
-      setContratos(contratosData);
+      setCiclos(ciclosData.filter((item) => item.arquivado !== true));
+      setClientes(clientesData.filter((item) => item.arquivado !== true));
+      setContratos(contratosData.filter((item) => item.arquivado !== true));
       setCatalogo(catalogoData.filter((item) => item.arquivado !== true));
-      setFinanceiro(financeiroData);
+      setFinanceiro(financeiroData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
@@ -373,8 +373,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
   };
 
   const handleDelete = async () => {
-    if (!form.id || !window.confirm(`Excluir o ciclo "${form.nome_ciclo}"? Esta ação não pode ser desfeita.`)) return;
-    unwrapCommandResult(await excluirCiclo(form.id));
+    if (!form.id || !window.confirm(`Arquivar o ciclo "${form.nome_ciclo}"?`)) return;
+    unwrapCommandResult(await arquivarCiclo(form.id));
     await onSave();
     onClose();
   };
@@ -455,7 +455,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
         <div className="mt-6 flex items-center justify-between gap-3">
           <div>
             {modal.mode === "edit" ? (
-              <button onClick={handleDelete} className="text-sm text-red-400 transition-colors hover:text-red-300">Excluir ciclo</button>
+              <button onClick={handleDelete} className="text-sm text-red-400 transition-colors hover:text-red-300">Arquivar ciclo</button>
             ) : null}
           </div>
           <div className="flex gap-3">

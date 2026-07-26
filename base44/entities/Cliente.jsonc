@@ -130,6 +130,10 @@
       "title": "Duplicidade Sinalizada",
       "default": false
     },
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
+    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
+    "arquivado_por": { "type": "string", "title": "Arquivado por" },
+    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
     "driveFolderId": {
       "type": "string",
       "title": "Drive Folder ID"
@@ -180,27 +184,10 @@
     "read": {},
     "update": {
       "$or": [
-        {
-          "data.responsavel_interno": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
+        { "data.responsavel_interno": "{{user.email}}" },
+        { "user_condition": { "role": "admin" } }
       ]
     },
-    "delete": {
-      "$or": [
-        {
-          "data.responsavel_interno": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    }
+    "delete": { "user_condition": { "role": "admin" } }
   }
 }

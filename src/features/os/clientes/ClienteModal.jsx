@@ -254,7 +254,7 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {cliente?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Excluir cliente</button>) : null}
+              {cliente?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
             </div>
             <div className="flex gap-3">
               <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button>
@@ -269,13 +269,13 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
+            <AlertDialogTitle>Arquivar cliente?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">Essa ação removerá o registro do CRM interno.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
-              {deleteCliente.isPending ? "Excluindo..." : "Excluir"}
+              {deleteCliente.isPending ? "Arquivando..." : "Arquivar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

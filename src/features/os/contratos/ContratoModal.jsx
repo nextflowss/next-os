@@ -268,7 +268,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               {contrato?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
-                  Excluir contrato
+                  Arquivar contrato
                 </button>) : null}
             </div>
 
@@ -305,7 +305,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir contrato?</AlertDialogTitle>
+            <AlertDialogTitle>Arquivar contrato?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
               Essa ação não poderá ser desfeita. O contrato será removido do Next OS.
             </AlertDialogDescription>
@@ -315,7 +315,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
-              {deleteContrato.isPending ? "Excluindo..." : "Excluir"}
+              {deleteContrato.isPending ? "Arquivando..." : "Arquivar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

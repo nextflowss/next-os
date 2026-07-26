@@ -22,7 +22,7 @@ export const pecaService = {
     return executePecaWrite("update", () => base44.entities.PecaConteudo.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executePecaWrite("delete", () => base44.entities.PecaConteudo.delete(id));
   },
 };

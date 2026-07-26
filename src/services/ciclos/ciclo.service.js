@@ -22,7 +22,7 @@ export const cicloService = {
     return executeCicloWrite("update", () => base44.entities.CicloMensal.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeCicloWrite("delete", () => base44.entities.CicloMensal.delete(id));
   },
 };

@@ -202,7 +202,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               {peca?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
-                  Excluir peça
+                  Arquivar peça
                 </button>) : null}
             </div>
 
@@ -246,7 +246,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir peça?</AlertDialogTitle>
+            <AlertDialogTitle>Arquivar peça?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
               Essa ação removerá a peça do board editorial.
             </AlertDialogDescription>
@@ -257,7 +257,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
-              {deletePeca.isPending ? "Excluindo..." : "Excluir"}
+              {deletePeca.isPending ? "Arquivando..." : "Arquivar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

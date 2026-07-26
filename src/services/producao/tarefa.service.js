@@ -22,7 +22,7 @@ export const tarefaService = {
     return executeTarefaWrite("update", () => base44.entities.Tarefa.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeTarefaWrite("delete", () => base44.entities.Tarefa.delete(id));
   },
 };

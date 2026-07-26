@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro, marcarRegistroFinanceiroComoPago } from "@/commands/financeiro/financeiro.commands";
+import { arquivarRegistroFinanceiro, atualizarRegistroFinanceiro, criarRegistroFinanceiro, marcarRegistroFinanceiroComoPago } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { CheckCircle2, Plus, RefreshCw, X } from "lucide-react";
@@ -69,9 +69,9 @@ export default function OSFinanceiro() {
         base44.entities.CicloMensal.list("-created_date", 500),
       ]);
       setItems(sortFinancialItems(financeiroData));
-      setClientes(clientesData);
-      setContratos(contratosData);
-      setCiclos(ciclosData);
+      setClientes(clientesData.filter((item) => item.arquivado !== true));
+      setContratos(contratosData.filter((item) => item.arquivado !== true));
+      setCiclos(ciclosData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
@@ -92,7 +92,7 @@ export default function OSFinanceiro() {
   }), [items]);
 
   const filteredItems = useMemo(() => {
-    let result = items;
+    let result = items.filter((item) => item.arquivado !== true);
     if (statusFilter === "vencidos") result = result.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) < 0);
     else if (statusFilter === "a_vencer") result = result.filter((item) => item.status_pagamento !== "pago" && daysUntilDue(item.data_vencimento) >= 0);
     else if (statusFilter !== "todos") result = result.filter((item) => item.status_pagamento === statusFilter);
@@ -252,8 +252,8 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
   };
 
   const handleDelete = async () => {
-    if (!form.id || !window.confirm("Excluir este registro?")) return;
-    unwrapCommandResult(await excluirRegistroFinanceiro(form.id));
+    if (!form.id || !window.confirm("Arquivar este registro?")) return;
+    unwrapCommandResult(await arquivarRegistroFinanceiro(form.id));
     onSave();
     onClose();
   };
@@ -282,7 +282,7 @@ function FinanceiroModal({ item, clientes, contratos, ciclos, onClose, onSave })
           <Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(event) => setForm((current) => ({ ...current, observacoes: event.target.value }))} className={`${inputClass} resize-none`} /></Field>
         </div>
         <div className="flex items-center justify-between mt-6 gap-3">
-          <div>{form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Excluir registro</button>}</div>
+          <div>{form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar registro</button>}</div>
           <div className="flex gap-3"><button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button><button onClick={handleSave} disabled={saving || !form.registro_financeiro} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">{saving ? "Salvando..." : "Salvar registro"}</button></div>
         </div>
       </div>
