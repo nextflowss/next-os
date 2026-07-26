@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import { base44 } from "@/api/base44Client";
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import {
   Bot, ChevronRight, Clock, Copy, Download, FileText,
   Loader2, Menu, Send, User, X,

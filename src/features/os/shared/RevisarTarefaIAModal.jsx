@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { X, Bot, RefreshCw, Save, CheckCircle2, AlertCircle, Info } from "lucide-react";
 
 export function RevisarTarefaIAModal({ open, onClose, tarefa, onSave }) {

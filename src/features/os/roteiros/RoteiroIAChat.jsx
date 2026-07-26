@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Download, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
-import { isNextosAIGatewayReady } from "@/services/ai/nextosAIGateway";
+import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
@@ -97,7 +97,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   useEffect(() => {
     async function checkStatus() {
       try {
-        setConfigured(await isNextosAIGatewayReady());
+        const health = await getNextosAIHealth();
+        setConfigured(Boolean(health?.openai_configured));
       } catch {
         setConfigured(false);
       }

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {

@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react";
 import { resolveNextOSData } from "@/lib/nextos";
 import { CheckCircle2, Settings, TriangleAlert, Key } from "lucide-react";
-import { isNextosAIGatewayReady } from "@/services/ai/nextosAIGateway";
+import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 
 export default function OSConfig() {
   const [diagnostics, setDiagnostics] = useState(null);
   // Armazena a chave digitada pelo usuário. Não expomos a chave existente
   // salva no backend; apenas permitimos cadastrar/atualizar.
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
+  const [aiHealth, setAiHealth] = useState(null);
 
   useEffect(() => {
     resolveNextOSData().then((data) => {
@@ -24,7 +25,9 @@ export default function OSConfig() {
   useEffect(() => {
     async function checkOpenAI() {
       try {
-        setOpenaiConfigured(await isNextosAIGatewayReady());
+        const health = await getNextosAIHealth();
+        setAiHealth(health);
+        setOpenaiConfigured(health?.openai_configured === true);
       } catch {
         setOpenaiConfigured(false);
       }
@@ -103,8 +106,8 @@ export default function OSConfig() {
             <p className="font-semibold text-foreground">Como configurar:</p>
             <ol className="space-y-1.5 text-muted-foreground list-decimal pl-4">
               <li>Acesse <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="text-next-pink underline">platform.openai.com/api-keys</a> e gere sua chave</li>
-              <li>Hospede a aplicação e o gateway no projeto Vercel configurado</li>
-              <li>Configure <code className="rounded bg-foreground/10 px-1 text-xs">OPENAI_API_KEY</code> somente nas variáveis de ambiente do Vercel</li>
+              <li>Publique as functions no projeto Base44</li>
+              <li>Configure <code className="rounded bg-foreground/10 px-1 text-xs">OPENAI_API_KEY</code> somente nas Secrets da Base44</li>
               <li>Recarregue esta página — o status será atualizado automaticamente</li>
             </ol>
           </div>
@@ -112,14 +115,22 @@ export default function OSConfig() {
 
         {openaiConfigured === true && (
           <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
-            ✓ Gateway configurado com segurança. A chave nunca é exposta no navegador e o modelo é selecionado somente no servidor.
+            ✓ Function Base44 configurada com segurança. A chave nunca é exposta no navegador e o modelo é selecionado somente no servidor.
           </div>
         )}
 
         <div className="mt-3">
           <p className="text-xs text-muted-foreground">
-            🔒 A chave é armazenada somente nas variáveis de ambiente do gateway Vercel e nunca chega ao navegador.
+            🔒 A chave é armazenada somente nas Secrets da Base44 e nunca chega ao navegador.
           </p>
+        </div>
+      </div>
+      <div className="bg-card border border-border rounded-2xl p-6 mt-6 text-sm">
+        <h2 className="text-lg font-bold text-foreground mb-3">Serviços de IA</h2>
+        <div className="grid gap-2 sm:grid-cols-3 text-muted-foreground">
+          <p>IA Base44 — {aiHealth?.base44_ai_available ? "disponível" : "indisponível"}</p>
+          <p>OpenAI para roteiros — {aiHealth?.openai_configured ? "configurada" : "não configurada"}</p>
+          <p>OpenAI para transcrição — {aiHealth?.transcription_configured ? "configurada" : "não configurada"}</p>
         </div>
       </div>
     </div>
