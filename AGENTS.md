@@ -1,84 +1,37 @@
-\# Next OS — Instruções para o Codex
+# Next OS — Instruções para o Codex
 
+## Escopo
 
+Este repositório é exclusivo do Next OS da NEXT: CRM e clientes, propostas e contratos, financeiro, audiovisual, marketing e tráfego pago, design e produção gráfica terceirizada, sites, sistemas, aplicativos, automações, cursos e treinamentos.
 
-\## Escopo
+Engenharia civil e Next Empreendimentos estão fora do escopo.
 
+## Arquitetura que deve ser preservada
 
+- A aplicação React/Vite usa Base44 como camada de dados e autenticação.
+- Mutações de negócio devem permanecer nos `services` e `commands` centralizados existentes; telas, hooks e integrações não devem criar novas escritas diretas sem análise de impacto.
+- `EventoSistema` é a trilha de auditoria append-only. O piloto atual cobre `Trabalho`; a cobertura não deve ser descrita como auditoria universal.
+- Arquivamento é preferível a exclusão física quando o schema oferece os campos `arquivado`, `arquivado_em`, `arquivado_por` e `motivo_arquivamento`. Purge físico exige command nominal, confirmação e análise de dependências.
+- O MCP em `mcp/next-os-mcp/` é somente leitura e atualmente usa fixtures. O agente em `mcp/next-os-agent/` é determinístico, somente leitura e não grava Base44.
+- O MCP e o agente não podem criar escritas, alterar entidades, executar comandos de negócio ou criar subagentes.
 
-Este repositório pertence exclusivamente ao Next OS, sistema operacional da NEXT.
+## Regras de alteração
 
+1. Ler este arquivo e a Skill `nextos-alteracao-segura` antes de analisar uma mudança.
+2. Mapear consumidores, imports, entidades Base44, schemas, RLS, enums e efeitos antes de editar.
+3. Fazer alterações pequenas, testáveis e reversíveis; não remover funcionalidades nem fazer grandes refatorações sem autorização.
+4. Não alterar runtime, entidades Base44, telas, serviços ou comandos em tarefas de configuração/documentação.
+5. Não instalar dependências, adicionar Secrets, expor credenciais ou versionar arquivos de ambiente.
+6. Não criar MCP de escrita, agentes autônomos ou subagentes. Os agentes locais deste projeto são exclusivos do repositório e não criam outros subagentes.
+7. Manter o escopo do Next OS separado de outros negócios da NEXT.
+8. Informar todos os arquivos modificados e as pendências que permanecerem.
 
+## Validação
 
-O sistema atende:
+Quando aplicável, executar o script único `.codex/validate.ps1`, que reutiliza os comandos existentes:
 
+```powershell
+powershell -ExecutionPolicy Bypass -File .codex/validate.ps1
+```
 
-
-\- clientes e CRM;
-
-\- propostas e contratos;
-
-\- financeiro;
-
-\- audiovisual;
-
-\- marketing e tráfego pago;
-
-\- design gráfico;
-
-\- produção gráfica terceirizada;
-
-\- sites, sistemas, aplicativos e automações;
-
-\- cursos e treinamentos.
-
-
-
-Não incluir engenharia civil ou Next Empreendimentos.
-
-
-
-\## Regras
-
-
-
-1\. Analisar o impacto antes de modificar código.
-
-2\. Não excluir funcionalidades sem autorização.
-
-3\. Não fazer grandes refatorações sem solicitação.
-
-4\. Não alterar entidades Base44 sem analisar dependências.
-
-5\. Não expor chaves, tokens ou arquivos de ambiente.
-
-6\. Não instalar dependências sem justificar.
-
-7\. Fazer alterações pequenas, testáveis e reversíveis.
-
-8\. Informar todos os arquivos modificados.
-
-9\. Executar build e lint depois das alterações.
-
-10\. Não criar MCP ou agentes autônomos sem autorização.
-
-11\. Preservar React, Vite e Base44 existentes.
-
-12\. Não misturar este projeto com outros negócios da NEXT.
-
-
-
-\## Validação
-
-
-
-Executar quando aplicável:
-
-
-
-```bash
-
-npm run build
-
-npm run lint
-
+Ele cobre typecheck, lint e build principais, typecheck/lint/testes do MCP e do agente, `git diff --check` e procura de padrões óbvios de segredo. Não instalar dependências para contornar falhas; registrar o comando e a limitação.
