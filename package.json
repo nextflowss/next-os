@@ -11,7 +11,7 @@
     "typecheck": "tsc -p ./jsconfig.json",
     "test": "npm run test:frontend",
     "test:frontend": "vitest run",
-    "test:functions": "deno test --allow-env --allow-net base44/functions/**/*.test.ts",
+    "test:functions": "deno test base44/functions/nextosAI/handler.test.ts base44/functions/transcribeAudio/handler.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

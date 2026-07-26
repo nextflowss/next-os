@@ -1,0 +1,344 @@
+import { handleRequest, type NextosAIDependencies } from "./handler.ts";
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals(actual: unknown, expected: unknown, message?: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+
+function request(body: unknown) {
+  return new Request("http://nextos.test/nextosAI", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function client(options: {
+  user?: unknown;
+  invoke?: (payload: Record<string, unknown>) => unknown | Promise<unknown>;
+  cleanup?: () => void;
+} = {}) {
+  return {
+    auth: { me: async () => options.user === undefined ? { id: "user-1" } : options.user },
+    integrations: {
+      Core: {
+        InvokeLLM: options.invoke || (async ({ prompt, response_json_schema }) =>
+          response_json_schema ? { resumo: `structured:${prompt}` } : `text:${prompt}`),
+      },
+    },
+    cleanup: options.cleanup || (() => undefined),
+  };
+}
+
+function dependencies(overrides: Partial<NextosAIDependencies> = {}): NextosAIDependencies {
+  return {
+    createClient: () => client(),
+    envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret" : undefined,
+    fetch: async () => new Response(JSON.stringify({
+      choices: [{ message: { content: "roteiro mockado" } }],
+    }), { status: 200, headers: { "content-type": "application/json" } }),
+    ...overrides,
+  };
+}
+
+async function result(response: Response) {
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+
+Deno.test("health autenticado informa disponibilidade sem expor o Secret", async () => {
+  const response = await result(await handleRequest(request({ operation: "health" }), dependencies()));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body, {
+    function_available: true,
+    base44_ai_available: true,
+    openai_configured: true,
+    transcription_configured: true,
+    authenticated: true,
+  });
+  assert(!JSON.stringify(response.body).includes("test-secret"));
+});
+
+Deno.test("rejeita usuário não autenticado", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "health" }),
+    dependencies({ createClient: () => client({ user: null }) }),
+  ));
+
+  assertEquals(response.status, 401);
+  assertEquals(response.body.error, "Sua sessão expirou. Entre novamente.");
+});
+
+Deno.test("rejeita operação ausente", async () => {
+  const response = await result(await handleRequest(request({ prompt: "teste" }), dependencies()));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Operação não permitida.");
+});
+
+Deno.test("rejeita operação fora da allowlist", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "operacao_inventada", prompt: "teste" }),
+    dependencies(),
+  ));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Operação não permitida.");
+});
+
+Deno.test("rejeita payload inválido", async () => {
+  const emptyPrompt = await result(await handleRequest(
+    request({ operation: "central_operacional", prompt: "   " }),
+    dependencies(),
+  ));
+  const invalidMessages = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "system", content: "não permitido" }] }),
+    dependencies(),
+  ));
+
+  assertEquals(emptyPrompt.status, 400);
+  assertEquals(emptyPrompt.body.error, "Payload inválido para esta operação.");
+  assertEquals(invalidMessages.status, 400);
+  assertEquals(invalidMessages.body.error, "Payload inválido para roteiros.");
+});
+
+Deno.test("rejeita payload excessivo", async () => {
+  const promptResponse = await result(await handleRequest(
+    request({ operation: "central_operacional", prompt: "x".repeat(80_001) }),
+    dependencies(),
+  ));
+  const messagesResponse = await result(await handleRequest(
+    request({
+      operation: "gerar_roteiro",
+      messages: Array.from({ length: 51 }, () => ({ role: "user", content: "x" })),
+    }),
+    dependencies(),
+  ));
+
+  assertEquals(promptResponse.status, 400);
+  assertEquals(messagesResponse.status, 400);
+});
+
+Deno.test("Central IA usa InvokeLLM mockado", async () => {
+  let received: Record<string, unknown> | undefined;
+  const response = await result(await handleRequest(
+    request({ operation: "central_operacional", prompt: "estado operacional" }),
+    dependencies({
+      createClient: () => client({ invoke: async (payload) => {
+        received = payload;
+        return "resposta central";
+      } }),
+    }),
+  ));
+
+  assertEquals(response.body.content, "resposta central");
+  assertEquals(received, { prompt: "estado operacional" });
+});
+
+Deno.test("Propostas usa InvokeLLM mockado", async () => {
+  let received: Record<string, unknown> | undefined;
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_proposta", prompt: "proposta completa" }),
+    dependencies({
+      createClient: () => client({ invoke: async (payload) => {
+        received = payload;
+        return "proposta mockada";
+      } }),
+    }),
+  ));
+
+  assertEquals(response.body.content, "proposta mockada");
+  assertEquals(received, { prompt: "proposta completa" });
+});
+
+Deno.test("Organizar briefing solicita resposta estruturada", async () => {
+  let received: Record<string, unknown> | undefined;
+  const structured = { resumo: "Briefing organizado", contexto: "Contexto" };
+  const response = await result(await handleRequest(
+    request({ operation: "organizar_briefing", prompt: "briefing" }),
+    dependencies({ createClient: () => client({ invoke: async (payload) => (received = payload, structured) }) }),
+  ));
+
+  assertEquals(response.body.data, structured);
+  assert(typeof received?.response_json_schema === "object");
+});
+
+Deno.test("Revisar tarefa solicita resposta estruturada", async () => {
+  let received: Record<string, unknown> | undefined;
+  const structured = { resumo: "Revisão", status_recomendado: "ajustar" };
+  const response = await result(await handleRequest(
+    request({ operation: "revisar_tarefa", prompt: "revisar" }),
+    dependencies({ createClient: () => client({ invoke: async (payload) => (received = payload, structured) }) }),
+  ));
+
+  assertEquals(response.body.data, structured);
+  assert(typeof received?.response_json_schema === "object");
+});
+
+Deno.test("Gerar conteúdo solicita resposta estruturada", async () => {
+  let received: Record<string, unknown> | undefined;
+  const structured = { titulo: "Peça", conteudo: "Conteúdo" };
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_conteudo", prompt: "gerar peça" }),
+    dependencies({ createClient: () => client({ invoke: async (payload) => (received = payload, structured) }) }),
+  ));
+
+  assertEquals(response.body.data, structured);
+  assert(typeof received?.response_json_schema === "object");
+});
+
+Deno.test("Resumo do dia usa InvokeLLM mockado sem schema", async () => {
+  let received: Record<string, unknown> | undefined;
+  const response = await result(await handleRequest(
+    request({ operation: "resumo_dia", prompt: "resumir hoje" }),
+    dependencies({ createClient: () => client({ invoke: async (payload) => (received = payload, "resumo mockado") }) }),
+  ));
+
+  assertEquals(response.body.content, "resumo mockado");
+  assertEquals(received, { prompt: "resumir hoje" });
+});
+
+Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
+  let endpoint = "";
+  let received: Record<string, unknown> | undefined;
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "novo roteiro" }] }),
+    dependencies({ fetch: async (input, init) => {
+      endpoint = String(input);
+      received = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: "roteiro gerado" } }] }));
+    } }),
+  ));
+
+  assertEquals(response.body.content, "roteiro gerado");
+  assertEquals(endpoint, "https://api.openai.com/v1/chat/completions");
+  assert(Array.isArray(received?.messages));
+  assertEquals((received?.messages as Array<Record<string, unknown>>)[0].role, "system");
+});
+
+Deno.test("Reescrever roteiro usa OpenAI mockada", async () => {
+  let messages: Array<Record<string, unknown>> = [];
+  const response = await result(await handleRequest(
+    request({
+      operation: "reescrever_roteiro",
+      messages: [
+        { role: "user", content: "roteiro original" },
+        { role: "assistant", content: "versão um" },
+        { role: "user", content: "reescreva" },
+      ],
+    }),
+    dependencies({ fetch: async (_input, init) => {
+      messages = JSON.parse(String(init?.body)).messages;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "roteiro reescrito" } }] }));
+    } }),
+  ));
+
+  assertEquals(response.body.content, "roteiro reescrito");
+  assertEquals(messages.slice(1).map(({ role }) => role), ["user", "assistant", "user"]);
+});
+
+Deno.test("informa OPENAI_API_KEY ausente", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "roteiro" }] }),
+    dependencies({ envGet: () => undefined }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "A chave da OpenAI ainda não foi configurada para roteiros.");
+});
+
+Deno.test("sanitiza timeout da OpenAI", async () => {
+  let configuredTimeout = 0;
+  let clearedTimer: unknown;
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "roteiro" }] }),
+    dependencies({
+      setTimeout: (callback, milliseconds) => {
+        configuredTimeout = milliseconds;
+        queueMicrotask(callback);
+        return 7;
+      },
+      clearTimeout: (timer) => { clearedTimer = timer; },
+      fetch: async (_input, init) => await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal as AbortSignal;
+        signal.addEventListener("abort", () =>
+          reject(new DOMException("detalhe interno do timeout", "AbortError")), { once: true });
+      }),
+    }),
+  ));
+
+  assertEquals(response.status, 504);
+  assertEquals(response.body.error, "A solicitação demorou mais que o esperado.");
+  assertEquals(configuredTimeout, 25_000);
+  assertEquals(clearedTimer, 7);
+});
+
+Deno.test("sanitiza erro do InvokeLLM", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "central_operacional", prompt: "teste" }),
+    dependencies({
+      createClient: () => client({ invoke: async () => {
+        throw new Error("credencial-interna-invoke");
+      } }),
+    }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "A IA da Base44 está temporariamente indisponível.");
+  assert(!JSON.stringify(response.body).includes("credencial-interna-invoke"));
+});
+
+Deno.test("sanitiza erro da OpenAI", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "teste" }] }),
+    dependencies({ fetch: async () => new Response("segredo-do-provedor", { status: 500 }) }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "A IA da Base44 está temporariamente indisponível.");
+  assert(!JSON.stringify(response.body).includes("segredo-do-provedor"));
+});
+
+Deno.test("ignora tentativa do frontend de selecionar outro modelo", async () => {
+  let model: unknown;
+  const response = await result(await handleRequest(
+    request({
+      operation: "gerar_roteiro",
+      model: "modelo-controlado-pelo-frontend",
+      messages: [{ role: "user", content: "teste" }],
+    }),
+    dependencies({
+      envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret" :
+        name === "OPENAI_ROTEIRO_MODEL" ? "modelo-controlado-pelo-backend" : undefined,
+      fetch: async (_input, init) => {
+        model = JSON.parse(String(init?.body)).model;
+        return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(model, "modelo-controlado-pelo-backend");
+});
+
+Deno.test("nenhuma resposta expõe Secrets ou detalhes internos", async () => {
+  const secret = "sk-super-secreto-123";
+  const responses = await Promise.all([
+    handleRequest(request({ operation: "health" }), dependencies({ envGet: () => secret })),
+    handleRequest(
+      request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "teste" }] }),
+      dependencies({ envGet: () => secret, fetch: async () => {
+        throw new Error(`falha contendo ${secret}`);
+      } }),
+    ),
+  ]);
+  const bodies = await Promise.all(responses.map((response) => response.text()));
+
+  assert(!bodies.join(" ").includes(secret));
+  assert(!bodies.join(" ").includes("falha contendo"));
+});
