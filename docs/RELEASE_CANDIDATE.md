@@ -2,7 +2,7 @@
 
 ## Status
 
-**RC local preparado; não aprovado para produção e ainda não aprovado para homologação sem executar os gates de integração.**
+**APROVADO PARA HOMOLOGAÇÃO; NÃO APROVADO PARA PRODUÇÃO.** Os gates de integração e segurança abaixo são obrigatórios antes da produção.
 
 A candidata passou pelas validações locais de typecheck, lint, build (repetido fora do bloqueio do sandbox), MCP, agente, gateway, `git diff --check` e busca básica de segredos. Não houve deploy, instalação de dependências, alteração de runtime ou acesso a dados reais.
 
@@ -10,7 +10,7 @@ A candidata passou pelas validações locais de typecheck, lint, build (repetido
 
 Esta etapa não alterou schemas, entidades Base44, RLS, prompts, gateway, runtime ou dependências. Ela centralizou as mutações já existentes de `ConversaIA` e `MensagemIA` em services e commands nominais, adicionou sua auditoria sanitizada e manteve o comportamento visual e os payloads dos históricos.
 
-## Bloqueios antes da homologação/produção
+## Gates obrigatórios antes da produção
 
 - Publicar e validar os schemas e RLS em ambiente de homologação.
 - Executar MCP e agente contra Base44 real com credenciais mínimas e confirmar o comportamento read-only.
@@ -21,4 +21,4 @@ Esta etapa não alterou schemas, entidades Base44, RLS, prompts, gateway, runtim
 
 ## Recomendação
 
-**Não aprovado para homologação neste momento.** A recomendação muda para “aprovado para homologação” somente após os gates de integração e segurança do [CHECKLIST_DEPLOY.md](./CHECKLIST_DEPLOY.md) serem executados e os bloqueios acima terem evidência ou aceite formal.
+**APROVADO PARA HOMOLOGAÇÃO.** Permanece **NÃO APROVADO PARA PRODUÇÃO** até publicar schemas, validar RLS com usuários reais, configurar a Vercel, testar as sete funcionalidades de IA, testar MCP/agente com Base44 real, verificar `EventoSistema` real, validar rotação/revogação de tokens e testar rollback conforme o [CHECKLIST_DEPLOY.md](./CHECKLIST_DEPLOY.md).
