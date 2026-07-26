@@ -13,6 +13,7 @@ async function executePecaWrite(operation, write) {
 }
 
 export const pecaService = {
+  getById(id) { return executePecaWrite("get", () => base44.entities.PecaConteudo.get(id)); },
   create(payload) {
     return executePecaWrite("create", () => base44.entities.PecaConteudo.create(payload));
   },

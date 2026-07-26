@@ -1,51 +1,32 @@
-import { commandFailure, commandSuccess } from "@/services/core/command-result";
+import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
+import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { pecaService } from "@/services/producao/peca.service";
 
-async function executePecaCommand(context, execute) {
-  try {
-    return commandSuccess(await execute());
-  } catch (error) {
-    return commandFailure(error, context);
-  }
+function executePecaCommand(command, operation, id, auditOptions, execute, audit) {
+  const auditContext = createAuditContext(auditOptions);
+  return executeAuditedEntityCommand({ command, entity: "PecaConteudo", operation, recordId: id || "", auditContext }, execute, audit);
 }
 
-export function criarPeca(payload) {
-  return executePecaCommand(
-    { command: "CriarPeca", entity: "PecaConteudo", operation: "create" },
-    () => pecaService.create(payload),
-  );
+function atualizarPecaAuditoria(command, id, payload, auditOptions = {}) {
+  let before;
+  return executePecaCommand(command, "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext }));
 }
 
-export function atualizarPeca(id, payload) {
-  return executePecaCommand(
-    { command: "AtualizarPeca", entity: "PecaConteudo", operation: "update" },
-    () => pecaService.update(id, payload),
-  );
+export function criarPeca(payload, auditOptions = {}) {
+  return executePecaCommand("CriarPeca", "create", "", auditOptions, () => pecaService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "create", before: null, after: await pecaService.getById(created.id), command: context.command, context: context.auditContext }));
 }
 
-export function excluirPeca(id) {
-  return executePecaCommand(
-    { command: "ExcluirPeca", entity: "PecaConteudo", operation: "delete" },
-    () => pecaService.delete(id),
-  );
+export function atualizarPeca(id, payload, auditOptions = {}) { return atualizarPecaAuditoria("AtualizarPeca", id, payload, auditOptions); }
+
+export function excluirPeca(id, auditOptions = {}) {
+  let before;
+  return executePecaCommand("ExcluirPeca", "delete", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
 }
 
-export function alterarPublicacaoPeca(id, publicado) {
-  return executePecaCommand(
-    { command: "AlterarPublicacaoPeca", entity: "PecaConteudo", operation: "update" },
-    () => pecaService.update(id, {
-      publicado,
-      status_da_peca: publicado ? "publicado" : "aprovado",
-    }),
-  );
+export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
+  return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { publicado, status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions);
 }
 
-export function salvarRoteirosGeradosPeca(id, roteiros) {
-  return executePecaCommand(
-    { command: "SalvarRoteirosGeradosPeca", entity: "PecaConteudo", operation: "update" },
-    () => pecaService.update(id, {
-      roteiros_ia: JSON.stringify(roteiros),
-      status_roteiro: "gerado",
-    }),
-  );
+export function salvarRoteirosGeradosPeca(id, roteiros, auditOptions = {}) {
+  return atualizarPecaAuditoria("SalvarRoteirosGeradosPeca", id, { roteiros_ia: JSON.stringify(roteiros), status_roteiro: "gerado" }, auditOptions);
 }
