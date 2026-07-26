@@ -3,7 +3,7 @@ import test from "node:test";
 import { makeRuntime } from "../src/runtime.mjs";
 import { handleRequest } from "../src/protocol.mjs";
 import { runTool, toolDefinitions } from "../src/tools/index.mjs";
-import { FixtureDataClient } from "../src/data/data-client.mjs";
+import { Base44DataClient, FixtureDataClient } from "../src/data/data-client.mjs";
 
 const environment = { NEXTOS_MCP_ACCESS_TOKEN: "x".repeat(32) };
 const runtime = makeRuntime(environment);
@@ -42,4 +42,37 @@ test("protocolo MCP responde lista e chamada sem stack trace", async () => {
 
 test("a configuração exige token local", () => {
   assert.throws(() => makeRuntime({}), { code: "AUTH_NOT_CONFIGURED" });
+});
+
+test("o adaptador Base44 usa token de usuário, RLS, filtro de arquivamento e paginação", async () => {
+  const calls = [];
+  const mockSdk = (config) => {
+    calls.push({ type: "client", config });
+    return { entities: {
+      Cliente: {
+        async filter(query, sort, limit, skip) { calls.push({ type: "filter", query, sort, limit, skip }); return [{ id: "cli_001", arquivado: false }]; },
+        async get(id) { calls.push({ type: "get", id }); return id === "cli_001" ? { id, arquivado: false } : null; },
+      },
+    } };
+  };
+  const client = new Base44DataClient({ base44AppId: "app_mock", base44UserToken: "user-token-mock" }, mockSdk);
+  assert.deepEqual(await client.list("Cliente", { limit: 1, offset: 2 }), [{ id: "cli_001", arquivado: false }]);
+  assert.deepEqual(await client.get("Cliente", "cli_001"), { id: "cli_001", arquivado: false });
+  assert.deepEqual(calls, [
+    { type: "client", config: { appId: "app_mock", token: "user-token-mock", requiresAuth: false } },
+    { type: "filter", query: { arquivado: false }, sort: "-created_date", limit: 1, skip: 2 },
+    { type: "get", id: "cli_001" },
+  ]);
+});
+
+test("modo Base44 falha fechado para configuração incompleta e respostas inválidas", async () => {
+  assert.throws(() => makeRuntime({ NEXTOS_MCP_ACCESS_TOKEN: "x".repeat(32), NEXTOS_DATA_SOURCE: "base44" }), { code: "AUTH_NOT_CONFIGURED" });
+  assert.throws(() => makeRuntime({ NEXTOS_MCP_ACCESS_TOKEN: "x".repeat(32), NEXTOS_DATA_SOURCE: "fixture" }), { code: "CONFIG_INVALID" });
+  const client = new Base44DataClient({ base44AppId: "app_mock", base44UserToken: "user-token-mock" }, () => ({ entities: { Cliente: { async filter() { return { id: "not-an-array" }; }, async get() { return null; } } } }));
+  await assert.rejects(() => client.list("Cliente", { limit: 1 }), { code: "DATA_SOURCE_UNAVAILABLE" });
+});
+
+test("timeout do adaptador Base44 falha fechado", async () => {
+  const client = new Base44DataClient({ base44AppId: "app_mock", base44UserToken: "user-token-mock" }, () => ({ entities: { Cliente: { filter() { return new Promise(() => {}); }, async get() { return null; } } } }), { timeoutMs: 1 });
+  await assert.rejects(() => client.list("Cliente", { limit: 1 }), { code: "DATA_SOURCE_UNAVAILABLE" });
 });

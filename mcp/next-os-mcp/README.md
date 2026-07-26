@@ -1,39 +1,27 @@
 # Next OS MCP (somente leitura)
 
-Servidor MCP local para consultas limitadas e sanitizadas do Next OS. Ele não altera entidades Base44, RLS, telas, dados reais ou configurações do aplicativo.
+Servidor MCP local por `stdio` para consultas limitadas e sanitizadas. Ele não altera entidades, RLS, telas, dados ou configurações Base44. As respostas passam por allowlist de campos e as agregações são calculadas localmente.
 
-## Situação atual
+## Fontes de dados e autenticação
 
-- Transporte MCP por `stdio`, apropriado para uso local no Codex; não há endpoint HTTP público.
-- Fonte padrão: dados fictícios locais (`fixture`). Nenhum dado real é acessado.
-- Autenticação local obrigatória: `NEXTOS_MCP_ACCESS_TOKEN` precisa estar presente no ambiente do processo e ter pelo menos 16 caracteres. O valor não é registrado, exibido ou versionado.
-- A autenticação de acesso real à Base44 ainda depende de uma credencial de servidor com escopo estritamente de leitura e de uma decisão sobre o mecanismo suportado pela plataforma. Até essa decisão, qualquer fonte diferente de `fixture` falha fechada.
+`NEXTOS_DATA_SOURCE=fixtures` é o padrão e não acessa a rede. Para `NEXTOS_DATA_SOURCE=base44`, o adaptador cria o cliente Base44 com `NEXTOS_BASE44_USER_TOKEN`; portanto a RLS e a segurança de campo são aplicadas como para esse usuário. Não há service role, login/senha, chamadas de função backend, nem uso de `asServiceRole`.
 
-## Instalação e execução local
+As únicas variáveis de configuração são:
 
-Não há dependências adicionais. O projeto usa somente Node.js e os tipos já presentes na raiz do repositório.
+| Variável | Quando é exigida | Uso |
+| --- | --- | --- |
+| `NEXTOS_MCP_ACCESS_TOKEN` | Sempre | Protege a inicialização local do MCP; mínimo de 16 caracteres. |
+| `NEXTOS_DATA_SOURCE` | Opcional | `fixtures` (padrão) ou `base44`. |
+| `NEXTOS_BASE44_APP_ID` | Apenas `base44` | Identifica o app Base44. |
+| `NEXTOS_BASE44_USER_TOKEN` | Apenas `base44` | Token de usuário, nunca registrado, exibido ou versionado. |
 
-No PowerShell, defina temporariamente um valor local e execute:
+O adaptador só chama `filter` e `get` das entidades permitidas. Listas usam `filter({ arquivado: false }, "-created_date", limit, skip)`, com página máxima de 50 e timeout de 5 segundos. Uma resposta inválida, timeout, entidade fora da allowlist ou erro do SDK falha fechada; nenhum dado parcial é devolvido.
 
-```powershell
-$env:NEXTOS_MCP_ACCESS_TOKEN = "defina-um-valor-local-com-16-ou-mais-caracteres"
-npm --prefix mcp/next-os-mcp run health
-npm --prefix mcp/next-os-mcp start
-```
+## Operação segura
 
-Variáveis suportadas:
+Emita um token para um usuário de menor privilégio compatível com a RLS necessária. Guarde-o exclusivamente no cofre/variáveis seguras do processo; nunca em `.env` versionado, prompts ou logs. Faça rotação periódica e revogue o token no provedor Base44 ao desligar acesso, trocar responsável ou suspeitar de exposição. Depois de revogar ou durante um incidente, pare o processo e reinicie com `NEXTOS_DATA_SOURCE=fixtures`; esse modo não consulta dados reais.
 
-| Variável | Obrigatória | Padrão | Limite |
-| --- | --- | --- | --- |
-| `NEXTOS_MCP_ACCESS_TOKEN` | Sim | — | não é persistida nem retornada |
-| `NEXTOS_MCP_DATA_SOURCE` | Não | `fixture` | somente `fixture` nesta versão |
-| `NEXTOS_MCP_MAX_PAGE_SIZE` | Não | `20` | inteiro de 1 a 50 |
-
-## Configuração no Codex
-
-Adicione uma entrada MCP local que execute `node` apontando para o arquivo absoluto `mcp/next-os-mcp/src/server.mjs` e forneça `NEXTOS_MCP_ACCESS_TOKEN` pelo mecanismo seguro de variáveis de ambiente do Codex. Não inclua o valor no repositório, em arquivos de configuração versionados ou em prompts.
-
-Exemplo estrutural, sem valor de segredo:
+Exemplo estrutural, sem segredos:
 
 ```json
 {
@@ -42,36 +30,21 @@ Exemplo estrutural, sem valor de segredo:
       "command": "node",
       "args": ["C:/Projetos/next-os-github/mcp/next-os-mcp/src/server.mjs"],
       "env": {
-        "NEXTOS_MCP_ACCESS_TOKEN": "<fornecido-pelo-ambiente-seguro>"
+        "NEXTOS_MCP_ACCESS_TOKEN": "<cofre-local>",
+        "NEXTOS_DATA_SOURCE": "base44",
+        "NEXTOS_BASE44_APP_ID": "<app-id>",
+        "NEXTOS_BASE44_USER_TOKEN": "<token-de-usuario>"
       }
     }
   }
 }
 ```
 
-## Ferramentas
+## Ferramentas e limites
 
-| Ferramenta | Retorno |
-| --- | --- |
-| `nextos_get_system_health` | estado local, fonte e teto de página |
-| `nextos_get_company_summary` | contagens operacionais agregadas |
-| `nextos_list_clients` / `nextos_get_client` | clientes sanitizados |
-| `nextos_list_contracts` / `nextos_get_contract` | contratos sanitizados |
-| `nextos_list_cycles` | ciclos sanitizados |
-| `nextos_list_overdue_tasks` | tarefas abertas com prazo vencido |
-| `nextos_list_pending_content` | peças ainda não publicadas |
-| `nextos_get_financial_summary` | somente totais e contagens |
-| `nextos_get_recent_events` | metadados sanitizados de eventos |
+As onze ferramentas expõem apenas listas, buscas individuais e agregações locais de `Cliente`, `Contrato`, `CicloMensal`, `Tarefa`, `PecaConteudo`, `Financeiro` e `EventoSistema`. Cada lista aceita `limit` de 1 a 20; as leituras internas têm teto absoluto de 50. Campos como contatos, documentos, links, observações, conteúdo de auditoria e credenciais não são retornados.
 
-Cada lista aceita `limit`; o teto absoluto é 50, e o teto operacional pode ser menor via `NEXTOS_MCP_MAX_PAGE_SIZE`.
-
-## Limitações e adaptador Base44 pendente
-
-O frontend atual usa `@base44/sdk` com parâmetros de sessão do navegador. Os serviços de domínio existentes também concentram fluxos de escrita e auditoria, por isso não são importados pelo MCP. `src/data/data-client.mjs` define o contrato mínimo de leitura (`list` e `get`); um adaptador Base44 futuro deve implementá-lo com credencial de servidor dedicada, permissões de leitura mínimas, filtro de registros arquivados e os mesmos limites antes de ser habilitado.
-
-As respostas passam por `src/sanitize.mjs`: contatos, documentos, links, observações, conteúdo de auditoria, credenciais e campos internos não fazem parte do contrato MCP. Erros são convertidos para códigos e mensagens fixas, sem stack traces.
-
-## Validações locais
+## Validação
 
 ```powershell
 npm --prefix mcp/next-os-mcp run typecheck
