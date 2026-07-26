@@ -348,6 +348,7 @@ export function usePecasPageData() {
             publicadas: pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length,
             // peças em fase de aprovação
             aprovacao: pecas.filter((item) => item.status_da_peca === "aguardando_aprovacao").length,
+            producao: pecas.filter((item) => item.status_da_peca === "producao").length,
         };
     }, [pecas]);
     return {
@@ -391,7 +392,8 @@ export function useClientesPageData() {
         ativos: clientes.filter((item) => item.status === "ativo").length,
         pausados: clientes.filter((item) => item.status === "pausado").length,
         encerrados: clientes.filter((item) => item.status === "encerrado").length,
-    }), [clientes]);
+        comContratos: new Set(contratos.map((item) => item.cliente_id).filter(Boolean)).size,
+    }), [clientes, contratos]);
     const contractCountByClientId = useMemo(() => {
         const map = new Map();
         contratos.forEach((contrato) => {

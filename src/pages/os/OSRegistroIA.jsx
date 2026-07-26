@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { AlertCircle, CheckCircle2, Clock, Filter, RefreshCw, XCircle } from "lucide-react";
+import { MetricGrid } from "@/components/os/MetricGrid";
 
 const STATUS_BADGE = {
   executado: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -113,19 +114,12 @@ export default function OSRegistroIA() {
         </button>
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total de registros", value: stats.total, color: "text-foreground" },
           { label: "Executados", value: stats.executados, color: "text-green-400" },
           { label: "Pendentes", value: stats.pendentes, color: "text-yellow-400" },
           { label: "Erros", value: stats.erros, color: "text-red-400" },
-        ].map((s) => (
-          <div key={s.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">{s.label}</p>
-            <p className={`text-2xl font-black ${s.color}`}>{s.value}</p>
-          </div>
-        ))}
-      </div>
+        ]} />
 
       {/* Filtros */}
       <div className="mb-4 rounded-2xl border border-border bg-card p-4">

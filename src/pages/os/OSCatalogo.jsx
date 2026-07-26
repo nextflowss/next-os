@@ -5,6 +5,7 @@ import { CatalogoModal } from "@/features/os/catalogo/CatalogoModal";
 import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibilityMutation } from "@/hooks/next-os/useNextOS";
 import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { formatCurrencyBRL } from "@/lib/nextos";
+import { MetricGrid } from "@/components/os/MetricGrid";
 export default function OSCatalogo() {
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
@@ -67,17 +68,12 @@ export default function OSCatalogo() {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
-        {[
+      <MetricGrid className="sm:grid-cols-4" items={[
             { label: "Produtos", value: stats.total },
             { label: "Visíveis no site", value: stats.visiveis },
             { label: "Ativos", value: stats.ativos },
             { label: "Em uso em contratos", value: stats.emUso },
-        ].map((card) => (<div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
-          </div>))}
-      </div>
+        ]} />
 
       <div className="mb-6 flex flex-col gap-3 xl:flex-row">
         <div className="relative flex-1">

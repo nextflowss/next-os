@@ -83,10 +83,18 @@
   body,
   #root {
     min-height: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
   }
 
   body {
     @apply bg-background text-foreground font-inter antialiased;
+  }
+
+  *,
+  *::before,
+  *::after {
+    min-width: 0;
   }
 
   ::selection {

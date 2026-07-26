@@ -7,6 +7,7 @@ import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
+import { MetricGrid } from "@/components/os/MetricGrid";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -96,20 +97,14 @@ export default function OSContratos() {
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-5">
-        {[
+      <MetricGrid className="sm:grid-cols-3" items={[
           { label: "Contratos ativos", value: stats.ativos },
           { label: "Em proposta", value: stats.propostas },
           { label: "A vencer", value: stats.aVencer },
           { label: "Inadimplentes", value: stats.inadimplentes },
           { label: "Ticket médio", value: formatCurrencyBRL(stats.ticket) },
-        ].map((card) => (
-          <div key={card.label} className="rounded-2xl border border-border bg-card p-4">
-            <p className="mb-1 text-xs text-muted-foreground">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
-          </div>
-        ))}
-      </div>
+          { label: "Encerrados", value: contratos.filter((item) => item.status_contrato === "encerrado").length },
+        ]} />
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row">
         <div className="relative flex-1">

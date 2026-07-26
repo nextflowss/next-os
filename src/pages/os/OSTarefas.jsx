@@ -8,6 +8,7 @@ import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal"
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { MetricGrid } from "@/components/os/MetricGrid";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -73,6 +74,7 @@ export default function OSTarefas() {
     total: tarefas.length,
     concluidas: tarefas.filter((item) => item.concluida || item.status === "concluida").length,
     atrasadas: tarefas.filter((item) => !item.concluida && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length,
+    pendentes: tarefas.filter((item) => !item.concluida && item.status !== "concluida" && item.status !== "cancelada").length,
   }), [tarefas]);
 
   const toggleConcluida = async (tarefa) => {
@@ -96,18 +98,12 @@ export default function OSTarefas() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        {[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total", value: stats.total },
           { label: "Concluídas", value: stats.concluidas },
           { label: "Atrasadas", value: stats.atrasadas },
-        ].map((card) => (
-          <div key={card.label} className="bg-card border border-border rounded-2xl p-4">
-            <p className="text-muted-foreground text-xs mb-1">{card.label}</p>
-            <p className="text-2xl font-black text-foreground">{card.value}</p>
-          </div>
-        ))}
-      </div>
+          { label: "Pendentes", value: stats.pendentes },
+        ]} />
 
       <div className="flex flex-col xl:flex-row gap-3 mb-6">
         <div className="relative flex-1">
