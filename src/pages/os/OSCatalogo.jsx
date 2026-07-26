@@ -11,6 +11,7 @@ export default function OSCatalogo() {
     const [syncDialogOpen, setSyncDialogOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [lineFilter, setLineFilter] = useState("todos");
+    const [showArchived, setShowArchived] = useState(false);
     const { items, stats, isLoading, isFetching, error, refetchAll } = useCatalogoPageData();
     const toggleVisibility = useToggleCatalogoVisibilityMutation();
     const seedCatalog = useSeedCatalogoMutation();
@@ -25,10 +26,10 @@ export default function OSCatalogo() {
             const matchLine = lineFilter === "todos" || item.linha === lineFilter;
             const isRemoved = REMOVED_CATALOG_SLUGS.includes(item.slug || item.nome_produto);
             const isInactive = item.status === "inativo";
-            return matchSearch && matchLine && !isRemoved && !isInactive;
+            return matchSearch && matchLine && !isRemoved && (!isInactive || (showArchived && item.arquivado === true)) && (showArchived || item.arquivado !== true);
         })
             .sort((a, b) => Number(Boolean(b.destaque_site)) - Number(Boolean(a.destaque_site)) || Number(a.ordem_exibicao_site || 0) - Number(b.ordem_exibicao_site || 0));
-    }, [items, lineFilter, search]);
+    }, [items, lineFilter, search, showArchived]);
     const lines = useMemo(() => ["todos", ...new Set(items.map((item) => item.linha).filter(Boolean))], [items]);
     const handleCreate = () => {
         setSelectedItem(null);
@@ -53,6 +54,9 @@ export default function OSCatalogo() {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/> Atualizar
+          </button>
+          <button type="button" onClick={() => setShowArchived((current) => !current)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
+            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
           </button>
           <button type="button" onClick={() => setSyncDialogOpen(true)} className="flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20" disabled={seedCatalog.isPending}>
             <Wand2 className="h-4 w-4"/> {seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo"}
@@ -118,6 +122,7 @@ export default function OSCatalogo() {
 
                 <div className="mb-4 flex flex-wrap gap-2 text-xs">
                   <span className={`rounded-full border px-2 py-0.5 capitalize ${item.status === "ativo" ? "border-green-400/20 bg-green-400/10 text-green-400" : "border-border text-muted-foreground"}`}>{item.status}</span>
+                  {item.arquivado === true ? <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-amber-400">Arquivado</span> : null}
                   {item.tem_trafego ? <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">Tráfego</span> : null}
                   {item.tem_relatorio ? <span className="rounded-full border border-next-purple/20 bg-next-purple/10 px-2 py-0.5 text-next-purple">Relatório</span> : null}
                   {item.tem_check_semanal ? <span className="rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2 py-0.5 text-yellow-400">Check semanal</span> : null}

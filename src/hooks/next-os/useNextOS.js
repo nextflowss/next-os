@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
-import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, restaurarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
 import { alterarPublicacaoPeca, atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
@@ -56,7 +56,10 @@ export function useFinanceiro() {
     return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: () => entities.Financeiro.list("-created_date", 500) });
 }
 export function useTrabalhos() {
-    return useQuery({ queryKey: nextOsKeys.trabalhos(), queryFn: () => entities.Trabalho.list("-created_date", 500) });
+    return useQuery({
+        queryKey: nextOsKeys.trabalhos(),
+        queryFn: async () => (await entities.Trabalho.list("-created_date", 500)).filter((item) => item.arquivado !== true),
+    });
 }
 export function useSaveContratoMutation() {
     const queryClient = useQueryClient();
@@ -215,13 +218,24 @@ export function useSeedCatalogoMutation() {
         onError: (error) => toast.error(getErrorMessage(error)),
     });
 }
-export function useDeleteCatalogoMutation() {
+export function useArchiveCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await excluirProdutoOferta(catalogoId)),
+        mutationFn: async (/** @type {{ id: string, motivo?: string }} */ archive) => unwrapCommandResult(await arquivarProdutoOferta(archive.id, archive.motivo)),
         onSuccess: async () => {
             await invalidate(queryClient, [nextOsKeys.catalogo()]);
-            toast.success("Produto excluído com sucesso.");
+            toast.success("Produto arquivado com sucesso.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useRestoreCatalogoMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await restaurarProdutoOferta(catalogoId)),
+        onSuccess: async () => {
+            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            toast.success("Produto restaurado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });

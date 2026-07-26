@@ -5,11 +5,12 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { catalogoFormSchema, getCatalogoDefaultValues } from "@/features/os/catalogo/catalogo.schema";
-import { useDeleteCatalogoMutation, useSaveCatalogoMutation } from "@/hooks/next-os/useNextOS";
+import { useArchiveCatalogoMutation, useRestoreCatalogoMutation, useSaveCatalogoMutation } from "@/hooks/next-os/useNextOS";
 export function CatalogoModal({ open, onOpenChange, item }) {
-    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
     const saveCatalogo = useSaveCatalogoMutation();
-    const deleteCatalogo = useDeleteCatalogoMutation();
+    const archiveCatalogo = useArchiveCatalogoMutation();
+    const restoreCatalogo = useRestoreCatalogoMutation();
     const { register, handleSubmit, reset, formState: { errors } } = useForm({
         resolver: zodResolver(catalogoFormSchema),
         defaultValues: getCatalogoDefaultValues(item),
@@ -27,14 +28,23 @@ export function CatalogoModal({ open, onOpenChange, item }) {
         }
         onOpenChange(false);
     });
-    const handleDelete = async () => {
+    const handleArchive = async () => {
         if (!item?.id)
             return;
-        await deleteCatalogo.mutateAsync(item.id);
-        setDeleteDialogOpen(false);
+        const motivo = window.prompt("Motivo do arquivamento (opcional):", item.motivo_arquivamento || "");
+        if (motivo === null)
+            return;
+        await archiveCatalogo.mutateAsync({ id: item.id, motivo });
+        setArchiveDialogOpen(false);
         onOpenChange(false);
     };
-    const isBusy = saveCatalogo.isPending || deleteCatalogo.isPending;
+    const handleRestore = async () => {
+        if (!item?.id)
+            return;
+        await restoreCatalogo.mutateAsync(item.id);
+        onOpenChange(false);
+    };
+    const isBusy = saveCatalogo.isPending || archiveCatalogo.isPending || restoreCatalogo.isPending;
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar produto" : "Novo produto"} description="Catálogo comercial do Next OS" className="max-w-4xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
@@ -95,7 +105,9 @@ export function CatalogoModal({ open, onOpenChange, item }) {
           </FormField>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>{item?.id ? <button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Excluir produto</button> : null}</div>
+            <div>{item?.id ? (item.arquivado === true
+              ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan transition-colors hover:text-next-cyan/80" disabled={isBusy}>Restaurar produto</button>
+              : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400 transition-colors hover:text-amber-300" disabled={isBusy}>Arquivar produto</button>) : null}</div>
             <div className="flex gap-3">
               <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60" disabled={isBusy}>Cancelar</button>
               <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saveCatalogo.isPending ? "Salvando..." : "Salvar"}</button>
@@ -104,15 +116,15 @@ export function CatalogoModal({ open, onOpenChange, item }) {
         </form>
       </BaseModal>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-white">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir produto?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/40">Essa ação removerá o produto do catálogo.</AlertDialogDescription>
+            <AlertDialogTitle>Arquivar produto?</AlertDialogTitle>
+            <AlertDialogDescription className="text-white/40">O produto sairá das listagens ativas e poderá ser restaurado.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="border-border bg-secondary text-white hover:bg-secondary/80">Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">{deleteCatalogo.isPending ? "Excluindo..." : "Excluir"}</AlertDialogAction>
+            <AlertDialogAction onClick={handleArchive} className="bg-amber-500 text-white hover:bg-amber-500/90">{archiveCatalogo.isPending ? "Arquivando..." : "Arquivar"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

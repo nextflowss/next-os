@@ -65,7 +65,7 @@ function useProdutosPublicos() {
     queryFn: async () => {
       const all = await base44.entities.Catalogo.list("ordem_exibicao_site", 200);
       return all
-        .filter((p) => p.visivel_no_site && p.status === "ativo")
+        .filter((p) => p.visivel_no_site && p.status === "ativo" && p.arquivado !== true)
         .sort(
           (a, b) =>
             Number(Boolean(b.destaque_site)) - Number(Boolean(a.destaque_site)) ||

@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { catalogoService } from "@/services/catalogo/catalogo.service";
 
 function executeCatalogoCommand(command, operation, id, auditOptions, execute, audit) {
@@ -25,11 +25,37 @@ export function atualizarProdutoOferta(id, payload, auditOptions = {}) {
   );
 }
 
-export function excluirProdutoOferta(id, auditOptions = {}) {
+export function arquivarProdutoOferta(id, motivo = "", auditOptions = {}) {
   let before;
   return executeCatalogoCommand(
-    "ExcluirProdutoOferta", "delete", id, auditOptions,
-    async () => { before = await catalogoService.getById(id); return catalogoService.delete(id); },
-    (_, context) => auditoriaService.appendEntityEvent({ entity: "Catalogo", action: "delete", before, after: null, command: context.command, context: context.auditContext }),
+    "ArquivarProdutoOferta", "update", id, auditOptions,
+    async () => {
+      before = await catalogoService.getById(id);
+      const arquivadoPor = await getAvailableUserIdentifier();
+      return catalogoService.update(id, {
+        arquivado: true,
+        arquivado_em: new Date().toISOString(),
+        arquivado_por: arquivadoPor,
+        motivo_arquivamento: String(motivo || "").trim(),
+      });
+    },
+    async (_, context) => auditoriaService.appendEntityEvent({ entity: "Catalogo", action: "update", before, after: await catalogoService.getById(id), command: context.command, context: context.auditContext }),
+  );
+}
+
+export function restaurarProdutoOferta(id, auditOptions = {}) {
+  let before;
+  return executeCatalogoCommand(
+    "RestaurarProdutoOferta", "update", id, auditOptions,
+    async () => {
+      before = await catalogoService.getById(id);
+      return catalogoService.update(id, {
+        arquivado: false,
+        arquivado_em: "",
+        arquivado_por: "",
+        motivo_arquivamento: "",
+      });
+    },
+    async (_, context) => auditoriaService.appendEntityEvent({ entity: "Catalogo", action: "update", before, after: await catalogoService.getById(id), command: context.command, context: context.auditContext }),
   );
 }

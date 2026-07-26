@@ -26,7 +26,12 @@ function usePropostaContext() {
         base44.entities.Contrato.list("-created_date", 200),
         base44.entities.Trabalho.list("-created_date", 100),
       ]);
-      return { clientes, catalogo, contratos, trabalhos };
+      return {
+        clientes,
+        catalogo: catalogo.filter((item) => item.arquivado !== true),
+        contratos,
+        trabalhos: trabalhos.filter((item) => item.arquivado !== true),
+      };
     },
     staleTime: 120_000,
   });

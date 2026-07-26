@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { base44 } from "@/api/base44Client";
-import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
@@ -524,9 +524,9 @@ export async function seedCatalogDefaults() {
   // Isso evita que pacotes desativados voltem a aparecer quando sincronizar.
   for (const item of currentItems) {
     const key = item.slug || item.nome_produto;
-    if (REMOVED_CATALOG_SLUGS.includes(key)) {
+    if (REMOVED_CATALOG_SLUGS.includes(key) && item.arquivado !== true) {
       try {
-        unwrapCommandResult(await excluirProdutoOferta(item.id));
+        unwrapCommandResult(await arquivarProdutoOferta(item.id, "Item removido da lista padrão do catálogo."));
         removed.push(item);
       } catch (error) {
         console.warn("Não foi possível excluir item antigo do catálogo", item, error);
@@ -569,5 +569,14 @@ export async function resolveNextOSData() {
     base44.entities.Trabalho.list("-created_date", 500),
   ]);
 
-  return { clientes, contratos, catalogo, ciclos, tarefas, financeiro, pecas, trabalhos };
+  return {
+    clientes,
+    contratos,
+    catalogo: catalogo.filter((item) => item.arquivado !== true),
+    ciclos,
+    tarefas,
+    financeiro,
+    pecas,
+    trabalhos: trabalhos.filter((item) => item.arquivado !== true),
+  };
 }
