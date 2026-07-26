@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -244,10 +245,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.content}`)
         .join("\n\n");
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${historyLines}\n\nAssistente:`,
-        model: "gpt_5_5",
-      });
+      const response = await invokeNextosAI("central-ia", { prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${historyLines}\n\nAssistente:` });
 
       const rawText = typeof response === "string" ? response : JSON.stringify(response);
       const { cleanText, actions, confirms } = parseActionBlocks(rawText);

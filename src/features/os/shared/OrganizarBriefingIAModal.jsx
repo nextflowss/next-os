@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import { X, Wand2, Save, RefreshCw, ClipboardPaste } from "lucide-react";
 
 const FIELDS = [
@@ -39,8 +39,7 @@ export function OrganizarBriefingIAModal({ open, onClose, onSave }) {
     if (!rawText.trim()) return;
     setStep("loading");
     try {
-      const res = await base44.integrations.Core.InvokeLLM({
-        prompt: `Você é um assistente de produção de agência de marketing digital.
+      const res = await invokeNextosAI("organizar-briefing", { prompt: `Você é um assistente de produção de agência de marketing digital.
 
 O cliente ou a equipe enviou a seguinte mensagem bruta. Sua tarefa é transformar esse texto em um briefing estruturado e objetivo para a equipe interna.
 
@@ -51,13 +50,7 @@ ${rawText}
 
 Organize as informações nos campos abaixo. Se algum campo não foi mencionado, deixe o valor como string vazia "". Não invente informações. Seja direto e claro.
 
-Retorne APENAS o JSON, sem texto adicional.`,
-        model: "gpt_5_5",
-        response_json_schema: {
-          type: "object",
-          properties: Object.fromEntries(FIELDS.map((f) => [f.key, { type: "string" }])),
-        },
-      });
+Retorne APENAS o JSON, sem texto adicional.` });
       setResult({ ...res });
       setStep("result");
     } catch (err) {

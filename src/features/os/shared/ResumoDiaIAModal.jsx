@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 import { X, Sparkles, RefreshCw, Clock } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 
@@ -106,10 +106,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
   const handleGerar = async () => {
     setStep("loading");
     try {
-      const res = await base44.integrations.Core.InvokeLLM({
-        prompt: buildPrompt(sections, clienteMap),
-        model: "gpt_5_5",
-      });
+      const res = await invokeNextosAI("resumo-dia", { prompt: buildPrompt(sections, clienteMap) });
       setResumo(typeof res === "string" ? res : JSON.stringify(res));
       setGeradoEm(new Date());
       setStep("result");

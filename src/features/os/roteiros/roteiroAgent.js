@@ -1,42 +1,12 @@
 // @ts-nocheck
-import { base44 } from "@/api/base44Client";
+import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
 
 /**
  * roteiroAgent.js
  * Agente OpenAI para geração de roteiros de vídeo no Next OS
  */
 
-export const OPENAI_KEY_STORAGE = "nextos_openai_api_key";
-
-// Static default OpenAI key for this installation. When no key is saved in
-// localStorage, the agent will fall back to this value. The key is kept
-// outside of localStorage so that users are not prompted to enter it on
-// each login. To update the key globally, edit this constant and redeploy
-// the application. NOTE: storing keys directly in source code is less
-// secure than using a secrets manager. Use this approach only if you
-// understand the risks.
-// Default OpenAI key. This constant is injected at build time so that
-// deployed apps use a single API key without requiring each user to
-// configure it manually. Keep this secret and avoid checking it into
-// public repositories.
-// A chave padrão foi removida. Use AppConfig no backend para configurar a
-// chave da API de maneira segura. Deixar a constante vazia impede que a
-// aplicação utilize uma chave embutida no código.
-const DEFAULT_OPENAI_API_KEY = "";
 export const ROTEIROS_STORAGE_PREFIX = "nextos_roteiros_peca_";
-
-export function getOpenAIKey() {
-  // A partir desta versão a chave é obtida do backend (AppConfig). Para
-  // compatibilidade, retornamos vazio sempre. Não mais consultamos
-  // localStorage nem chave padrão aqui.
-  return "";
-}
-
-export function saveOpenAIKey(key) {
-  // Este método foi mantido por compatibilidade, mas não realiza mais
-  // nenhuma operação porque a chave é salva no backend através do OSConfig.
-  console.warn("saveOpenAIKey foi invocado, mas a chave agora é salva no backend.");
-}
 
 export function getSavedRoteiros(pecaId) {
   if (!pecaId) return null;
@@ -55,18 +25,13 @@ export function clearRoteiros(pecaId) {
   localStorage.removeItem(ROTEIROS_STORAGE_PREFIX + pecaId);
 }
 
-// O prompt do agente roteirista fica no backend (functions/generateRoteiroIA.js)
-// e em lib/prompts/roteiroSystemPrompt.js (fonte de documentação).
+// O prompt do agente roteirista fica somente no gateway Vercel.
 // Não duplicar aqui — sendMessageToAgent apenas envia o histórico de mensagens.
 
 // ─── Chamada à API OpenAI (via função backend segura) ───────────────────────
 
 export async function sendMessageToAgent(messages) {
-  // A chave OpenAI fica nos Secrets do Base44 e é lida apenas pelo backend.
-  // O frontend nunca recebe nem envia a chave — apenas o histórico de mensagens.
-  const res = await base44.functions.invoke('generateRoteiroIA', { messages });
-  if (res.data?.error) throw new Error(res.data.error);
-  const content = res.data?.content;
+  const content = await invokeNextosAI("roteiros", { messages });
   if (!content) throw new Error('Resposta vazia da IA. Tente novamente.');
   return content;
 }

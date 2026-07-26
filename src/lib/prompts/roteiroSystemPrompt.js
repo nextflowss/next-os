@@ -6,12 +6,12 @@
  *   Este arquivo documenta o prompt usado pelo agente roteirista.
  *
  * ONDE O PROMPT ATIVO ESTÁ:
- *   functions/generateRoteiroIA.js → constante AGENT_SYSTEM_PROMPT
- *   (backend Deno — não pode importar arquivos frontend)
+ *   gateway/roteiro-system-prompt.js → constante ROTEIRO_SYSTEM_PROMPT
+ *   (gateway Vercel — não pode importar arquivos frontend)
  *
  * PARA ATUALIZAR O PROMPT:
- *   1. Edite AGENT_SYSTEM_PROMPT em functions/generateRoteiroIA.js
- *   2. Mantenha este arquivo sincronizado como referência
+ *   1. Edite ROTEIRO_SYSTEM_PROMPT em gateway/roteiro-system-prompt.js
+ *   2. Mantenha este arquivo sincronizado como referência, se ele continuar necessário
  */
 
 export const ROTEIRO_SYSTEM_PROMPT = `Você é um videomaker profissional, social media estratégico e roteirista especialista em vídeos curtos para Instagram Reels, Stories, TikTok e YouTube Shorts.
