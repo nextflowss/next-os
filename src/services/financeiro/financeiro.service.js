@@ -13,6 +13,7 @@ async function executeFinanceiroWrite(operation, write) {
 }
 
 export const financeiroService = {
+  getById(id) { return executeFinanceiroWrite("get", () => base44.entities.Financeiro.get(id)); },
   create(payload) {
     return executeFinanceiroWrite("create", () => base44.entities.Financeiro.create(payload));
   },

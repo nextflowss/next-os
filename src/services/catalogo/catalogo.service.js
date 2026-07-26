@@ -13,6 +13,7 @@ async function executeCatalogoWrite(operation, write) {
 }
 
 export const catalogoService = {
+  getById(id) { return executeCatalogoWrite("get", () => base44.entities.Catalogo.get(id)); },
   create(payload) {
     return executeCatalogoWrite("create", () => base44.entities.Catalogo.create(payload));
   },

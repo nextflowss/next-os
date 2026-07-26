@@ -13,6 +13,7 @@ async function executeContratoWrite(operation, write) {
 }
 
 export const contratoService = {
+  getById(id) { return executeContratoWrite("get", () => base44.entities.Contrato.get(id)); },
   create(payload) {
     return executeContratoWrite("create", () => base44.entities.Contrato.create(payload));
   },

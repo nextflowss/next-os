@@ -1,8 +1,7 @@
 import { base44 } from "@/api/base44Client";
 
-const AUDITED_ENTITY = "Trabalho";
-const AUDIT_POLICY_VERSION = "trabalho-v1";
 const ORIGINS = new Set(["usuario", "central_ia", "automacao", "agente", "funcao_backend"]);
+const TRABALHO_AUDIT_POLICY_VERSION = "trabalho-v1";
 
 const SAFE_TRABALHO_FIELDS = [
   "id",
@@ -25,6 +24,16 @@ const REDACTED_CONTENT_FIELDS = [
   "capa",
   "galeria",
 ];
+
+const SNAPSHOT_POLICIES = {
+  Catalogo: { version: "catalogo-v1", fields: ["id", "nome_produto", "slug", "linha", "tipo_contrato", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "status", "ultima_revisao"], redacted: ["preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tarefas_padrao", "resumo_comercial", "beneficios_comerciais", "imagem_capa_site"] },
+  Cliente: { version: "cliente-v1", fields: ["id", "tipo_pessoa", "status", "origem", "duplicidade_sinalizada"], redacted: ["nome", "razao_social", "nome_fantasia", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "origem_detalhada", "observacoes", "driveFolderId", "driveFolderUrl", "driveFolderCreatedAt", "drivePropostasFolderId", "driveRoteirosFolderId", "driveLogotiposFolderId", "driveImagensFolderId", "driveVideosBrutosFolderId", "driveTakesFolderId", "driveArquivosFinaisFolderId"] },
+  Contrato: { version: "contrato-v1", fields: ["id", "codigo_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "renovacao", "duracao_minima_meses"], redacted: ["nome_contrato", "valor_mensal", "verba_anuncio", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado"] },
+  CicloMensal: { version: "ciclo-mensal-v1", fields: ["id", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas"], redacted: ["nome_ciclo", "pasta_drive", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "link_aprovacao"] },
+  Tarefa: { version: "tarefa-v1", fields: ["id", "ciclo_mensal_id", "cliente_id", "concluida", "ordem", "prazo", "prioridade", "status", "tipo", "data_conclusao", "estimativa_horas"], redacted: ["titulo", "link_arquivo", "produto", "responsavel", "checklist", "comentario_ia"] },
+  PecaConteudo: { version: "peca-conteudo-v1", fields: ["id", "canal", "ciclo_mensal_id", "cliente_id", "ordem_da_peca", "prazo", "publicado", "status_da_peca", "tipo_de_peca", "data_publicacao_real", "roteiro_id"], redacted: ["nome_peca", "legenda_pronta", "link_do_arquivo", "produto", "responsavel", "tema_titulo", "comentario_cliente", "prompt_ia", "roteiros_ia"] },
+  Financeiro: { version: "financeiro-v1", fields: ["id", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "renovacao", "saude_financeira", "status_pagamento", "metodo_pagamento"], redacted: ["registro_financeiro", "observacoes", "plano", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "comprovante_url"] },
+};
 
 function createCorrelationId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -63,7 +72,26 @@ export function sanitizeTrabalhoSnapshot(record) {
   return {
     ...snapshot,
     campos_com_conteudo_redigido: redactedFields.sort(),
-    politica_redacao: AUDIT_POLICY_VERSION,
+    politica_redacao: TRABALHO_AUDIT_POLICY_VERSION,
+  };
+}
+
+export function sanitizeEntitySnapshot(entity, record) {
+  if (entity === "Trabalho") return sanitizeTrabalhoSnapshot(record);
+  if (!record) return null;
+
+  const policy = SNAPSHOT_POLICIES[entity];
+  if (!policy) throw new Error(`Política de auditoria ausente para ${entity}.`);
+
+  const snapshot = policy.fields.reduce((result, field) => {
+    if (record[field] !== undefined) result[field] = record[field];
+    return result;
+  }, {});
+
+  return {
+    ...snapshot,
+    campos_com_conteudo_redigido: policy.redacted.filter((field) => record[field] !== undefined).sort(),
+    politica_redacao: policy.version,
   };
 }
 
@@ -86,23 +114,17 @@ export function createAuditContext(context = {}) {
 }
 
 export const auditoriaService = {
-  async appendTrabalhoEvent({
-    action,
-    before,
-    after,
-    command,
-    context,
-  }) {
+  async appendEntityEvent({ entity, action, before, after, command, context }) {
     const registroId = after?.id || before?.id;
-    if (!registroId) throw new Error("O evento de Trabalho exige registro_id.");
+    if (!registroId) throw new Error(`O evento de ${entity} exige registro_id.`);
 
     const usuarioId = await getAvailableUserIdentifier();
     return base44.entities.EventoSistema.create({
-      entidade: AUDITED_ENTITY,
+      entidade: entity,
       registro_id: registroId,
       acao: action,
-      dados_anteriores: canonicalStringify(sanitizeTrabalhoSnapshot(before)),
-      dados_posteriores: canonicalStringify(sanitizeTrabalhoSnapshot(after)),
+      dados_anteriores: canonicalStringify(sanitizeEntitySnapshot(entity, before)),
+      dados_posteriores: canonicalStringify(sanitizeEntitySnapshot(entity, after)),
       usuario_id: usuarioId,
       origem: context.origem,
       comando: command,
@@ -113,5 +135,15 @@ export const auditoriaService = {
       erro_processamento: "",
       data_evento: new Date().toISOString(),
     });
+  },
+
+  async appendTrabalhoEvent({
+    action,
+    before,
+    after,
+    command,
+    context,
+  }) {
+    return this.appendEntityEvent({ entity: "Trabalho", action, before, after, command, context });
   },
 };

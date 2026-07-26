@@ -13,6 +13,7 @@ async function executeTarefaWrite(operation, write) {
 }
 
 export const tarefaService = {
+  getById(id) { return executeTarefaWrite("get", () => base44.entities.Tarefa.get(id)); },
   create(payload) {
     return executeTarefaWrite("create", () => base44.entities.Tarefa.create(payload));
   },

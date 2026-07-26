@@ -13,6 +13,7 @@ async function executeCicloWrite(operation, write) {
 }
 
 export const cicloService = {
+  getById(id) { return executeCicloWrite("get", () => base44.entities.CicloMensal.get(id)); },
   create(payload) {
     return executeCicloWrite("create", () => base44.entities.CicloMensal.create(payload));
   },

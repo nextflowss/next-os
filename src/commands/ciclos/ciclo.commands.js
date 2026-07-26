@@ -1,31 +1,22 @@
+import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
+import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { cicloService } from "@/services/ciclos/ciclo.service";
-import { commandFailure, commandSuccess } from "@/services/core/command-result";
 
-async function executeCicloCommand(context, execute) {
-  try {
-    return commandSuccess(await execute());
-  } catch (error) {
-    return commandFailure(error, context);
-  }
+function executeCicloCommand(command, operation, id, auditOptions, execute, audit) {
+  const auditContext = createAuditContext(auditOptions);
+  return executeAuditedEntityCommand({ command, entity: "CicloMensal", operation, recordId: id || "", auditContext }, execute, audit);
 }
 
-export function criarCiclo(payload) {
-  return executeCicloCommand(
-    { command: "CriarCiclo", entity: "CicloMensal", operation: "create" },
-    () => cicloService.create(payload),
-  );
+export function criarCiclo(payload, auditOptions = {}) {
+  return executeCicloCommand("CriarCiclo", "create", "", auditOptions, () => cicloService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "create", before: null, after: await cicloService.getById(created.id), command: context.command, context: context.auditContext }));
 }
 
-export function atualizarCiclo(id, payload) {
-  return executeCicloCommand(
-    { command: "AtualizarCiclo", entity: "CicloMensal", operation: "update" },
-    () => cicloService.update(id, payload),
-  );
+export function atualizarCiclo(id, payload, auditOptions = {}) {
+  let before;
+  return executeCicloCommand("AtualizarCiclo", "update", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after: cicloService.getById(id), command: context.command, context: context.auditContext }));
 }
 
-export function excluirCiclo(id) {
-  return executeCicloCommand(
-    { command: "ExcluirCiclo", entity: "CicloMensal", operation: "delete" },
-    () => cicloService.delete(id),
-  );
+export function excluirCiclo(id, auditOptions = {}) {
+  let before;
+  return executeCicloCommand("ExcluirCiclo", "delete", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
 }

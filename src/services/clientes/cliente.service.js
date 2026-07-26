@@ -13,6 +13,7 @@ async function executeClienteWrite(operation, write) {
 }
 
 export const clienteService = {
+  getById(id) { return executeClienteWrite("get", () => base44.entities.Cliente.get(id)); },
   create(payload) {
     return executeClienteWrite("create", () => base44.entities.Cliente.create(payload));
   },
