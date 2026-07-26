@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
 /**
  * Exportador de Proposta Comercial IA - Next Agência.
  * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
@@ -191,7 +192,7 @@ const CSS = `
   }
 `;
 
-export function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
+export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
   const cleanContent = normalizeProposalMarkdown(content);
   if (!isProposalContent(cleanContent)) {
     alert("Essa mensagem ainda não parece uma proposta comercial final. Peça para a IA gerar a proposta final antes de exportar.");
@@ -202,10 +203,7 @@ export function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
   const finalTitle = extractedTitle || titulo || "Proposta Comercial Next";
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(cleanContent);
-  const win = window.open("", "_blank");
-  if (!win) { alert("Permita pop-ups para gerar o PDF da proposta."); return; }
-
-  win.document.write(`<!doctype html>
+  return downloadPdfHtml({ title: finalTitle, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -246,8 +244,6 @@ export function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
       </div>
     </main>
   </div>
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 450); };</script>
 </body>
-</html>`);
-  win.document.close();
+</html>` });
 }

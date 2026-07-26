@@ -9,6 +9,7 @@ import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./Roteir
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
 import MessageActions, { isRoteiroContent } from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -568,6 +569,7 @@ Regras obrigatórias para a reescrita:
               rows={2}
               className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
+            <AudioTranscriptionButton disabled={!hasApiKey || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               onClick={handleSend}

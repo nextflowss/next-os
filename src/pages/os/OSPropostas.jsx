@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
+import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import {
   createNewConversa, downloadConversationText, getOrCreateConversa,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
@@ -447,6 +448,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             disabled={loading || ctxLoading}
             className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
           />
+          <AudioTranscriptionButton disabled={loading || ctxLoading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()}
             disabled={loading || ctxLoading || !input.trim()}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">

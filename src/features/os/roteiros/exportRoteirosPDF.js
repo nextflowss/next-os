@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
 /**
  * exportRoteirosPDF.js
  * Exporta roteiros do Assistente de Roteiros IA em duas versões:
@@ -452,9 +453,7 @@ function renderVideoVM(v) {
 // ─── Open PDF window ──────────────────────────────────────────────────────────
 
 function openPDF(htmlBody, title) {
-  const win = window.open("", "_blank");
-  if (!win) { alert("Permita pop-ups para baixar o PDF."); return; }
-  win.document.write(`<!DOCTYPE html>
+  return downloadPdfHtml({ title, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -463,10 +462,8 @@ function openPDF(htmlBody, title) {
 </head>
 <body>
   ${htmlBody}
-  <script>window.onload = function() { setTimeout(function(){ window.print(); }, 400); }<\/script>
 </body>
-</html>`);
-  win.document.close();
+</html>` });
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
 /**
  * exportRelatorioPDF.js
  * Gera PDF profissional a partir das respostas da Central IA.
@@ -120,7 +121,7 @@ const CSS = `
 
 // ─── Export ───────────────────────────────────────────────────────────────────
 
-export function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "") {
+export async function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "") {
   if (!content || content.trim().length < 10) {
     alert("Não há conteúdo suficiente para gerar o relatório.");
     return;
@@ -129,10 +130,7 @@ export function exportRelatorioPDF(content, titulo = "Relatório Central IA", su
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(content);
 
-  const win = window.open("", "_blank");
-  if (!win) { alert("Permita pop-ups para baixar o PDF."); return; }
-
-  win.document.write(`<!DOCTYPE html>
+  return downloadPdfHtml({ title: titulo, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -169,10 +167,6 @@ export function exportRelatorioPDF(content, titulo = "Relatório Central IA", su
     <div>${today}</div>
   </div>
 
-  <script>
-    window.onload = function () { setTimeout(function () { window.print(); }, 350); };
-  <\/script>
 </body>
-</html>`);
-  win.document.close();
+</html>` });
 }
