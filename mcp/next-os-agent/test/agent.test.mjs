@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { FixtureDataClient } from "../../next-os-mcp/src/data/data-client.mjs";
+import { Base44DataClient, FixtureDataClient } from "../../next-os-mcp/src/data/data-client.mjs";
 import { fixtureData } from "../../next-os-mcp/src/data/fixture-data.mjs";
 import { analyzeOperationalData } from "../src/index.mjs";
 import { ReadOnlyOperationalDataProvider } from "../src/provider.mjs";
+import { makeAgentRuntime } from "../src/runtime.mjs";
 
 const copy = structuredClone(fixtureData);
 copy.Tarefa[0].responsavel_id = "usr_001";
@@ -26,4 +27,16 @@ for (const suggestion of first.sugestoes) {
   assert.ok(suggestion.evidencias.registros.length > 0);
 }
 assert.equal(copy.Tarefa.length, 3, "a análise não modifica a fixture");
+
+const agentRuntime = makeAgentRuntime({ NEXTOS_MCP_ACCESS_TOKEN: "x".repeat(32) });
+assert(agentRuntime.dataClient instanceof FixtureDataClient, "o agente deve reutilizar o adaptador de fixtures do MCP");
+assert(agentRuntime.provider instanceof ReadOnlyOperationalDataProvider, "o agente deve receber o provedor compartilhado de leitura");
+
+const base44AgentRuntime = makeAgentRuntime({
+  NEXTOS_MCP_ACCESS_TOKEN: "x".repeat(32),
+  NEXTOS_DATA_SOURCE: "base44",
+  NEXTOS_BASE44_APP_ID: "app_mock",
+  NEXTOS_BASE44_USER_TOKEN: "user-token-mock",
+}, { sdkCreateClient: () => ({ entities: {} }) });
+assert(base44AgentRuntime.dataClient instanceof Base44DataClient, "o agente deve reutilizar o adaptador Base44 do MCP");
 process.stdout.write(`Testes aprovados: ${first.sugestoes.length} sugestões determinísticas.\n`);

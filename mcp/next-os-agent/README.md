@@ -1,21 +1,13 @@
 # Agente operacional Next OS (somente leitura)
 
-Motor determinístico para análise operacional local. Ele aceita um provedor com `load()` ou o adaptador `ReadOnlyOperationalDataProvider`, que por sua vez usa somente `list()` do contrato de leitura do MCP. Não importa serviços, comandos, SDK Base44 ou IA.
+Motor determinístico de análise local. `makeAgentRuntime()` reutiliza diretamente o runtime e o `ReadOnlyDataClient` do MCP: em `fixtures`, analisa dados fictícios; em `base44`, usa o mesmo token de usuário, RLS, timeout, paginação e falha fechada do adaptador Base44. O agente não importa SDK Base44, funções backend, comandos ou operações de escrita.
 
-## Saída
+`analyzeOperationalData(provider, { analysisDate: "YYYY-MM-DD" })` devolve sugestões determinísticas para tarefas, peças, contratos, ciclos, cobranças, clientes, vínculos arquivados e falhas recentes de auditoria. O cálculo é exclusivamente local após a leitura autorizada.
 
-`analyzeOperationalData(provider, { analysisDate: "YYYY-MM-DD" })` devolve sugestões com identificador determinístico, tipo, severidade, título, explicação, evidências por entidade e ID, ação sugerida, módulo e data da análise. A data é obrigatória para manter a reprodução do resultado.
-
-## Regras
-
-Tarefas atrasadas ou sem responsável; peças pendentes ou paradas; contratos sem ciclo aberto; ciclos atrasados; cobranças vencidas; clientes ativos sem contrato ativo; vínculos ativos com registros arquivados; falhas de auditoria; e a consolidação das prioridades do dia.
-
-## Validação
+Para dados reais, configure as quatro variáveis documentadas no [README do MCP](../next-os-mcp/README.md), com token de usuário de mínimo privilégio. Em rotação, revogação ou incidente, reinicie com `NEXTOS_DATA_SOURCE=fixtures`; não há fallback automático para evitar qualquer acesso inesperado a dados reais.
 
 ```powershell
 npm --prefix mcp/next-os-agent run typecheck
 npm --prefix mcp/next-os-agent run lint
 npm --prefix mcp/next-os-agent test
 ```
-
-Para dados reais, falta apenas um adaptador de servidor para `ReadOnlyDataClient`, com credencial mínima de leitura e campos de responsável liberados de forma segura. IA permanece fora desta versão.
