@@ -36,6 +36,8 @@ const SNAPSHOT_POLICIES = {
   Tarefa: { version: "tarefa-v1", fields: ["id", "ciclo_mensal_id", "cliente_id", "concluida", "ordem", "prazo", "prioridade", "status", "tipo", "data_conclusao", "estimativa_horas"], redacted: ["titulo", "link_arquivo", "produto", "responsavel", "checklist", "comentario_ia"] },
   PecaConteudo: { version: "peca-conteudo-v1", fields: ["id", "canal", "ciclo_mensal_id", "cliente_id", "ordem_da_peca", "prazo", "publicado", "status_da_peca", "tipo_de_peca", "data_publicacao_real", "roteiro_id"], redacted: ["nome_peca", "legenda_pronta", "link_do_arquivo", "produto", "responsavel", "tema_titulo", "comentario_cliente", "prompt_ia", "roteiros_ia"] },
   Financeiro: { version: "financeiro-v1", fields: ["id", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "renovacao", "saude_financeira", "status_pagamento", "metodo_pagamento"], redacted: ["registro_financeiro", "observacoes", "plano", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "comprovante_url"] },
+  ConversaIA: { version: "conversa-ia-v1", fields: ["id", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio"], redacted: ["titulo", "ultima_mensagem"] },
+  MensagemIA: { version: "mensagem-ia-v1", fields: ["id", "conversa_id", "role", "tipo_conteudo", "ordem"], redacted: ["conteudo"] },
 };
 
 function createCorrelationId() {

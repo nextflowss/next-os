@@ -4,9 +4,12 @@
  * Camada de persistência para conversas e mensagens do Assistente de Roteiros IA.
  * Todas as operações são filtradas automaticamente pelo usuário logado via RLS.
  */
-import { base44 } from "@/api/base44Client";
+import { arquivarConversaIA, atualizarConversaIA, criarConversaIA, criarMensagemIA, excluirConversaIALogicamente } from "@/commands/ia/conversa-ia.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
+import { conversaIAService } from "@/services/ia/conversa-ia.service";
+import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
 
-export async function getOrCreateConversa(pecaId = null, tipo = "roteiro") {
+export async function getOrCreateConversa(pecaId = null, tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
 
@@ -16,7 +19,7 @@ export async function getOrCreateConversa(pecaId = null, tipo = "roteiro") {
   const filter = { tipo, status: "ativa" };
   if (pecaId) filter.peca_conteudo_id = pecaId;
 
-  const all = await base44.entities.ConversaIA.filter(
+  const all = await conversaIAService.filter(
     filter,
     "-data_ultima_interacao",
     1
@@ -24,27 +27,27 @@ export async function getOrCreateConversa(pecaId = null, tipo = "roteiro") {
   if (all.length > 0) return all[0];
 
   // Não existe — cria nova
-  return base44.entities.ConversaIA.create({
+  return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
     peca_conteudo_id: pecaId || undefined,
     data_ultima_interacao: new Date().toISOString(),
-  });
+  }, auditOptions));
 }
 
 export async function loadMessages(conversaId) {
-  return base44.entities.MensagemIA.filter({ conversa_id: conversaId }, "ordem", 300);
+  return mensagemIAService.listByConversa(conversaId, 300);
 }
 
-export async function saveMessage(conversaId, role, conteudo, ordem) {
-  return base44.entities.MensagemIA.create({
+export async function saveMessage(conversaId, role, conteudo, ordem, auditOptions = {}) {
+  return unwrapCommandResult(await criarMensagemIA({
     conversa_id: conversaId,
     role,
     conteudo,
     tipo_conteudo: "texto",
     ordem,
-  });
+  }, auditOptions));
 }
 
 export function makeConversationTitle(text = "", fallback = "Nova conversa") {
@@ -56,51 +59,52 @@ export function makeConversationTitle(text = "", fallback = "Nova conversa") {
   return clean.length > 42 ? `${clean.slice(0, 42)}...` : clean;
 }
 
-export async function updateConversa(conversaId, ultimaMensagem, extra = {}) {
-  return base44.entities.ConversaIA.update(conversaId, {
+export async function updateConversa(conversaId, ultimaMensagem, extra = {}, auditOptions = {}) {
+  return unwrapCommandResult(await atualizarConversaIA(conversaId, {
     ultima_mensagem: String(ultimaMensagem || "").slice(0, 300),
     data_ultima_interacao: new Date().toISOString(),
     ...extra,
-  });
+  }, auditOptions));
 }
 
-export async function deleteConversa(id) {
-  return base44.entities.ConversaIA.update(id, { status: "excluida" });
+export async function deleteConversa(id, auditOptions = {}) {
+  return unwrapCommandResult(await excluirConversaIALogicamente(id, auditOptions));
 }
 
-export async function renameConversa(id, titulo) {
-  return base44.entities.ConversaIA.update(id, { titulo });
+export async function renameConversa(id, titulo, auditOptions = {}) {
+  return unwrapCommandResult(await atualizarConversaIA(id, { titulo }, auditOptions));
 }
 
 export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro") {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
-    await base44.entities.ConversaIA.update(conversaId, { status: "arquivada" }).catch(() => {});
+    await arquivarConversaIA(conversaId).then(unwrapCommandResult).catch(() => {});
   }
-  return base44.entities.ConversaIA.create({
+  return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
     peca_conteudo_id: pecaId || undefined,
     data_ultima_interacao: new Date().toISOString(),
-  });
+  }));
 }
 
 /** Sempre cria uma conversa nova — nunca reutiliza existente. */
-export async function createNewConversa(tipo = "roteiro") {
+export async function createNewConversa(tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing", proposta: "Nova proposta" };
   const label = labelMap[tipo] || "Novo chat";
-  return base44.entities.ConversaIA.create({
+  return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
     data_ultima_interacao: new Date().toISOString(),
-  });
+  }, auditOptions));
 }
 
 export async function listConversas(limit = 15, tipo = "roteiro") {
-  return base44.entities.ConversaIA.filter({ tipo }, "-data_ultima_interacao", limit);
+  const conversas = await conversaIAService.filter({ tipo }, "-data_ultima_interacao", limit);
+  return conversas.filter((conversa) => conversa.status !== "excluida");
 }
 
 export function downloadConversationText(messages = [], titulo = "conversa-ia") {
