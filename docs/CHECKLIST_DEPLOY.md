@@ -38,6 +38,7 @@ Este checklist é pré-condição operacional. A presente revisão não executou
 
 ## Gate de decisão
 
+- Estes itens são gates obrigatórios de homologação: schemas Base44 publicados; RLS validada com usuários reais de teste; variáveis da Vercel configuradas; sete funcionalidades de IA testadas; MCP e agente testados contra Base44 real; `EventoSistema` real verificado; tokens rotacionados e revogados conforme plano; rollback testado.
 - [ ] Todas as validações pendentes acima foram executadas em homologação.
 - [ ] As pendências de auditoria, RLS, persistência de IA e fonte Base44 real foram resolvidas ou formalmente aceitas pelo responsável técnico.
 - [ ] Só então marcar a release como aprovada para produção.
