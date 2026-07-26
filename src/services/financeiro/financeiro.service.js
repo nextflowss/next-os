@@ -22,7 +22,7 @@ export const financeiroService = {
     return executeFinanceiroWrite("update", () => base44.entities.Financeiro.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeFinanceiroWrite("delete", () => base44.entities.Financeiro.delete(id));
   },
 };

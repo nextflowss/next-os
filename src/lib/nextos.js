@@ -3,9 +3,9 @@ import { base44 } from "@/api/base44Client";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
-import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
-import { criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
-import { criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
+import { arquivarRegistroFinanceiro, atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
+import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
+import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -300,7 +300,7 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   if (existing.length > installments.length) {
     const extras = existing.slice(installments.length);
     await Promise.allSettled(extras.map(async (r) => {
-      unwrapCommandResult(await excluirRegistroFinanceiro(r.id));
+      unwrapCommandResult(await arquivarRegistroFinanceiro(r.id, "Registro excedente substituÃ­do pela sincronizaÃ§Ã£o."));
     }));
   }
 }
@@ -332,7 +332,7 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
   if (existingForCycle.length > installments.length) {
     const extras = existingForCycle.slice(installments.length);
     await Promise.allSettled(extras.map(async (r) => {
-      unwrapCommandResult(await excluirRegistroFinanceiro(r.id));
+      unwrapCommandResult(await arquivarRegistroFinanceiro(r.id, "Registro excedente substituÃ­do pela sincronizaÃ§Ã£o."));
     }));
   }
 
@@ -350,7 +350,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
 
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (task) => {
-      unwrapCommandResult(await excluirTarefa(task.id));
+      unwrapCommandResult(await arquivarTarefa(task.id, "Tarefa substituÃ­da pela recriaÃ§Ã£o do ciclo."));
     }));
   }
 
@@ -386,7 +386,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (piece) => {
-      unwrapCommandResult(await excluirPeca(piece.id));
+      unwrapCommandResult(await arquivarPeca(piece.id, "PeÃ§a substituÃ­da pela recriaÃ§Ã£o do ciclo."));
     }));
   }
 
@@ -570,13 +570,13 @@ export async function resolveNextOSData() {
   ]);
 
   return {
-    clientes,
-    contratos,
+    clientes: clientes.filter((item) => item.arquivado !== true),
+    contratos: contratos.filter((item) => item.arquivado !== true),
     catalogo: catalogo.filter((item) => item.arquivado !== true),
-    ciclos,
-    tarefas,
-    financeiro,
-    pecas,
+    ciclos: ciclos.filter((item) => item.arquivado !== true),
+    tarefas: tarefas.filter((item) => item.arquivado !== true),
+    financeiro: financeiro.filter((item) => item.arquivado !== true),
+    pecas: pecas.filter((item) => item.arquivado !== true),
     trabalhos: trabalhos.filter((item) => item.arquivado !== true),
   };
 }

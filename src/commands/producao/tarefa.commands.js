@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 function executeTarefaCommand(command, operation, id, auditOptions, execute, audit) {
@@ -18,10 +18,11 @@ export function criarTarefa(payload, auditOptions = {}) {
 
 export function atualizarTarefa(id, payload, auditOptions = {}) { return atualizarTarefaAuditoria("AtualizarTarefa", id, payload, auditOptions); }
 
-export function excluirTarefa(id, auditOptions = {}) {
+export function arquivarTarefa(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeTarefaCommand("ExcluirTarefa", "delete", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
+  return executeTarefaCommand("ArquivarTarefa", "update", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: tarefaService.getById(id), command: context.command, context: context.auditContext }));
 }
+export function restaurarTarefa(id, auditOptions = {}) { let before; return executeTarefaCommand("RestaurarTarefa", "update", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: tarefaService.getById(id), command: context.command, context: context.auditContext })); }
 
 export function concluirTarefa(id, auditOptions = {}) { return atualizarTarefaAuditoria("ConcluirTarefa", id, { concluida: true, status: "concluida" }, auditOptions); }
 

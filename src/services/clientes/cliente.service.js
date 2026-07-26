@@ -22,7 +22,7 @@ export const clienteService = {
     return executeClienteWrite("update", () => base44.entities.Cliente.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeClienteWrite("delete", () => base44.entities.Cliente.delete(id));
   },
 };

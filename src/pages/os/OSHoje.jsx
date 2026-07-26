@@ -51,7 +51,7 @@ function useHojeData() {
         base44.entities.CicloMensal.list("-created_date", 500),
         base44.entities.Contrato.list("-created_date", 500),
       ]);
-      return { tarefas, pecas: pecas.map(normalizePecaStatusRecord), financeiro, clientes, ciclos, contratos };
+      return { tarefas: tarefas.filter((item) => item.arquivado !== true), pecas: pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord), financeiro: financeiro.filter((item) => item.arquivado !== true), clientes: clientes.filter((item) => item.arquivado !== true), ciclos: ciclos.filter((item) => item.arquivado !== true), contratos: contratos.filter((item) => item.arquivado !== true) };
     },
     staleTime: 60_000,
   });

@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { clienteService } from "@/services/clientes/cliente.service";
 
 function executeClienteCommand(command, operation, id, auditOptions, execute, audit) {
@@ -16,7 +16,8 @@ export function atualizarCliente(id, payload, auditOptions = {}) {
   return executeClienteCommand("AtualizarCliente", "update", id, auditOptions, async () => { before = await clienteService.getById(id); return clienteService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }
 
-export function excluirCliente(id, auditOptions = {}) {
+export function arquivarCliente(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeClienteCommand("ExcluirCliente", "delete", id, auditOptions, async () => { before = await clienteService.getById(id); return clienteService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
+  return executeClienteCommand("ArquivarCliente", "update", id, auditOptions, async () => { before = await clienteService.getById(id); return clienteService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }
+export function restaurarCliente(id, auditOptions = {}) { let before; return executeClienteCommand("RestaurarCliente", "update", id, auditOptions, async () => { before = await clienteService.getById(id); return clienteService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext })); }

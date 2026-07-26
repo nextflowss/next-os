@@ -22,7 +22,7 @@ export const contratoService = {
     return executeContratoWrite("update", () => base44.entities.Contrato.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeContratoWrite("delete", () => base44.entities.Contrato.delete(id));
   },
 };

@@ -5,13 +5,13 @@
  */
 import { base44 } from "@/api/base44Client";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
-import { atualizarCiclo, criarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
-import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
-import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
-import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
+import { arquivarCiclo, atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
+import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
+import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
+import { arquivarRegistroFinanceiro, atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { arquivarTrabalho, atualizarTrabalho, criarTrabalho } from "@/commands/portfolio/trabalho.commands";
-import { atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
-import { atualizarTarefa, criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
+import { arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca.commands";
+import { arquivarTarefa, atualizarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
 export async function executeAction(action) {
@@ -42,7 +42,7 @@ async function executeContratoAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirContrato(action.id);
+      const result = await arquivarContrato(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
@@ -66,7 +66,7 @@ async function executeClienteAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirCliente(action.id);
+      const result = await arquivarCliente(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
@@ -138,7 +138,7 @@ async function executeCicloAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirCiclo(action.id);
+      const result = await arquivarCiclo(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
@@ -162,7 +162,7 @@ async function executeTarefaAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirTarefa(action.id);
+      const result = await arquivarTarefa(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
@@ -186,7 +186,7 @@ async function executePecaAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirPeca(action.id);
+      const result = await arquivarPeca(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
@@ -210,9 +210,9 @@ async function executeFinanceiroAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirRegistroFinanceiro(action.id);
+      const result = await arquivarRegistroFinanceiro(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
-      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+      return { success: true, operation: "archive", entity: action.entity, id: action.id };
     }
     default:
       throw new Error(`Operação desconhecida: ${action.operation}`);

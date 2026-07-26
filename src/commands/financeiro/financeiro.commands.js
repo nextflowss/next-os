@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
 
 function executeFinanceiroCommand(command, operation, id, auditOptions, execute, audit) {
@@ -18,10 +18,11 @@ export function criarRegistroFinanceiro(payload, auditOptions = {}) {
 
 export function atualizarRegistroFinanceiro(id, payload, auditOptions = {}) { return atualizarFinanceiro("AtualizarRegistroFinanceiro", id, payload, auditOptions); }
 
-export function excluirRegistroFinanceiro(id, auditOptions = {}) {
+export function arquivarRegistroFinanceiro(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeFinanceiroCommand("ExcluirRegistroFinanceiro", "delete", id, auditOptions, async () => { before = await financeiroService.getById(id); return financeiroService.delete(id); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "delete", before, after: null, command: context.command, context: context.auditContext }));
+  return executeFinanceiroCommand("ArquivarRegistroFinanceiro", "update", id, auditOptions, async () => { before = await financeiroService.getById(id); return financeiroService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext }));
 }
+export function restaurarRegistroFinanceiro(id, auditOptions = {}) { let before; return executeFinanceiroCommand("RestaurarRegistroFinanceiro", "update", id, auditOptions, async () => { before = await financeiroService.getById(id); return financeiroService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext })); }
 
 export function marcarRegistroFinanceiroComoPago(id, dataPagamento, auditOptions = {}) {
   return atualizarFinanceiro("MarcarRegistroFinanceiroComoPago", id, { status_pagamento: "pago", saude_financeira: "em_dia", data_pagamento: dataPagamento, dias_para_vencer: 0 }, auditOptions);
