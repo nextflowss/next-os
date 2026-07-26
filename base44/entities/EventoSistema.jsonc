@@ -1,0 +1,110 @@
+{
+  "name": "EventoSistema",
+  "type": "object",
+  "properties": {
+    "entidade": {
+      "type": "string",
+      "title": "Entidade"
+    },
+    "registro_id": {
+      "type": "string",
+      "title": "ID do Registro"
+    },
+    "acao": {
+      "type": "string",
+      "title": "Ação",
+      "enum": [
+        "create",
+        "update",
+        "delete"
+      ]
+    },
+    "dados_anteriores": {
+      "type": "string",
+      "title": "Dados Anteriores Sanitizados (JSON)"
+    },
+    "dados_posteriores": {
+      "type": "string",
+      "title": "Dados Posteriores Sanitizados (JSON)"
+    },
+    "usuario_id": {
+      "type": "string",
+      "title": "Identificador do Usuário"
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "enum": [
+        "usuario",
+        "central_ia",
+        "automacao",
+        "agente",
+        "funcao_backend"
+      ]
+    },
+    "comando": {
+      "type": "string",
+      "title": "Comando"
+    },
+    "correlation_id": {
+      "type": "string",
+      "title": "ID de Correlação"
+    },
+    "causation_id": {
+      "type": "string",
+      "title": "ID de Causalidade"
+    },
+    "status_processamento": {
+      "type": "string",
+      "title": "Status de Processamento",
+      "enum": [
+        "nao_aplicavel",
+        "pendente",
+        "processando",
+        "processado",
+        "erro",
+        "ignorado"
+      ],
+      "default": "nao_aplicavel"
+    },
+    "processado_pelo_agente": {
+      "type": "boolean",
+      "title": "Processado pelo Agente",
+      "default": false
+    },
+    "erro_processamento": {
+      "type": "string",
+      "title": "Erro de Processamento Sanitizado"
+    },
+    "data_evento": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Data do Evento"
+    }
+  },
+  "required": [
+    "entidade",
+    "registro_id",
+    "acao",
+    "dados_anteriores",
+    "dados_posteriores",
+    "origem",
+    "comando",
+    "correlation_id",
+    "status_processamento",
+    "processado_pelo_agente",
+    "data_evento"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

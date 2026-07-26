@@ -102,19 +102,19 @@ async function executeCatalogoAction(action) {
 async function executeTrabalhoAction(action) {
   switch (action.operation) {
     case "create": {
-      const result = await criarTrabalho(action.data);
+      const result = await criarTrabalho(action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "create", entity: action.entity, id: data.id, data };
     }
     case "update": {
       if (!action.id) throw new Error("ID obrigatório para atualização.");
-      const result = await atualizarTrabalho(action.id, action.data);
+      const result = await atualizarTrabalho(action.id, action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "update", entity: action.entity, id: action.id, data };
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirTrabalho(action.id);
+      const result = await excluirTrabalho(action.id, { origem: "central_ia" });
       unwrapCommandResult(result);
       return { success: true, operation: "delete", entity: action.entity, id: action.id };
     }
