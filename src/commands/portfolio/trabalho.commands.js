@@ -1,5 +1,5 @@
 import { commandFailure, commandSuccess } from "@/services/core/command-result";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { trabalhoService } from "@/services/portfolio/trabalho.service";
 
 function auditFailureMeta(context, error) {
@@ -113,12 +113,12 @@ export function atualizarTrabalho(id, payload, auditOptions = {}) {
   );
 }
 
-export function excluirTrabalho(id, auditOptions = {}) {
+export function arquivarTrabalho(id, motivo = "", auditOptions = {}) {
   const auditContext = createAuditContext(auditOptions);
   const context = {
-    command: "ExcluirTrabalho",
+    command: "ArquivarTrabalho",
     entity: "Trabalho",
-    operation: "delete",
+    operation: "update",
     recordId: id,
     auditContext,
   };
@@ -128,12 +128,50 @@ export function excluirTrabalho(id, auditOptions = {}) {
     context,
     async () => {
       before = await trabalhoService.getById(id);
-      return trabalhoService.delete(id);
+      const arquivadoPor = await getAvailableUserIdentifier();
+      return trabalhoService.update(id, {
+        arquivado: true,
+        arquivado_em: new Date().toISOString(),
+        arquivado_por: arquivadoPor,
+        motivo_arquivamento: String(motivo || "").trim(),
+      });
     },
-    () => auditoriaService.appendTrabalhoEvent({
-      action: "delete",
+    async () => auditoriaService.appendTrabalhoEvent({
+      action: "update",
       before,
-      after: null,
+      after: await trabalhoService.getById(id),
+      command: context.command,
+      context: auditContext,
+    }),
+  );
+}
+
+export function restaurarTrabalho(id, auditOptions = {}) {
+  const auditContext = createAuditContext(auditOptions);
+  const context = {
+    command: "RestaurarTrabalho",
+    entity: "Trabalho",
+    operation: "update",
+    recordId: id,
+    auditContext,
+  };
+  let before;
+
+  return executeTrabalhoCommand(
+    context,
+    async () => {
+      before = await trabalhoService.getById(id);
+      return trabalhoService.update(id, {
+        arquivado: false,
+        arquivado_em: "",
+        arquivado_por: "",
+        motivo_arquivamento: "",
+      });
+    },
+    async () => auditoriaService.appendTrabalhoEvent({
+      action: "update",
+      before,
+      after: await trabalhoService.getById(id),
       command: context.command,
       context: auditContext,
     }),

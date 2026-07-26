@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
+import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Plus, X } from "lucide-react";
 
@@ -10,6 +10,7 @@ export default function OSTrabalhos() {
   const [clientes, setClientes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -28,6 +29,7 @@ export default function OSTrabalhos() {
   useEffect(() => { load(); }, []);
 
   const getClient = (id) => clientes.find((item) => item.id === id);
+  const displayedItems = items.filter((item) => showArchived || item.arquivado !== true);
 
   return (
     <div>
@@ -36,21 +38,26 @@ export default function OSTrabalhos() {
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
           <p className="text-muted-foreground text-sm">Cases e materiais prontos para o site</p>
         </div>
-        <button onClick={() => setModal({ visivel_no_site: true, destaque_home: false })}
-          className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
-          <Plus className="w-4 h-4" /> Novo case
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
+            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
+          </button>
+          <button onClick={() => setModal({ visivel_no_site: true, destaque_home: false })}
+            className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
+            <Plus className="w-4 h-4" /> Novo case
+          </button>
+        </div>
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center h-48">
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
         </div>
-      ) : items.length === 0 ? (
+      ) : displayedItems.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum trabalho cadastrado.</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {items.map((item) => {
+          {displayedItems.map((item) => {
             const client = getClient(item.cliente_id);
             return (
               <div key={item.id} className="bg-card border border-border rounded-2xl p-5">
@@ -69,6 +76,7 @@ export default function OSTrabalhos() {
                   <span className={`px-2 py-1 rounded-full border ${item.destaque_home ? "border-next-pink/20 bg-next-pink/10 text-next-pink" : "border-border text-muted-foreground"}`}>
                     {item.destaque_home ? "Destaque" : "Normal"}
                   </span>
+                  {item.arquivado === true && <span className="px-2 py-1 rounded-full border border-amber-500/20 bg-amber-500/10 text-amber-400">Arquivado</span>}
                 </div>
               </div>
             );
@@ -97,9 +105,19 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
     onClose();
   };
 
-  const handleDelete = async () => {
-    if (!form.id || !window.confirm("Excluir este trabalho?")) return;
-    const result = await excluirTrabalho(form.id);
+  const handleArchive = async () => {
+    if (!form.id) return;
+    const motivo = window.prompt("Motivo do arquivamento (opcional):", form.motivo_arquivamento || "");
+    if (motivo === null) return;
+    const result = await arquivarTrabalho(form.id, motivo);
+    unwrapCommandResult(result);
+    onSave();
+    onClose();
+  };
+
+  const handleRestore = async () => {
+    if (!form.id || !window.confirm("Restaurar este trabalho?")) return;
+    const result = await restaurarTrabalho(form.id);
     unwrapCommandResult(result);
     onSave();
     onClose();
@@ -138,7 +156,9 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
           </div>
         </div>
         <div className="flex items-center justify-between mt-6 gap-3">
-          <div>{form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Excluir trabalho</button>}</div>
+          <div>{form.id && (form.arquivado === true
+            ? <button onClick={handleRestore} className="text-sm text-next-cyan hover:text-next-cyan/80 transition-colors">Restaurar trabalho</button>
+            : <button onClick={handleArchive} className="text-sm text-amber-400 hover:text-amber-300 transition-colors">Arquivar trabalho</button>)}</div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
             <button onClick={handleSave} disabled={saving || !form.nome_do_trabalho} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">{saving ? "Salvando..." : "Salvar"}</button>

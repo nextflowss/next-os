@@ -25,7 +25,7 @@ export const trabalhoService = {
     return executeTrabalhoWrite("update", () => base44.entities.Trabalho.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeTrabalhoWrite("delete", () => base44.entities.Trabalho.delete(id));
   },
 };

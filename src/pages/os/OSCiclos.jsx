@@ -64,7 +64,7 @@ export default function OSCiclos() {
       setCiclos(ciclosData);
       setClientes(clientesData);
       setContratos(contratosData);
-      setCatalogo(catalogoData);
+      setCatalogo(catalogoData.filter((item) => item.arquivado !== true));
       setFinanceiro(financeiroData);
     } finally {
       setLoading(false);

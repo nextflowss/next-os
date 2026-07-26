@@ -1,7 +1,7 @@
 import { base44 } from "@/api/base44Client";
 
 const ORIGINS = new Set(["usuario", "central_ia", "automacao", "agente", "funcao_backend"]);
-const TRABALHO_AUDIT_POLICY_VERSION = "trabalho-v1";
+const TRABALHO_AUDIT_POLICY_VERSION = "trabalho-v2";
 
 const SAFE_TRABALHO_FIELDS = [
   "id",
@@ -12,6 +12,8 @@ const SAFE_TRABALHO_FIELDS = [
   "destaque_home",
   "visivel_no_site",
   "ordem_exibicao",
+  "arquivado",
+  "arquivado_em",
 ];
 
 const REDACTED_CONTENT_FIELDS = [
@@ -23,10 +25,11 @@ const REDACTED_CONTENT_FIELDS = [
   "resultados",
   "capa",
   "galeria",
+  "motivo_arquivamento",
 ];
 
 const SNAPSHOT_POLICIES = {
-  Catalogo: { version: "catalogo-v1", fields: ["id", "nome_produto", "slug", "linha", "tipo_contrato", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "status", "ultima_revisao"], redacted: ["preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tarefas_padrao", "resumo_comercial", "beneficios_comerciais", "imagem_capa_site"] },
+  Catalogo: { version: "catalogo-v2", fields: ["id", "nome_produto", "slug", "linha", "tipo_contrato", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "status", "ultima_revisao", "arquivado", "arquivado_em"], redacted: ["preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tarefas_padrao", "resumo_comercial", "beneficios_comerciais", "imagem_capa_site", "motivo_arquivamento"] },
   Cliente: { version: "cliente-v1", fields: ["id", "tipo_pessoa", "status", "origem", "duplicidade_sinalizada"], redacted: ["nome", "razao_social", "nome_fantasia", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "origem_detalhada", "observacoes", "driveFolderId", "driveFolderUrl", "driveFolderCreatedAt", "drivePropostasFolderId", "driveRoteirosFolderId", "driveLogotiposFolderId", "driveImagensFolderId", "driveVideosBrutosFolderId", "driveTakesFolderId", "driveArquivosFinaisFolderId"] },
   Contrato: { version: "contrato-v1", fields: ["id", "codigo_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "renovacao", "duracao_minima_meses"], redacted: ["nome_contrato", "valor_mensal", "verba_anuncio", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado"] },
   CicloMensal: { version: "ciclo-mensal-v1", fields: ["id", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas"], redacted: ["nome_ciclo", "pasta_drive", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "link_aprovacao"] },
@@ -95,7 +98,7 @@ export function sanitizeEntitySnapshot(entity, record) {
   };
 }
 
-async function getAvailableUserIdentifier() {
+export async function getAvailableUserIdentifier() {
   const user = await base44.auth.me();
   if (user?.id) return user.id;
   if (!user?.email) return "";

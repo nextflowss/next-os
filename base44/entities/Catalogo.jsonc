@@ -179,6 +179,24 @@
       "type": "string",
       "format": "date",
       "title": "\u00daltima Revis\u00e3o"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento"
     }
   },
   "required": [

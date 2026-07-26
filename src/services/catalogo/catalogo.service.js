@@ -22,7 +22,7 @@ export const catalogoService = {
     return executeCatalogoWrite("update", () => base44.entities.Catalogo.update(id, payload));
   },
 
-  delete(id) {
+  hardDelete(id) {
     return executeCatalogoWrite("delete", () => base44.entities.Catalogo.delete(id));
   },
 };

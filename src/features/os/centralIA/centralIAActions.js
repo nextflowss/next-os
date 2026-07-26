@@ -4,12 +4,12 @@
  * Todas as entidades de negócio habilitadas usam comandos explícitos.
  */
 import { base44 } from "@/api/base44Client";
-import { atualizarProdutoOferta, criarProdutoOferta, excluirProdutoOferta } from "@/commands/catalogo/catalogo.commands";
+import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo, excluirCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente, criarCliente, excluirCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato, criarContrato, excluirContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro, excluirRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
-import { atualizarTrabalho, criarTrabalho, excluirTrabalho } from "@/commands/portfolio/trabalho.commands";
+import { arquivarTrabalho, atualizarTrabalho, criarTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { atualizarPeca, criarPeca, excluirPeca } from "@/commands/producao/peca.commands";
 import { atualizarTarefa, criarTarefa, excluirTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -90,9 +90,9 @@ async function executeCatalogoAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirProdutoOferta(action.id);
+      const result = await arquivarProdutoOferta(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
-      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+      return { success: true, operation: "archive", entity: action.entity, id: action.id };
     }
     default:
       throw new Error(`Operação desconhecida: ${action.operation}`);
@@ -114,9 +114,9 @@ async function executeTrabalhoAction(action) {
     }
     case "delete": {
       if (!action.id) throw new Error("ID obrigatório para exclusão.");
-      const result = await excluirTrabalho(action.id, { origem: "central_ia" });
+      const result = await arquivarTrabalho(action.id, "Arquivado pela Central IA.", { origem: "central_ia" });
       unwrapCommandResult(result);
-      return { success: true, operation: "delete", entity: action.entity, id: action.id };
+      return { success: true, operation: "archive", entity: action.entity, id: action.id };
     }
     default:
       throw new Error(`Operação desconhecida: ${action.operation}`);
