@@ -13,6 +13,10 @@ async function executeTrabalhoWrite(operation, write) {
 }
 
 export const trabalhoService = {
+  getById(id) {
+    return base44.entities.Trabalho.get(id);
+  },
+
   create(payload) {
     return executeTrabalhoWrite("create", () => base44.entities.Trabalho.create(payload));
   },
