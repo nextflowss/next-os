@@ -3,7 +3,8 @@
  * Camada de execução de ações reais no banco para a Central IA.
  * Todas as entidades de negócio habilitadas usam comandos explícitos.
  */
-import { base44 } from "@/api/base44Client";
+import { criarConversaIA, criarMensagemIA } from "@/commands/ia/conversa-ia.commands";
+import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { arquivarCiclo, atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
@@ -222,20 +223,20 @@ async function executeFinanceiroAction(action) {
 export async function logActionToHistory(action, result, userEmail) {
   try {
     // Salva em MensagemIA numa conversa de log do sistema
-    const logConversas = await base44.entities.ConversaIA.filter({ tipo: "suporte", titulo: "Log Central IA" }, "-created_date", 1);
+    const logConversas = await conversaIAService.filter({ tipo: "suporte", titulo: "Log Central IA" }, "-created_date", 1);
     let logConversaId;
     if (logConversas.length > 0) {
       logConversaId = logConversas[0].id;
     } else {
-      const nova = await base44.entities.ConversaIA.create({
+      const nova = unwrapCommandResult(await criarConversaIA({
         titulo: "Log Central IA",
         tipo: "suporte",
         status: "ativa",
-      });
+      }, { origem: "central_ia" }));
       logConversaId = nova.id;
     }
 
-    await base44.entities.MensagemIA.create({
+    unwrapCommandResult(await criarMensagemIA({
       conversa_id: logConversaId,
       role: "system",
       conteudo: JSON.stringify({
@@ -248,7 +249,7 @@ export async function logActionToHistory(action, result, userEmail) {
       }),
       tipo_conteudo: "json",
       ordem: 0,
-    });
+    }, { origem: "central_ia" }));
   } catch {
     // log silencioso — não bloqueia a operação principal
   }
