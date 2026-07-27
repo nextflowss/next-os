@@ -21,5 +21,5 @@ jobs:
 
       - name: Test Base44 Functions
         run: |
-          deno test base44/functions/nextosAI/handler.test.ts
-          deno test base44/functions/transcribeAudio/handler.test.ts
+          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts
+          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/transcribeAudio.test.ts

@@ -1,4 +1,7 @@
-import { handleRequest, type NextosAIDependencies } from "./handler.ts";
+import {
+  handleRequest,
+  type NextosAIDependencies,
+} from "../../base44/functions/nextosAI/entry.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);

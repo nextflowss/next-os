@@ -1,4 +1,7 @@
-import { handleRequest, type TranscribeAudioDependencies } from "./handler.ts";
+import {
+  handleRequest,
+  type TranscribeAudioDependencies,
+} from "../../base44/functions/transcribeAudio/entry.ts";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 
