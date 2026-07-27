@@ -1,36 +1,25 @@
 name: Test Base44 Functions
 
 on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - "base44/functions/nextosAI/**"
-      - "base44/functions/transcribeAudio/**"
-      - ".github/workflows/test-base44-functions.yml"
   push:
-    paths:
-      - "base44/functions/nextosAI/**"
-      - "base44/functions/transcribeAudio/**"
-      - ".github/workflows/test-base44-functions.yml"
-
-permissions:
-  contents: read
+  pull_request:
+    branches:
+      - main
 
 jobs:
   deno-test:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Install Deno
+      - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: stable
+          deno-version: "2.9.4"
 
       - name: Test Base44 Functions
-        # Deno denies environment, network and filesystem capabilities by default.
-        run: >-
-          deno test
-          base44/functions/nextosAI/handler.test.ts
-          base44/functions/transcribeAudio/handler.test.ts
+        run: |
+          deno test base44/functions/nextosAI/handler.test.ts
+          deno test base44/functions/transcribeAudio/handler.test.ts
