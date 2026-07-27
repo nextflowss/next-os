@@ -8,6 +8,7 @@ import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { driveService } from "@/services/drive/drive.service";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
@@ -489,7 +490,6 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     produto_id: contract.produto_catalogo_id || "",
     mes_referencia: monthRef,
     prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
-    pasta_drive: contract.link_pasta_cliente || "",
     observacoes_pendencias: contract.observacoes || "",
   };
 
@@ -513,7 +513,23 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   cycle = await syncCycleMetrics(cycle.id);
   if (client?.id) await syncClientStatusById(client.id);
 
-  return { cycle, contract, client, product, existed: Boolean(existing) };
+  let driveResult = null;
+  let driveWarning = null;
+  try {
+    driveResult = await driveService.ensureClientStructure({
+      clienteId: cycle.cliente_id,
+      cicloId: cycle.id,
+      mesReferencia: cycle.mes_referencia,
+    });
+    if (driveResult?.ciclo) cycle = { ...cycle, ...driveResult.ciclo };
+  } catch (error) {
+    driveWarning = {
+      code: error?.code || "DRIVE_STRUCTURE_FAILED",
+      message: error?.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.",
+    };
+  }
+
+  return { cycle, contract, client, product, existed: Boolean(existing), driveResult, driveWarning };
 }
 
 export async function seedCatalogDefaults() {

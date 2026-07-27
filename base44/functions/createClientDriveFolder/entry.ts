@@ -1,134 +1,530 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
-const SUBFOLDERS = [
-  "01 - Propostas",
-  "02 - Roteiros",
-  "03 - Logotipos e Identidade Visual",
-  "04 - Imagens e Referências",
-  "05 - Vídeos Brutos",
-  "06 - Takes para Edição",
-  "07 - Arquivos Finais",
-];
+const DRIVE_API = "https://www.googleapis.com/drive/v3";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const STRUCTURE_VERSION = 2;
 
-const SUBFOLDER_KEYS = [
-  "drivePropostasFolderId",
-  "driveRoteirosFolderId",
-  "driveLogotiposFolderId",
-  "driveImagensFolderId",
-  "driveVideosBrutosFolderId",
-  "driveTakesFolderId",
-  "driveArquivosFinaisFolderId",
-];
+type DriveFile = {
+  id: string;
+  name?: string;
+  trashed?: boolean;
+  webViewLink?: string;
+  appProperties?: Record<string, string>;
+};
 
-// Funções Base44 são autocontidas; este adaptador mantém a escrita service-role
-// de Cliente atrás da mesma fronteira de serviço usada pelos demais chamadores.
-function createClienteService(clienteEntity) {
-  return {
-    update(id, payload) {
-      return clienteEntity.update(id, payload);
+export type DriveStructureDependencies = {
+  createClient: (request: Request) => any;
+  fetch?: typeof fetch;
+  envGet?: (name: string) => string | undefined;
+  now?: () => Date;
+  log?: (event: Record<string, unknown>) => void;
+};
+
+const defaultDependencies: DriveStructureDependencies = {
+  createClient: createClientFromRequest,
+};
+
+class SafeFunctionError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, message: string, code: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function errorResponse(error: SafeFunctionError) {
+  return Response.json({ error: error.message, code: error.code }, { status: error.status });
+}
+
+function escapeDriveQuery(value: unknown) {
+  return String(value ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+async function readJson(response: Response): Promise<any> {
+  const raw = await response.text().catch(() => "");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function driveJson(
+  url: string,
+  init: RequestInit,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+): Promise<any> {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${accessToken}`);
+  const response = await fetchImpl(url, { ...init, headers });
+  const data = await readJson(response);
+  if (!response.ok) {
+    const code = response.status === 404 ? "DRIVE_FOLDER_NOT_FOUND" : "DRIVE_UNAVAILABLE";
+    throw new SafeFunctionError(503, "Não foi possível sincronizar a estrutura do Google Drive.", code);
+  }
+  return data;
+}
+
+async function getFolder(
+  folderId: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+): Promise<DriveFile | null> {
+  const params = new URLSearchParams({ fields: "id,name,trashed,appProperties", supportsAllDrives: "true" });
+  try {
+    const folder = await driveJson(
+      `${DRIVE_API}/files/${encodeURIComponent(folderId)}?${params}`,
+      { method: "GET" },
+      accessToken,
+      fetchImpl,
+    );
+    return folder?.trashed ? null : folder;
+  } catch (error) {
+    if (error instanceof SafeFunctionError && error.code === "DRIVE_FOLDER_NOT_FOUND") return null;
+    throw error;
+  }
+}
+
+export function buildDriveFolderUrl(folderId: string) {
+  return `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}`;
+}
+
+export async function findFolder(options: {
+  name: string;
+  parentId: string;
+  appProperties?: Record<string, string>;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<DriveFile | null> {
+  const fetchImpl = options.fetchImpl || fetch;
+  const baseTerms = [
+    `mimeType = '${FOLDER_MIME}'`,
+    `trashed = false`,
+    `'${escapeDriveQuery(options.parentId)}' in parents`,
+  ];
+  const propertyTerms = Object.entries(options.appProperties || {}).map(
+    ([key, value]) => `appProperties has { key='${escapeDriveQuery(key)}' and value='${escapeDriveQuery(value)}' }`,
+  );
+
+  const runQuery = async (terms: string[]) => {
+    const params = new URLSearchParams({
+      q: terms.join(" and "),
+      fields: "files(id,name,appProperties)",
+      pageSize: "10",
+      spaces: "drive",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    const data = await driveJson(`${DRIVE_API}/files?${params}`, { method: "GET" }, options.accessToken, fetchImpl);
+    return Array.isArray(data?.files) ? data.files[0] || null : null;
+  };
+
+  if (propertyTerms.length > 0) {
+    const byProperties = await runQuery([...baseTerms, ...propertyTerms]);
+    if (byProperties) return byProperties;
+  }
+
+  return runQuery([...baseTerms, `name = '${escapeDriveQuery(options.name)}'`]);
+}
+
+export async function createFolder(options: {
+  name: string;
+  parentId: string;
+  appProperties?: Record<string, string>;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<DriveFile> {
+  const params = new URLSearchParams({ fields: "id,name,appProperties", supportsAllDrives: "true" });
+  return driveJson(
+    `${DRIVE_API}/files?${params}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: options.name,
+        mimeType: FOLDER_MIME,
+        parents: [options.parentId],
+        appProperties: options.appProperties || {},
+      }),
     },
+    options.accessToken,
+    options.fetchImpl || fetch,
+  );
+}
+
+export async function renameFolder(options: {
+  folderId: string;
+  name: string;
+  appProperties?: Record<string, string>;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<DriveFile> {
+  const params = new URLSearchParams({ fields: "id,name,appProperties", supportsAllDrives: "true" });
+  return driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(options.folderId)}?${params}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: options.name, appProperties: options.appProperties || {} }),
+    },
+    options.accessToken,
+    options.fetchImpl || fetch,
+  );
+}
+
+async function tagFolder(options: {
+  folderId: string;
+  appProperties?: Record<string, string>;
+  accessToken: string;
+  fetchImpl: typeof fetch;
+}) {
+  if (!options.appProperties || Object.keys(options.appProperties).length === 0) return;
+  const params = new URLSearchParams({ fields: "id,appProperties", supportsAllDrives: "true" });
+  await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(options.folderId)}?${params}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ appProperties: options.appProperties }),
+    },
+    options.accessToken,
+    options.fetchImpl,
+  );
+}
+
+export async function ensureFolder(options: {
+  name: string;
+  parentId: string;
+  knownFolderId?: string;
+  appProperties?: Record<string, string>;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ folder: DriveFile; alreadyExisted: boolean }> {
+  const fetchImpl = options.fetchImpl || fetch;
+  if (options.knownFolderId) {
+    const known = await getFolder(options.knownFolderId, options.accessToken, fetchImpl);
+    if (known) {
+      await tagFolder({
+        folderId: known.id,
+        appProperties: options.appProperties,
+        accessToken: options.accessToken,
+        fetchImpl,
+      });
+      return { folder: known, alreadyExisted: true };
+    }
+  }
+
+  const found = await findFolder({ ...options, fetchImpl });
+  if (found) {
+    await tagFolder({
+      folderId: found.id,
+      appProperties: options.appProperties,
+      accessToken: options.accessToken,
+      fetchImpl,
+    });
+    return { folder: found, alreadyExisted: true };
+  }
+  const folder = await createFolder({ ...options, fetchImpl });
+  return { folder, alreadyExisted: false };
+}
+
+async function shareFolder(folderId: string, email: string, accessToken: string, fetchImpl: typeof fetch) {
+  await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?supportsAllDrives=true`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "user", role: "writer", emailAddress: email }),
+    },
+    accessToken,
+    fetchImpl,
+  );
+}
+
+function isAdmin(user: any) {
+  return String(user?.role || "").toLowerCase() === "admin";
+}
+
+function canOperateClient(user: any, cliente: any) {
+  if (isAdmin(user)) return true;
+  const email = String(user?.email || "").trim().toLowerCase();
+  return Boolean(email && String(cliente?.responsavel_interno || "").trim().toLowerCase() === email);
+}
+
+function clientName(cliente: any) {
+  return String(cliente?.nome_fantasia || cliente?.razao_social || cliente?.nome || "").trim();
+}
+
+function folderProperties(clientId: string, role: string, cycleId?: string) {
+  return {
+    nextos_client_id: clientId,
+    ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
+    nextos_folder_role: role,
+    nextos_structure_version: String(STRUCTURE_VERSION),
   };
 }
 
-async function createFolder(name, parentId, accessToken) {
-  const res = await fetch("https://www.googleapis.com/drive/v3/files", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      name,
-      mimeType: "application/vnd.google-apps.folder",
-      parents: [parentId],
-    }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(`Erro ao criar pasta "${name}": ${err?.error?.message || res.status}`);
-  }
-  return res.json();
+function validMonthReference(value: unknown): value is string {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ""));
 }
 
-async function shareFolder(folderId, email, accessToken) {
-  await fetch(`https://www.googleapis.com/drive/v3/files/${folderId}/permissions`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ type: "user", role: "writer", emailAddress: email }),
-  });
+function safeLog(dependencies: DriveStructureDependencies, event: Record<string, unknown>) {
+  if (dependencies.log) dependencies.log(event);
+  else console.error("[createClientDriveFolder]", event);
 }
 
-Deno.serve(async (req) => {
+export async function ensureClientDriveStructure(
+  request: Request,
+  dependencies: DriveStructureDependencies = defaultDependencies,
+): Promise<Response> {
+  const base44 = dependencies.createClient(request);
+  const fetchImpl = dependencies.fetch || fetch;
+  const envGet = dependencies.envGet || Deno.env.get;
+  const now = dependencies.now || (() => new Date());
+  let clienteEntity: any;
+  let cicloEntity: any;
+  let clienteId = "";
+  let cicloId = "";
+  let structureStarted = false;
+
   try {
-    const base44 = createClientFromRequest(req);
-    const clienteService = createClienteService(base44.asServiceRole.entities.Cliente);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: "Não autorizado" }, { status: 401 });
+    if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
 
-    const body = await req.json().catch(() => ({}));
-    // Aceita tanto chamada direta do frontend ({ clienteId }) quanto da automação ({ event.entity_id })
-    const clienteId = body.clienteId || body.event?.entity_id;
-    if (!clienteId) return Response.json({ error: "clienteId é obrigatório" }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
+    clienteId = String(body?.clienteId || body?.event?.entity_id || "").trim();
+    cicloId = String(body?.cicloId || "").trim();
+    if (!clienteId) throw new SafeFunctionError(400, "clienteId é obrigatório.", "INVALID_CLIENT");
 
-    // Busca o cliente
-    const cliente = await base44.asServiceRole.entities.Cliente.get(clienteId);
-    if (!cliente) return Response.json({ error: "Cliente não encontrado" }, { status: 404 });
+    clienteEntity = base44.asServiceRole.entities.Cliente;
+    cicloEntity = base44.asServiceRole.entities.CicloMensal;
+    const cliente = await clienteEntity.get(clienteId).catch(() => null);
+    if (!cliente) throw new SafeFunctionError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
+    if (!canOperateClient(user, cliente)) {
+      throw new SafeFunctionError(403, "Você não tem permissão para atualizar o Drive deste cliente.", "FORBIDDEN");
+    }
 
-    // Evita criação duplicada
-    if (cliente.driveFolderId) {
-      return Response.json({
-        ok: true,
-        alreadyExists: true,
-        driveFolderId: cliente.driveFolderId,
-        driveFolderUrl: cliente.driveFolderUrl,
+    const ciclo = cicloId ? await cicloEntity.get(cicloId).catch(() => null) : null;
+    if (cicloId && !ciclo) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
+    if (ciclo && ciclo.cliente_id !== clienteId) {
+      throw new SafeFunctionError(400, "O ciclo mensal não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+    }
+
+    const mesReferencia = ciclo?.mes_referencia || body?.mesReferencia || "";
+    if (ciclo && !mesReferencia) {
+      throw new SafeFunctionError(400, "O ciclo mensal não possui mes_referencia.", "INVALID_MONTH_REFERENCE");
+    }
+    if (mesReferencia && !validMonthReference(mesReferencia)) {
+      throw new SafeFunctionError(400, "mesReferencia deve usar o formato YYYY-MM.", "INVALID_MONTH_REFERENCE");
+    }
+
+    const nomeCliente = clientName(cliente);
+    if (!nomeCliente) throw new SafeFunctionError(400, "O cliente não possui nome válido.", "INVALID_CLIENT_NAME");
+
+    let connection;
+    try {
+      connection = await base44.asServiceRole.connectors.getConnection("googledrive");
+    } catch {
+      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    }
+    const accessToken = String(connection?.accessToken || "");
+    if (!accessToken) {
+      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    }
+
+    const parentFolderId = envGet("GOOGLE_DRIVE_PARENT_FOLDER_ID") || "";
+    let root = cliente.driveFolderId
+      ? await getFolder(cliente.driveFolderId, accessToken, fetchImpl)
+      : null;
+    let alreadyExisted = Boolean(root);
+    let createdRoot = false;
+
+    if (!root) {
+      if (!parentFolderId) {
+        throw new SafeFunctionError(503, "A pasta raiz do Google Drive não está configurada.", "DRIVE_PARENT_NOT_CONFIGURED");
+      }
+      const ensuredRoot = await ensureFolder({
+        name: nomeCliente,
+        parentId: parentFolderId,
+        appProperties: folderProperties(clienteId, "client_root"),
+        accessToken,
+        fetchImpl,
       });
+      root = ensuredRoot.folder;
+      alreadyExisted = ensuredRoot.alreadyExisted;
+      createdRoot = !ensuredRoot.alreadyExisted;
     }
 
-    // Obtém token do Google Drive
-    const { accessToken } = await base44.asServiceRole.connectors.getConnection("googledrive");
+    structureStarted = true;
+    root = await renameFolder({
+      folderId: root.id,
+      name: nomeCliente,
+      appProperties: folderProperties(clienteId, "client_root"),
+      accessToken,
+      fetchImpl,
+    });
+    const rootUrl = buildDriveFolderUrl(root.id);
+    await clienteEntity.update(clienteId, {
+      driveFolderId: root.id,
+      driveFolderUrl: rootUrl,
+      driveFolderCreatedAt: cliente.driveFolderCreatedAt || now().toISOString(),
+      driveStructureStatus: "syncing",
+    });
 
-    const parentFolderId = Deno.env.get("GOOGLE_DRIVE_PARENT_FOLDER_ID");
-    if (!parentFolderId) {
-      return Response.json({ error: "GOOGLE_DRIVE_PARENT_FOLDER_ID não configurado. Adicione o ID da pasta raiz nas secrets." }, { status: 503 });
+    if (createdRoot) {
+      const teamEmails = String(envGet("GOOGLE_DRIVE_TEAM_EMAILS") || "")
+        .split(",")
+        .map((email) => email.trim())
+        .filter(Boolean);
+      for (const email of teamEmails) {
+        await shareFolder(root.id, email, accessToken, fetchImpl).catch(() => undefined);
+      }
     }
 
-    // Nome da pasta do cliente
-    const nomeCliente = cliente.nome_fantasia || cliente.razao_social || cliente.nome;
-    const folderName = `Cliente - ${nomeCliente}`;
+    const ativos = await ensureFolder({
+      name: "01_ATIVOS_FIXOS",
+      parentId: root.id,
+      knownFolderId: cliente.driveAtivosFixosFolderId,
+      appProperties: folderProperties(clienteId, "client_assets"),
+      accessToken,
+      fetchImpl,
+    });
+    await clienteEntity.update(clienteId, { driveAtivosFixosFolderId: ativos.folder.id });
 
-    // Cria pasta do cliente
-    const clienteFolder = await createFolder(folderName, parentFolderId, accessToken);
-    const clienteFolderId = clienteFolder.id;
-    const clienteFolderUrl = `https://drive.google.com/drive/folders/${clienteFolderId}`;
+    let cycleResult: Record<string, unknown> | undefined;
+    if (mesReferencia) {
+      const year = mesReferencia.slice(0, 4);
+      const yearFolder = await ensureFolder({
+        name: year,
+        parentId: root.id,
+        knownFolderId: ciclo?.driveYearFolderId,
+        appProperties: folderProperties(clienteId, `year:${year}`),
+        accessToken,
+        fetchImpl,
+      });
+      if (ciclo) await cicloEntity.update(ciclo.id, { driveYearFolderId: yearFolder.folder.id, driveStructureStatus: "syncing" });
 
-    // Cria subpastas
-    const subfolderIds = {};
-    for (let i = 0; i < SUBFOLDERS.length; i++) {
-      const sub = await createFolder(SUBFOLDERS[i], clienteFolderId, accessToken);
-      subfolderIds[SUBFOLDER_KEYS[i]] = sub.id;
+      const monthFolder = await ensureFolder({
+        name: mesReferencia,
+        parentId: yearFolder.folder.id,
+        knownFolderId: ciclo?.driveFolderId,
+        appProperties: folderProperties(clienteId, `month:${mesReferencia}`, ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      const monthUrl = buildDriveFolderUrl(monthFolder.folder.id);
+      if (ciclo) {
+        await cicloEntity.update(ciclo.id, {
+          driveFolderId: monthFolder.folder.id,
+          pasta_drive: monthUrl,
+          driveStructureStatus: "syncing",
+        });
+      }
+
+      const childSpecs = [
+        { name: "01_ROTEIROS", parentId: monthFolder.folder.id, field: "driveRoteirosFolderId", role: "cycle_scripts" },
+        { name: "02_BRUTOS", parentId: monthFolder.folder.id, field: "driveBrutosFolderId", role: "cycle_raw" },
+        { name: "03_PROJETOS", parentId: monthFolder.folder.id, field: "driveProjetosFolderId", role: "cycle_projects" },
+        { name: "04_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
+      ];
+      const childIds: Record<string, string> = {};
+      for (const spec of childSpecs) {
+        const child = await ensureFolder({
+          name: spec.name,
+          parentId: spec.parentId,
+          knownFolderId: ciclo?.[spec.field],
+          appProperties: folderProperties(clienteId, spec.role, ciclo?.id),
+          accessToken,
+          fetchImpl,
+        });
+        childIds[spec.field] = child.folder.id;
+        if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
+      }
+
+      const video = await ensureFolder({
+        name: "VIDEO",
+        parentId: childIds.driveBrutosFolderId,
+        knownFolderId: ciclo?.driveVideoFolderId,
+        appProperties: folderProperties(clienteId, "cycle_raw_video", ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      if (ciclo) await cicloEntity.update(ciclo.id, { driveVideoFolderId: video.folder.id });
+
+      const fotos = await ensureFolder({
+        name: "FOTOS",
+        parentId: childIds.driveBrutosFolderId,
+        knownFolderId: ciclo?.driveFotosFolderId,
+        appProperties: folderProperties(clienteId, "cycle_raw_photos", ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      if (ciclo) await cicloEntity.update(ciclo.id, { driveFotosFolderId: fotos.folder.id });
+
+      const syncedAt = now().toISOString();
+      const fullCycleUpdate = {
+        driveFolderId: monthFolder.folder.id,
+        pasta_drive: monthUrl,
+        driveYearFolderId: yearFolder.folder.id,
+        ...childIds,
+        driveVideoFolderId: video.folder.id,
+        driveFotosFolderId: fotos.folder.id,
+        driveStructureVersion: STRUCTURE_VERSION,
+        driveStructureStatus: "ready",
+        driveStructureSyncedAt: syncedAt,
+      };
+      if (ciclo) await cicloEntity.update(ciclo.id, fullCycleUpdate);
+      cycleResult = fullCycleUpdate;
     }
 
-    // Compartilha com equipe (se configurado)
-    const teamEmailsRaw = Deno.env.get("GOOGLE_DRIVE_TEAM_EMAILS") || "";
-    const teamEmails = teamEmailsRaw.split(",").map((e) => e.trim()).filter(Boolean);
-    for (const email of teamEmails) {
-      await shareFolder(clienteFolderId, email, accessToken).catch(() => {});
+    const syncedAt = now().toISOString();
+    await clienteEntity.update(clienteId, {
+      driveStructureVersion: STRUCTURE_VERSION,
+      driveStructureStatus: "ready",
+      driveStructureSyncedAt: syncedAt,
+    });
+
+    return Response.json({
+      ok: true,
+      alreadyExisted,
+      cliente: {
+        driveFolderId: root.id,
+        driveFolderUrl: rootUrl,
+        driveAtivosFixosFolderId: ativos.folder.id,
+        driveStructureVersion: STRUCTURE_VERSION,
+        driveStructureStatus: "ready",
+        driveStructureSyncedAt: syncedAt,
+      },
+      ...(cycleResult ? { ciclo: cycleResult } : {}),
+    });
+  } catch (caught) {
+    const failure = caught instanceof SafeFunctionError
+      ? caught
+      : new SafeFunctionError(500, "Não foi possível sincronizar a estrutura do Google Drive.", "DRIVE_STRUCTURE_FAILED");
+
+    if (structureStarted) {
+      await clienteEntity?.update(clienteId, { driveStructureStatus: "error" }).catch(() => undefined);
+      if (cicloId) await cicloEntity?.update(cicloId, { driveStructureStatus: "error" }).catch(() => undefined);
     }
-
-    // Salva no cadastro do cliente
-    const updateData = {
-      driveFolderId: clienteFolderId,
-      driveFolderUrl: clienteFolderUrl,
-      driveFolderCreatedAt: new Date().toISOString(),
-      ...subfolderIds,
-    };
-    await clienteService.update(clienteId, updateData);
-
-    return Response.json({ ok: true, driveFolderId: clienteFolderId, driveFolderUrl: clienteFolderUrl });
-  } catch (error) {
-    return Response.json({ error: error.message || "Erro interno" }, { status: 500 });
+    safeLog(dependencies, { function: "createClientDriveFolder", status: failure.status, code: failure.code });
+    return errorResponse(failure);
+  } finally {
+    base44.cleanup?.();
   }
-});
+}
+
+export async function handleRequest(
+  request: Request,
+  dependencies: DriveStructureDependencies = defaultDependencies,
+) {
+  return ensureClientDriveStructure(request, dependencies);
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
+}

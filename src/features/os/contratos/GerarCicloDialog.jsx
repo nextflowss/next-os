@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
-import { useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
+import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
 import { getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
@@ -9,6 +9,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
   const [resultado, setResultado] = useState(null);
 
   const openCycleMutation = useOpenContractCycleMutation();
+  const ensureDriveStructure = useEnsureDriveStructureMutation();
 
   const handleMonthChange = (value) => {
     setMonthRef(value);
@@ -23,6 +24,20 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       overwriteTasks: false,
     });
     setResultado(result);
+  };
+  const handleRetryDrive = async () => {
+    if (!resultado?.cycle?.id) return;
+    const driveResult = await ensureDriveStructure.mutateAsync({
+      clienteId: resultado.cycle.cliente_id,
+      cicloId: resultado.cycle.id,
+      mesReferencia: resultado.cycle.mes_referencia,
+    });
+    setResultado((current) => ({
+      ...current,
+      driveWarning: null,
+      driveResult,
+      cycle: { ...current.cycle, ...(driveResult?.ciclo || {}) },
+    }));
   };
 
   const jaExisteCicloParaMes = cicloExistente?.mes_referencia === monthRef;
@@ -56,6 +71,19 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <p><span className="font-medium text-foreground">Mês:</span> {humanMonthRef(resultado.cycle?.mes_referencia)}</p>
               <p><span className="font-medium text-foreground">Prazo:</span> {resultado.cycle?.prazo_do_mes || "—"}</p>
             </div>
+            {resultado.driveWarning ? (
+              <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-left text-sm text-yellow-300">
+                <p>{resultado.driveWarning.message}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleRetryDrive()}
+                  disabled={ensureDriveStructure.isPending}
+                  className="mt-3 rounded-lg border border-yellow-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                >
+                  {ensureDriveStructure.isPending ? "Tentando novamente..." : "Tentar criar estrutura novamente"}
+                </button>
+              </div>
+            ) : null}
             <a
               href="/os/ciclos"
               className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20"

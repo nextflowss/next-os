@@ -23,15 +23,36 @@ export function normalizeStoredAIMessage(message) {
   return { ...message, [key]: contentAsText(message[key]) };
 }
 
-export async function getOrCreateConversa(pecaId = null, tipo = "roteiro", auditOptions = {}) {
+export function normalizeConversationContext(context = {}) {
+  if (typeof context === "string") return { pecaId: context };
+  return {
+    clienteId: context?.clienteId || "",
+    cicloId: context?.cicloId || "",
+    pecaId: context?.pecaId || "",
+  };
+}
+
+function contextPayload(context = {}) {
+  const normalized = normalizeConversationContext(context);
+  return {
+    ...(normalized.clienteId ? { cliente_id: normalized.clienteId } : {}),
+    ...(normalized.cicloId ? { ciclo_mensal_id: normalized.cicloId } : {}),
+    ...(normalized.pecaId ? { peca_conteudo_id: normalized.pecaId } : {}),
+  };
+}
+
+export async function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
+  const normalizedContext = normalizeConversationContext(context);
 
   // Busca a conversa ativa mais recente do tipo.
   // Para roteiros vinculados a uma peça, mantém uma memória por peça.
   // Para Central IA e chats gerais, reutiliza a conversa ativa mais recente do tipo.
   const filter = { tipo, status: "ativa" };
-  if (pecaId) filter.peca_conteudo_id = pecaId;
+  if (normalizedContext.pecaId) filter.peca_conteudo_id = normalizedContext.pecaId;
+  else if (normalizedContext.cicloId) filter.ciclo_mensal_id = normalizedContext.cicloId;
+  else if (normalizedContext.clienteId) filter.cliente_id = normalizedContext.clienteId;
 
   const all = await conversaIAService.filter(
     filter,
@@ -45,9 +66,32 @@ export async function getOrCreateConversa(pecaId = null, tipo = "roteiro", audit
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
-    peca_conteudo_id: pecaId || undefined,
+    ...contextPayload(normalizedContext),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
+}
+
+export function getConversaById(id) {
+  return conversaIAService.getById(id);
+}
+
+export async function associateConversaContext(id, context = {}, auditOptions = {}) {
+  if (!id) throw new Error("Conversa inválida.");
+  const current = await getConversaById(id);
+  const normalized = normalizeConversationContext(context);
+  if (!normalized.clienteId) throw new Error("Selecione um cliente para continuar.");
+  if (current.cliente_id && current.cliente_id !== normalized.clienteId) {
+    throw new Error("Esta conversa já pertence a outro cliente e não pode ser alterada silenciosamente.");
+  }
+  if (current.ciclo_mensal_id && normalized.cicloId && current.ciclo_mensal_id !== normalized.cicloId) {
+    throw new Error("Esta conversa já pertence a outro ciclo.");
+  }
+  if (current.peca_conteudo_id && normalized.pecaId && current.peca_conteudo_id !== normalized.pecaId) {
+    throw new Error("Esta conversa já pertence a outra peça.");
+  }
+  const payload = contextPayload(normalized);
+  if (Object.keys(payload).every((key) => current[key] === payload[key])) return current;
+  return unwrapCommandResult(await atualizarConversaIA(id, payload, auditOptions));
 }
 
 export async function loadMessages(conversaId) {
@@ -91,7 +135,7 @@ export async function renameConversa(id, titulo, auditOptions = {}) {
   return unwrapCommandResult(await atualizarConversaIA(id, { titulo }, auditOptions));
 }
 
-export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro") {
+export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
@@ -101,19 +145,24 @@ export async function archiveAndNew(conversaId, pecaId = null, tipo = "roteiro")
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
-    peca_conteudo_id: pecaId || undefined,
+    ...contextPayload(context),
     data_ultima_interacao: new Date().toISOString(),
   }));
 }
 
 /** Sempre cria uma conversa nova — nunca reutiliza existente. */
-export async function createNewConversa(tipo = "roteiro", auditOptions = {}) {
+export async function createNewConversa(tipo = "roteiro", context = {}, auditOptions = {}) {
   const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing", proposta: "Nova proposta" };
   const label = labelMap[tipo] || "Novo chat";
+  const normalizedContext = normalizeConversationContext(context);
+  if (tipo === "roteiro" && !normalizedContext.clienteId) {
+    throw new Error("Selecione um cliente antes de criar a conversa de roteiro.");
+  }
   return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
+    ...contextPayload(normalizedContext),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
 }

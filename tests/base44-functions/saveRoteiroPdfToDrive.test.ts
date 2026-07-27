@@ -1,0 +1,207 @@
+import {
+  handleRequest,
+  type SaveRoteiroPdfDependencies,
+} from "../../base44/functions/saveRoteiroPdfToDrive/entry.ts";
+
+const MAX_BYTES = 20 * 1024 * 1024;
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals(actual: unknown, expected: unknown, message?: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+
+function pdfRequest(options: {
+  type?: string;
+  content?: BlobPart;
+  clienteId?: string;
+  cicloId?: string;
+  conversaId?: string;
+  pecaId?: string;
+  folderId?: string;
+} = {}) {
+  const form = new FormData();
+  form.append("pdf", new File([
+    options.content === undefined ? "%PDF-1.7\nmock" : options.content,
+  ], "roteiro.pdf", { type: options.type || "application/pdf" }));
+  form.append("clienteId", options.clienteId || "cliente-1");
+  form.append("cicloId", options.cicloId || "ciclo-1");
+  form.append("conversaId", options.conversaId || "conversa-1");
+  if (options.pecaId !== "") form.append("pecaId", options.pecaId || "peca-1");
+  if (options.folderId) form.append("folderId", options.folderId);
+  return new Request("http://nextos.test/saveRoteiroPdfToDrive", { method: "POST", body: form });
+}
+
+function setup(options: {
+  user?: Record<string, unknown> | null;
+  cliente?: Record<string, unknown>;
+  ciclo?: Record<string, unknown>;
+  conversa?: Record<string, unknown>;
+  peca?: Record<string, unknown>;
+  connector?: "ok" | "missing";
+  fetch?: typeof fetch;
+} = {}) {
+  const cliente: Record<string, any> = { id: "cliente-1", nome: "Cliente", responsavel_interno: "owner@next.test", ...(options.cliente || {}) };
+  const ciclo: Record<string, any> = { id: "ciclo-1", cliente_id: "cliente-1", mes_referencia: "2027-03", driveRoteirosFolderId: "folder-backend", ...(options.ciclo || {}) };
+  const conversa: Record<string, any> = { id: "conversa-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1", created_by: "owner@next.test", titulo: "Roteiro", ...(options.conversa || {}) };
+  const peca: Record<string, any> = { id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça", ...(options.peca || {}) };
+  const updates = { conversa: [] as Record<string, unknown>[], peca: [] as Record<string, unknown>[], audit: [] as Record<string, unknown>[] };
+  const client = {
+    auth: { me: async () => options.user === undefined ? { id: "user-1", email: "owner@next.test", role: "user" } : options.user },
+    asServiceRole: {
+      entities: {
+        Cliente: { get: async (id: string) => id === cliente.id ? cliente : null },
+        CicloMensal: { get: async (id: string) => id === ciclo.id ? ciclo : null },
+        ConversaIA: {
+          get: async (id: string) => id === conversa.id ? conversa : null,
+          update: async (_id: string, patch: Record<string, unknown>) => { updates.conversa.push(patch); Object.assign(conversa, patch); },
+        },
+        PecaConteudo: {
+          get: async (id: string) => id === peca.id ? peca : null,
+          update: async (_id: string, patch: Record<string, unknown>) => { updates.peca.push(patch); Object.assign(peca, patch); },
+        },
+        EventoSistema: { create: async (event: Record<string, unknown>) => { updates.audit.push(event); return event; } },
+      },
+      connectors: {
+        getConnection: async () => {
+          if (options.connector === "missing") throw new Error("credencial-interna");
+          return { accessToken: "token-drive-mock" };
+        },
+      },
+    },
+    cleanup: () => undefined,
+  };
+  const calls: Array<{ url: string; method: string; body: BodyInit | null | undefined; authorization: string }> = [];
+  const fetchImpl: typeof fetch = options.fetch || (async (input, init = {}) => {
+    calls.push({
+      url: String(input),
+      method: init.method || "GET",
+      body: init.body,
+      authorization: new Headers(init.headers).get("authorization") || "",
+    });
+    if ((init.method || "GET") === "GET") return Response.json({ files: [] });
+    return Response.json({ id: conversa.drive_pdf_file_id || "drive-file-1", webViewLink: "https://drive.google.com/file/d/drive-file-1/view" });
+  });
+  const dependencies: SaveRoteiroPdfDependencies = {
+    createClient: () => client,
+    fetch: fetchImpl,
+    now: () => new Date("2027-03-10T12:00:00.000Z"),
+    log: () => undefined,
+  };
+  return { cliente, ciclo, conversa, peca, updates, calls, dependencies };
+}
+
+async function result(response: Response) {
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+
+Deno.test("aceita somente PDF real de até 20 MB", async () => {
+  const invalidMime = await result(await handleRequest(pdfRequest({ type: "text/plain" }), setup().dependencies));
+  const invalidSignature = await result(await handleRequest(pdfRequest({ content: "não é pdf" }), setup().dependencies));
+  const oversized = new Uint8Array(MAX_BYTES + 1);
+  oversized.set(new TextEncoder().encode("%PDF-"));
+  const invalidSize = await result(await handleRequest(pdfRequest({ content: oversized }), setup().dependencies));
+
+  assertEquals(invalidMime.status, 400);
+  assertEquals(invalidSignature.status, 400);
+  assertEquals(invalidSize.status, 400);
+  assertEquals(invalidSize.body.code, "INVALID_PDF");
+});
+
+Deno.test("bloqueia vínculo inválido antes do upload", async () => {
+  const state = setup({ ciclo: { cliente_id: "outro-cliente" } });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "INVALID_RELATIONSHIP");
+  assertEquals(state.calls.length, 0);
+});
+
+Deno.test("exige que a peça enviada seja a peça vinculada à conversa", async () => {
+  const state = setup({ conversa: { peca_conteudo_id: "" } });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "INVALID_RELATIONSHIP");
+  assertEquals(state.calls.length, 0);
+});
+
+Deno.test("upload novo usa exclusivamente a pasta 01_ROTEIROS do backend", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(pdfRequest({ folderId: "folder-atacante" }), state.dependencies));
+  const uploadCall = state.calls.find((call) => call.method === "POST");
+  const multipartText = await (uploadCall?.body as Blob).text();
+
+  assertEquals(response.status, 200);
+  assertEquals(state.calls.map((call) => call.method), ["GET", "POST"]);
+  assert(multipartText.includes("folder-backend"));
+  assert(!multipartText.includes("folder-atacante"));
+  assertEquals(state.updates.conversa.length, 1);
+  assertEquals(state.updates.peca.length, 1);
+  assertEquals(state.updates.audit.length, 1);
+  assert(!JSON.stringify(state.updates.audit).includes("%PDF-"));
+  assert(!JSON.stringify(response.body).includes("token-drive-mock"));
+});
+
+Deno.test("atualiza o mesmo fileId com PATCH e não cria duplicata", async () => {
+  const state = setup({ conversa: { drive_pdf_file_id: "drive-existing" } });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.updatedExisting, true);
+  assertEquals(state.calls.length, 1);
+  assertEquals(state.calls[0].method, "PATCH");
+  assert(state.calls[0].url.includes("/drive-existing?"));
+});
+
+Deno.test("arquivo remoto removido é recriado uma única vez após 404", async () => {
+  const methods: string[] = [];
+  const state = setup({
+    conversa: { drive_pdf_file_id: "drive-removido" },
+    fetch: async (_input, init = {}) => {
+      methods.push(init.method || "GET");
+      if (methods.length === 1) return Response.json({ error: "not found" }, { status: 404 });
+      return Response.json({ id: "drive-recriado", webViewLink: "https://drive.google.com/file/d/drive-recriado/view" });
+    },
+  });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(methods, ["PATCH", "POST"]);
+  assertEquals(response.body.fileId, "drive-recriado");
+  assertEquals(response.body.updatedExisting, false);
+});
+
+Deno.test("recupera por appProperties um upload persistido apenas no Drive", async () => {
+  const methods: string[] = [];
+  const state = setup({
+    fetch: async (_input, init = {}) => {
+      const method = init.method || "GET";
+      methods.push(method);
+      if (method === "GET") return Response.json({ files: [{ id: "drive-recuperado" }] });
+      return Response.json({ id: "drive-recuperado", webViewLink: "https://drive.google.com/file/d/drive-recuperado/view" });
+    },
+  });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(methods, ["GET", "PATCH"]);
+  assertEquals(response.body.fileId, "drive-recuperado");
+  assertEquals(response.body.updatedExisting, true);
+});
+
+Deno.test("bloqueia usuário sem permissão e conector indisponível sem vazar credenciais", async () => {
+  const forbidden = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" } });
+  const forbiddenResponse = await result(await handleRequest(pdfRequest(), forbidden.dependencies));
+  const unavailable = setup({ connector: "missing" });
+  const unavailableResponse = await result(await handleRequest(pdfRequest(), unavailable.dependencies));
+
+  assertEquals(forbiddenResponse.status, 403);
+  assertEquals(unavailableResponse.status, 503);
+  assertEquals(unavailableResponse.body.code, "DRIVE_CONNECTOR_UNAVAILABLE");
+  assert(!JSON.stringify(unavailableResponse.body).includes("credencial-interna"));
+});

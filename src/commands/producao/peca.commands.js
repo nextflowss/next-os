@@ -28,6 +28,10 @@ export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
   return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { publicado, status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions);
 }
 
-export function salvarRoteirosGeradosPeca(id, roteiros, auditOptions = {}) {
-  return atualizarPecaAuditoria("SalvarRoteirosGeradosPeca", id, { roteiros_ia: JSON.stringify(roteiros), status_roteiro: "gerado" }, auditOptions);
+export function salvarRoteirosGeradosPeca(id, roteiros, conversaId = "", auditOptions = {}) {
+  return atualizarPecaAuditoria("SalvarRoteirosGeradosPeca", id, {
+    roteiros_ia: JSON.stringify(roteiros),
+    status_roteiro: "gerado",
+    ...(conversaId ? { roteiro_conversa_id: conversaId } : {}),
+  }, auditOptions);
 }

@@ -1,0 +1,244 @@
+import {
+  handleRequest,
+  type DriveStructureDependencies,
+} from "../../base44/functions/createClientDriveFolder/entry.ts";
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals(actual: unknown, expected: unknown, message?: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+
+type Folder = { id: string; name: string; parentId: string; appProperties: Record<string, string>; trashed?: boolean };
+
+function driveMock(seed: Folder[] = [], failOnceForName = "") {
+  const folders = new Map(seed.map((folder) => [folder.id, { ...folder }]));
+  const creates: string[] = [];
+  const patches: string[] = [];
+  let nextId = seed.length + 1;
+  let pendingFailure = failOnceForName;
+
+  const fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    const method = init.method || "GET";
+    const fileMatch = url.pathname.match(/\/drive\/v3\/files\/([^/]+)$/);
+    if (url.pathname.endsWith("/permissions")) return Response.json({ id: "permission" });
+
+    if (fileMatch && method === "GET") {
+      const folder = folders.get(decodeURIComponent(fileMatch[1]));
+      return folder ? Response.json(folder) : Response.json({ error: "not found" }, { status: 404 });
+    }
+    if (fileMatch && method === "PATCH") {
+      const id = decodeURIComponent(fileMatch[1]);
+      const folder = folders.get(id);
+      if (!folder) return Response.json({ error: "not found" }, { status: 404 });
+      const payload = JSON.parse(String(init.body || "{}"));
+      Object.assign(folder, payload);
+      patches.push(id);
+      return Response.json(folder);
+    }
+    if (url.pathname.endsWith("/drive/v3/files") && method === "GET") {
+      const query = url.searchParams.get("q") || "";
+      const parent = query.match(/'([^']+)' in parents/)?.[1]?.replace(/\\'/g, "'");
+      const name = query.match(/name = '([^']+)'/)?.[1]?.replace(/\\'/g, "'");
+      const properties = [...query.matchAll(/appProperties has \{ key='([^']+)' and value='([^']+)' \}/g)];
+      const found = [...folders.values()].find((folder) => (
+        !folder.trashed
+        && folder.parentId === parent
+        && (!name || folder.name === name)
+        && properties.every((match) => folder.appProperties?.[match[1]] === match[2])
+      ));
+      return Response.json({ files: found ? [found] : [] });
+    }
+    if (url.pathname.endsWith("/drive/v3/files") && method === "POST") {
+      const payload = JSON.parse(String(init.body || "{}"));
+      if (pendingFailure && payload.name === pendingFailure) {
+        pendingFailure = "";
+        return Response.json({ error: "mock failure" }, { status: 500 });
+      }
+      const folder = {
+        id: `folder-${nextId++}`,
+        name: payload.name,
+        parentId: payload.parents[0],
+        appProperties: payload.appProperties || {},
+      };
+      folders.set(folder.id, folder);
+      creates.push(folder.name);
+      return Response.json(folder);
+    }
+    throw new Error(`Unexpected Drive request: ${method} ${url}`);
+  };
+
+  return { folders, creates, patches, fetch };
+}
+
+function setup(options: {
+  cliente?: Record<string, unknown>;
+  ciclo?: Record<string, unknown>;
+  user?: Record<string, unknown> | null;
+  connector?: "ok" | "missing";
+  parentId?: string;
+  drive?: ReturnType<typeof driveMock>;
+} = {}) {
+  const cliente: Record<string, any> = {
+    id: "cliente-1",
+    nome: "Cliente Exato",
+    responsavel_interno: "responsavel@next.test",
+    ...(options.cliente || {}),
+  };
+  const ciclo: Record<string, any> = {
+    id: "ciclo-1",
+    cliente_id: "cliente-1",
+    mes_referencia: "2027-03",
+    ...(options.ciclo || {}),
+  };
+  const drive = options.drive || driveMock();
+  const client = {
+    auth: { me: async () => options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user },
+    asServiceRole: {
+      entities: {
+        Cliente: {
+          get: async (id: string) => id === cliente.id ? cliente : null,
+          update: async (_id: string, patch: Record<string, unknown>) => Object.assign(cliente, patch),
+        },
+        CicloMensal: {
+          get: async (id: string) => id === ciclo.id ? ciclo : null,
+          update: async (_id: string, patch: Record<string, unknown>) => Object.assign(ciclo, patch),
+        },
+      },
+      connectors: {
+        getConnection: async () => {
+          if (options.connector === "missing") throw new Error("token-interno");
+          return { accessToken: "token-drive-mock" };
+        },
+      },
+    },
+    cleanup: () => undefined,
+  };
+  const dependencies: DriveStructureDependencies = {
+    createClient: () => client,
+    fetch: drive.fetch as typeof fetch,
+    envGet: (name) => name === "GOOGLE_DRIVE_PARENT_FOLDER_ID" ? (options.parentId === undefined ? "parent-root" : options.parentId) : undefined,
+    now: () => new Date("2027-03-10T12:00:00.000Z"),
+    log: () => undefined,
+  };
+  return { cliente, ciclo, drive, dependencies };
+}
+
+function request(body: Record<string, unknown> = { clienteId: "cliente-1", cicloId: "ciclo-1" }) {
+  return new Request("http://nextos.test/createClientDriveFolder", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function result(response: Response) {
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+
+Deno.test("cria a estrutura v2 oficial usando o mês e ano do CicloMensal", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.alreadyExisted, false);
+  assertEquals(state.drive.creates, [
+    "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
+    "02_BRUTOS", "03_PROJETOS", "04_ENTREGAVEIS", "VIDEO", "FOTOS",
+  ]);
+  assertEquals(state.cliente.driveStructureVersion, 2);
+  assertEquals(state.ciclo.driveStructureVersion, 2);
+  assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
+  assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
+});
+
+Deno.test("é idempotente e a repetição não cria pastas duplicadas", async () => {
+  const state = setup();
+  await handleRequest(request(), state.dependencies);
+  const createCount = state.drive.creates.length;
+  const second = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(second.status, 200);
+  assertEquals(second.body.alreadyExisted, true);
+  assertEquals(state.drive.creates.length, createCount);
+});
+
+Deno.test("reutiliza e renomeia somente a raiz legada, preservando filhos legados", async () => {
+  const drive = driveMock([
+    { id: "legacy-root", name: "Nome Antigo", parentId: "parent-root", appProperties: {} },
+    { id: "legacy-files", name: "Financeiro legado", parentId: "legacy-root", appProperties: {} },
+  ]);
+  const state = setup({ drive, cliente: { driveFolderId: "legacy-root" } });
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.alreadyExisted, true);
+  assertEquals(drive.folders.get("legacy-root")?.name, "Cliente Exato");
+  assertEquals(drive.folders.get("legacy-files")?.name, "Financeiro legado");
+  assertEquals(drive.folders.get("legacy-files")?.parentId, "legacy-root");
+});
+
+Deno.test("mes_referencia do ciclo prevalece sobre payload e data atual", async () => {
+  const state = setup();
+  await handleRequest(request({ clienteId: "cliente-1", cicloId: "ciclo-1", mesReferencia: "2035-12" }), state.dependencies);
+
+  assert(state.drive.creates.includes("2027"));
+  assert(state.drive.creates.includes("2027-03"));
+  assert(!state.drive.creates.includes("2035-12"));
+});
+
+Deno.test("falha intermediária é recuperável sem recriar a parte já persistida", async () => {
+  const drive = driveMock([], "03_PROJETOS");
+  const state = setup({ drive });
+  const first = await result(await handleRequest(request(), state.dependencies));
+  const countAfterFailure = drive.creates.length;
+  const second = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(first.status, 503);
+  assertEquals(first.body.code, "DRIVE_UNAVAILABLE");
+  assertEquals(second.status, 200);
+  assertEquals(drive.creates.filter((name) => name === "01_ROTEIROS").length, 1);
+  assertEquals(drive.creates.filter((name) => name === "02_BRUTOS").length, 1);
+  assert(drive.creates.length > countAfterFailure);
+});
+
+Deno.test("bloqueia usuário sem permissão antes de acessar o Drive", async () => {
+  const state = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" } });
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "FORBIDDEN");
+  assertEquals(state.drive.creates.length, 0);
+});
+
+Deno.test("informa Secret de pasta pai ausente sem expor detalhes", async () => {
+  const state = setup({ parentId: "" });
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.code, "DRIVE_PARENT_NOT_CONFIGURED");
+  assert(!JSON.stringify(response.body).includes("token-drive-mock"));
+});
+
+Deno.test("informa conector indisponível com erro sanitizado", async () => {
+  const state = setup({ connector: "missing" });
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.code, "DRIVE_CONNECTOR_UNAVAILABLE");
+  assert(!JSON.stringify(response.body).includes("token-interno"));
+});
+
+Deno.test("ciclo sem mes_referencia falha antes de acessar o Drive", async () => {
+  const state = setup({ ciclo: { mes_referencia: "" } });
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "INVALID_MONTH_REFERENCE");
+  assertEquals(state.drive.creates.length, 0);
+});

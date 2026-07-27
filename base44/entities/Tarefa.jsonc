@@ -14,6 +14,14 @@
       "type": "string",
       "title": "Cliente ID"
     },
+    "peca_conteudo_id": {
+      "type": "string",
+      "title": "Peça de Conteúdo ID"
+    },
+    "template_tarefa_id": {
+      "type": "string",
+      "title": "Template da Tarefa ID"
+    },
     "concluida": {
       "type": "boolean",
       "title": "Conclu\u00edda",
@@ -71,7 +79,9 @@
         "planejamento",
         "roteiro",
         "gravacao",
+        "material_fotografico",
         "edicao",
+        "producao",
         "revisao",
         "aprovacao",
         "publicacao",

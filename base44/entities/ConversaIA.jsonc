@@ -65,6 +65,19 @@
       "type": "boolean",
       "title": "Possui Relat\u00f3rio",
       "default": false
+    },
+    "drive_pdf_file_id": {
+      "type": "string",
+      "title": "PDF no Drive ID"
+    },
+    "drive_pdf_url": {
+      "type": "string",
+      "title": "URL do PDF no Drive"
+    },
+    "drive_pdf_saved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "PDF Salvo no Drive em"
     }
   },
   "required": [

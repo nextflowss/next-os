@@ -6,10 +6,12 @@ import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, rest
 import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
 import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
 import { alterarPublicacaoPeca, arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca.commands";
+import { gerarTarefasDaPeca } from "@/commands/producao/tarefa.commands";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { driveService } from "@/services/drive/drive.service";
 const entities = base44.entities;
 
 /** @typedef {Record<string, unknown>} EntityPayload */
@@ -48,6 +50,13 @@ export function usePecas() {
 }
 export function useTarefas() {
     return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await entities.Tarefa.list("ordem", 500)).filter((item) => item.arquivado !== true) });
+}
+export function useConversasIA(tipo = "roteiro") {
+    return useQuery({
+        queryKey: nextOsKeys.conversas(tipo),
+        queryFn: async () => (await entities.ConversaIA.filter({ tipo }, "-data_ultima_interacao", 500))
+            .filter((item) => item.status !== "excluida"),
+    });
 }
 export function useCatalogo() {
     return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => entities.Catalogo.list("-created_date", 500) });
@@ -130,7 +139,7 @@ export function useOpenContractCycleMutation() {
             dueDate: dueDate ?? getLastDayOfMonth(monthRef),
             overwriteTasks,
         }),
-        onSuccess: async () => {
+        onSuccess: async (result) => {
             await invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
@@ -140,6 +149,7 @@ export function useOpenContractCycleMutation() {
                 nextOsKeys.clientes(),
             ]);
             toast.success("Fluxo do mês atualizado com sucesso.");
+            if (result?.driveWarning) toast.warning(result.driveWarning.message);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -281,6 +291,39 @@ export function useDeleteClienteMutation() {
         onError: (error) => toast.error(getErrorMessage(error)),
     });
 }
+export function useGeneratePieceTasksMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: gerarTarefasDaPeca,
+        onSuccess: async (result) => {
+            await invalidate(queryClient, [nextOsKeys.tarefas(), nextOsKeys.ciclos()]);
+            const createdCount = result?.created?.length || 0;
+            toast.success(createdCount > 0 ? `${createdCount} tarefa(s) criada(s).` : "As tarefas da peça já estavam completas.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useEnsureDriveStructureMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (/** @type {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} */ variables) => driveService.ensureClientStructure(variables),
+        onSuccess: async (result, variables) => {
+            if (result?.cliente) {
+                queryClient.setQueryData(nextOsKeys.clientes(), (/** @type {any[]} */ current = []) => current.map((cliente) => (
+                    cliente.id === variables.clienteId ? { ...cliente, ...result.cliente } : cliente
+                )));
+            }
+            if (result?.ciclo && variables.cicloId) {
+                queryClient.setQueryData(nextOsKeys.ciclos(), (/** @type {any[]} */ current = []) => current.map((ciclo) => (
+                    ciclo.id === variables.cicloId ? { ...ciclo, ...result.ciclo } : ciclo
+                )));
+            }
+            await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
+            toast.success(result?.alreadyExisted ? "Estrutura do Drive atualizada." : "Estrutura do Drive criada.");
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
 function getCommonState(queries) {
     return {
         isLoading: queries.some((query) => query.isPending),
@@ -336,11 +379,21 @@ export function usePecasPageData() {
     const pecasQuery = usePecas();
     const ciclosQuery = useCiclosMensais();
     const clientesQuery = useClientes();
+    const conversasQuery = useConversasIA("roteiro");
     const pecas = pecasQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
+    const conversas = conversasQuery.data ?? [];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
+    const conversasById = useMemo(() => new Map(conversas.map((conversa) => [conversa.id, conversa])), [conversas]);
+    const conversasByPecaId = useMemo(() => {
+        const map = new Map();
+        conversas.forEach((conversa) => {
+            if (conversa.peca_conteudo_id && !map.has(conversa.peca_conteudo_id)) map.set(conversa.peca_conteudo_id, conversa);
+        });
+        return map;
+    }, [conversas]);
     const stats = useMemo(() => {
         return {
             total: pecas.length,
@@ -355,10 +408,13 @@ export function usePecasPageData() {
         pecas,
         ciclos,
         clientes,
+        conversas,
         stats,
-        ...getCommonState([pecasQuery, ciclosQuery, clientesQuery]),
+        ...getCommonState([pecasQuery, ciclosQuery, clientesQuery, conversasQuery]),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
+        getConversaById: (id) => (id ? conversasById.get(id) ?? null : null),
+        getConversaByPecaId: (id) => (id ? conversasByPecaId.get(id) ?? null : null),
     };
 }
 export function useCatalogoPageData() {

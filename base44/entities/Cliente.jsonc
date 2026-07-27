@@ -147,6 +147,24 @@
       "format": "date-time",
       "title": "Drive Folder Criado em"
     },
+    "driveAtivosFixosFolderId": {
+      "type": "string",
+      "title": "Drive Ativos Fixos Folder ID"
+    },
+    "driveStructureVersion": {
+      "type": "number",
+      "title": "Versão da Estrutura do Drive"
+    },
+    "driveStructureStatus": {
+      "type": "string",
+      "title": "Status da Estrutura do Drive",
+      "enum": ["pending", "syncing", "ready", "error"]
+    },
+    "driveStructureSyncedAt": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Estrutura do Drive Sincronizada em"
+    },
     "drivePropostasFolderId": {
       "type": "string",
       "title": "Drive Propostas Folder ID"

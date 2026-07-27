@@ -304,7 +304,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
 }
 
 /**
- * @param {{ html?: string, title?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob> }} [options]
+ * @param {{ html?: string, title?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob>, driveSave?: unknown }} [options]
  */
 export async function previewPdfHtml(options = {}) {
   if (running) return false;
@@ -322,6 +322,8 @@ export async function previewPdfHtml(options = {}) {
       status: "ready",
       objectUrl: activeObjectUrl,
       title,
+      pdfBlob: blob,
+      driveSave: options.driveSave,
       onDownload: () => downloadActivePdf(title),
       onClose: closePdfPreview,
     });

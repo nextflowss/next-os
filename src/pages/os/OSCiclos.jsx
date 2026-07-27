@@ -4,11 +4,13 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { arquivarCiclo, atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, Search, X } from "lucide-react";
 import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { driveService } from "@/services/drive/drive.service";
 
 const SAUDE_COLORS = {
   otimo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -46,6 +48,7 @@ export default function OSCiclos() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
+  const [driveSyncingId, setDriveSyncingId] = useState("");
   const [pecasDialog, setPecasDialog] = useState(null);
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
@@ -102,6 +105,22 @@ export default function OSCiclos() {
       await load();
     } finally {
       setSyncingId("");
+    }
+  };
+
+  const handleEnsureDrive = async (ciclo) => {
+    setDriveSyncingId(ciclo.id);
+    try {
+      await driveService.ensureClientStructure({
+        clienteId: ciclo.cliente_id,
+        cicloId: ciclo.id,
+        mesReferencia: ciclo.mes_referencia,
+      });
+      await load();
+    } catch (error) {
+      window.alert(error.message || "Não foi possível criar a estrutura do Drive.");
+    } finally {
+      setDriveSyncingId("");
     }
   };
 
@@ -212,6 +231,17 @@ export default function OSCiclos() {
                   </div>
                 )}
 
+                <div className="mt-3">
+                  <DriveFolderLink
+                    url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
+                    label={`Pasta mensal ${ciclo.mes_referencia || ""}`.trim()}
+                    description="Link automático e não editável da pasta YYYY-MM."
+                    loading={driveSyncingId === ciclo.id}
+                    onCreate={ciclo.driveStructureVersion < 2 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
+                    createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
+                  />
+                </div>
+
                 {/* Progress */}
                 <div className="mt-4">
                   <div className="mb-1 flex justify-between text-xs text-muted-foreground">
@@ -316,6 +346,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
         },
   );
   const [saving, setSaving] = useState(false);
+  const [driveWarning, setDriveWarning] = useState("");
+  const [createdCycle, setCreatedCycle] = useState(null);
 
   const selectedContract = contratos.find((item) => item.id === (form.contractId || form.contrato_id));
   const selectedClient = clientes.find((item) => item.id === (selectedContract?.cliente_id || form.cliente_id));
@@ -332,9 +364,11 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
 
   const handleSave = async () => {
     setSaving(true);
+    setDriveWarning("");
     try {
+      let cycleForDrive;
       if (modal.mode === "edit") {
-        unwrapCommandResult(await atualizarCiclo(form.id, {
+        cycleForDrive = unwrapCommandResult(await atualizarCiclo(form.id, {
           nome_ciclo: form.nome_ciclo,
           cliente_id: form.cliente_id,
           contrato_id: form.contrato_id,
@@ -344,23 +378,67 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           status_do_ciclo: form.status_do_ciclo,
           saude_do_ciclo: form.saude_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
-          pasta_drive: form.pasta_drive,
           descricao: form.descricao,
           orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
         }));
         await syncCycleMetrics(form.id);
       } else {
-        await createCycleFlowFromContract({
+        const result = await createCycleFlowFromContract({
           contractId: form.contractId,
           monthRef: form.monthRef,
           dueDate: form.dueDate,
           overwriteTasks: form.overwriteTasks,
         });
+        cycleForDrive = result.cycle;
+        setCreatedCycle(result.cycle);
+        if (result.driveWarning) {
+          setDriveWarning(result.driveWarning.message);
+          await onSave();
+          return;
+        }
+      }
+      if (cycleForDrive && modal.mode === "edit") {
+        try {
+          const driveResult = await driveService.ensureClientStructure({
+            clienteId: cycleForDrive.cliente_id,
+            cicloId: cycleForDrive.id,
+            mesReferencia: cycleForDrive.mes_referencia,
+          });
+          cycleForDrive = { ...cycleForDrive, ...(driveResult?.ciclo || {}) };
+          setForm((current) => ({ ...current, ...cycleForDrive }));
+        } catch (error) {
+          setDriveWarning(error.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.");
+          await onSave();
+          return;
+        }
       }
       await onSave();
       onClose();
     } catch (error) {
       window.alert(error.message || "Não foi possível salvar o ciclo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRetryDrive = async () => {
+    const target = createdCycle || form;
+    if (!target?.id || !target?.cliente_id) return;
+    setSaving(true);
+    try {
+      const result = await driveService.ensureClientStructure({
+        clienteId: target.cliente_id,
+        cicloId: target.id,
+        mesReferencia: target.mes_referencia,
+      });
+      const updated = { ...target, ...(result?.ciclo || {}) };
+      setCreatedCycle(updated);
+      setForm((current) => ({ ...current, ...updated }));
+      setDriveWarning("");
+      await onSave();
+      onClose();
+    } catch (error) {
+      setDriveWarning(error.message || "Não foi possível criar a estrutura do Drive.");
     } finally {
       setSaving(false);
     }
@@ -407,9 +485,14 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
                 </select>
               </Field>
             </div>
-            <Field label="Link da pasta (Drive)">
-              <input value={form.pasta_drive || ""} onChange={(event) => setForm((current) => ({ ...current, pasta_drive: event.target.value }))} placeholder="https://drive.google.com/..." className={inputClass} />
-            </Field>
+            <DriveFolderLink
+              url={form.pasta_drive || (form.driveFolderId ? `https://drive.google.com/drive/folders/${form.driveFolderId}` : "")}
+              label={`Pasta mensal ${form.mes_referencia || ""}`.trim()}
+              description="Este link é gerado automaticamente a partir de mes_referencia e não pode ser editado."
+              loading={saving}
+              onCreate={form.driveStructureVersion < 2 || form.driveStructureStatus === "error" || !form.driveFolderId ? () => void handleRetryDrive() : undefined}
+              createLabel={form.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
+            />
             <Field label="Observações / pendências">
               <textarea rows={4} value={form.observacoes_pendencias || ""} onChange={(event) => setForm((current) => ({ ...current, observacoes_pendencias: event.target.value }))} className={`${inputClass} resize-none`} />
             </Field>
@@ -446,6 +529,20 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           </div>
         )}
 
+        {driveWarning ? (
+          <div className="mt-4 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-sm text-yellow-300">
+            <p>{driveWarning}</p>
+            <button
+              type="button"
+              onClick={() => void handleRetryDrive()}
+              disabled={saving}
+              className="mt-3 rounded-lg border border-yellow-500/30 px-3 py-2 text-xs font-semibold hover:bg-yellow-500/10 disabled:opacity-50"
+            >
+              {saving ? "Tentando novamente..." : "Tentar criar estrutura novamente"}
+            </button>
+          </div>
+        ) : null}
+
         <div className="mt-6 flex items-center justify-between gap-3">
           <div>
             {modal.mode === "edit" ? (
@@ -454,8 +551,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
-            <button onClick={() => void handleSave()} disabled={saving || (modal.mode !== "edit" && !form.contractId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-              {saving ? "Salvando..." : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo completo"}
+            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode !== "edit" && !form.contractId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {saving ? "Salvando..." : createdCycle ? "Ciclo criado" : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo completo"}
             </button>
           </div>
         </div>

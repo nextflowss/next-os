@@ -6,12 +6,14 @@ import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
-import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
+import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
+import { useCiclosMensais, useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
+import { driveService } from "@/services/drive/drive.service";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -80,11 +82,13 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
+export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
   // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
   const [conversaId, setConversaId] = useState(null);
+  const [conversa, setConversa] = useState(null);
+  const [associating, setAssociating] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
   const [msgOrder, setMsgOrder] = useState(0);
@@ -95,6 +99,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const [briefing, setBriefing] = useState("");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
+  const ciclos = useCiclosMensais().data || [];
+  const ensureDriveStructure = useEnsureDriveStructureMutation();
 
   const handleCopy = (content, id, shouldNormalize = true) => {
     const copyContent = shouldNormalize ? normalizeAIContent(content) : String(content ?? "");
@@ -128,21 +134,24 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
         if (activeConversaId) {
           // Conversa específica selecionada no sidebar
           setConversaId(activeConversaId);
+          const current = await getConversaById(activeConversaId);
+          setConversa(current);
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length > 0) {
             setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
             setMsgOrder(msgs.length);
           }
-        } else {
+        } else if (clienteId) {
           // Busca ou cria conversa ativa
-          const conversa = await getOrCreateConversa(pecaId);
-          setConversaId(conversa.id);
-          const msgs = await loadMessages(conversa.id);
+          const current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+          setConversaId(current.id);
+          setConversa(current);
+          const msgs = await loadMessages(current.id);
           if (msgs.length > 0) {
             setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
             setMsgOrder(msgs.length);
           }
-          onConversaChange?.(conversa.id);
+          onConversaChange?.(current.id);
         }
       } catch (e) {
         console.error("Erro ao inicializar conversa", e);
@@ -152,6 +161,24 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
     }
     initConversa();
   }, []);
+
+  const conversationHasClient = Boolean(conversa?.cliente_id);
+  const canAssociateKnownContext = Boolean(conversaId && !conversationHasClient && clienteId);
+
+  const handleAssociateContext = async () => {
+    if (!canAssociateKnownContext || associating) return;
+    setAssociating(true);
+    setError("");
+    try {
+      const updated = await associateConversaContext(conversaId, { clienteId, cicloId, pecaId });
+      setConversa(updated);
+      onConversaChange?.(updated.id);
+    } catch (associationError) {
+      setError(associationError.message || "Não foi possível associar a conversa.");
+    } finally {
+      setAssociating(false);
+    }
+  };
 
   // Carrega roteiros salvos se existirem
   useEffect(() => {
@@ -284,6 +311,10 @@ Regras obrigatórias para a reescrita:
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading) return;
+    if (!conversaId || !conversationHasClient) {
+      setError("Associe esta conversa a um cliente antes de gerar um roteiro.");
+      return;
+    }
     if (!configured) {
       setError(healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada.");
       return;
@@ -332,7 +363,7 @@ Regras obrigatórias para a reescrita:
         if (pecaId) {
           saveRoteiros(pecaId, data);
           try {
-            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data));
+            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
           } catch (e) {
             console.error("Erro ao salvar roteiros no backend", e);
           }
@@ -414,7 +445,7 @@ Regras obrigatórias para a reescrita:
           };
           saveRoteiros(pecaId, updatedData);
           try {
-            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData));
+            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData, conversaId));
           } catch (e) {
             console.error("Erro ao atualizar roteiros no backend", e);
           }
@@ -444,9 +475,20 @@ Regras obrigatórias para a reescrita:
   const handleClear = async () => {
     if (messages.length <= 1) return;
     if (!window.confirm("Iniciar nova conversa? A atual fica salva no histórico.")) return;
-    try { await archiveAndNew(conversaId, pecaId); } catch {}
+    try {
+      const next = await archiveAndNew(conversaId, { clienteId: conversa?.cliente_id || clienteId, cicloId: conversa?.ciclo_mensal_id || cicloId, pecaId: conversa?.peca_conteudo_id || pecaId });
+      setConversaId(next.id);
+      setConversa(next);
+      setMessages([WELCOME_MESSAGE]);
+      setMsgOrder(0);
+      setRoteiros(null);
+      setBriefing("");
+      onConversaChange?.(next.id);
+    } catch (clearError) {
+      setError(clearError.message || "Não foi possível iniciar uma nova conversa.");
+      return;
+    }
     if (pecaId) clearRoteiros(pecaId);
-    onConversaChange?.(null); // Sinaliza para o pai criar novo chat (incrementa chatKey)
   };
 
   const handleDownloadConversation = () => {
@@ -464,6 +506,56 @@ Regras obrigatórias para a reescrita:
   )?.content || "";
 
   const hasApiKey = configured === true;
+  const conversationClientId = conversa?.cliente_id || "";
+  const conversationCycleId = conversa?.ciclo_mensal_id || "";
+  const driveCycles = ciclos.filter((cycle) => (
+    cycle.cliente_id === conversationClientId
+    && (!conversationCycleId || cycle.id === conversationCycleId)
+  ));
+  const pdfPreviewOptions = {
+    driveSave: conversationClientId ? {
+      clienteId: conversationClientId,
+      cycleId: conversationCycleId,
+      cycles: driveCycles,
+      existingUrl: conversa?.drive_pdf_url || "",
+      onEnsure: (selectedCycleId) => {
+        const selectedCycle = driveCycles.find((cycle) => cycle.id === selectedCycleId);
+        return ensureDriveStructure.mutateAsync({
+          clienteId: conversationClientId,
+          cicloId: selectedCycleId,
+          mesReferencia: selectedCycle?.mes_referencia,
+        });
+      },
+      onSave: async (blob, selectedCycleId) => {
+        let current = conversa;
+        if (!current?.ciclo_mensal_id) {
+          current = await associateConversaContext(conversaId, {
+            clienteId: conversationClientId,
+            cicloId: selectedCycleId,
+            pecaId: current?.peca_conteudo_id || pecaId,
+          });
+          setConversa(current);
+        }
+        if (current.ciclo_mensal_id !== selectedCycleId) {
+          throw new Error("A conversa já está vinculada a outro ciclo.");
+        }
+        const result = await driveService.saveRoteiroPdf({
+          blob,
+          clienteId: conversationClientId,
+          cicloId: selectedCycleId,
+          conversaId,
+          pecaId: current?.peca_conteudo_id || pecaId || undefined,
+        });
+        setConversa((value) => ({
+          ...value,
+          drive_pdf_file_id: result.fileId,
+          drive_pdf_url: result.webViewLink,
+          drive_pdf_saved_at: result.savedAt,
+        }));
+        return result;
+      },
+    } : undefined,
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -474,7 +566,9 @@ Regras obrigatórias para a reescrita:
             <Sparkles className="h-5 w-5 text-next-pink" />
             <div>
               <h2 className="font-black text-foreground">Assistente de Roteiros IA</h2>
-              {pecaNome && <p className="text-xs text-muted-foreground">{pecaNome}</p>}
+              <p className="text-xs text-muted-foreground">
+                {[clienteNome, cicloNome, pecaNome].filter(Boolean).join(" · ") || "Selecione o contexto da conversa"}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -482,12 +576,12 @@ Regras obrigatórias para a reescrita:
             {hasTextRoteiros && (
               <>
                 <button type="button"
-                  onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome)}
+                  onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
                   <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
                 <button type="button"
-                  onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome)}
+                  onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
                   <Printer className="h-3.5 w-3.5" /> PDF Videomaker
                 </button>
@@ -496,11 +590,11 @@ Regras obrigatórias para a reescrita:
             {/* PDF export — formato JSON estruturado (contexto de Peça) */}
             {roteiros && !hasTextRoteiros && (
               <>
-                <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing)}
+                <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
                   <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
-                <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing)}
+                <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
                   <Printer className="h-3.5 w-3.5" /> PDF Videomaker
                 </button>
@@ -533,6 +627,30 @@ Regras obrigatórias para a reescrita:
       {configured === false && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
           ⚠️ {healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada."}
+        </div>
+      )}
+
+      {!showHeader && conversationHasClient ? (
+        <div className="rounded-xl border border-border bg-secondary/50 px-4 py-2 text-xs text-muted-foreground">
+          Contexto: <span className="font-semibold text-foreground">{clienteNome || "Cliente vinculado"}</span>
+          {cicloNome ? ` · ${cicloNome}` : " · sem ciclo selecionado"}
+        </div>
+      ) : null}
+
+      {!loadingHistory && !conversationHasClient && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-300">
+          <p className="font-semibold">Esta conversa ainda não está associada a um cliente.</p>
+          <p className="mt-1 text-amber-200/80">A associação é obrigatória antes de gerar um novo roteiro.</p>
+          {canAssociateKnownContext ? (
+            <button
+              type="button"
+              onClick={() => void handleAssociateContext()}
+              disabled={associating}
+              className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 font-semibold text-amber-200 disabled:opacity-50"
+            >
+              {associating ? "Associando..." : `Associar a ${clienteNome || "este cliente"}`}
+            </button>
+          ) : null}
         </div>
       )}
       {configured === true && (
@@ -576,16 +694,16 @@ Regras obrigatórias para a reescrita:
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
-              disabled={!hasApiKey || loading}
+              placeholder={!conversationHasClient ? "Selecione ou associe um cliente primeiro" : hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
+              disabled={!hasApiKey || !conversationHasClient || loading}
               rows={2}
               className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+            <AudioTranscriptionButton disabled={!hasApiKey || !conversationHasClient || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               onClick={handleSend}
-              disabled={!input.trim() || !hasApiKey || loading}
+              disabled={!input.trim() || !hasApiKey || !conversationHasClient || loading}
               className="flex-shrink-0 flex items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

@@ -10,6 +10,8 @@ export const nextOsKeys = {
     peca: (id) => [...nextOsKeys.pecas(), id],
     tarefas: () => [...nextOsKeys.all, "tarefas"],
     tarefa: (id) => [...nextOsKeys.tarefas(), id],
+    conversas: (tipo = "todas") => [...nextOsKeys.all, "conversas", tipo],
+    conversa: (id) => [...nextOsKeys.all, "conversa", id],
     catalogo: () => [...nextOsKeys.all, "catalogo"],
     produto: (id) => [...nextOsKeys.catalogo(), id],
     financeiro: () => [...nextOsKeys.all, "financeiro"],

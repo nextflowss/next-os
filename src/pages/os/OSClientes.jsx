@@ -179,6 +179,11 @@ export default function OSClientes() {
           </div>
         </div>)}
 
-      <ClienteModal open={modalOpen} onOpenChange={handleModalChange} cliente={selectedCliente}/>
+      <ClienteModal
+        open={modalOpen}
+        onOpenChange={handleModalChange}
+        cliente={selectedCliente}
+        onClienteUpdated={(driveData) => setSelectedCliente((current) => current ? { ...current, ...driveData } : current)}
+      />
     </div>);
 }

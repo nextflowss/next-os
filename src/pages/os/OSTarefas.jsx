@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
@@ -9,6 +10,9 @@ import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { syncCycleMetrics } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
+import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
+import { resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -26,27 +30,33 @@ const PRIO_C = {
 };
 
 export default function OSTarefas() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tarefas, setTarefas] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [ciclos, setCiclos] = useState([]);
+  const [pecas, setPecas] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
+  const ensureDrive = useEnsureDriveStructureMutation();
+  const pieceFilter = searchParams.get("peca") || "";
 
   const load = async () => {
     setLoading(true);
     try {
-      const [tarefasData, clientesData, ciclosData] = await Promise.all([
+      const [tarefasData, clientesData, ciclosData, pecasData] = await Promise.all([
         base44.entities.Tarefa.list("ordem", 500),
         base44.entities.Cliente.list("-created_date", 500),
         base44.entities.CicloMensal.list("-created_date", 500),
+        base44.entities.PecaConteudo.list("ordem_da_peca", 500),
       ]);
       setTarefas(tarefasData.filter((item) => item.arquivado !== true));
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setCiclos(ciclosData.filter((item) => item.arquivado !== true));
+      setPecas(pecasData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
@@ -58,6 +68,15 @@ export default function OSTarefas() {
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
+  const getPeca = (id) => pecas.find((item) => item.id === id);
+
+  const ensureTaskDrive = async (tarefa) => {
+    const ciclo = getCiclo(tarefa.ciclo_mensal_id);
+    const clienteId = tarefa.cliente_id || ciclo?.cliente_id;
+    if (!clienteId || !ciclo?.id) return;
+    await ensureDrive.mutateAsync({ clienteId, cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia });
+    await load();
+  };
 
   const responsaveis = useMemo(() => [...new Set(tarefas.map((t) => t.responsavel).filter(Boolean))].sort(), [tarefas]);
 
@@ -67,8 +86,9 @@ export default function OSTarefas() {
     const matchStatus = statusFilter === "todos"
       || (statusFilter === "concluidas" ? tarefa.concluida : statusFilter === "pendentes" ? !tarefa.concluida : tarefa.status === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || tarefa.responsavel === responsavelFilter;
-    return matchSearch && matchCycle && matchStatus && matchResponsavel;
-  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter]);
+    const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
+    return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
+  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter, pieceFilter]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
@@ -125,6 +145,19 @@ export default function OSTarefas() {
           <option value="">Sem responsável</option>
           {responsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
+        {pieceFilter ? (
+          <button
+            type="button"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("peca");
+              setSearchParams(next, { replace: true });
+            }}
+            className="rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan"
+          >
+            Limpar filtro da peça
+          </button>
+        ) : null}
       </div>
 
       {loading ? (
@@ -134,8 +167,10 @@ export default function OSTarefas() {
       ) : (
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           {filtered.map((tarefa) => {
-            const cliente = getCliente(tarefa.cliente_id);
             const ciclo = getCiclo(tarefa.ciclo_mensal_id);
+            const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id);
+            const peca = getPeca(tarefa.peca_conteudo_id);
+            const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
             const atrasada = !tarefa.concluida && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
             return (
               <div
@@ -190,6 +225,15 @@ export default function OSTarefas() {
                         )}
                       </div>
                     )}
+                    <div className="mt-3" onClick={(event) => event.stopPropagation()}>
+                      <DriveFolderLink
+                        url={driveFolder.url}
+                        label={`Pasta da tarefa · ${driveFolder.label}`}
+                        loading={ensureDrive.isPending && ensureDrive.variables?.cicloId === ciclo?.id}
+                        onCreate={!driveFolder.url && ciclo?.id && cliente?.id ? () => void ensureTaskDrive(tarefa) : undefined}
+                        createLabel={ciclo?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                      />
+                    </div>
                   </div>
                   {/* Botão de edição removido. Clique em qualquer área da tarefa para editar. */}
                 </div>
@@ -204,7 +248,9 @@ export default function OSTarefas() {
           tarefa={modal.id ? modal : null}
           clientes={clientes}
           ciclos={ciclos}
+          pecas={pecas}
           tarefas={tarefas}
+          ensureDrive={ensureDrive}
           onClose={() => setModal(null)}
           onSave={load}
         />
@@ -213,7 +259,7 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
+function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, onClose, onSave }) {
   const [form, setForm] = useState(() => {
     if (tarefa) {
       return {
@@ -241,6 +287,19 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
   const [revisarModalOpen, setRevisarModalOpen] = useState(false);
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
+  const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
+  const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id));
+  const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
+
+  const handleEnsureDrive = async () => {
+    if (!selectedCliente?.id || !selectedCycle?.id) return;
+    await ensureDrive.mutateAsync({
+      clienteId: selectedCliente.id,
+      cicloId: selectedCycle.id,
+      mesReferencia: selectedCycle.mes_referencia,
+    });
+    await onSave();
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -322,7 +381,7 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
           </Field>
           <Field label="Tipo">
             <select value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
-              {["onboarding", "planejamento", "roteiro", "gravacao", "edicao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+              {["onboarding", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
@@ -372,6 +431,14 @@ function TarefaModal({ tarefa, clientes, ciclos, tarefas, onClose, onSave }) {
         </div>
 
         <div className="space-y-3 mt-3">
+          <DriveFolderLink
+            url={driveFolder.url}
+            label={`Pasta da tarefa · ${driveFolder.label}`}
+            description="Destino calculado automaticamente pelo tipo da tarefa."
+            loading={ensureDrive.isPending}
+            onCreate={!driveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+            createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+          />
           <Field label="Checklist">
             <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${inputClass} resize-none`} />
           </Field>

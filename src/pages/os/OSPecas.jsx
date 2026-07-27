@@ -8,6 +8,8 @@ import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
 import { usePecasPageData, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
+import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
@@ -21,7 +23,10 @@ export default function OSPecas() {
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
   const [tarefasDialog, setTarefasDialog] = useState(null);
 
-  const { pecas, ciclos, clientes, stats, isLoading, isFetching, error, refetchAll, getClienteById, getCicloById } = usePecasPageData();
+  const {
+    pecas, ciclos, clientes, stats, isLoading, isFetching, error, refetchAll,
+    getClienteById, getCicloById, getConversaById, getConversaByPecaId,
+  } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
 
   // load tasks to allow linking pieces to tasks
@@ -136,6 +141,9 @@ export default function OSPecas() {
                 {(grouped[column.key] || []).map((peca) => {
                   const ciclo = getCicloById(peca.ciclo_mensal_id);
                   const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id);
+                  const taskGeneration = getPieceTaskGenerationState(peca, tarefas);
+                  const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
+                  const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
                   return (
                     <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
@@ -174,31 +182,40 @@ export default function OSPecas() {
                         )}
                         {peca.prazo ? <span className="text-xs text-muted-foreground">{peca.prazo}</span> : null}
                       </div>
-                      {/* Botão gerar tarefas */}
+                      {/* Geração idempotente de tarefas vinculadas à peça */}
                       <div className="mt-2 pt-2 border-t border-border/50">
-                        <button
-                          type="button"
-                          onClick={() => setTarefasDialog({ peca, ciclo, cliente })}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:border-next-cyan/30 hover:bg-next-cyan/5 hover:text-next-cyan transition-colors"
-                        >
-                          <ListChecks className="h-3 w-3" />
-                          Gerar tarefas da peça
-                        </button>
+                        {taskGeneration.status === "complete" ? (
+                          <a
+                            href={`/os/tarefas?peca=${encodeURIComponent(peca.id)}`}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2 py-1.5 text-xs font-semibold text-green-400"
+                          >
+                            <ListChecks className="h-3 w-3" /> Tarefas geradas · Ver tarefas
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setTarefasDialog({ peca, ciclo, cliente })}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:border-next-cyan/30 hover:bg-next-cyan/5 hover:text-next-cyan transition-colors"
+                          >
+                            <ListChecks className="h-3 w-3" />
+                            {taskGeneration.status === "partial" ? "Completar tarefas" : "Gerar tarefas da peça"}
+                          </button>
+                        )}
                       </div>
-                      {/* Exibe botão de roteiros apenas na etapa de Roteiro ou quando já houver roteiro salvo */}
-                      {(peca.status_da_peca === "roteiro" || getSavedRoteiros(peca.id) || peca.roteiros_ia) && (
+                      {/* O backend determina se deve gerar ou abrir o roteiro existente. */}
+                      {(peca.status_da_peca === "roteiro" || hasRoteiro) && (
                         <div className="mt-2 pt-2 border-t border-border/50">
                           <button
                             type="button"
                             onClick={() => handleOpenRoteiro(peca)}
                             className={`flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
-                              getSavedRoteiros(peca.id) || peca.roteiros_ia
+                              hasRoteiro
                                 ? "border border-next-pink/30 bg-next-pink/10 text-next-pink"
                                 : "border border-border text-muted-foreground hover:border-next-pink/30 hover:bg-next-pink/5 hover:text-next-pink"
                             }`}
                           >
                             <Sparkles className="h-3 w-3" />
-                            {(getSavedRoteiros(peca.id) || peca.roteiros_ia) ? "Ver Roteiro IA" : "Gerar Roteiro IA"}
+                            {hasRoteiro ? "Abrir roteiro" : "Gerar Roteiro IA"}
                           </button>
                         </div>
                       )}
@@ -225,8 +242,9 @@ export default function OSPecas() {
           peca={tarefasDialog.peca}
           ciclo={tarefasDialog.ciclo}
           cliente={tarefasDialog.cliente}
+          tarefas={tarefas}
           onClose={() => setTarefasDialog(null)}
-          onSuccess={() => { setTarefasDialog(null); void refetchAll(); }}
+          onSuccess={() => { void tarefasQuery.refetch(); }}
         />
       )}
 
@@ -234,6 +252,10 @@ export default function OSPecas() {
         open={roteiroModalOpen}
         onOpenChange={(open) => { setRoteiroModalOpen(open); if (!open) setSelectedPecaForRoteiro(null); }}
         peca={selectedPecaForRoteiro}
+        clienteId={selectedPecaForRoteiro ? (selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id || "") : ""}
+        cicloId={selectedPecaForRoteiro?.ciclo_mensal_id || ""}
+        activeConversaId={selectedPecaForRoteiro ? (selectedPecaForRoteiro.roteiro_conversa_id || getConversaByPecaId(selectedPecaForRoteiro.id)?.id || null) : null}
+        onRoteirosSalvos={() => void refetchAll()}
         clienteNome={selectedPecaForRoteiro ? (getClienteById(selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id)?.nome || "") : ""}
         cicloNome={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.nome_ciclo || "") : ""}
       />

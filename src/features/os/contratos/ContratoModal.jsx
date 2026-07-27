@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FileText, Lock } from "lucide-react";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
-import { useDeleteContratoMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
+import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
 import { addDays, createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 
 const NOME_CONTRATO_OPTIONS = [
@@ -19,8 +20,10 @@ const NOME_CONTRATO_OPTIONS = [
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
+    const [driveOverrides, setDriveOverrides] = useState({});
     const saveContrato = useSaveContratoMutation();
     const deleteContrato = useDeleteContratoMutation();
+    const ensureDriveStructure = useEnsureDriveStructureMutation();
     const { register, handleSubmit, formState: { errors }, reset, watch, setValue, getValues, } = useForm({
         resolver: zodResolver(contratoFormSchema),
         defaultValues: getContratoDefaultValues(contrato),
@@ -66,6 +69,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const selectedClientId = watch("cliente_id");
     const selectedProduct = useMemo(() => catalogo.find((item) => item.id === selectedProductId) ?? null, [catalogo, selectedProductId]);
     const selectedClient = useMemo(() => clientes.find((item) => item.id === selectedClientId) ?? null, [clientes, selectedClientId]);
+    const selectedDriveClient = selectedClient ? { ...selectedClient, ...(driveOverrides[selectedClient.id] || {}) } : null;
+    const selectedDriveUrl = selectedDriveClient?.driveFolderUrl
+      || (selectedDriveClient?.driveFolderId ? `https://drive.google.com/drive/folders/${selectedDriveClient.driveFolderId}` : "");
+    useEffect(() => {
+        setValue("link_pasta_cliente", selectedDriveUrl, { shouldDirty: false });
+    }, [selectedDriveUrl, setValue]);
     const applyProductDefaults = (productId) => {
         setValue("produto_catalogo_id", productId, { shouldDirty: true, shouldValidate: true });
         const product = catalogo.find((item) => item.id === productId);
@@ -82,7 +91,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         }
     };
     const onSubmit = handleSubmit(async (values) => {
-        const { id: _id, ...payload } = values;
+        const { id: _id, ...rawPayload } = values;
+        const payload = { ...rawPayload, link_pasta_cliente: selectedDriveUrl };
         const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
         if (!isEditing && saved?.id) {
             const client = clientes.find((c) => c.id === values.cliente_id);
@@ -96,6 +106,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         }
         onOpenChange(false);
     });
+    const handleEnsureDrive = async () => {
+        if (!selectedClient?.id) return;
+        const result = await ensureDriveStructure.mutateAsync({ clienteId: selectedClient.id });
+        setDriveOverrides((current) => ({ ...current, [selectedClient.id]: result?.cliente || {} }));
+    };
     const handleDelete = async () => {
         if (!contrato?.id)
             return;
@@ -239,9 +254,15 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           </div>
 
           <div className="space-y-3">
-            <FormField label="Pasta do cliente / Drive" error={errors.link_pasta_cliente?.message}>
-              <input id="link_pasta_cliente" {...register("link_pasta_cliente")} className={formControlClassName}/>
-            </FormField>
+            <DriveFolderLink
+              url={selectedDriveUrl}
+              label="Pasta raiz do cliente"
+              description="O contrato salva automaticamente o link derivado do cliente. Este campo não é editável."
+              loading={ensureDriveStructure.isPending}
+              onCreate={selectedClient?.id && !selectedDriveUrl ? handleEnsureDrive : undefined}
+              createLabel="Criar estrutura do Drive"
+              emptyMessage={selectedClient ? "O cliente ainda não possui estrutura no Drive." : "Selecione um cliente para resolver a pasta."}
+            />
 
             <FormField label="Observações do contrato" error={errors.observacoes?.message}>
               <textarea id="observacoes" rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>

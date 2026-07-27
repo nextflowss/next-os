@@ -455,8 +455,8 @@ function renderVideoVM(v) {
 
 // ─── Open PDF window ──────────────────────────────────────────────────────────
 
-function openPDF(htmlBody, title) {
-  return previewPdfHtml({ title, html: `
+function openPDF(htmlBody, title, previewOptions = {}) {
+  return previewPdfHtml({ ...previewOptions, title, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -495,20 +495,20 @@ function assertValidRoteirosForPDF(videos) {
   return true;
 }
 
-export function exportPDFCliente(text, clienteNome = "", canal = "") {
+export function exportPDFCliente(text, clienteNome = "", canal = "", previewOptions = {}) {
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Cliente — Para Aprovação", clienteNome, canal, videos.length);
   const cards = videos.map(v => renderVideoCliente(v)).join("");
-  openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Cliente");
+  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Cliente", previewOptions);
 }
 
-export function exportPDFVideomaker(text, clienteNome = "", canal = "") {
+export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewOptions = {}) {
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Videomaker — Produção", clienteNome, canal, videos.length);
   const cards = videos.map(v => renderVideoVM(v)).join("");
-  openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Videomaker");
+  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Videomaker", previewOptions);
 }

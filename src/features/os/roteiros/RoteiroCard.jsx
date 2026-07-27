@@ -14,7 +14,7 @@ function pdfText(value) {
 
 // ─── Print helpers ─────────────────────────────────────────────────────────────
 
-export function printRoteiroCliente(ideias, briefing) {
+export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -142,10 +142,10 @@ export function printRoteiroCliente(ideias, briefing) {
 </body>
 </html>`;
 
-  return previewPdfHtml({ html, title: "roteiros-versao-cliente" });
+  return previewPdfHtml({ ...previewOptions, html, title: "roteiros-versao-cliente" });
 }
 
-export function printRoteiroVideomaker(ideias, briefing) {
+export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -346,7 +346,7 @@ export function printRoteiroVideomaker(ideias, briefing) {
 </body>
 </html>`;
 
-  return previewPdfHtml({ html, title: "roteiros-versao-videomaker" });
+  return previewPdfHtml({ ...previewOptions, html, title: "roteiros-versao-videomaker" });
 }
 
 // ─── RoteiroVideoCard ──────────────────────────────────────────────────────────

@@ -70,6 +70,52 @@
       "type": "string",
       "title": "Link Pasta Drive"
     },
+    "driveFolderId": {
+      "type": "string",
+      "title": "Drive Pasta Mensal ID"
+    },
+    "driveYearFolderId": {
+      "type": "string",
+      "title": "Drive Pasta do Ano ID"
+    },
+    "driveRoteirosFolderId": {
+      "type": "string",
+      "title": "Drive Roteiros Folder ID"
+    },
+    "driveBrutosFolderId": {
+      "type": "string",
+      "title": "Drive Brutos Folder ID"
+    },
+    "driveVideoFolderId": {
+      "type": "string",
+      "title": "Drive Vídeo Folder ID"
+    },
+    "driveFotosFolderId": {
+      "type": "string",
+      "title": "Drive Fotos Folder ID"
+    },
+    "driveProjetosFolderId": {
+      "type": "string",
+      "title": "Drive Projetos Folder ID"
+    },
+    "driveEntregaveisFolderId": {
+      "type": "string",
+      "title": "Drive Entregáveis Folder ID"
+    },
+    "driveStructureVersion": {
+      "type": "number",
+      "title": "Versão da Estrutura do Drive"
+    },
+    "driveStructureStatus": {
+      "type": "string",
+      "title": "Status da Estrutura do Drive",
+      "enum": ["pending", "syncing", "ready", "error"]
+    },
+    "driveStructureSyncedAt": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Estrutura do Drive Sincronizada em"
+    },
     "observacoes_pendencias": {
       "type": "string",
       "title": "Observa\u00e7\u00f5es / Pend\u00eancias"

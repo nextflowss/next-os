@@ -258,4 +258,90 @@ describe("prévia PDF", () => {
     expect(mocks.toast.error).toHaveBeenCalledWith("Não foi possível gerar o PDF.");
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
+
+  it("salva manualmente no Drive sem fechar a prévia e bloqueia clique duplo", async () => {
+    const pdfBlob = new Blob(["pdf"], { type: "application/pdf" });
+    let resolveSave;
+    const onSave = vi.fn(() => new Promise((resolve) => { resolveSave = resolve; }));
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({
+        title: "Roteiro",
+        buildPdfBlob: async () => pdfBlob,
+        driveSave: {
+          clienteId: "cliente-1",
+          cycleId: "ciclo-1",
+          cycles: [{ id: "ciclo-1", nome_ciclo: "Março", driveRoteirosFolderId: "scripts" }],
+          onEnsure: vi.fn(),
+          onSave,
+        },
+      });
+    });
+
+    const saveButton = button("Salvar no Drive");
+    await act(async () => {
+      saveButton.click();
+      saveButton.click();
+      await Promise.resolve();
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith(pdfBlob, "ciclo-1");
+    await act(async () => {
+      resolveSave({ fileId: "file-1", webViewLink: "https://drive.test/file-1", savedAt: "now", updatedExisting: false });
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain("PDF salvo no Drive.");
+    expect(document.querySelector("[data-pdf-preview-dialog]")).not.toBeNull();
+  });
+
+  it("cria a estrutura e continua o upload sem perder o Blob", async () => {
+    const pdfBlob = new Blob(["pdf-retido"], { type: "application/pdf" });
+    const onEnsure = vi.fn().mockResolvedValue({ ciclo: { driveRoteirosFolderId: "scripts" } });
+    const onSave = vi.fn().mockResolvedValue({ fileId: "file-1", webViewLink: "https://drive.test/file-1" });
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({
+        buildPdfBlob: async () => pdfBlob,
+        driveSave: {
+          clienteId: "cliente-1",
+          cycleId: "ciclo-1",
+          cycles: [{ id: "ciclo-1", nome_ciclo: "Março" }],
+          onEnsure,
+          onSave,
+        },
+      });
+    });
+
+    await act(async () => { button("Criar estrutura do Drive").click(); await Promise.resolve(); });
+
+    expect(onEnsure).toHaveBeenCalledWith("ciclo-1");
+    expect(onSave).toHaveBeenCalledWith(pdfBlob, "ciclo-1");
+  });
+
+  it("arquivo já salvo exige confirmação para atualizar e falha preserva a prévia", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const onSave = vi.fn().mockRejectedValue(new Error("falha no upload"));
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({
+        buildPdfBlob: async () => new Blob(["pdf"]),
+        driveSave: {
+          clienteId: "cliente-1",
+          cycleId: "ciclo-1",
+          cycles: [{ id: "ciclo-1", nome_ciclo: "Março", driveRoteirosFolderId: "scripts" }],
+          existingUrl: "https://drive.test/existing",
+          onEnsure: vi.fn(),
+          onSave,
+        },
+      });
+    });
+
+    button("Atualizar arquivo").click();
+    expect(onSave).not.toHaveBeenCalled();
+    await act(async () => { button("Atualizar arquivo").click(); await Promise.resolve(); });
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain("falha no upload");
+    expect(document.querySelector("[data-pdf-preview-dialog]")).not.toBeNull();
+  });
 });

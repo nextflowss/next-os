@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
-import { ExternalLink, FolderOpen, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/clientes/cliente.schema";
-import { useDeleteClienteMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
+import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 
-export function ClienteModal({ open, onOpenChange, cliente }) {
+export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-    const [driveLoading, setDriveLoading] = useState(false);
     const [driveError, setDriveError] = useState("");
+    const [driveState, setDriveState] = useState(() => ({
+        driveFolderId: cliente?.driveFolderId || "",
+        driveFolderUrl: cliente?.driveFolderUrl || "",
+        driveAtivosFixosFolderId: cliente?.driveAtivosFixosFolderId || "",
+        driveStructureVersion: Number(cliente?.driveStructureVersion || 0),
+        driveStructureStatus: cliente?.driveStructureStatus || "",
+    }));
     const [cepLoading, setCepLoading] = useState(false);
     const [cepError, setCepError] = useState("");
     const lastFetchedCep = useRef("");
 
     const saveCliente = useSaveClienteMutation();
     const deleteCliente = useDeleteClienteMutation();
+    const ensureDriveStructure = useEnsureDriveStructureMutation();
 
     // useForm deve vir antes de qualquer uso de watch/setValue/etc.
     const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
@@ -64,6 +70,14 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
     useEffect(() => {
         lastFetchedCep.current = "";
         setCepError("");
+        setDriveError("");
+        setDriveState({
+            driveFolderId: cliente?.driveFolderId || "",
+            driveFolderUrl: cliente?.driveFolderUrl || "",
+            driveAtivosFixosFolderId: cliente?.driveAtivosFixosFolderId || "",
+            driveStructureVersion: Number(cliente?.driveStructureVersion || 0),
+            driveStructureStatus: cliente?.driveStructureStatus || "",
+        });
         reset(getClienteDefaultValues(cliente));
     }, [cliente?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -86,18 +100,14 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
 
     const handleCreateDriveFolder = async () => {
         if (!cliente?.id) return;
-        setDriveLoading(true);
         setDriveError("");
         try {
-            const res = await base44.functions.invoke("createClientDriveFolder", { clienteId: cliente.id });
-            if (res.data?.error) throw new Error(res.data.error);
-            // Fecha e reabre para recarregar os dados do cliente
-            onOpenChange(false);
-            setTimeout(() => onOpenChange(true), 300);
+            const result = await ensureDriveStructure.mutateAsync({ clienteId: cliente.id });
+            const updated = { ...driveState, ...(result?.cliente || {}) };
+            setDriveState(updated);
+            onClienteUpdated?.(updated);
         } catch (err) {
             setDriveError(err.message || "Erro ao criar pasta no Drive.");
-        } finally {
-            setDriveLoading(false);
         }
     };
 
@@ -215,37 +225,23 @@ export function ClienteModal({ open, onOpenChange, cliente }) {
               </FormField>
             </div>
 
-            {/* Google Drive */}
-            {cliente?.id && (() => {
-              const hasDriveFolder = !!(cliente.driveFolderUrl || cliente.driveFolderId);
-              const driveUrl = cliente.driveFolderUrl ||
-                (cliente.driveFolderId ? `https://drive.google.com/drive/folders/${cliente.driveFolderId}` : null);
-              return (
-              <div className="rounded-2xl border border-border bg-secondary/50 p-4">
-                <p className="mb-3 text-sm font-semibold text-foreground flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4 text-next-pink" /> Pasta no Google Drive
-                </p>
-                {hasDriveFolder ? (
-                  <div className="flex flex-col gap-2">
-                    <button type="button" onClick={() => window.open(driveUrl, "_blank")}
-                      className="flex items-center gap-2 rounded-xl bg-green-500/10 border border-green-500/20 px-4 py-2.5 text-sm font-semibold text-green-400 hover:bg-green-500/20 transition-colors w-fit">
-                      <ExternalLink className="h-4 w-4" /> Abrir pasta no Drive
-                    </button>
-                    <p className="text-xs text-muted-foreground">Pasta já criada para este cliente.</p>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    <button type="button" onClick={handleCreateDriveFolder} disabled={driveLoading}
-                      className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:opacity-80 disabled:opacity-50 w-fit">
-                      {driveLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderOpen className="h-4 w-4" />}
-                      {driveLoading ? "Criando pasta..." : "Criar pasta no Drive"}
-                    </button>
-                    {driveError && <p className="text-xs text-red-400">{driveError}</p>}
-                  </div>
-                )}
+            {cliente?.id ? (
+              <div className="space-y-2">
+                <DriveFolderLink
+                  url={driveState.driveFolderUrl || (driveState.driveFolderId ? `https://drive.google.com/drive/folders/${driveState.driveFolderId}` : "")}
+                  label="Pasta do cliente no Google Drive"
+                  description={driveState.driveStructureVersion >= 2
+                    ? "Estrutura do Drive atualizada (v2)."
+                    : driveState.driveFolderId
+                      ? "Estrutura antiga detectada. As pastas legadas serão preservadas."
+                      : "A raiz e 01_ATIVOS_FIXOS serão criadas sem remover arquivos existentes."}
+                  loading={ensureDriveStructure.isPending}
+                  onCreate={driveState.driveStructureVersion < 2 || driveState.driveStructureStatus === "error" || !driveState.driveFolderId ? handleCreateDriveFolder : undefined}
+                  createLabel={driveState.driveFolderId ? "Atualizar estrutura do Drive" : driveError ? "Tentar novamente" : "Criar estrutura do Drive"}
+                />
+                {driveError ? <p className="text-xs text-red-400">{driveError}</p> : null}
               </div>
-              );
-            })()}
+            ) : null}
 
             <FormField label="Observações" error={errors.observacoes?.message}>
               <textarea rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>

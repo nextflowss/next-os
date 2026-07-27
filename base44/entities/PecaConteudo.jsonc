@@ -101,6 +101,31 @@
       "type": "string",
       "title": "Roteiro ID"
     },
+    "roteiro_conversa_id": {
+      "type": "string",
+      "title": "Conversa que Originou o Roteiro ID"
+    },
+    "roteiros_ia": {
+      "type": "string",
+      "title": "Roteiros Gerados pela IA"
+    },
+    "status_roteiro": {
+      "type": "string",
+      "title": "Status do Roteiro"
+    },
+    "roteiro_drive_file_id": {
+      "type": "string",
+      "title": "Arquivo do Roteiro no Drive ID"
+    },
+    "roteiro_drive_url": {
+      "type": "string",
+      "title": "URL do Roteiro no Drive"
+    },
+    "roteiro_drive_saved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Roteiro Salvo no Drive em"
+    },
     "comentario_cliente": {
       "type": "string",
       "title": "Coment\u00e1rio do Cliente"

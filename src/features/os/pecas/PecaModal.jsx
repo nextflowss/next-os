@@ -8,6 +8,9 @@ import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/fea
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
+import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
+import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -15,8 +18,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [briefingModalOpen, setBriefingModalOpen] = useState(false);
+    const [syncedCycle, setSyncedCycle] = useState(null);
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
+    const ensureDrive = useEnsureDriveStructureMutation();
     const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
         resolver: zodResolver(pecaFormSchema),
         defaultValues: getPecaDefaultValues(peca),
@@ -32,6 +37,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     const status = watch("status_da_peca");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
     const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle]);
+    const effectiveCycle = syncedCycle?.id === selectedCycle?.id ? { ...selectedCycle, ...syncedCycle } : selectedCycle;
+    const pieceDriveContext = {
+        ...peca,
+        status_da_peca: watch("status_da_peca"),
+        tipo_de_peca: watch("tipo_de_peca"),
+    };
+    const monthlyFolder = getCycleDriveFolder(effectiveCycle || {});
+    const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {});
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
@@ -40,12 +53,24 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         }
     }, [selectedCycle, setValue]);
     useEffect(() => {
+        setSyncedCycle(null);
+    }, [selectedCycle?.id]);
+    useEffect(() => {
         // se o status for "publicado", marcar o boolean publicado
         if (status === "publicado") {
             setValue("publicado", true, { shouldDirty: true });
         }
     }, [status, setValue]);
     const isEditing = Boolean(peca?.id);
+    const handleEnsureDrive = async () => {
+        if (!selectedCliente?.id || !selectedCycle?.id) return;
+        const result = await ensureDrive.mutateAsync({
+            clienteId: selectedCliente.id,
+            cicloId: selectedCycle.id,
+            mesReferencia: selectedCycle.mes_referencia,
+        });
+        if (result?.ciclo) setSyncedCycle({ ...selectedCycle, ...result.ciclo });
+    };
     const onSubmit = handleSubmit(async (values) => {
         // preparar payload converte orcamento para número quando informado
         /** @type {Omit<typeof values, "orcamento"> & { orcamento?: string | number }} */
@@ -163,7 +188,27 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
 
             <FormField label="Link do arquivo" error={errors.link_do_arquivo?.message} className="md:col-span-2">
               <input {...register("link_do_arquivo")} className={formControlClassName} />
+              <p className="mt-1 text-xs text-muted-foreground">Use somente para um arquivo específico; as pastas abaixo são automáticas.</p>
             </FormField>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <DriveFolderLink
+              url={monthlyFolder.url}
+              label="Pasta mensal do ciclo"
+              description={effectiveCycle?.mes_referencia || "Selecione um ciclo mensal."}
+              loading={ensureDrive.isPending}
+              onCreate={!monthlyFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+              createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+            />
+            <DriveFolderLink
+              url={destinationFolder.url}
+              label={`Destino sugerido · ${destinationFolder.label}`}
+              description="A pasta é calculada pelo status e pelo tipo da peça."
+              loading={ensureDrive.isPending}
+              onCreate={!destinationFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+              createLabel="Criar estrutura"
+            />
           </div>
 
           {/* Campos adicionais para descrição, orçamento e tarefa relacionada */}
