@@ -6,11 +6,11 @@
  *   Este arquivo documenta o prompt usado pelo agente roteirista.
  *
  * ONDE O PROMPT ATIVO ESTÁ:
- *   gateway/roteiro-system-prompt.js → constante ROTEIRO_SYSTEM_PROMPT
- *   (gateway Vercel — não pode importar arquivos frontend)
+ *   base44/functions/nextosAI/entry.ts → constante ROTEIRO_SYSTEM_PROMPT
+ *   (Function Base44 — não pode importar arquivos frontend)
  *
  * PARA ATUALIZAR O PROMPT:
- *   1. Edite ROTEIRO_SYSTEM_PROMPT em gateway/roteiro-system-prompt.js
+ *   1. Edite ROTEIRO_SYSTEM_PROMPT em base44/functions/nextosAI/entry.ts
  *   2. Mantenha este arquivo sincronizado como referência, se ele continuar necessário
  */
 

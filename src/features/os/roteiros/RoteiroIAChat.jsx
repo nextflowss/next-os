@@ -1,27 +1,25 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Bot, Download, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } from "lucide-react";
+import { Bot, Copy, Download, Send, Loader2, Trash2, Printer, User, Sparkles } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
-import MessageActions, { isRoteiroContent } from "./MessageActions";
+import MessageActions from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
+import { AIMessageContent } from "@/components/os/AIMessageContent";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
   content: "Oi! 👋 Sou seu assistente de roteiros do **Next OS**.\n\nMe conta sobre o vídeo que você quer criar. Pode começar com:\n• O nicho ou segmento do cliente\n• O produto principal\n• O canal (Reels, TikTok, Stories, Shorts...)\n• Quantos vídeos você quer gerar\n\nVou fazer perguntas só se precisar de mais alguma info!",
 };
 
-function MessageBubble({ msg, onCopy, copiedId, msgId }) {
+function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal }) {
   const isUser = msg.role === "user";
-
-  const formatted = msg.content
-    .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\n/g, "<br/>");
 
   return (
     <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
@@ -36,14 +34,25 @@ function MessageBubble({ msg, onCopy, copiedId, msgId }) {
             ? "rounded-tr-sm bg-next-pink text-white"
             : "rounded-tl-sm bg-secondary text-foreground"
         }`}>
-          <span dangerouslySetInnerHTML={{ __html: formatted }} />
+          {isUser
+            ? <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+            : <AIMessageContent content={msg.content} />}
         </div>
+        {!isUser && onCopy && (
+          <MessageActions
+            content={msg.content}
+            clienteNome={clienteNome}
+            canal={canal}
+            copiedId={copiedId}
+            msgId={msgId}
+            onCopy={onCopy}
+          />
+        )}
         {isUser && onCopy && (
           <button
             type="button"
-            onClick={() => onCopy(msg.content, msgId)}
-            className="flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] text-next-pink hover:bg-next-pink/20 transition-colors font-semibold"
-            title="Copiar mensagem"
+            onClick={() => onCopy(msg.content, msgId, false)}
+            className="flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20"
           >
             <Copy className="h-2.5 w-2.5" />
             {copiedId === msgId ? "Copiada!" : "Copiar"}
@@ -72,8 +81,9 @@ function TypingIndicator() {
 }
 
 export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
-  // null = verificando, true = gateway pronto, false = configuração pendente
+  // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
+  const [healthError, setHealthError] = useState(false);
   const [conversaId, setConversaId] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
@@ -86,21 +96,24 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
 
-  const handleCopy = (content, id) => {
-    navigator.clipboard.writeText(content)
+  const handleCopy = (content, id, shouldNormalize = true) => {
+    const copyContent = shouldNormalize ? normalizeAIContent(content) : String(content ?? "");
+    navigator.clipboard.writeText(copyContent)
       .then(() => { setCopiedId(id); setTimeout(() => setCopiedId(null), 1800); })
       .catch(() => { setCopiedId("error_" + id); setTimeout(() => setCopiedId(null), 1800); });
   };
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
-  // O health do gateway só informa prontidão; nunca expõe a chave.
+  // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
   useEffect(() => {
     async function checkStatus() {
       try {
         const health = await getNextosAIHealth();
+        setHealthError(false);
         setConfigured(Boolean(health?.openai_configured));
       } catch {
+        setHealthError(true);
         setConfigured(false);
       }
     }
@@ -117,7 +130,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
           setConversaId(activeConversaId);
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
+            setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
             setMsgOrder(msgs.length);
           }
         } else {
@@ -126,7 +139,7 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
           setConversaId(conversa.id);
           const msgs = await loadMessages(conversa.id);
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({ role: m.role, content: m.conteudo })));
+            setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
             setMsgOrder(msgs.length);
           }
           onConversaChange?.(conversa.id);
@@ -272,7 +285,7 @@ Regras obrigatórias para a reescrita:
     const text = input.trim();
     if (!text || loading) return;
     if (!configured) {
-      setError("O gateway de IA não está disponível. Tente novamente mais tarde.");
+      setError(healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada.");
       return;
     }
 
@@ -307,7 +320,7 @@ Regras obrigatórias para a reescrita:
             return { role: m.role, content: m.content };
           });
 
-      let responseText = await sendMessageToAgent(historyForAPI);
+      let responseText = normalizeAIContent(await sendMessageToAgent(historyForAPI));
       responseText = await rewriteWeakRoteiros(historyForAPI, responseText, text);
       const parsed = parseAgentResponse(responseText);
 
@@ -444,10 +457,10 @@ Regras obrigatórias para a reescrita:
 
   // Detecta se há roteiros em formato texto nas mensagens
   const hasTextRoteiros = messages.some(
-    (m) => m.role === "assistant" && (m.content.includes("**Vídeo") || m.content.includes("**Take 1"))
+    (m) => m.role === "assistant" && (normalizeAIContent(m.content).includes("**Vídeo") || normalizeAIContent(m.content).includes("**Take 1"))
   );
   const lastRoteiroText = [...messages].reverse().find(
-    (m) => m.role === "assistant" && (m.content.includes("**Vídeo") || m.content.includes("**Take 1"))
+    (m) => m.role === "assistant" && (normalizeAIContent(m.content).includes("**Vídeo") || normalizeAIContent(m.content).includes("**Take 1"))
   )?.content || "";
 
   const hasApiKey = configured === true;
@@ -469,12 +482,12 @@ Regras obrigatórias para a reescrita:
             {hasTextRoteiros && (
               <>
                 <button type="button"
-                  onClick={() => exportPDFCliente(lastRoteiroText, clienteNome)}
+                  onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome)}
                   className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
                   <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
                 <button type="button"
-                  onClick={() => exportPDFVideomaker(lastRoteiroText, clienteNome)}
+                  onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
                   <Printer className="h-3.5 w-3.5" /> PDF Videomaker
                 </button>
@@ -519,7 +532,12 @@ Regras obrigatórias para a reescrita:
       )}
       {configured === false && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
-          ⚠️ O gateway de IA não está disponível no momento. Contate a administração.
+          ⚠️ {healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada."}
+        </div>
+      )}
+      {configured === true && (
+        <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
+          Chave OpenAI configurada. Este status não confirma saldo ou cota da API.
         </div>
       )}
 
@@ -533,21 +551,15 @@ Regras obrigatórias para a reescrita:
             </div>
           )}
           {messages.map((msg, i) => (
-            <div key={i}>
-              <MessageBubble msg={msg} onCopy={handleCopy} copiedId={copiedId} msgId={i} />
-              {msg.role === "assistant" && isRoteiroContent(msg.content) && (
-                <div className="ml-11">
-                  <MessageActions
-                    content={msg.content}
-                    clienteNome={clienteNome}
-                    canal={canal}
-                    copiedId={copiedId}
-                    msgId={i}
-                    onCopy={handleCopy}
-                  />
-                </div>
-              )}
-            </div>
+            <MessageBubble
+              key={i}
+              msg={msg}
+              onCopy={handleCopy}
+              copiedId={copiedId}
+              msgId={i}
+              clienteNome={clienteNome}
+              canal={canal}
+            />
           ))}
           {loading && <TypingIndicator />}
           <div ref={bottomRef} />

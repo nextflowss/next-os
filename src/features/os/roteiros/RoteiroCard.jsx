@@ -1,7 +1,16 @@
 // @ts-nocheck
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Printer, Film, Clock, Mic, Monitor, RefreshCw } from "lucide-react";
-import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+
+function pdfText(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
 
 // ─── Print helpers ─────────────────────────────────────────────────────────────
 
@@ -105,25 +114,27 @@ export function printRoteiroCliente(ideias, briefing) {
   </style>
 </head>
 <body>
+  <div data-pdf-block>
   <h1>🎬 Roteiros de Vídeo</h1>
-  <p class="subtitle">${briefing || "Next OS – Geração de Roteiros IA"}</p>
+  <p class="subtitle">${pdfText(briefing || "Next OS – Geração de Roteiros IA")}</p>
+  </div>
   ${ideias.map((ideia, i) => `
-    <div class="card">
+    <div class="card" data-pdf-block data-pdf-prefer-page>
       <div class="card-header">
         <div>
           <p style="font-size:11px;color:#9ca3af;margin-bottom:2px">Ideia ${i + 1}</p>
-          <p class="card-title">${ideia.abordagem}</p>
-          <p style="font-size:12px;color:#6b7280;margin-top:2px">${ideia.objetivo}</p>
+          <p class="card-title">${pdfText(ideia.abordagem)}</p>
+          <p style="font-size:12px;color:#6b7280;margin-top:2px">${pdfText(ideia.objetivo)}</p>
         </div>
-        <span class="badge">${ideia.etapa_funil}</span>
+        <span class="badge">${pdfText(ideia.etapa_funil)}</span>
       </div>
       ${(ideia.videos || []).map((v) => `
-        <div class="video">
-          <p class="video-title">📹 Vídeo ${v.numero} – ${v.titulo}</p>
-          <p class="gancho">🎯 ${v.gancho}</p>
-          <div class="versao-cliente">${v.versao_cliente || v.ideia_central}</div>
-          ${v.legenda ? `<p class="legenda"><strong>Legenda:</strong><br/>${v.legenda}</p>` : ""}
-          ${v.hashtags ? `<p class="hashtags">${v.hashtags}</p>` : ""}
+        <div class="video" data-pdf-block data-pdf-prefer-page>
+          <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
+          <p class="gancho">🎯 ${pdfText(v.gancho)}</p>
+          <div class="versao-cliente">${pdfText(v.versao_cliente || v.ideia_central)}</div>
+          ${v.legenda ? `<p class="legenda"><strong>Legenda:</strong><br/>${pdfText(v.legenda)}</p>` : ""}
+          ${v.hashtags ? `<p class="hashtags">${pdfText(v.hashtags)}</p>` : ""}
         </div>
       `).join("")}
     </div>
@@ -131,7 +142,7 @@ export function printRoteiroCliente(ideias, briefing) {
 </body>
 </html>`;
 
-  return downloadPdfHtml({ html, title: "roteiros-versao-cliente" });
+  return previewPdfHtml({ html, title: "roteiros-versao-cliente" });
 }
 
 export function printRoteiroVideomaker(ideias, briefing) {
@@ -288,44 +299,46 @@ export function printRoteiroVideomaker(ideias, briefing) {
   </style>
 </head>
 <body>
+  <div data-pdf-block>
   <h1>🎬 Roteiros – Versão Videomaker</h1>
-  <p class="subtitle">${briefing || "Next OS – Geração de Roteiros IA"}</p>
+  <p class="subtitle">${pdfText(briefing || "Next OS – Geração de Roteiros IA")}</p>
+  </div>
   ${ideias.map((ideia, i) => `
-    <div class="ideia">
-      <p class="ideia-title">Ideia ${i + 1}: ${ideia.abordagem}</p>
+    <div class="ideia" data-pdf-block data-pdf-prefer-page>
+      <p class="ideia-title">Ideia ${i + 1}: ${pdfText(ideia.abordagem)}</p>
       <div class="meta">
-        <span>📊 ${ideia.etapa_funil}</span>
-        <span>🎯 ${ideia.objetivo}</span>
+        <span>📊 ${pdfText(ideia.etapa_funil)}</span>
+        <span>🎯 ${pdfText(ideia.objetivo)}</span>
       </div>
       ${(ideia.videos || []).map((v) => `
-        <div class="video">
-          <p class="video-title">📹 Vídeo ${v.numero} – ${v.titulo}</p>
-          <p class="gancho">🎯 Gancho: ${v.gancho}</p>
+        <div class="video" data-pdf-block data-pdf-prefer-page>
+          <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
+          <p class="gancho">🎯 Gancho: ${pdfText(v.gancho)}</p>
           ${(v.takes || []).map((t) => `
-            <div class="take">
-              <p class="take-label">Take ${t.numero} – ${t.funcao}</p>
+            <div class="take" data-pdf-block>
+              <p class="take-label">Take ${pdfText(t.numero)} – ${pdfText(t.funcao)}</p>
               <div class="take-grid">
-                <div class="field"><span class="field-label">Imagem</span><span class="field-value">${t.imagem}</span></div>
-                <div class="field"><span class="field-label">Enquadramento</span><span class="field-value">${t.enquadramento}</span></div>
-                <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${t.texto_na_tela}</span></div>
-                <div class="field"><span class="field-label">Áudio / Tempo</span><span class="field-value">${t.audio} · ${t.tempo}</span></div>
-                ${t.fala_narracao && t.fala_narracao !== "N/A" ? `<p class="fala">"${t.fala_narracao}"</p>` : ""}
+                <div class="field"><span class="field-label">Imagem</span><span class="field-value">${pdfText(t.imagem)}</span></div>
+                <div class="field"><span class="field-label">Enquadramento</span><span class="field-value">${pdfText(t.enquadramento)}</span></div>
+                <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${pdfText(t.texto_na_tela)}</span></div>
+                <div class="field"><span class="field-label">Áudio / Tempo</span><span class="field-value">${pdfText(t.audio)} · ${pdfText(t.tempo)}</span></div>
+                ${t.fala_narracao && t.fala_narracao !== "N/A" ? `<p class="fala">"${pdfText(t.fala_narracao)}"</p>` : ""}
               </div>
             </div>
           `).join("")}
-          <div class="cta-block">
+          <div class="cta-block" data-pdf-block>
             <p class="cta-label">📢 CTA Final</p>
             <div class="take-grid">
-              <div class="field"><span class="field-label">Imagem</span><span class="field-value">${v.cta_final?.imagem || "–"}</span></div>
-              <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${v.cta_final?.texto_na_tela || "–"}</span></div>
-              ${v.cta_final?.fala_narracao && v.cta_final.fala_narracao !== "N/A" ? `<p class="fala">"${v.cta_final.fala_narracao}"</p>` : ""}
+              <div class="field"><span class="field-label">Imagem</span><span class="field-value">${pdfText(v.cta_final?.imagem || "–")}</span></div>
+              <div class="field"><span class="field-label">Texto na Tela</span><span class="field-value">${pdfText(v.cta_final?.texto_na_tela || "–")}</span></div>
+              ${v.cta_final?.fala_narracao && v.cta_final.fala_narracao !== "N/A" ? `<p class="fala">"${pdfText(v.cta_final.fala_narracao)}"</p>` : ""}
             </div>
-            <p style="font-size:12px;font-weight:700;margin-top:6px;color:#be185d">→ ${v.cta_final?.cta || "–"}</p>
+            <p style="font-size:12px;font-weight:700;margin-top:6px;color:#be185d">→ ${pdfText(v.cta_final?.cta || "–")}</p>
           </div>
           ${v.checklist_videomaker?.length ? `
-            <ul class="checklist">${v.checklist_videomaker.map((item) => `<li>${item}</li>`).join("")}</ul>
+            <ul class="checklist" data-pdf-block>${v.checklist_videomaker.map((item) => `<li>${pdfText(item)}</li>`).join("")}</ul>
           ` : ""}
-          ${v.sugestao_musica ? `<p class="musica">🎵 ${v.sugestao_musica}</p>` : ""}
+          ${v.sugestao_musica ? `<p class="musica" data-pdf-block>🎵 ${pdfText(v.sugestao_musica)}</p>` : ""}
         </div>
       `).join("")}
     </div>
@@ -333,7 +346,7 @@ export function printRoteiroVideomaker(ideias, briefing) {
 </body>
 </html>`;
 
-  return downloadPdfHtml({ html, title: "roteiros-versao-videomaker" });
+  return previewPdfHtml({ html, title: "roteiros-versao-videomaker" });
 }
 
 // ─── RoteiroVideoCard ──────────────────────────────────────────────────────────

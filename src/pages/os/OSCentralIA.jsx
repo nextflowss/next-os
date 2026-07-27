@@ -8,7 +8,7 @@ import {
   AlertTriangle, Bot, CheckCircle2, ChevronRight, Clock,
   Copy, Download, Loader2, Menu, Send, Sparkles, User, X, XCircle,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
@@ -21,6 +21,7 @@ import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import {
   executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
 } from "@/features/os/centralIA/centralIAActions";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 
 // ─── System context ───────────────────────────────────────────────────────────
 
@@ -132,6 +133,16 @@ Se a resposta for apenas texto/análise/relatório, diga claramente:
 - Marcar cobrança como paga
 - Inativar cliente
 
+━━━ APRESENTAÇÃO DAS RESPOSTAS ━━━
+- Responda sempre em Markdown válido e nunca retorne um envelope JSON com a resposta.
+- Quando o usuário solicitar uma tabela, use uma tabela Markdown válida.
+- Use tabelas para comparações, listas operacionais ou conjuntos com três ou mais registros quando isso melhorar a leitura.
+- Antes de qualquer tabela, apresente uma conclusão curta.
+- Formate datas, moedas, números e percentuais em pt-BR.
+- Evite IDs técnicos em respostas normais. Mostre IDs apenas quando forem solicitados ou necessários para executar uma ação.
+- Não crie tabela quando uma resposta curta ou uma lista simples for mais clara.
+- Nunca coloque blocos %%ACTION%% ou %%CONFIRM%% dentro de tabelas. Preserve exatamente o formato desses blocos fora da tabela.
+
 ${buildSystemContext(ctx)}`;
 }
 
@@ -190,11 +201,14 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           setConversaId(activeConversaId);
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.conteudo,
-              ts: m.created_date ? new Date(m.created_date) : null,
-              isReport: detectReport(m.conteudo),
-            })));
+            setMessages(msgs.map((m) => {
+              const content = m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo;
+              return {
+                id: m.id, role: m.role, content,
+                ts: m.created_date ? new Date(m.created_date) : null,
+                isReport: detectReport(content),
+              };
+            }));
             setMsgOrder(msgs.length);
           }
         } else {
@@ -202,11 +216,14 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           setConversaId(conversa.id);
           const msgs = await loadMessages(conversa.id);
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.conteudo,
-              ts: m.created_date ? new Date(m.created_date) : null,
-              isReport: detectReport(m.conteudo),
-            })));
+            setMessages(msgs.map((m) => {
+              const content = m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo;
+              return {
+                id: m.id, role: m.role, content,
+                ts: m.created_date ? new Date(m.created_date) : null,
+                isReport: detectReport(content),
+              };
+            }));
             setMsgOrder(msgs.length);
           }
           onConversaChange?.(conversa.id);
@@ -244,12 +261,12 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       const systemPrompt = buildSystemPrompt(ctx);
       const historyLines = newMessages
         .filter((m) => m.id !== "welcome")
-        .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.content}`)
+        .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.role === "assistant" ? normalizeAIContent(m.content) : m.content}`)
         .join("\n\n");
 
       const response = await invokeNextosAI("central-ia", { prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${historyLines}\n\nAssistente:` });
 
-      const rawText = typeof response === "string" ? response : JSON.stringify(response);
+      const rawText = normalizeAIContent(response);
       const { cleanText, actions, confirms } = parseActionBlocks(rawText);
 
       // Execute immediate actions
@@ -306,7 +323,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   };
 
   const handleCopy = (content, id) => {
-    navigator.clipboard.writeText(content);
+    navigator.clipboard.writeText(normalizeAIContent(content));
     setCopied(id);
     setTimeout(() => setCopied(null), 1500);
   };
@@ -362,7 +379,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onDownloadPDF={() => exportRelatorioPDF(msg.content, "Relatório Central IA")}
+            onDownloadPDF={() => exportRelatorioPDF(normalizeAIContent(msg.content), "Relatório Central IA")}
             onConfirm={(action) => handleConfirm(action, msg.id)}
           />
         ))}
@@ -444,21 +461,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
           ) : (
-            <div className="prose prose-sm max-w-none
-              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-foreground [&_h1]:mt-3 [&_h1]:mb-2
-              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-3 [&_h2]:mb-1
-              [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-2
-              [&_p]:my-1 [&_p]:text-sm [&_p]:text-foreground/85
-              [&_li]:text-sm [&_li]:text-foreground/85
-              [&_ul]:my-1 [&_ul]:space-y-0.5 [&_ul]:pl-4
-              [&_ol]:my-1 [&_ol]:space-y-0.5 [&_ol]:pl-4
-              [&_strong]:font-semibold [&_strong]:text-foreground
-              [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-xs
-              [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold
-              [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1.5
-              [&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:text-xs">
-              <ReactMarkdown>{msg.content}</ReactMarkdown>
-            </div>
+            <AIMessageContent content={msg.content} />
           )}
         </div>
 
@@ -491,18 +494,18 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
           </div>
         )}
 
-        {!isUser && !isError && (
+        {!isUser && (
           <div className="flex items-center gap-1.5 px-1">
             <button type="button" onClick={onCopy}
               className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
               <Copy className="h-2.5 w-2.5" />
               {copied ? "Copiado!" : "Copiar"}
             </button>
-            {msg.isReport && (
+            {!isError && msg.isReport && (
               <button type="button" onClick={onDownloadPDF}
                 className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
                 <Download className="h-2.5 w-2.5" />
-                Baixar PDF
+                PDF
               </button>
             )}
             {msg.ts && (

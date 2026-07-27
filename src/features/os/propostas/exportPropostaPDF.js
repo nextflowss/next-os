@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
  * Exportador de Proposta Comercial IA - Next Agência.
  * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
@@ -18,7 +19,7 @@ function escapeHTML(str = "") {
 }
 
 function normalizeProposalMarkdown(content = "") {
-  let text = String(content || "").replace(/\r\n/g, "\n").trim();
+  let text = String(normalizeAIContent(content) || "").replace(/\r\n/g, "\n").trim();
 
   // Remove conversas antes da proposta final. Ex.: "Perfeito! Vou gerar agora..."
   const start = text.search(/^\s*#{0,3}\s*Proposta\s+Comercial\b/im);
@@ -47,9 +48,9 @@ function markdownToHTML(md = "") {
   let html = escapeHTML(normalizeProposalMarkdown(md));
 
   html = html
-    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-keep-with-next>$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-keep-with-next>$1</h2>')
+    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-keep-with-next>$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/^---$/gm, "<hr>");
@@ -60,7 +61,7 @@ function markdownToHTML(md = "") {
       const tds = row.split("|").filter(Boolean).map((d) => `<td>${d.trim()}</td>`).join("");
       return `<tr>${tds}</tr>`;
     }).join("");
-    return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    return `<table data-pdf-block><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
   });
 
   const lines = html.split("\n");
@@ -70,7 +71,7 @@ function markdownToHTML(md = "") {
     const bullet = line.match(/^[-*✅🚀📅💳📱📧🌟💡⏱️]\s*(.+)$/);
     const numbered = line.match(/^\d+\.\s+(.+)$/);
     if (bullet || numbered) {
-      if (!inList) { out += "<ul>"; inList = true; }
+      if (!inList) { out += '<ul data-pdf-block>'; inList = true; }
       out += `<li>${bullet ? bullet[1] : numbered[1]}</li>`;
       continue;
     }
@@ -78,7 +79,7 @@ function markdownToHTML(md = "") {
     if (/^<h[123]>|^<hr>|^<table/.test(line.trim())) {
       out += line;
     } else if (line.trim()) {
-      out += `<p>${line}</p>`;
+      out += `<p data-pdf-block>${line}</p>`;
     }
   }
   if (inList) out += "</ul>";
@@ -203,7 +204,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
   const finalTitle = extractedTitle || titulo || "Proposta Comercial Next";
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(cleanContent);
-  return downloadPdfHtml({ title: finalTitle, html: `
+  return previewPdfHtml({ title: finalTitle, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -213,7 +214,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
 <body>
   <div class="page">
     <div class="brand-strip"></div>
-    <section class="cover">
+    <section class="cover" data-pdf-block>
       <div class="topbar">
         <div class="brand">
           <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next Agência" /></div>
@@ -234,11 +235,11 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     </section>
     <main class="content">
       ${htmlContent}
-      <div class="signature">
+      <div class="signature" data-pdf-block>
         <p><strong>NEXT.</strong> Agência de Marketing, Desenvolvimento, IA, Design e Impressos.</p>
         <p class="small">CNPJ ${NEXT_CNPJ} · Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
-      <div class="footer">
+      <div class="footer" data-pdf-footer>
         <div><b>NEXT.</b> Proposta Comercial</div>
         <div>CNPJ ${NEXT_CNPJ} · ${today}</div>
       </div>

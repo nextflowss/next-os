@@ -8,6 +8,20 @@ import { arquivarConversaIA, atualizarConversaIA, criarConversaIA, criarMensagem
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
+
+function contentAsText(value) {
+  const normalized = normalizeAIContent(value);
+  if (typeof normalized === "string") return normalized;
+  if (normalized === null || normalized === undefined) return "";
+  return JSON.stringify(normalized, null, 2);
+}
+
+export function normalizeStoredAIMessage(message) {
+  if (!message || message.role !== "assistant") return message;
+  const key = Object.prototype.hasOwnProperty.call(message, "conteudo") ? "conteudo" : "content";
+  return { ...message, [key]: contentAsText(message[key]) };
+}
 
 export async function getOrCreateConversa(pecaId = null, tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
@@ -37,14 +51,16 @@ export async function getOrCreateConversa(pecaId = null, tipo = "roteiro", audit
 }
 
 export async function loadMessages(conversaId) {
-  return mensagemIAService.listByConversa(conversaId, 300);
+  const messages = await mensagemIAService.listByConversa(conversaId, 300);
+  return messages.map(normalizeStoredAIMessage);
 }
 
 export async function saveMessage(conversaId, role, conteudo, ordem, auditOptions = {}) {
+  const safeContent = role === "assistant" ? contentAsText(conteudo) : String(conteudo ?? "");
   return unwrapCommandResult(await criarMensagemIA({
     conversa_id: conversaId,
     role,
-    conteudo,
+    conteudo: safeContent,
     tipo_conteudo: "texto",
     ordem,
   }, auditOptions));
@@ -120,7 +136,8 @@ export function downloadConversationText(messages = [], titulo = "conversa-ia") 
   const lines = messages.map((m, index) => {
     const role = m.role === "user" ? "USUÁRIO" : "ASSISTENTE";
     const date = m.created_date || m.ts?.toISOString?.() || "";
-    const content = m.conteudo || m.content || "";
+    const rawContent = m.conteudo ?? m.content ?? "";
+    const content = m.role === "assistant" ? contentAsText(rawContent) : String(rawContent);
     return `#${index + 1} ${role}${date ? ` — ${date}` : ""}
 ${content}`;
   });

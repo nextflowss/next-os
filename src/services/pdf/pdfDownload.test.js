@@ -1,13 +1,20 @@
+import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
   html2canvas: vi.fn(),
   pdf: {
-    internal: { pageSize: { getWidth: vi.fn(() => 100), getHeight: vi.fn(() => 100) } },
+    internal: { pageSize: { getWidth: vi.fn(() => 595), getHeight: vi.fn(() => 842) } },
     addImage: vi.fn(),
     addPage: vi.fn(),
     output: vi.fn(() => new Blob(["pdf"], { type: "application/pdf" })),
+    setDrawColor: vi.fn(),
+    setLineWidth: vi.fn(),
+    line: vi.fn(),
+    setFontSize: vi.fn(),
+    setTextColor: vi.fn(),
+    text: vi.fn(),
   },
 }));
 
@@ -15,19 +22,150 @@ vi.mock("html2canvas", () => ({ default: mocks.html2canvas }));
 vi.mock("jspdf", () => ({ jsPDF: vi.fn(function PdfMock() { return mocks.pdf; }) }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
-const canvas = {
-  height: 200,
-  width: 100,
-  toDataURL: vi.fn(() => "data:image/jpeg;base64,mocked"),
-};
+function metric(element, { top, height, parent }) {
+  Object.defineProperties(element, {
+    offsetTop: { configurable: true, value: top },
+    offsetHeight: { configurable: true, value: height },
+    offsetParent: { configurable: true, value: parent },
+  });
+}
 
-describe("downloadPdfHtml", () => {
+function renderRoot({ blocks = [], footer } = {}) {
+  const root = document.createElement("div");
+  const contentHeight = blocks.reduce((max, block) => Math.max(max, block.top + block.height), 1);
+  Object.defineProperties(root, {
+    scrollWidth: { configurable: true, value: 794 },
+    clientWidth: { configurable: true, value: 794 },
+    scrollHeight: { configurable: true, value: Math.max(contentHeight, footer ? footer.top + footer.height : 1) },
+  });
+  for (const block of blocks) {
+    const element = document.createElement(block.tag || "section");
+    element.setAttribute("data-pdf-block", "");
+    if (block.keepWithNext) element.setAttribute("data-pdf-keep-with-next", "");
+    metric(element, { ...block, parent: root });
+    root.appendChild(element);
+  }
+  if (footer) {
+    const element = document.createElement("footer");
+    element.setAttribute("data-pdf-footer", "");
+    metric(element, { ...footer, parent: root });
+    root.appendChild(element);
+  }
+  document.body.appendChild(root);
+  return root;
+}
+
+function button(label) {
+  return Array.from(document.querySelectorAll("button")).find((item) => item.textContent.includes(label));
+}
+
+describe("paginação PDF", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
     document.body.innerHTML = "";
-    mocks.html2canvas.mockResolvedValue(canvas);
+    mocks.html2canvas.mockImplementation(async (_root, options) => ({
+      height: options.height * 2,
+      width: options.width * 2,
+      toDataURL: vi.fn(() => "data:image/jpeg;base64,mocked"),
+    }));
     mocks.pdf.output.mockReturnValue(new Blob(["pdf"], { type: "application/pdf" }));
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { ready: Promise.resolve() },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  it("um roteiro que cabe gera exatamente uma página", async () => {
+    const root = renderRoot({ blocks: [{ top: 0, height: 900 }] });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await expect(buildPdfBlobFromHtml({ title: "Roteiro", renderRoot: root })).resolves.toBeInstanceOf(Blob);
+
+    expect(mocks.html2canvas).toHaveBeenCalledTimes(1);
+    expect(mocks.pdf.addPage).not.toHaveBeenCalled();
+    expect(mocks.pdf.addImage).toHaveBeenCalledWith(expect.any(String), "JPEG", 36, 36, expect.any(Number), expect.any(Number));
+    expect(mocks.pdf.text).toHaveBeenCalledWith("Página 1 de 1", expect.any(Number), expect.any(Number), { align: "right" });
+  });
+
+  it("proposta e relatório longos geram múltiplas páginas sem página final vazia", async () => {
+    const root = renderRoot({ blocks: [
+      { top: 0, height: 1_000 },
+      { top: 1_000, height: 1_000 },
+      { top: 2_000, height: 300 },
+    ] });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await buildPdfBlobFromHtml({ title: "Documento longo", renderRoot: root });
+
+    expect(mocks.html2canvas).toHaveBeenCalledTimes(3);
+    expect(mocks.pdf.addPage).toHaveBeenCalledTimes(2);
+    expect(mocks.pdf.text).toHaveBeenCalledWith("Página 3 de 3", expect.any(Number), expect.any(Number), { align: "right" });
+  });
+
+  it("move um bloco inteiro para a próxima página quando ele cabe", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const pages = calculatePdfPageSlices({
+      contentHeight: 1_500,
+      pageHeight: 1_000,
+      blocks: [{ top: 800, height: 600 }],
+    });
+
+    expect(pages).toEqual([
+      { start: 0, end: 800 },
+      { start: 800, end: 1_500 },
+    ]);
+  });
+
+  it("remove o rodapé HTML do conteúdo e desenha o rodapé pelo jsPDF", async () => {
+    const root = renderRoot({
+      blocks: [{ top: 0, height: 900 }],
+      footer: { top: 900, height: 500 },
+    });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await buildPdfBlobFromHtml({ title: "Sem página de rodapé", renderRoot: root });
+
+    expect(root.querySelector("[data-pdf-footer]")).toBeNull();
+    expect(mocks.html2canvas).toHaveBeenCalledTimes(1);
+    expect(mocks.pdf.addPage).not.toHaveBeenCalled();
+    expect(mocks.pdf.line).toHaveBeenCalled();
+  });
+
+  it("aguarda fontes e imagens carregarem ou falharem", async () => {
+    let resolveFonts;
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { ready: new Promise((resolve) => { resolveFonts = resolve; }) },
+    });
+    const root = document.createElement("div");
+    const image = document.createElement("img");
+    Object.defineProperty(image, "complete", { configurable: true, value: false });
+    root.appendChild(image);
+    document.body.appendChild(root);
+    const { waitForPdfAssets } = await import("./pdfDownload");
+
+    let completed = false;
+    const waiting = waitForPdfAssets(root).then(() => { completed = true; });
+    await Promise.resolve();
+    expect(completed).toBe(false);
+    resolveFonts();
+    image.dispatchEvent(new Event("error"));
+    await waiting;
+    expect(completed).toBe(true);
+  });
+});
+
+describe("prévia PDF", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    document.body.innerHTML = "";
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
       value: vi.fn(() => "blob:nextos-pdf"),
@@ -39,77 +177,85 @@ describe("downloadPdfHtml", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    const { closePdfPreview } = await import("./pdfDownload");
+    closePdfPreview();
+    await act(async () => { await Promise.resolve(); });
     vi.restoreAllMocks();
+    document.body.innerHTML = "";
   });
 
-  it("mostra o overlay, bloqueia clique duplicado e fecha automaticamente", async () => {
-    let resolveCanvas;
-    mocks.html2canvas.mockImplementationOnce(() => new Promise((resolve) => { resolveCanvas = resolve; }));
-    const { downloadPdfHtml } = await import("./pdfDownload");
+  it("abre a prévia real sem baixar automaticamente", async () => {
+    const { previewPdfHtml } = await import("./pdfDownload");
 
-    const first = downloadPdfHtml({ html: "<p>conteúdo</p>", title: "relatorio" });
-    expect(document.body.textContent).toContain("Preparando PDF");
-    await expect(downloadPdfHtml({ html: "<p>duplicado</p>" })).resolves.toBe(false);
-    expect(mocks.html2canvas).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await previewPdfHtml({ title: "Proposta", buildPdfBlob: async () => new Blob(["pdf"], { type: "application/pdf" }) });
+    });
 
-    resolveCanvas(canvas);
-    await expect(first).resolves.toBe(true);
-    expect(document.body.textContent).not.toContain("Preparando PDF");
+    expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar.");
+    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
+    expect(document.body.textContent).toContain("Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.");
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
-  it("gera Blob em memória, aciona download e revoga a object URL", async () => {
-    const { downloadPdfHtml } = await import("./pdfDownload");
+  it("Baixar PDF executa o download somente sob clique", async () => {
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({ title: "Relatório Teste", buildPdfBlob: async () => new Blob(["pdf"]) });
+    });
 
-    await expect(downloadPdfHtml({ html: "<p>teste</p>", title: "proposta" })).resolves.toBe(true);
+    button("Baixar PDF").click();
 
-    expect(mocks.pdf.output).toHaveBeenCalledWith("blob");
-    expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
-    expect(mocks.pdf.addImage).toHaveBeenCalled();
-    expect(mocks.pdf.addPage).toHaveBeenCalled();
     expect(mocks.toast.success).toHaveBeenCalledWith("PDF baixado com sucesso.");
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:nextos-pdf");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
-  it("preserva scroll e página atual sem abrir outra janela", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    const hrefBefore = window.location.href;
-    const historyBefore = window.history.length;
-    const scrollBefore = { x: window.scrollX, y: window.scrollY };
-    const { downloadPdfHtml } = await import("./pdfDownload");
+  it("Fechar revoga a object URL e remove a prévia", async () => {
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({ title: "Roteiro", buildPdfBlob: async () => new Blob(["pdf"]) });
+    });
 
-    await downloadPdfHtml({ html: "<p>histórico</p>" });
+    button("Fechar").click();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:nextos-pdf");
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector("[data-pdf-preview-dialog]")).toBeNull();
+  });
+
+  it("mostra Preparando prévia, bloqueia duplicação e preserva scroll sem nova aba", async () => {
+    let resolveBlob;
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const scrollBefore = { x: window.scrollX, y: window.scrollY };
+    const { previewPdfHtml } = await import("./pdfDownload");
+
+    let first;
+    await act(async () => {
+      first = previewPdfHtml({ buildPdfBlob: () => new Promise((resolve) => { resolveBlob = resolve; }) });
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain("Preparando prévia...");
+    await expect(previewPdfHtml({ buildPdfBlob: async () => new Blob(["duplicado"]) })).resolves.toBe(false);
+    await act(async () => {
+      resolveBlob(new Blob(["pdf"]));
+      await first;
+    });
 
     expect(open).not.toHaveBeenCalled();
-    expect(window.location.href).toBe(hrefBefore);
-    expect(window.history.length).toBe(historyBefore);
     expect({ x: window.scrollX, y: window.scrollY }).toEqual(scrollBefore);
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 
-  it("mostra erro e remove modal e fonte temporária após falha", async () => {
-    mocks.html2canvas.mockRejectedValueOnce(new Error("falha interna"));
-    const { downloadPdfHtml } = await import("./pdfDownload");
+  it("remove a interface temporária e informa falha de geração", async () => {
+    const { previewPdfHtml } = await import("./pdfDownload");
 
-    await expect(downloadPdfHtml({ html: "<p>falha</p>" })).resolves.toBe(false);
-
-    expect(mocks.toast.error).toHaveBeenCalledWith("Não foi possível gerar o PDF.");
-    expect(mocks.toast.success).not.toHaveBeenCalled();
-    expect(document.body.children).toHaveLength(0);
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
-  });
-
-  it("revoga a object URL e remove o link se o clique falhar", async () => {
-    HTMLAnchorElement.prototype.click.mockImplementationOnce(() => {
-      throw new Error("download bloqueado");
+    await act(async () => {
+      await expect(previewPdfHtml({ buildPdfBlob: async () => { throw new Error("falha interna"); } })).resolves.toBe(false);
     });
-    const { downloadPdfHtml } = await import("./pdfDownload");
 
-    await expect(downloadPdfHtml({ html: "<p>falha no clique</p>" })).resolves.toBe(false);
-
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:nextos-pdf");
-    expect(document.body.children).toHaveLength(0);
-    expect(mocks.toast.error).toHaveBeenCalled();
+    expect(document.querySelector("[data-pdf-preview-dialog]")).toBeNull();
+    expect(mocks.toast.error).toHaveBeenCalledWith("Não foi possível gerar o PDF.");
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 });

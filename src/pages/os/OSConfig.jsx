@@ -10,6 +10,7 @@ export default function OSConfig() {
   // salva no backend; apenas permitimos cadastrar/atualizar.
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
   const [aiHealth, setAiHealth] = useState(null);
+  const [healthError, setHealthError] = useState(false);
 
   useEffect(() => {
     resolveNextOSData().then((data) => {
@@ -21,15 +22,18 @@ export default function OSConfig() {
     });
   }, []);
 
-  // O health não retorna segredos, apenas a prontidão do gateway.
+  // O health não retorna segredos e informa apenas a configuração da Function Base44.
   useEffect(() => {
     async function checkOpenAI() {
       try {
         const health = await getNextosAIHealth();
+        setHealthError(false);
         setAiHealth(health);
         setOpenaiConfigured(health?.openai_configured === true);
       } catch {
-        setOpenaiConfigured(false);
+        setHealthError(true);
+        setAiHealth(null);
+        setOpenaiConfigured(null);
       }
     }
     checkOpenAI();
@@ -87,10 +91,11 @@ export default function OSConfig() {
             <p className="text-xs text-muted-foreground">Necessária para gerar roteiros de vídeo com IA</p>
           </div>
           <div>
-            {openaiConfigured === null && <span className="text-xs text-muted-foreground">Verificando...</span>}
+            {openaiConfigured === null && !healthError && <span className="text-xs text-muted-foreground">Verificando...</span>}
+            {healthError && <span className="text-xs font-semibold text-amber-400">Não foi possível consultar a configuração</span>}
             {openaiConfigured === true && (
               <span className="flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400">
-                <CheckCircle2 className="h-3.5 w-3.5" /> OpenAI configurada
+                <CheckCircle2 className="h-3.5 w-3.5" /> Chave OpenAI configurada
               </span>
             )}
             {openaiConfigured === false && (
@@ -115,7 +120,7 @@ export default function OSConfig() {
 
         {openaiConfigured === true && (
           <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
-            ✓ Function Base44 configurada com segurança. A chave nunca é exposta no navegador e o modelo é selecionado somente no servidor.
+            ✓ Chave OpenAI configurada com segurança na Function Base44. Isso não confirma saldo, cota ou disponibilidade operacional da API.
           </div>
         )}
 
@@ -128,9 +133,9 @@ export default function OSConfig() {
       <div className="bg-card border border-border rounded-2xl p-6 mt-6 text-sm">
         <h2 className="text-lg font-bold text-foreground mb-3">Serviços de IA</h2>
         <div className="grid gap-2 sm:grid-cols-3 text-muted-foreground">
-          <p>IA Base44 — {aiHealth?.base44_ai_available ? "disponível" : "indisponível"}</p>
-          <p>OpenAI para roteiros — {aiHealth?.openai_configured ? "configurada" : "não configurada"}</p>
-          <p>OpenAI para transcrição — {aiHealth?.transcription_configured ? "configurada" : "não configurada"}</p>
+          <p>IA Base44 — {healthError ? "configuração não consultada" : aiHealth?.base44_ai_available ? "disponível" : "indisponível"}</p>
+          <p>OpenAI para roteiros — {healthError ? "configuração não consultada" : aiHealth?.openai_configured ? "chave configurada" : "não configurada"}</p>
+          <p>OpenAI para transcrição — {healthError ? "configuração não consultada" : aiHealth?.transcription_configured ? "chave configurada" : "não configurada"}</p>
         </div>
       </div>
     </div>

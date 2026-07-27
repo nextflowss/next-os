@@ -30,6 +30,7 @@ function dependencies(overrides: Partial<TranscribeAudioDependencies> = {}): Tra
       status: 200,
       headers: { "content-type": "application/json" },
     }),
+    log: () => undefined,
     ...overrides,
   };
 }
@@ -131,7 +132,8 @@ Deno.test("informa OPENAI_API_KEY ausente", async () => {
   ));
 
   assertEquals(response.status, 503);
-  assertEquals(response.body.error, "A chave da OpenAI ainda não foi configurada para roteiros.");
+  assertEquals(response.body.error, "A chave da OpenAI ainda não foi configurada para transcrição.");
+  assertEquals(response.body.code, "OPENAI_NOT_CONFIGURED");
 });
 
 Deno.test("envia transcrição mockada com modelo controlado pelo backend", async () => {
@@ -199,6 +201,52 @@ Deno.test("sanitiza erro do provedor", async () => {
   assertEquals(response.body.error, "Não foi possível transcrever este áudio.");
   assert(!JSON.stringify(response.body).includes("chave-interna"));
   assert(!JSON.stringify(response.body).includes("test-secret"));
+});
+
+Deno.test("distingue 429 por saldo ou faturamento sem expor o corpo da OpenAI", async () => {
+  const logs: Array<Record<string, unknown>> = [];
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({
+      log: (event) => logs.push(event),
+      fetch: async () => new Response(JSON.stringify({
+        error: { code: "insufficient_quota", message: "billing detalhe-interno" },
+      }), { status: 429, headers: { "x-request-id": "req_audio_quota" } }),
+    }),
+  ));
+
+  assertEquals(response.status, 429);
+  assertEquals(response.body.error, "A conta da API OpenAI está sem saldo ou limite de faturamento.");
+  assertEquals(response.body.code, "OPENAI_INSUFFICIENT_QUOTA");
+  assertEquals(logs, [{ function: "transcribeAudio", status: 429, code: "OPENAI_INSUFFICIENT_QUOTA", request_id: "req_audio_quota" }]);
+  assert(!JSON.stringify(response.body).includes("detalhe-interno"));
+});
+
+Deno.test("distingue 429 por excesso de solicitações", async () => {
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({ fetch: async () => new Response(JSON.stringify({
+      error: { code: "rate_limit_exceeded", message: "limite interno" },
+    }), { status: 429 }) }),
+  ));
+
+  assertEquals(response.status, 429);
+  assertEquals(response.body.error, "Muitas solicitações foram enviadas. Aguarde e tente novamente.");
+  assertEquals(response.body.code, "OPENAI_RATE_LIMIT_EXCEEDED");
+});
+
+Deno.test("distingue modelo de transcrição indisponível", async () => {
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({ fetch: async () => new Response(JSON.stringify({
+      error: { code: "model_not_found", message: "projeto sem acesso ao modelo interno" },
+    }), { status: 404 }) }),
+  ));
+
+  assertEquals(response.status, 403);
+  assertEquals(response.body.error, "O modelo de transcrição não está disponível para este projeto.");
+  assertEquals(response.body.code, "OPENAI_TRANSCRIPTION_MODEL_UNAVAILABLE");
+  assert(!JSON.stringify(response.body).includes("modelo interno"));
 });
 
 Deno.test("não persiste áudio nem cria EventoSistema", async () => {

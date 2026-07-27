@@ -1,8 +1,9 @@
 // @ts-nocheck
 import { useState } from "react";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
-import { X, Sparkles, RefreshCw, Clock } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { X, Sparkles, RefreshCw, Clock, Copy, Check } from "lucide-react";
+import { AIMessageContent } from "@/components/os/AIMessageContent";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 
 function buildPrompt(sections, clienteMap) {
   const fmt = (arr, fn) => arr.length ? arr.map(fn).join("\n") : "Nenhum";
@@ -100,6 +101,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
   const [step, setStep] = useState("idle"); // idle | loading | result
   const [resumo, setResumo] = useState("");
   const [geradoEm, setGeradoEm] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   if (!open) return null;
 
@@ -107,7 +109,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
     setStep("loading");
     try {
       const res = await invokeNextosAI("resumo-dia", { prompt: buildPrompt(sections, clienteMap) });
-      setResumo(typeof res === "string" ? res : JSON.stringify(res));
+      setResumo(normalizeAIContent(res));
       setGeradoEm(new Date());
       setStep("result");
     } catch (err) {
@@ -118,6 +120,12 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
 
   const handleClose = () => {
     onClose();
+  };
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(normalizeAIContent(resumo));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -183,16 +191,14 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
                   Gerado em {geradoEm.toLocaleDateString("pt-BR")} às {geradoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                 </div>
               )}
-              <div className="prose prose-sm prose-invert max-w-none text-foreground
-                [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-5 [&_h2]:mb-2
-                [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-foreground
-                [&_p]:text-sm [&_p]:text-foreground/80 [&_p]:leading-relaxed
-                [&_li]:text-sm [&_li]:text-foreground/80
-                [&_ul]:pl-4 [&_ul]:space-y-1
-                [&_ol]:pl-4 [&_ol]:space-y-1
-                [&_strong]:text-foreground">
-                <ReactMarkdown>{resumo}</ReactMarkdown>
+              <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <AIMessageContent content={resumo} />
               </div>
+              <button type="button" onClick={() => void handleCopy()}
+                className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground">
+                {copied ? <Check className="h-2.5 w-2.5 text-green-500" /> : <Copy className="h-2.5 w-2.5" />}
+                {copied ? "Copiado!" : "Copiar"}
+              </button>
             </div>
           )}
         </div>

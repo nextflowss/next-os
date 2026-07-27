@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
  * exportRelatorioPDF.js
  * Gera PDF profissional a partir das respostas da Central IA.
@@ -11,10 +12,16 @@ import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
 
 function markdownToHTML(md) {
   if (!md) return "";
-  return md
-    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+  const escaped = String(md)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+  return escaped
+    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-keep-with-next>$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-keep-with-next>$1</h2>')
+    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-keep-with-next>$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
@@ -23,11 +30,11 @@ function markdownToHTML(md) {
         const tds = row.split("|").filter(Boolean).map(d => `<td>${d.trim()}</td>`).join("");
         return `<tr>${tds}</tr>`;
       }).join("");
-      return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+      return `<table data-pdf-block><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
     })
     .replace(/^[-*] (.+)$/gm, "<li>$1</li>")
-    .replace(/(<li>[\s\S]*?<\/li>)/g, "<ul>$1</ul>")
-    .replace(/^\d+\. (.+)$/gm, "<li>$1</li>")
+    .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul data-pdf-block>$1</ul>')
+    .replace(/^\d+\. (.+)$/gm, '<li data-pdf-block>$1</li>')
     .replace(/^---$/gm, "<hr>")
     .replace(/\n\n/g, "</p><p>")
     .replace(/\n/g, "<br>");
@@ -122,25 +129,28 @@ const CSS = `
 // ─── Export ───────────────────────────────────────────────────────────────────
 
 export async function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "") {
-  if (!content || content.trim().length < 10) {
+  const normalizedContent = normalizeAIContent(content);
+  if (typeof normalizedContent !== "string" || normalizedContent.trim().length < 10) {
     alert("Não há conteúdo suficiente para gerar o relatório.");
     return;
   }
 
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
-  const htmlContent = markdownToHTML(content);
+  const htmlContent = markdownToHTML(normalizedContent);
+  const safeTitle = String(titulo).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
+  const safeSubtitle = String(subtitulo || "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
 
-  return downloadPdfHtml({ title: titulo, html: `
+  return previewPdfHtml({ title: titulo, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>${titulo}</title>
+  <title>${safeTitle}</title>
   <style>${CSS}</style>
 </head>
 <body>
 
   <!-- Cabeçalho compacto (NÃO ocupa página inteira) -->
-  <div class="doc-header">
+  <div class="doc-header" data-pdf-block>
     <div class="brand-block">
       <img src="https://media.base44.com/images/public/69caf8088ce80d700995055d/bafa0e69f_15.png" alt="Next Agência" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
       <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Central IA · Next OS</div>
@@ -150,19 +160,19 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
   <div class="accent-bar"></div>
 
   <!-- Título do relatório — ainda na página 1 -->
-  <div class="doc-title-section">
-    <h1 style="border:none;padding:0;margin-bottom:4px;font-size:20px">${titulo}</h1>
-    ${subtitulo ? `<div class="doc-subtitle">${subtitulo}</div>` : ""}
+  <div class="doc-title-section" data-pdf-block>
+    <h1 style="border:none;padding:0;margin-bottom:4px;font-size:20px">${safeTitle}</h1>
+    ${safeSubtitle ? `<div class="doc-subtitle">${safeSubtitle}</div>` : ""}
   </div>
   <hr class="title-divider">
 
   <!-- Conteúdo principal -->
-  <div class="content">
-    <p>${htmlContent}</p>
+  <div class="content" data-pdf-block>
+    ${htmlContent}
   </div>
 
   <!-- Rodapé -->
-  <div class="doc-footer">
+  <div class="doc-footer" data-pdf-footer>
     <div><span class="footer-brand">NEXT.</span> Relatório gerado automaticamente pela <span class="footer-accent">Central IA</span></div>
     <div>${today}</div>
   </div>

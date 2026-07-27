@@ -3,19 +3,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const base44Mocks = vi.hoisted(() => ({
-  invoke: vi.fn(),
+  transcribeAudioFile: vi.fn(),
   persistAudio: vi.fn(),
   persistEvent: vi.fn(),
 }));
 
 vi.mock("@/api/base44Client", () => ({
   base44: {
-    functions: { invoke: base44Mocks.invoke },
     entities: {
       Audio: { create: base44Mocks.persistAudio },
       EventoSistema: { create: base44Mocks.persistEvent },
     },
   },
+}));
+
+vi.mock("@/services/ai/nextosAIClient", () => ({
+  transcribeAudioFile: base44Mocks.transcribeAudioFile,
 }));
 
 import { AudioTranscriptionButton, selectAudioMimeType } from "./AudioTranscriptionButton";
@@ -78,7 +81,7 @@ async function finishSuccessfulRecording(text = "texto transcrito") {
   const recorder = await startRecording();
   recorder.emit();
   fireEvent.click(screen.getByRole("button", { name: "Parar gravação" }));
-  await waitFor(() => expect(base44Mocks.invoke).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(base44Mocks.transcribeAudioFile).toHaveBeenCalledTimes(1));
   return recorder;
 }
 
@@ -103,7 +106,7 @@ describe("AudioTranscriptionButton", () => {
   beforeEach(() => {
     FakeMediaRecorder.instances = [];
     FakeMediaRecorder.supported = new Set(["audio/mp4"]);
-    base44Mocks.invoke.mockReset().mockResolvedValue({ text: "texto transcrito" });
+    base44Mocks.transcribeAudioFile.mockReset().mockResolvedValue("texto transcrito");
     base44Mocks.persistAudio.mockReset();
     base44Mocks.persistEvent.mockReset();
     installMedia();
@@ -172,8 +175,8 @@ describe("AudioTranscriptionButton", () => {
     await waitFor(() => expect(onTranscribed).toHaveBeenCalledWith("texto transcrito"));
 
     expect(recorder.stop).toHaveBeenCalledTimes(1);
-    expect(base44Mocks.invoke).toHaveBeenCalledWith("transcribeAudio", { audio: expect.any(File) });
-    const submittedFile = base44Mocks.invoke.mock.calls[0][1].audio;
+    expect(base44Mocks.transcribeAudioFile).toHaveBeenCalledWith(expect.any(File));
+    const submittedFile = base44Mocks.transcribeAudioFile.mock.calls[0][0];
     expect(submittedFile.type).toBe("audio/mp4");
     expect(submittedFile.name).toBe("audio.m4a");
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
@@ -188,7 +191,7 @@ describe("AudioTranscriptionButton", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar gravação" }));
 
-    expect(base44Mocks.invoke).not.toHaveBeenCalled();
+    expect(base44Mocks.transcribeAudioFile).not.toHaveBeenCalled();
     expect(onTranscribed).not.toHaveBeenCalled();
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
     expect(screen.getByRole("button", { name: "Gravar áudio" })).toBeTruthy();
@@ -201,7 +204,7 @@ describe("AudioTranscriptionButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Parar gravação" }));
 
     expect(await screen.findByText("A gravação está vazia.")).toBeTruthy();
-    expect(base44Mocks.invoke).not.toHaveBeenCalled();
+    expect(base44Mocks.transcribeAudioFile).not.toHaveBeenCalled();
   });
 
   it("para automaticamente ao atingir dois minutos", async () => {
@@ -217,7 +220,7 @@ describe("AudioTranscriptionButton", () => {
 
   it("mostra Transcrevendo enquanto aguarda a Function", async () => {
     let resolveInvoke;
-    base44Mocks.invoke.mockImplementation(() => new Promise((resolve) => { resolveInvoke = resolve; }));
+    base44Mocks.transcribeAudioFile.mockImplementation(() => new Promise((resolve) => { resolveInvoke = resolve; }));
     const onTranscribed = vi.fn();
     render(<AudioTranscriptionButton onTranscribed={onTranscribed} />);
     const recorder = await startRecording();
@@ -227,7 +230,7 @@ describe("AudioTranscriptionButton", () => {
     expect(await screen.findByText("Transcrevendo…")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gravar áudio" }).disabled).toBe(true);
 
-    await act(async () => resolveInvoke({ text: "final" }));
+    await act(async () => resolveInvoke("final"));
     await waitFor(() => expect(onTranscribed).toHaveBeenCalledWith("final"));
   });
 
@@ -251,12 +254,34 @@ describe("AudioTranscriptionButton", () => {
   });
 
   it("mostra erro sanitizado retornado pelo cliente", async () => {
-    base44Mocks.invoke.mockRejectedValue(new Error("A solicitação demorou mais que o esperado."));
+    base44Mocks.transcribeAudioFile.mockRejectedValue(new Error("A solicitação demorou mais que o esperado."));
     render(<AudioTranscriptionButton onTranscribed={vi.fn()} />);
 
     await finishSuccessfulRecording();
 
     expect(await screen.findByText("A solicitação demorou mais que o esperado.")).toBeTruthy();
+  });
+
+  it("permite tentar gravar novamente após erro", async () => {
+    base44Mocks.transcribeAudioFile
+      .mockRejectedValueOnce(new Error("Muitas solicitações foram enviadas. Aguarde e tente novamente."))
+      .mockResolvedValueOnce("segunda tentativa");
+    const onTranscribed = vi.fn();
+    render(<AudioTranscriptionButton onTranscribed={onTranscribed} />);
+
+    const first = await startRecording();
+    first.emit();
+    fireEvent.click(screen.getByRole("button", { name: "Parar gravação" }));
+    expect(await screen.findByText("Muitas solicitações foram enviadas. Aguarde e tente novamente.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar gravar novamente" }));
+    await act(async () => { await Promise.resolve(); });
+    const second = FakeMediaRecorder.instances.at(-1);
+    second.emit();
+    fireEvent.click(screen.getByRole("button", { name: "Parar gravação" }));
+
+    await waitFor(() => expect(onTranscribed).toHaveBeenCalledWith("segunda tentativa"));
+    expect(base44Mocks.transcribeAudioFile).toHaveBeenCalledTimes(2);
   });
 
   it("faz cleanup no unmount sem transcrever", async () => {
@@ -269,7 +294,7 @@ describe("AudioTranscriptionButton", () => {
 
     expect(recorder.stop).toHaveBeenCalledTimes(1);
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
-    expect(base44Mocks.invoke).not.toHaveBeenCalled();
+    expect(base44Mocks.transcribeAudioFile).not.toHaveBeenCalled();
   });
 
   it("não persiste áudio nem registra transcrição em EventoSistema", async () => {

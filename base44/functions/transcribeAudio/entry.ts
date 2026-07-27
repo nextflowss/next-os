@@ -20,14 +20,84 @@ export type TranscribeAudioDependencies = {
   envGet?: (name: string) => string | undefined;
   setTimeout?: (callback: () => void, milliseconds: number) => unknown;
   clearTimeout?: (timer: unknown) => void;
+  log?: (event: Record<string, unknown>) => void;
 };
 
 const defaultDependencies: TranscribeAudioDependencies = {
   createClient: createClientFromRequest,
 };
 
-function error(status: number, message: string) {
-  return Response.json({ error: message }, { status });
+function error(status: number, message: string, code?: string) {
+  return Response.json({ error: message, ...(code ? { code } : {}) }, { status });
+}
+
+type SafeOpenAIError = {
+  status: number;
+  message: string;
+  code: string;
+  requestId?: string;
+};
+
+function classifyOpenAIError(response: Response, body: unknown): SafeOpenAIError {
+  const providerError = body && typeof body === "object"
+    ? (body as { error?: { code?: unknown; type?: unknown; message?: unknown } }).error
+    : undefined;
+  const providerCode = String(providerError?.code || providerError?.type || "").toLowerCase();
+  const providerMessage = String(providerError?.message || "").toLowerCase();
+  const requestId = response.headers.get("x-request-id") || undefined;
+
+  if (providerCode === "insufficient_quota" || providerMessage.includes("insufficient_quota")) {
+    return {
+      status: 429,
+      message: "A conta da API OpenAI está sem saldo ou limite de faturamento.",
+      code: "OPENAI_INSUFFICIENT_QUOTA",
+      requestId,
+    };
+  }
+
+  if (providerCode === "rate_limit_exceeded" || response.status === 429) {
+    return {
+      status: 429,
+      message: "Muitas solicitações foram enviadas. Aguarde e tente novamente.",
+      code: "OPENAI_RATE_LIMIT_EXCEEDED",
+      requestId,
+    };
+  }
+
+  const modelUnavailable = ["model_not_found", "model_not_available", "permission_denied"].includes(providerCode)
+    || (providerMessage.includes("model") && ["access", "permission", "not found", "does not exist", "not available"].some((signal) => providerMessage.includes(signal)));
+  if (modelUnavailable) {
+    return {
+      status: 403,
+      message: "O modelo de transcrição não está disponível para este projeto.",
+      code: "OPENAI_TRANSCRIPTION_MODEL_UNAVAILABLE",
+      requestId,
+    };
+  }
+
+  return {
+    status: 503,
+    message: "Não foi possível transcrever este áudio.",
+    code: "OPENAI_TRANSCRIPTION_FAILED",
+    requestId,
+  };
+}
+
+async function readResponseBody(response: Response): Promise<unknown> {
+  const raw = await response.text().catch(() => "");
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function logOpenAIError(dependencies: TranscribeAudioDependencies, failure: SafeOpenAIError) {
+  const event = {
+    function: "transcribeAudio",
+    status: failure.status,
+    code: failure.code,
+    ...(failure.requestId ? { request_id: failure.requestId } : {}),
+  };
+  if (dependencies.log) dependencies.log(event);
+  else console.error("[transcribeAudio] OpenAI request failed", event);
 }
 
 export async function handleRequest(
@@ -36,6 +106,7 @@ export async function handleRequest(
 ): Promise<Response> {
   const base44 = dependencies.createClient(request);
   const envGet = dependencies.envGet || Deno.env.get;
+  let openAIStarted = false;
 
   try {
     const user = await base44.auth.me();
@@ -54,7 +125,7 @@ export async function handleRequest(
 
     const key = envGet("OPENAI_API_KEY");
     if (!key) {
-      return error(503, "A chave da OpenAI ainda não foi configurada para roteiros.");
+      return error(503, "A chave da OpenAI ainda não foi configurada para transcrição.", "OPENAI_NOT_CONFIGURED");
     }
 
     const body = new FormData();
@@ -64,6 +135,7 @@ export async function handleRequest(
     const controller = new AbortController();
     const timer = (dependencies.setTimeout || setTimeout)(() => controller.abort(), TIMEOUT_MS);
     try {
+      openAIStarted = true;
       const response = await (dependencies.fetch || fetch)(
         "https://api.openai.com/v1/audio/transcriptions",
         {
@@ -73,28 +145,26 @@ export async function handleRequest(
           signal: controller.signal,
         },
       );
+      const data = await readResponseBody(response);
       if (!response.ok) {
-        return error(
-          response.status === 429 ? 429 : 503,
-          response.status === 429
-            ? "O limite da API da OpenAI foi atingido."
-            : "Não foi possível transcrever este áudio.",
-        );
+        const failure = classifyOpenAIError(response, data);
+        logOpenAIError(dependencies, failure);
+        return error(failure.status, failure.message, failure.code);
       }
 
-      const data = await response.json();
-      return Response.json({ text: typeof data?.text === "string" ? data.text : "" });
+      const text = data && typeof data === "object" ? (data as { text?: unknown }).text : "";
+      return Response.json({ text: typeof text === "string" ? text : "" });
     } finally {
       if (dependencies.clearTimeout) dependencies.clearTimeout(timer);
       else clearTimeout(timer as ReturnType<typeof setTimeout>);
     }
   } catch (caught) {
-    return error(
-      503,
-      (caught as Error)?.name === "AbortError"
-        ? "A solicitação demorou mais que o esperado."
-        : "Não foi possível transcrever este áudio.",
-    );
+    const timedOut = (caught as Error)?.name === "AbortError";
+    const failure: SafeOpenAIError = timedOut
+      ? { status: 503, message: "A solicitação demorou mais que o esperado.", code: "OPENAI_TIMEOUT" }
+      : { status: 503, message: "Não foi possível transcrever este áudio.", code: "OPENAI_TRANSCRIPTION_FAILED" };
+    if (openAIStarted) logOpenAIError(dependencies, failure);
+    return error(failure.status, failure.message, failure.code);
   } finally {
     base44.cleanup?.();
   }

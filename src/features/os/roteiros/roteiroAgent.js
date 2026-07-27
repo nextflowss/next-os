@@ -25,7 +25,7 @@ export function clearRoteiros(pecaId) {
   localStorage.removeItem(ROTEIROS_STORAGE_PREFIX + pecaId);
 }
 
-// O prompt do agente roteirista fica somente no gateway Vercel.
+// O prompt do agente roteirista fica somente na Function Base44.
 // Não duplicar aqui — sendMessageToAgent apenas envia o histórico de mensagens.
 
 // ─── Chamada à API OpenAI (via função backend segura) ───────────────────────

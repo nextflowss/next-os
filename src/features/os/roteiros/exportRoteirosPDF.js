@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
  * exportRoteirosPDF.js
  * Exporta roteiros do Assistente de Roteiros IA em duas versões:
@@ -144,7 +145,7 @@ function parseVideo(block) {
 }
 
 export function parseRoteirosFromText(text) {
-  const blocks = splitVideoBlocks(text);
+  const blocks = splitVideoBlocks(String(normalizeAIContent(text) || ""));
   return blocks.map(parseVideo).filter(v => v.titulo || v.gancho || v.ideia);
 }
 
@@ -264,6 +265,7 @@ function todayBR() {
 
 function docHeader(versaoLabel, clienteNome, canal, total) {
   return `
+  <div data-pdf-block>
   <div class="doc-header">
     <div>
       <img src="https://media.base44.com/images/public/69caf8088ce80d700995055d/bafa0e69f_15.png" alt="Next Agência" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
@@ -282,12 +284,13 @@ function docHeader(versaoLabel, clienteNome, canal, total) {
       ${canal ? `Canal: <strong>${esc(canal)}</strong> &nbsp;·&nbsp; ` : ""}
       ${total} vídeo${total !== 1 ? "s" : ""}
     </div>
+  </div>
   </div>`;
 }
 
 function docFooter() {
   return `
-  <div class="doc-footer">
+  <div class="doc-footer" data-pdf-footer>
     <div><span class="footer-brand">NEXT.</span> Documento gerado pelo <span class="footer-accent">Assistente de Roteiros IA</span></div>
     <div>${todayBR()}</div>
   </div>`;
@@ -300,14 +303,14 @@ function renderCronograma(v, compact = false) {
   if (compact) {
     const when = [c.data, c.horario].filter(Boolean).join(" às ");
     return `
-      <div class="schedule-box">
+      <div class="schedule-box" data-pdf-block>
         <div class="schedule-title">Sugestão de postagem</div>
         ${when ? `<div><span class="lbl">Postar em:</span> <strong>${esc(when)}</strong></div>` : ""}
         ${c.objetivo ? `<div style="margin-top:4px"><span class="lbl">Objetivo:</span> ${esc(c.objetivo)}</div>` : ""}
       </div>`;
   }
   return `
-    <div class="schedule-box">
+    <div class="schedule-box" data-pdf-block>
       <div class="schedule-title">Cronograma de postagem</div>
       <div class="schedule-grid">
         ${c.data ? `<div><span class="lbl">Data sugerida:</span> ${esc(c.data)}</div>` : ""}
@@ -326,7 +329,7 @@ function renderVideoCliente(v) {
   const cenaLabels = ["Cena 1", "Cena 2", "Cena 3"];
 
   const cenas = takes.map((t, i) => `
-    <div class="take-block">
+    <div class="take-block" data-pdf-block>
       <div class="take-title">${cenaLabels[i]}</div>
       <div class="bullet-list">
         ${t.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(t.imagem)}</div>` : ""}
@@ -335,7 +338,7 @@ function renderVideoCliente(v) {
     </div>`).join("");
 
   const ctaHtml = v.cta ? `
-    <div class="cta-block">
+    <div class="cta-block" data-pdf-block>
       <div class="cta-title">Chamada final</div>
       <div class="bullet-list">
         ${v.cta.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(v.cta.imagem)}</div>` : ""}
@@ -349,7 +352,7 @@ function renderVideoCliente(v) {
     : "";
 
   return `
-    <div class="video-section">
+    <div class="video-section" data-pdf-block data-pdf-prefer-page>
       <div class="video-header">
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
@@ -364,7 +367,7 @@ function renderVideoCliente(v) {
         ${cenas}
         ${ctaHtml}
         ${renderCronograma(v, true)}
-        ${aprovarItems ? `<div class="approve-box"><div class="approve-label">O que aprovar</div><ul class="checklist-ul">${aprovarItems}</ul></div>` : ""}
+        ${aprovarItems ? `<div class="approve-box" data-pdf-block><div class="approve-label">O que aprovar</div><ul class="checklist-ul">${aprovarItems}</ul></div>` : ""}
       </div>
     </div>`;
 }
@@ -373,12 +376,12 @@ function renderVideoCliente(v) {
 
 function renderTakeVM(t, num) {
   if (!t) return `
-    <div class="take-block">
+    <div class="take-block" data-pdf-block>
       <div class="take-title">Take ${num}</div>
       <div class="take-na">Não necessário</div>
     </div>`;
   return `
-    <div class="take-block">
+    <div class="take-block" data-pdf-block>
       <div class="take-title">Take ${num}</div>
       <div class="bullet-list">
         ${t.funcao ? `<div><span class="lbl">Função:</span> ${esc(t.funcao)}</div>` : ""}
@@ -394,7 +397,7 @@ function renderTakeVM(t, num) {
 
 function renderVideoVM(v) {
   const ctaHtml = v.cta ? `
-    <div class="cta-block">
+    <div class="cta-block" data-pdf-block>
       <div class="cta-title">CTA Final</div>
       <div class="bullet-list">
         ${v.cta.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(v.cta.imagem)}</div>` : ""}
@@ -411,7 +414,7 @@ function renderVideoVM(v) {
     : "";
 
   return `
-    <div class="video-section">
+    <div class="video-section" data-pdf-block data-pdf-prefer-page>
       <div class="video-header">
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
@@ -433,13 +436,13 @@ function renderVideoVM(v) {
         ${ctaHtml}
         ${renderCronograma(v, false)}
         <div class="hr"></div>
-        <div class="extras-grid">
+        <div class="extras-grid" data-pdf-block>
           ${v.edicao ? `<div class="extra-card"><div class="extra-label">Edição</div>${esc(v.edicao)}</div>` : ""}
           ${v.musica ? `<div class="extra-card"><div class="extra-label">Música/trilha</div>${esc(v.musica)}</div>` : ""}
         </div>
         ${v.legenda ? `<div class="legenda-box"><strong>Legenda:</strong> ${esc(v.legenda)}</div>` : ""}
         ${v.hashtags ? `<div class="hashtag">${esc(v.hashtags)}</div>` : ""}
-        <div style="page-break-inside: avoid;">
+        <div style="page-break-inside: avoid;" data-pdf-block>
           ${checklistItems ? `<div style="margin-top:10px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" style="margin-top:4px">${checklistItems}</ul></div>` : ""}
           ${v.versao_cliente ? `<div style="margin-top:8px;padding:10px 14px;background:#F0FFF4;border:1px solid #00E5E5;border-radius:4px;font-size:12px"><strong style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#00897B">Versão cliente:</strong> ${esc(v.versao_cliente)}</div>` : ""}
         </div>
@@ -453,7 +456,7 @@ function renderVideoVM(v) {
 // ─── Open PDF window ──────────────────────────────────────────────────────────
 
 function openPDF(htmlBody, title) {
-  return downloadPdfHtml({ title, html: `
+  return previewPdfHtml({ title, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -493,7 +496,7 @@ function assertValidRoteirosForPDF(videos) {
 }
 
 export function exportPDFCliente(text, clienteNome = "", canal = "") {
-  const videos = parseRoteirosFromText(text);
+  const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Cliente — Para Aprovação", clienteNome, canal, videos.length);
@@ -502,7 +505,7 @@ export function exportPDFCliente(text, clienteNome = "", canal = "") {
 }
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "") {
-  const videos = parseRoteirosFromText(text);
+  const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Videomaker — Produção", clienteNome, canal, videos.length);

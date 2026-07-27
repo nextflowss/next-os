@@ -1,9 +1,10 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import ReactMarkdown from "react-markdown";
 import { base44 } from "@/api/base44Client";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
+import { normalizeAIContent } from "@/services/ai/aiResponse";
+import { AIMessageContent } from "@/components/os/AIMessageContent";
 import {
   Bot, ChevronRight, Clock, Copy, Download, FileText,
   Loader2, Menu, Send, User, X,
@@ -133,6 +134,13 @@ SETORES DA NEXT:
 
 REGRAS:
 - Nunca invente valores. Use "sob consulta" ou "a partir de" quando não souber.
+- Responda sempre em Markdown válido e nunca retorne um envelope JSON com a resposta.
+- Quando o usuário solicitar uma tabela, use uma tabela Markdown válida.
+- Use tabelas para comparações, listas operacionais ou conjuntos com três ou mais registros quando isso melhorar a leitura.
+- Antes de qualquer tabela, apresente uma conclusão curta.
+- Formate datas, moedas, números e percentuais em pt-BR.
+- Evite IDs técnicos em respostas normais. Mostre IDs apenas quando forem solicitados ou necessários para uma ação.
+- Não crie tabela quando uma resposta curta ou uma lista simples for mais clara.
 - Quando o usuário pedir a proposta final, gere SOMENTE a proposta final em Markdown. Não coloque frases antes como "Perfeito, vou gerar agora" e não coloque frases depois como "proposta gerada com sucesso" ou "deseja ajustar?".
 - A proposta final deve ser limpa, comercial, pronta para PDF e sem conversa adicional.
 - Inclua o CNPJ da Next (51.057.096/0001-65) nas condições/rodapé quando fizer sentido.
@@ -191,24 +199,17 @@ function MessageBubble({ msg, copied, onCopy, onPDF }) {
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
           ) : (
-            <div className="prose prose-sm max-w-none dark:prose-invert
-              [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-3 [&_h1]:mb-1
-              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-2 [&_h2]:mb-1
-              [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:mt-2
-              [&_p]:my-1 [&_p]:text-sm [&_li]:text-sm
-              [&_ul]:my-1 [&_ol]:my-1
-              [&_table]:text-xs [&_th]:py-1 [&_td]:py-1
-              [&_strong]:font-semibold">
-              <ReactMarkdown>{msg.content}</ReactMarkdown>
-            </div>
+            <AIMessageContent content={msg.content} />
           )}
         </div>
         <div className="flex items-center gap-1.5 px-1">
-          <button type="button" onClick={onCopy}
-            className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
-            <Copy className="h-2.5 w-2.5" />
-            {copied ? "Copiado!" : "Copiar"}
-          </button>
+          {!isUser && (
+            <button type="button" onClick={onCopy}
+              className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
+              <Copy className="h-2.5 w-2.5" />
+              {copied ? "Copiado!" : "Copiar"}
+            </button>
+          )}
           {isProposal && (
             <button type="button" onClick={onPDF}
               className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
@@ -253,7 +254,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length) {
             setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.conteudo,
+              id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
             setMsgOrder(msgs.length);
@@ -264,7 +265,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           const msgs = await loadMessages(conversa.id);
           if (msgs.length) {
             setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.conteudo,
+              id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
             setMsgOrder(msgs.length);
@@ -323,12 +324,12 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       }
 
       const history = newMessages
-        .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.content}`)
+        .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.role === "assistant" ? normalizeAIContent(m.content) : m.content}`)
         .join("\n\n");
       const prompt = `${buildPropostaPrompt(ctx, searchCtxRef.current.text)}\n\n=== CONVERSA ATUAL ===\n${history}\n\nAssistente:`;
 
       const response = await invokeNextosAI("propostas-ia", { prompt });
-      const responseText = typeof response === "string" ? response : JSON.stringify(response);
+      const responseText = normalizeAIContent(response);
       const aiMsg = { id: Date.now() + 1, role: "assistant", content: responseText, ts: new Date() };
       const aiOrder = userOrder + 1;
       setMsgOrder(aiOrder);
@@ -351,7 +352,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   };
 
   const handleCopy = (content, id) => {
-    navigator.clipboard.writeText(content || "");
+    navigator.clipboard.writeText(normalizeAIContent(content) || "");
     setCopied(id);
     setTimeout(() => setCopied(null), 1500);
   };
@@ -386,7 +387,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onPDF={() => exportPropostaPDF(msg.content, "Proposta Comercial Next")}
+            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next")}
           />
         ))}
         {loading && (

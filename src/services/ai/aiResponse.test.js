@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
+
+vi.mock("@/api/base44Client", () => ({
+  base44: { functions: { invoke: mocks.invoke } },
+}));
+
+import {
+  Base44FunctionError,
+  normalizeAIContent,
+  unwrapBase44FunctionResponse,
+} from "./aiResponse";
+import {
+  getNextosAIHealth,
+  invokeNextosAI,
+  transcribeAudioFile,
+} from "./nextosAIClient";
+
+describe("unwrapBase44FunctionResponse", () => {
+  it("desempacota conteúdo textual do envelope Base44", () => {
+    expect(unwrapBase44FunctionResponse({ data: { content: "ok" } })).toBe("ok");
+  });
+
+  it("desempacota resposta estruturada em data.data", () => {
+    const structured = { resumo: "feito" };
+    expect(unwrapBase44FunctionResponse({ data: { data: structured } })).toEqual(structured);
+  });
+
+  it("aceita retorno direto sem envelope", () => {
+    expect(unwrapBase44FunctionResponse("direto")).toBe("direto");
+  });
+
+  it("transforma response.data.error em Base44FunctionError seguro", () => {
+    expect(() => unwrapBase44FunctionResponse({
+      data: { error: "Muitas solicitações foram enviadas. Aguarde e tente novamente.", code: "OPENAI_RATE_LIMIT" },
+    })).toThrowError(expect.objectContaining({
+      name: "Base44FunctionError",
+      code: "OPENAI_RATE_LIMIT",
+    }));
+  });
+});
+
+describe("normalizeAIContent", () => {
+  it("mantém string Markdown normal sem alteração", () => {
+    expect(normalizeAIContent("## Título\n\n**texto**")).toBe("## Título\n\n**texto**");
+  });
+
+  it("desempacota objetos reconhecidos", () => {
+    expect(normalizeAIContent({ content: "texto" })).toBe("texto");
+    expect(normalizeAIContent({ data: { content: "texto 2" } })).toBe("texto 2");
+  });
+
+  it("normaliza conteúdo legado salvo como JSON", () => {
+    expect(normalizeAIContent('{"content":"texto\\ntexto"}')).toBe("texto\ntexto");
+  });
+
+  it("não destrói JSON legítimo sem wrapper reconhecido", () => {
+    const json = '{"produto":"site","itens":[1,2,3]}';
+    expect(normalizeAIContent(json)).toBe(json);
+  });
+});
+
+describe("nextosAIClient", () => {
+  beforeEach(() => {
+    mocks.invoke.mockReset();
+  });
+
+  it("retorna string para operação textual", async () => {
+    mocks.invoke.mockResolvedValue({ data: { content: "resposta" } });
+    await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toBe("resposta");
+  });
+
+  it("retorna objeto para operação estruturada", async () => {
+    const object = { resumo: "ok" };
+    mocks.invoke.mockResolvedValue({ data: { data: object } });
+    await expect(invokeNextosAI("revisar-tarefa", { prompt: "teste" })).resolves.toEqual(object);
+  });
+
+  it("retorna health direto e com contrato explícito", async () => {
+    mocks.invoke.mockResolvedValue({ data: {
+      function_available: true,
+      base44_ai_available: true,
+      openai_configured: true,
+      transcription_configured: false,
+      authenticated: true,
+    } });
+
+    await expect(getNextosAIHealth()).resolves.toEqual({
+      function_available: true,
+      base44_ai_available: true,
+      openai_configured: true,
+      transcription_configured: false,
+      authenticated: true,
+    });
+  });
+
+  it("retorna somente data.text na transcrição", async () => {
+    mocks.invoke.mockResolvedValue({ data: { text: "transcrição" } });
+    await expect(transcribeAudioFile(new File(["audio"], "audio.m4a"))).resolves.toBe("transcrição");
+  });
+
+  it("preserva mensagem, status, code e detalhes seguros do erro Base44", async () => {
+    const base44Error = Object.assign(new Error("Request failed"), {
+      response: {
+        status: 429,
+        data: {
+          error: "A conta da API OpenAI está sem saldo ou limite de faturamento.",
+          code: "OPENAI_INSUFFICIENT_QUOTA",
+          details: { retryable: false },
+        },
+      },
+    });
+    mocks.invoke.mockRejectedValue(base44Error);
+
+    await expect(invokeNextosAI("roteiros", { messages: [] })).rejects.toEqual(expect.objectContaining({
+      name: "Base44FunctionError",
+      message: "A conta da API OpenAI está sem saldo ou limite de faturamento.",
+      status: 429,
+      code: "OPENAI_INSUFFICIENT_QUOTA",
+      details: { retryable: false },
+    }));
+  });
+
+  it("usa a classe nominal para respostas textuais inválidas", async () => {
+    mocks.invoke.mockResolvedValue({ data: { inesperado: true } });
+    await expect(invokeNextosAI("central-ia", { prompt: "teste" })).rejects.toBeInstanceOf(Base44FunctionError);
+  });
+});

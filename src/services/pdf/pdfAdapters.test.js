@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const adapterMocks = vi.hoisted(() => ({ downloadPdfHtml: vi.fn() }));
+const adapterMocks = vi.hoisted(() => ({ previewPdfHtml: vi.fn() }));
 
 vi.mock("@/services/pdf/pdfDownload", () => ({
-  downloadPdfHtml: adapterMocks.downloadPdfHtml,
+  previewPdfHtml: adapterMocks.previewPdfHtml,
 }));
 vi.mock("@/commands/ia/conversa-ia.commands", () => ({
   arquivarConversaIA: vi.fn(),
@@ -35,7 +35,7 @@ const structuredRoteiro = `
 
 describe("adaptadores de PDF", () => {
   beforeEach(() => {
-    adapterMocks.downloadPdfHtml.mockReset().mockResolvedValue(true);
+    adapterMocks.previewPdfHtml.mockReset().mockResolvedValue(true);
     vi.spyOn(window, "alert").mockImplementation(() => undefined);
   });
 
@@ -46,11 +46,20 @@ describe("adaptadores de PDF", () => {
   it("Central IA chama o serviço central com relatório e título", async () => {
     await exportRelatorioPDF("## Diagnóstico\nConteúdo suficiente para o relatório.", "Relatório Teste");
 
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(1);
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(1);
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
       title: "Relatório Teste",
       html: expect.stringContaining("Conteúdo suficiente para o relatório"),
     }));
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-block");
+  });
+
+  it("normaliza relatório histórico embrulhado em JSON antes de montar o PDF", async () => {
+    await exportRelatorioPDF(JSON.stringify({ content: "## Histórico\nTexto legado legível." }), "Histórico");
+
+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    expect(html).toContain("Texto legado legível.");
+    expect(html).not.toContain("&quot;content&quot;");
   });
 
   it("Propostas IA chama o serviço central para uma proposta válida", async () => {
@@ -66,25 +75,27 @@ Conforme condições comerciais.
 
     await exportPropostaPDF(proposal, "Proposta Teste");
 
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(1);
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(1);
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
       html: expect.stringContaining("Planejamento e execução"),
     }));
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-block");
   });
 
   it("PDF Cliente e PDF Videomaker estruturados chamam o serviço central", () => {
     exportPDFCliente(structuredRoteiro, "Cliente", "Instagram");
     exportPDFVideomaker(structuredRoteiro, "Cliente", "Instagram");
 
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(2);
-    expect(adapterMocks.downloadPdfHtml.mock.calls[0][0]).toEqual(expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(2);
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0]).toEqual(expect.objectContaining({
       title: "Roteiros — Versão Cliente",
       html: expect.stringContaining("Apresentação da campanha"),
     }));
-    expect(adapterMocks.downloadPdfHtml.mock.calls[1][0]).toEqual(expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0]).toEqual(expect.objectContaining({
       title: "Roteiros — Versão Videomaker",
       html: expect.stringContaining("Apresentação da campanha"),
     }));
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-prefer-page");
   });
 
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
@@ -97,11 +108,11 @@ Conforme condições comerciais.
     await printRoteiroCliente(ideias, { cliente: "Cliente" });
     await printRoteiroVideomaker(ideias, { cliente: "Cliente" });
 
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(2);
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenNthCalledWith(1, expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(2);
+    expect(adapterMocks.previewPdfHtml).toHaveBeenNthCalledWith(1, expect.objectContaining({
       title: "roteiros-versao-cliente",
     }));
-    expect(adapterMocks.downloadPdfHtml).toHaveBeenNthCalledWith(2, expect.objectContaining({
+    expect(adapterMocks.previewPdfHtml).toHaveBeenNthCalledWith(2, expect.objectContaining({
       title: "roteiros-versao-videomaker",
     }));
   });

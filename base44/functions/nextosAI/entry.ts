@@ -429,13 +429,91 @@ const STRUCTURED_SCHEMAS: Record<string, object> = {
 const BASE44_OPS = new Set(["central_operacional", "gerar_proposta", "organizar_briefing", "revisar_tarefa", "gerar_conteudo", "resumo_dia"]);
 const OPENAI_OPS = new Set(["gerar_roteiro", "reescrever_roteiro"]);
 
-function error(status: number, message: string) { return Response.json({ error: message }, { status }); }
+function error(status: number, message: string, code?: string) { return Response.json({ error: message, ...(code ? { code } : {}) }, { status }); }
+
+class OpenAIRequestError extends Error {
+  status: number;
+  code: string;
+  requestId?: string;
+
+  constructor(status: number, message: string, code: string, requestId?: string) {
+    super(message);
+    this.name = "OpenAIRequestError";
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+}
+
+function classifyOpenAIError(response: Response, body: unknown): OpenAIRequestError {
+  const providerError = body && typeof body === "object"
+    ? (body as { error?: { code?: unknown; type?: unknown; message?: unknown } }).error
+    : undefined;
+  const providerCode = String(providerError?.code || providerError?.type || "").toLowerCase();
+  const providerMessage = String(providerError?.message || "").toLowerCase();
+  const requestId = response.headers.get("x-request-id") || undefined;
+
+  if (providerCode === "insufficient_quota" || providerMessage.includes("insufficient_quota")) {
+    return new OpenAIRequestError(
+      429,
+      "A conta da API OpenAI está sem saldo ou limite de faturamento.",
+      "OPENAI_INSUFFICIENT_QUOTA",
+      requestId,
+    );
+  }
+
+  if (providerCode === "rate_limit_exceeded" || response.status === 429) {
+    return new OpenAIRequestError(
+      429,
+      "Muitas solicitações foram enviadas. Aguarde e tente novamente.",
+      "OPENAI_RATE_LIMIT_EXCEEDED",
+      requestId,
+    );
+  }
+
+  const modelUnavailable = ["model_not_found", "model_not_available", "permission_denied"].includes(providerCode)
+    || (providerMessage.includes("model") && ["access", "permission", "not found", "does not exist", "not available"].some((signal) => providerMessage.includes(signal)));
+  if (modelUnavailable) {
+    return new OpenAIRequestError(
+      403,
+      "O modelo de roteiros não está disponível para este projeto.",
+      "OPENAI_ROTEIRO_MODEL_UNAVAILABLE",
+      requestId,
+    );
+  }
+
+  return new OpenAIRequestError(
+    503,
+    "A OpenAI recusou a solicitação.",
+    "OPENAI_REQUEST_REJECTED",
+    requestId,
+  );
+}
+
+async function readResponseBody(response: Response): Promise<unknown> {
+  const raw = await response.text().catch(() => "");
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function logOpenAIError(deps: NextosAIDependencies, failure: OpenAIRequestError) {
+  const event = {
+    function: "nextosAI",
+    status: failure.status,
+    code: failure.code,
+    ...(failure.requestId ? { request_id: failure.requestId } : {}),
+  };
+  if (deps.log) deps.log(event);
+  else console.error("[nextosAI] OpenAI request failed", event);
+}
+
 function sanitizedError(error: unknown) {
+  if (error instanceof OpenAIRequestError) return [error.status, error.message, error.code] as const;
   const status = (error as { status?: number })?.status;
-  if (status === 401) return [401, "Sua sessão expirou. Entre novamente."] as const;
-  if (status === 429) return [429, "O limite da API da OpenAI foi atingido."] as const;
-  if (status === 504 || (error as Error)?.name === "AbortError") return [504, "A solicitação demorou mais que o esperado."] as const;
-  return [503, "A IA da Base44 está temporariamente indisponível."] as const;
+  if (status === 401) return [401, "Sua sessão expirou. Entre novamente.", undefined] as const;
+  if (status === 429) return [429, "O limite da API da OpenAI foi atingido.", undefined] as const;
+  if (status === 504 || (error as Error)?.name === "AbortError") return [504, "A solicitação demorou mais que o esperado.", undefined] as const;
+  return [503, "A IA da Base44 está temporariamente indisponível.", undefined] as const;
 }
 export type NextosAIDependencies = {
   createClient: (request: Request) => any;
@@ -443,6 +521,7 @@ export type NextosAIDependencies = {
   envGet?: (name: string) => string | undefined;
   setTimeout?: (callback: () => void, milliseconds: number) => unknown;
   clearTimeout?: (timer: unknown) => void;
+  log?: (event: Record<string, unknown>) => void;
 };
 
 const defaultDependencies: NextosAIDependencies = {
@@ -457,8 +536,29 @@ async function openAI(messages: unknown[], deps: NextosAIDependencies) {
   const timer = (deps.setTimeout || setTimeout)(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await (deps.fetch || fetch)("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, signal: controller.signal, body: JSON.stringify({ model: envGet("OPENAI_ROTEIRO_MODEL") || "gpt-5.5", messages, max_tokens: 16_000 }) });
-    if (!response.ok) throw Object.assign(new Error("OpenAI failed"), { status: response.status });
-    const data = await response.json(); return data?.choices?.[0]?.message?.content;
+    const data = await readResponseBody(response);
+    if (!response.ok) {
+      const failure = classifyOpenAIError(response, data);
+      logOpenAIError(deps, failure);
+      throw failure;
+    }
+    const content = data && typeof data === "object"
+      ? (data as { choices?: Array<{ message?: { content?: unknown } }> }).choices?.[0]?.message?.content
+      : undefined;
+    if (typeof content !== "string" || !content) {
+      const failure = new OpenAIRequestError(503, "A OpenAI recusou a solicitação.", "OPENAI_INVALID_RESPONSE");
+      logOpenAIError(deps, failure);
+      throw failure;
+    }
+    return content;
+  } catch (caught) {
+    if (caught instanceof OpenAIRequestError) throw caught;
+    const timedOut = (caught as Error)?.name === "AbortError";
+    const failure = timedOut
+      ? new OpenAIRequestError(504, "A solicitação demorou mais que o esperado.", "OPENAI_TIMEOUT")
+      : new OpenAIRequestError(503, "A OpenAI recusou a solicitação.", "OPENAI_REQUEST_FAILED");
+    logOpenAIError(deps, failure);
+    throw failure;
   } finally {
     if (deps.clearTimeout) deps.clearTimeout(timer);
     else clearTimeout(timer as ReturnType<typeof setTimeout>);
@@ -490,7 +590,7 @@ export async function handleRequest(
     return Response.json(schema ? { data: result } : { content: result });
   } catch (caught) {
     if ((caught as { code?: string })?.code === "MISSING_KEY") return error(503, "A chave da OpenAI ainda não foi configurada para roteiros.");
-    const [status, message] = sanitizedError(caught); return error(status, message);
+    const [status, message, code] = sanitizedError(caught); return error(status, message, code);
   } finally { base44.cleanup?.(); }
 }
 

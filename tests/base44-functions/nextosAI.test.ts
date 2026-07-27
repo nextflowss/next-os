@@ -45,6 +45,7 @@ function dependencies(overrides: Partial<NextosAIDependencies> = {}): NextosAIDe
     fetch: async () => new Response(JSON.stringify({
       choices: [{ message: { content: "roteiro mockado" } }],
     }), { status: 200, headers: { "content-type": "application/json" } }),
+    log: () => undefined,
     ...overrides,
   };
 }
@@ -303,8 +304,55 @@ Deno.test("sanitiza erro da OpenAI", async () => {
   ));
 
   assertEquals(response.status, 503);
-  assertEquals(response.body.error, "A IA da Base44 está temporariamente indisponível.");
+  assertEquals(response.body.error, "A OpenAI recusou a solicitação.");
+  assertEquals(response.body.code, "OPENAI_REQUEST_REJECTED");
   assert(!JSON.stringify(response.body).includes("segredo-do-provedor"));
+});
+
+Deno.test("distingue 429 da OpenAI por saldo ou faturamento em roteiros", async () => {
+  const logs: Array<Record<string, unknown>> = [];
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "teste" }] }),
+    dependencies({
+      log: (event) => logs.push(event),
+      fetch: async () => new Response(JSON.stringify({
+        error: { code: "insufficient_quota", message: "billing com detalhe interno" },
+      }), { status: 429, headers: { "x-request-id": "req_roteiro_quota" } }),
+    }),
+  ));
+
+  assertEquals(response.status, 429);
+  assertEquals(response.body.error, "A conta da API OpenAI está sem saldo ou limite de faturamento.");
+  assertEquals(response.body.code, "OPENAI_INSUFFICIENT_QUOTA");
+  assertEquals(logs, [{ function: "nextosAI", status: 429, code: "OPENAI_INSUFFICIENT_QUOTA", request_id: "req_roteiro_quota" }]);
+  assert(!JSON.stringify(response.body).includes("detalhe interno"));
+});
+
+Deno.test("distingue 429 da OpenAI por excesso de solicitações em reescrita", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "reescrever_roteiro", messages: [{ role: "user", content: "reescreva" }] }),
+    dependencies({ fetch: async () => new Response(JSON.stringify({
+      error: { code: "rate_limit_exceeded", message: "limite interno" },
+    }), { status: 429 }) }),
+  ));
+
+  assertEquals(response.status, 429);
+  assertEquals(response.body.error, "Muitas solicitações foram enviadas. Aguarde e tente novamente.");
+  assertEquals(response.body.code, "OPENAI_RATE_LIMIT_EXCEEDED");
+});
+
+Deno.test("distingue modelo de roteiros indisponível", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "teste" }] }),
+    dependencies({ fetch: async () => new Response(JSON.stringify({
+      error: { code: "model_not_found", message: "sem acesso ao modelo interno" },
+    }), { status: 404 }) }),
+  ));
+
+  assertEquals(response.status, 403);
+  assertEquals(response.body.error, "O modelo de roteiros não está disponível para este projeto.");
+  assertEquals(response.body.code, "OPENAI_ROTEIRO_MODEL_UNAVAILABLE");
+  assert(!JSON.stringify(response.body).includes("modelo interno"));
 });
 
 Deno.test("ignora tentativa do frontend de selecionar outro modelo", async () => {

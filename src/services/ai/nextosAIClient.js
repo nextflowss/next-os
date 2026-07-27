@@ -1,11 +1,64 @@
 import { base44 } from "@/api/base44Client";
+import {
+  Base44FunctionError,
+  normalizeAIContent,
+  normalizeBase44FunctionError,
+  unwrapBase44FunctionResponse,
+} from "@/services/ai/aiResponse";
 
 const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
+const TEXT_OPERATIONS = new Set(["central_operacional", "gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
+
+async function invokeFunction(functionName, payload) {
+  try {
+    const response = await base44.functions.invoke(functionName, payload);
+    return unwrapBase44FunctionResponse(response);
+  } catch (error) {
+    throw normalizeBase44FunctionError(error);
+  }
+}
 
 export async function invokeNextosAI(operation, payload = {}) {
   const mapped = OPERATION_MAP[operation] || operation;
-  const response = await base44.functions.invoke("nextosAI", { operation: mapped, ...payload });
-  if (response?.error) throw new Error(response.error);
-  return response?.data ?? response?.content;
+  const result = await invokeFunction("nextosAI", { operation: mapped, ...payload });
+
+  if (!TEXT_OPERATIONS.has(mapped)) return result;
+
+  const content = normalizeAIContent(result);
+  if (typeof content !== "string") {
+    throw new Base44FunctionError("A Function Base44 retornou uma resposta de IA inválida.", {
+      code: "INVALID_AI_RESPONSE",
+    });
+  }
+  return content;
 }
-export async function getNextosAIHealth() { return base44.functions.invoke("nextosAI", { operation: "health" }); }
+
+export async function getNextosAIHealth() {
+  const health = await invokeFunction("nextosAI", { operation: "health" });
+  if (!health || typeof health !== "object" || Array.isArray(health)) {
+    throw new Base44FunctionError("Não foi possível consultar a configuração.", {
+      code: "INVALID_HEALTH_RESPONSE",
+    });
+  }
+
+  return {
+    function_available: health.function_available === true,
+    base44_ai_available: health.base44_ai_available === true,
+    openai_configured: health.openai_configured === true,
+    transcription_configured: health.transcription_configured === true,
+    authenticated: health.authenticated === true,
+  };
+}
+
+export async function transcribeAudioFile(file) {
+  const result = await invokeFunction("transcribeAudio", { audio: file });
+  const text = typeof result === "string" ? result : result?.text;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new Base44FunctionError("Não foi possível transcrever este áudio.", {
+      code: "INVALID_TRANSCRIPTION_RESPONSE",
+    });
+  }
+  return text;
+}
+
+export { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
