@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from "react";
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { X, Sparkles, RefreshCw, Clock } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 

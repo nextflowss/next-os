@@ -12,17 +12,18 @@ Escopo: preparação de release candidate, sem deploy, acesso a dados reais ou a
 | Build principal | Aprovado | No sandbox houve `spawn EPERM` antes da compilação; repetido fora do sandbox, `npm.cmd run build` terminou com código 0. |
 | Typecheck, lint e testes MCP | Aprovados | Typecheck sem diagnósticos; verificador read-only aprovado; 9 testes aprovados. |
 | Typecheck, lint e testes agente | Aprovados | Typecheck sem diagnósticos; verificador read-only aprovado; 14 sugestões determinísticas aprovadas. |
-| Testes gateway | Aprovados | `npm.cmd run test:gateway`; 5 testes aprovados fora do sandbox após o mesmo `spawn EPERM`. |
+| Testes frontend | Aprovados | `npm.cmd run test:frontend`; 32 testes Vitest aprovados para áudio, PDF, adaptadores e histórico. |
+| Testes Base44 Functions | Bloqueio ambiental local | 34 testes Deno mockados foram criados e passaram em `deno check`. O Deno 2.9.4/Windows encerra antes da execução por panic interno de named pipe; o workflow Linux `.github/workflows/test-base44-functions.yml` é a validação oficial após push/PR. |
 | `git diff --check` | Aprovado | Nenhum erro de whitespace. |
 | Busca básica de segredos | Aprovada | Nenhum padrão de chave privada ou token `sk-...` encontrado nos arquivos versionados. |
 
-O comando consolidado `.codex/validate.ps1` retornou falha apenas por causa do bloqueio de sandbox no build. A repetição do build com a permissão adequada passou. Nenhuma dependência foi instalada e nenhum dado real foi acessado.
+O comando consolidado `.codex/validate.ps1` terminou com código 0 fora do sandbox, onde o `esbuild` pôde iniciar normalmente. Nenhuma dependência foi instalada e nenhum dado real foi acessado.
 
 ## Controles revisados
 
-- O frontend usa `src/services/ai/nextosAIGateway.js` e `/api/nextos-ai`; não foram encontradas chamadas runtime a `Core.InvokeLLM` ou dependência runtime de `generateRoteiroIA`.
-- O gateway mantém CORS por allowlist (`NEXTOS_ALLOWED_ORIGINS`), autenticação por Bearer validada com `base44.auth.me()`, limite de corpo de 96 KB, limite de prompt/mensagens, timeout OpenAI de 25 s e respostas de erro sanitizadas.
-- O modelo é lido em `gateway/handler.js`, no servidor, de `NEXTOS_OPENAI_MODEL`; a chave OpenAI só é usada em `api/nextos-ai.js`/gateway.
+- O frontend usa `src/services/ai/nextosAIClient.js` para invocar as Base44 Functions; não foram encontradas chamadas runtime a `Core.InvokeLLM` nem chamadas diretas à OpenAI no frontend.
+- `nextosAI` mantém autenticação Base44, allowlist de operações, limites de prompt/mensagens, timeout OpenAI de 25 s e respostas de erro sanitizadas. `transcribeAudio` mantém autenticação, allowlist de MIME, limite de 12 MB e timeout de 25 s.
+- Os modelos são definidos somente no backend por `OPENAI_ROTEIRO_MODEL` e `OPENAI_TRANSCRIPTION_MODEL`, com padrões internos; `OPENAI_API_KEY` é lida somente pelas Functions.
 - MCP e agente têm verificadores read-only aprovados, usam limites de leitura, filtram arquivados e não expõem stack traces nos testes.
 - O adaptador Base44 do MCP usa token de usuário, `requiresAuth: false` no SDK com autorização efetiva delegada à RLS, filtro `arquivado: false`, paginação e timeout de 5 s.
 - As escritas operacionais revisadas passam por services e commands; `ConversaIA` e `MensagemIA` não têm `create`, `update` ou `delete` fora dos services centrais. `EventoSistema` possui somente `create` no writer revisado e permanece append-only no escopo local.
@@ -33,7 +34,7 @@ O comando consolidado `.codex/validate.ps1` retornou falha apenas por causa do b
 ## Gates obrigatórios de homologação
 
 - Publicar schemas Base44 e validar RLS com usuários reais de teste.
-- Configurar variáveis da Vercel e testar as sete funcionalidades de IA.
+- Configurar Secrets, publicar as Base44 Functions e testar as sete funcionalidades de IA.
 - Testar MCP e agente contra Base44 real, verificar `EventoSistema` real e confirmar filtros de arquivamento/legados.
 - Validar rotação e revogação dos tokens e executar teste de rollback.
 
@@ -42,7 +43,7 @@ O comando consolidado `.codex/validate.ps1` retornou falha apenas por causa do b
 1. A auditoria não é universal: a documentação e o código delimitam o piloto, e há exceções/fluxos fora da mesma garantia. Para os commands instrumentados, o writer de `EventoSistema` pode falhar depois da mutação e apenas registrar aviso; não há atomicidade/outbox comprovada.
 2. Os schemas Base44 têm RLS vazia ou ausente em pontos sensíveis: `AppConfig` não declara RLS; `Cliente`, `Contrato`, `CicloMensal`, `PecaConteudo` e `Tarefa` têm create/read permissivos; `ConversaIA`, `MensagemIA` e `RegistroIA` também têm create permissivo. A semântica efetiva precisa ser testada em homologação.
 3. MCP e agente ainda podem operar com fixtures por padrão e não há teste contra Base44 real nesta revisão.
-4. O teste automatizado do gateway cobre cinco operações representativas; a validação das sete funcionalidades de IA, autenticação e RLS reais permanece pendente de homologação.
+4. As suítes mockadas cobrem as operações de IA, transcrição, áudio e PDF sem acessar serviços reais. A execução local dos testes Deno permanece bloqueada pelo panic do Deno 2.9.4 no Windows; o workflow Linux precisa ser executado no próximo push/PR. A validação das sete funcionalidades de IA, autenticação e RLS reais permanece pendente de homologação.
 
 Conclusão: as verificações automatizadas locais e a revisão estática estão aprovadas para homologação. Os gates reais acima permanecem pendentes e impedem declarar o Next OS aprovado para produção. Não foram feitas correções de runtime porque os problemas estruturais são fora do escopo seguro desta preparação.
 

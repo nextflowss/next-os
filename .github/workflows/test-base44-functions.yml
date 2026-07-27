@@ -1,0 +1,25 @@
+name: Test Base44 Functions
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  deno-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.4"
+
+      - name: Test Base44 Functions
+        run: |
+          deno test base44/functions/nextosAI/handler.test.ts
+          deno test base44/functions/transcribeAudio/handler.test.ts

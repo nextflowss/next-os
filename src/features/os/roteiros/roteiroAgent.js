@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 
 /**
  * roteiroAgent.js

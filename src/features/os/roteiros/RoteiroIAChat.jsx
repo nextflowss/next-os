@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Download, Send, Loader2, Trash2, Printer, User, Sparkles, Copy } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
-import { isNextosAIGatewayReady } from "@/services/ai/nextosAIGateway";
+import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { downloadConversationText, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew, listConversas } from "./conversaIAService";
 import MessageActions, { isRoteiroContent } from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -97,7 +98,8 @@ export function RoteiroIAChat({ pecaId, pecaNome, clienteNome, cicloNome, canal,
   useEffect(() => {
     async function checkStatus() {
       try {
-        setConfigured(await isNextosAIGatewayReady());
+        const health = await getNextosAIHealth();
+        setConfigured(Boolean(health?.openai_configured));
       } catch {
         setConfigured(false);
       }
@@ -567,6 +569,7 @@ Regras obrigatórias para a reescrita:
               rows={2}
               className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
+            <AudioTranscriptionButton disabled={!hasApiKey || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               onClick={handleSend}

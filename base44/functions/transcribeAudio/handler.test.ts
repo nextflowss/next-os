@@ -1,0 +1,220 @@
+import { handleRequest, type TranscribeAudioDependencies } from "./handler.ts";
+
+const MAX_BYTES = 12 * 1024 * 1024;
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals(actual: unknown, expected: unknown, message?: string) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+
+function client(options: { user?: unknown; cleanup?: () => void } = {}) {
+  return {
+    auth: { me: async () => options.user === undefined ? { id: "user-1" } : options.user },
+    cleanup: options.cleanup || (() => undefined),
+  };
+}
+
+function dependencies(overrides: Partial<TranscribeAudioDependencies> = {}): TranscribeAudioDependencies {
+  return {
+    createClient: () => client(),
+    envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret" : undefined,
+    fetch: async () => new Response(JSON.stringify({ text: "transcrição mockada" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+    ...overrides,
+  };
+}
+
+function audioRequest(type: string, content: BlobPart = "áudio", name = "audio") {
+  const form = new FormData();
+  form.append("audio", new File([content], name, { type }));
+  return new Request("http://nextos.test/transcribeAudio", { method: "POST", body: form });
+}
+
+async function result(response: Response) {
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+
+Deno.test("rejeita usuário não autenticado", async () => {
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({ createClient: () => client({ user: null }) }),
+  ));
+
+  assertEquals(response.status, 401);
+  assertEquals(response.body.error, "Sua sessão expirou. Entre novamente.");
+});
+
+Deno.test("rejeita ausência de arquivo", async () => {
+  const form = new FormData();
+  form.append("campo", "sem áudio");
+  const response = await result(await handleRequest(
+    new Request("http://nextos.test/transcribeAudio", { method: "POST", body: form }),
+    dependencies(),
+  ));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Arquivo de áudio inválido ou maior que o limite permitido.");
+});
+
+Deno.test("aceita audio/mp4", async () => {
+  const response = await result(await handleRequest(audioRequest("audio/mp4", "m4a", "gravacao.m4a"), dependencies()));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.text, "transcrição mockada");
+});
+
+Deno.test("aceita audio/webm", async () => {
+  const response = await result(await handleRequest(audioRequest("audio/webm", "webm", "gravacao.webm"), dependencies()));
+
+  assertEquals(response.status, 200);
+});
+
+Deno.test("aceita audio/ogg", async () => {
+  const response = await result(await handleRequest(audioRequest("audio/ogg", "ogg", "gravacao.ogg"), dependencies()));
+
+  assertEquals(response.status, 200);
+});
+
+Deno.test("aceita os demais MIME já permitidos", async () => {
+  const mimeTypes = ["audio/mpeg", "audio/mp3", "audio/wav", "audio/flac", "audio/x-m4a", "audio/m4a"];
+
+  for (const mimeType of mimeTypes) {
+    const response = await result(await handleRequest(audioRequest(mimeType, "audio", `gravacao-${mimeType.split("/")[1]}`), dependencies()));
+    assertEquals(response.status, 200, `MIME permitido rejeitado: ${mimeType}`);
+  }
+});
+
+Deno.test("rejeita MIME inválido", async () => {
+  let fetchCalls = 0;
+  const response = await result(await handleRequest(
+    audioRequest("video/mp4", "vídeo", "video.mp4"),
+    dependencies({ fetch: async () => {
+      fetchCalls += 1;
+      return new Response();
+    } }),
+  ));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Arquivo de áudio inválido ou maior que o limite permitido.");
+  assertEquals(fetchCalls, 0);
+});
+
+Deno.test("rejeita arquivo vazio", async () => {
+  const response = await result(await handleRequest(audioRequest("audio/webm", ""), dependencies()));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Arquivo de áudio inválido ou maior que o limite permitido.");
+});
+
+Deno.test("rejeita arquivo acima de 12 MB", async () => {
+  const content = new Uint8Array(MAX_BYTES + 1);
+  const response = await result(await handleRequest(audioRequest("audio/mp4", content), dependencies()));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.error, "Arquivo de áudio inválido ou maior que o limite permitido.");
+});
+
+Deno.test("informa OPENAI_API_KEY ausente", async () => {
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({ envGet: () => undefined }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "A chave da OpenAI ainda não foi configurada para roteiros.");
+});
+
+Deno.test("envia transcrição mockada com modelo controlado pelo backend", async () => {
+  let endpoint = "";
+  let authorization = "";
+  let submitted: FormData | undefined;
+  const response = await result(await handleRequest(
+    audioRequest("audio/mpeg", "mp3", "gravacao.mp3"),
+    dependencies({
+      envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret" :
+        name === "OPENAI_TRANSCRIPTION_MODEL" ? "modelo-transcricao-backend" : undefined,
+      fetch: async (input, init) => {
+        endpoint = String(input);
+        authorization = new Headers(init?.headers).get("authorization") || "";
+        submitted = init?.body as FormData;
+        return new Response(JSON.stringify({ text: "texto final" }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.text, "texto final");
+  assertEquals(endpoint, "https://api.openai.com/v1/audio/transcriptions");
+  assertEquals(authorization, "Bearer test-secret");
+  assertEquals(submitted?.get("model"), "modelo-transcricao-backend");
+  const submittedFile = submitted?.get("file");
+  assert(submittedFile instanceof File);
+  assertEquals(submittedFile.name, "gravacao.mp3");
+});
+
+Deno.test("sanitiza timeout", async () => {
+  let configuredTimeout = 0;
+  let clearedTimer: unknown;
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({
+      setTimeout: (callback, milliseconds) => {
+        configuredTimeout = milliseconds;
+        queueMicrotask(callback);
+        return 9;
+      },
+      clearTimeout: (timer) => { clearedTimer = timer; },
+      fetch: async (_input, init) => await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal as AbortSignal;
+        signal.addEventListener("abort", () =>
+          reject(new DOMException("detalhe interno", "AbortError")), { once: true });
+      }),
+    }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "A solicitação demorou mais que o esperado.");
+  assert(!JSON.stringify(response.body).includes("detalhe interno"));
+  assertEquals(configuredTimeout, 25_000);
+  assertEquals(clearedTimer, 9);
+});
+
+Deno.test("sanitiza erro do provedor", async () => {
+  const response = await result(await handleRequest(
+    audioRequest("audio/mp4"),
+    dependencies({ fetch: async () => new Response("chave-interna", { status: 500 }) }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.error, "Não foi possível transcrever este áudio.");
+  assert(!JSON.stringify(response.body).includes("chave-interna"));
+  assert(!JSON.stringify(response.body).includes("test-secret"));
+});
+
+Deno.test("não persiste áudio nem cria EventoSistema", async () => {
+  let entityAccesses = 0;
+  let cleanupCalls = 0;
+  const base44 = {
+    auth: { me: async () => ({ id: "user-1" }) },
+    entities: new Proxy({}, { get: () => {
+      entityAccesses += 1;
+      throw new Error("persistência não permitida");
+    } }),
+    cleanup: () => { cleanupCalls += 1; },
+  };
+  const response = await result(await handleRequest(
+    audioRequest("audio/ogg"),
+    dependencies({ createClient: () => base44 }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(entityAccesses, 0);
+  assertEquals(cleanupCalls, 1);
+});

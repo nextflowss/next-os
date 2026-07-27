@@ -1,12 +1,11 @@
 // @ts-nocheck
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Printer, Film, Clock, Mic, Monitor, RefreshCw } from "lucide-react";
+import { downloadPdfHtml } from "@/services/pdf/pdfDownload";
 
 // ─── Print helpers ─────────────────────────────────────────────────────────────
 
 export function printRoteiroCliente(ideias, briefing) {
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return;
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -132,15 +131,10 @@ export function printRoteiroCliente(ideias, briefing) {
 </body>
 </html>`;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
-  printWindow.focus();
-  setTimeout(() => printWindow.print(), 500);
+  return downloadPdfHtml({ html, title: "roteiros-versao-cliente" });
 }
 
 export function printRoteiroVideomaker(ideias, briefing) {
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return;
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -339,10 +333,7 @@ export function printRoteiroVideomaker(ideias, briefing) {
 </body>
 </html>`;
 
-  printWindow.document.write(html);
-  printWindow.document.close();
-  printWindow.focus();
-  setTimeout(() => printWindow.print(), 500);
+  return downloadPdfHtml({ html, title: "roteiros-versao-videomaker" });
 }
 
 // ─── RoteiroVideoCard ──────────────────────────────────────────────────────────

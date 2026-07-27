@@ -1,0 +1,159 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const adapterMocks = vi.hoisted(() => ({ downloadPdfHtml: vi.fn() }));
+
+vi.mock("@/services/pdf/pdfDownload", () => ({
+  downloadPdfHtml: adapterMocks.downloadPdfHtml,
+}));
+vi.mock("@/commands/ia/conversa-ia.commands", () => ({
+  arquivarConversaIA: vi.fn(),
+  atualizarConversaIA: vi.fn(),
+  criarConversaIA: vi.fn(),
+  criarMensagemIA: vi.fn(),
+  excluirConversaIALogicamente: vi.fn(),
+}));
+vi.mock("@/services/core/command-result", () => ({ unwrapCommandResult: (value) => value }));
+vi.mock("@/services/ia/conversa-ia.service", () => ({ conversaIAService: {} }));
+vi.mock("@/services/ia/mensagem-ia.service", () => ({ mensagemIAService: {} }));
+
+import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
+import { exportPropostaPDF } from "@/features/os/propostas/exportPropostaPDF";
+import { exportPDFCliente, exportPDFVideomaker } from "@/features/os/roteiros/exportRoteirosPDF";
+import { printRoteiroCliente, printRoteiroVideomaker } from "@/features/os/roteiros/RoteiroCard";
+import { downloadConversationText } from "@/features/os/roteiros/conversaIAService";
+
+const structuredRoteiro = `
+## Vídeo 1
+**Título do vídeo:** Apresentação da campanha
+**Objetivo:** Conversão
+**Take 1:**
+- **Imagem:** Produto em destaque
+- **Fala:** Conheça nossa solução
+- **Tempo:** 5 segundos
+`;
+
+describe("adaptadores de PDF", () => {
+  beforeEach(() => {
+    adapterMocks.downloadPdfHtml.mockReset().mockResolvedValue(true);
+    vi.spyOn(window, "alert").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("Central IA chama o serviço central com relatório e título", async () => {
+    await exportRelatorioPDF("## Diagnóstico\nConteúdo suficiente para o relatório.", "Relatório Teste");
+
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(1);
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Relatório Teste",
+      html: expect.stringContaining("Conteúdo suficiente para o relatório"),
+    }));
+  });
+
+  it("Propostas IA chama o serviço central para uma proposta válida", async () => {
+    const proposal = `
+# Proposta Comercial — Cliente
+## Escopo
+Planejamento e execução.
+## Cronograma
+Entrega em quatro semanas.
+## Investimento
+Conforme condições comerciais.
+`;
+
+    await exportPropostaPDF(proposal, "Proposta Teste");
+
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(1);
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledWith(expect.objectContaining({
+      html: expect.stringContaining("Planejamento e execução"),
+    }));
+  });
+
+  it("PDF Cliente e PDF Videomaker estruturados chamam o serviço central", () => {
+    exportPDFCliente(structuredRoteiro, "Cliente", "Instagram");
+    exportPDFVideomaker(structuredRoteiro, "Cliente", "Instagram");
+
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(2);
+    expect(adapterMocks.downloadPdfHtml.mock.calls[0][0]).toEqual(expect.objectContaining({
+      title: "Roteiros — Versão Cliente",
+      html: expect.stringContaining("Apresentação da campanha"),
+    }));
+    expect(adapterMocks.downloadPdfHtml.mock.calls[1][0]).toEqual(expect.objectContaining({
+      title: "Roteiros — Versão Videomaker",
+      html: expect.stringContaining("Apresentação da campanha"),
+    }));
+  });
+
+  it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
+    const ideias = [{
+      titulo: "Campanha",
+      objetivo: "Conversão",
+      takes: [{ imagem: "Produto", fala: "Conheça", duracao: "5s" }],
+    }];
+
+    await printRoteiroCliente(ideias, { cliente: "Cliente" });
+    await printRoteiroVideomaker(ideias, { cliente: "Cliente" });
+
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenCalledTimes(2);
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      title: "roteiros-versao-cliente",
+    }));
+    expect(adapterMocks.downloadPdfHtml).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      title: "roteiros-versao-videomaker",
+    }));
+  });
+});
+
+describe("download do histórico", () => {
+  beforeEach(() => {
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: vi.fn(() => "blob:historico"),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("gera Blob textual, baixa na página atual e revoga a URL", async () => {
+    const hrefBefore = window.location.href;
+    downloadConversationText([
+      { role: "user", content: "Olá" },
+      { role: "assistant", content: "Como posso ajudar?" },
+    ], "Minha conversa");
+
+    expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe(hrefBefore);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:historico");
+  });
+});
+
+describe("proteções contra navegação nos fluxos de PDF", () => {
+  const sources = [
+    "./pdfDownload.js",
+    "../../features/os/centralIA/exportRelatorioPDF.js",
+    "../../features/os/propostas/exportPropostaPDF.js",
+    "../../features/os/roteiros/exportRoteirosPDF.js",
+    "../../features/os/roteiros/RoteiroCard.jsx",
+    "../../features/os/roteiros/conversaIAService.js",
+  ];
+
+  it.each(sources)("%s não usa nova janela, target blank ou document.write", (relativePath) => {
+    const source = readFileSync(new URL(relativePath, import.meta.url), "utf8");
+
+    expect(source).not.toMatch(/window\.open\s*\(/);
+    expect(source).not.toMatch(/target\s*=\s*["']_blank["']/);
+    expect(source).not.toMatch(/document\.write\s*\(/);
+  });
+});

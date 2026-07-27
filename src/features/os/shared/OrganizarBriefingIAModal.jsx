@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useState } from "react";
-import { invokeNextosAI } from "@/services/ai/nextosAIGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
+import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { X, Wand2, Save, RefreshCw, ClipboardPaste } from "lucide-react";
 
 const FIELDS = [
@@ -119,6 +120,7 @@ Retorne APENAS o JSON, sem texto adicional.` });
                   placeholder="Ex: oi, quero um post pra segunda sobre o lançamento do nosso novo produto, o preço é 297, o publico é mulheres 25-40, quero uma arte bonita com foto do produto..."
                   className={inputClass}
                 />
+                <div className="mt-2"><AudioTranscriptionButton disabled={step === "loading"} onTranscribed={(text) => setRawText((current) => current ? `${current} ${text}` : text)} /></div>
               </label>
             </div>
           )}
