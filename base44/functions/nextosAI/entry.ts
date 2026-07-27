@@ -494,6 +494,6 @@ export async function handleRequest(
   } finally { base44.cleanup?.(); }
 }
 
-if (import.meta.main) {
-  Deno.serve((request) => handleRequest(request));
+export default async function handler(request: Request): Promise<Response> {
+  return handleRequest(request);
 }
