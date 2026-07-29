@@ -41,6 +41,16 @@ function contextPayload(context = {}) {
   };
 }
 
+function creationContextPayload(context = {}, tipo = "roteiro") {
+  const normalized = normalizeConversationContext(context);
+  if (tipo !== "roteiro") return contextPayload(normalized);
+  return {
+    cliente_id: normalized.clienteId,
+    ciclo_mensal_id: normalized.cicloId,
+    peca_conteudo_id: normalized.pecaId,
+  };
+}
+
 export async function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
@@ -145,7 +155,7 @@ export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") 
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
-    ...contextPayload(context),
+    ...creationContextPayload(context, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }));
 }
@@ -155,14 +165,11 @@ export async function createNewConversa(tipo = "roteiro", context = {}, auditOpt
   const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing", proposta: "Nova proposta" };
   const label = labelMap[tipo] || "Novo chat";
   const normalizedContext = normalizeConversationContext(context);
-  if (tipo === "roteiro" && !normalizedContext.clienteId) {
-    throw new Error("Selecione um cliente antes de criar a conversa de roteiro.");
-  }
   return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
-    ...contextPayload(normalizedContext),
+    ...creationContextPayload(normalizedContext, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
 }

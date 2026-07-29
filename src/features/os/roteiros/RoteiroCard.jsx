@@ -41,7 +41,7 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
       margin-bottom: 24px;
     }
     .card {
-      page-break-inside: avoid;
+      break-inside: auto;
       margin-bottom: 32px;
       border: 1px solid #e5e7eb;
       border-radius: 16px;
@@ -109,7 +109,7 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
     }
     @media print {
       body { padding: 16px; }
-      .card { page-break-inside: avoid; }
+      .card { break-inside: auto; }
     }
   </style>
 </head>
@@ -120,7 +120,7 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
   </div>
   ${ideias.map((ideia, i) => `
     <div class="card" data-pdf-block data-pdf-prefer-page>
-      <div class="card-header">
+      <div class="card-header" data-pdf-block data-pdf-keep-with-next>
         <div>
           <p style="font-size:11px;color:#9ca3af;margin-bottom:2px">Ideia ${i + 1}</p>
           <p class="card-title">${pdfText(ideia.abordagem)}</p>
@@ -130,8 +130,10 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
       </div>
       ${(ideia.videos || []).map((v) => `
         <div class="video" data-pdf-block data-pdf-prefer-page>
-          <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
-          <p class="gancho">🎯 ${pdfText(v.gancho)}</p>
+          <div data-pdf-block data-pdf-keep-with-next>
+            <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
+            <p class="gancho">🎯 ${pdfText(v.gancho)}</p>
+          </div>
           <div class="versao-cliente">${pdfText(v.versao_cliente || v.ideia_central)}</div>
           ${v.legenda ? `<p class="legenda"><strong>Legenda:</strong><br/>${pdfText(v.legenda)}</p>` : ""}
           ${v.hashtags ? `<p class="hashtags">${pdfText(v.hashtags)}</p>` : ""}
@@ -173,7 +175,7 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
       margin-bottom: 20px;
     }
     .ideia {
-      page-break-inside: avoid;
+      break-inside: auto;
       margin-bottom: 40px;
       border: 1px solid #e5e7eb;
       border-radius: 16px;
@@ -292,10 +294,6 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
       margin-top: 6px;
       font-style: italic;
     }
-    @media print {
-      .ideia { page-break-before: always; }
-      .ideia:first-child { page-break-before: auto; }
-    }
   </style>
 </head>
 <body>
@@ -305,15 +303,19 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
   </div>
   ${ideias.map((ideia, i) => `
     <div class="ideia" data-pdf-block data-pdf-prefer-page>
-      <p class="ideia-title">Ideia ${i + 1}: ${pdfText(ideia.abordagem)}</p>
-      <div class="meta">
-        <span>📊 ${pdfText(ideia.etapa_funil)}</span>
-        <span>🎯 ${pdfText(ideia.objetivo)}</span>
+      <div data-pdf-block data-pdf-keep-with-next>
+        <p class="ideia-title">Ideia ${i + 1}: ${pdfText(ideia.abordagem)}</p>
+        <div class="meta">
+          <span>📊 ${pdfText(ideia.etapa_funil)}</span>
+          <span>🎯 ${pdfText(ideia.objetivo)}</span>
+        </div>
       </div>
       ${(ideia.videos || []).map((v) => `
         <div class="video" data-pdf-block data-pdf-prefer-page>
-          <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
-          <p class="gancho">🎯 Gancho: ${pdfText(v.gancho)}</p>
+          <div data-pdf-block data-pdf-keep-with-next>
+            <p class="video-title">📹 Vídeo ${pdfText(v.numero)} – ${pdfText(v.titulo)}</p>
+            <p class="gancho">🎯 Gancho: ${pdfText(v.gancho)}</p>
+          </div>
           ${(v.takes || []).map((t) => `
             <div class="take" data-pdf-block>
               <p class="take-label">Take ${pdfText(t.numero)} – ${pdfText(t.funcao)}</p>
@@ -336,7 +338,7 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
             <p style="font-size:12px;font-weight:700;margin-top:6px;color:#be185d">→ ${pdfText(v.cta_final?.cta || "–")}</p>
           </div>
           ${v.checklist_videomaker?.length ? `
-            <ul class="checklist" data-pdf-block>${v.checklist_videomaker.map((item) => `<li>${pdfText(item)}</li>`).join("")}</ul>
+            <ul class="checklist" data-pdf-block data-pdf-split>${v.checklist_videomaker.map((item) => `<li>${pdfText(item)}</li>`).join("")}</ul>
           ` : ""}
           ${v.sugestao_musica ? `<p class="musica" data-pdf-block>🎵 ${pdfText(v.sugestao_musica)}</p>` : ""}
         </div>

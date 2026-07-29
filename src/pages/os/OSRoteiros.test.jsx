@@ -1,0 +1,70 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createNewConversa: vi.fn(),
+  getConversaById: vi.fn(),
+}));
+
+vi.mock("@/features/os/roteiros/conversaIAService", () => ({
+  createNewConversa: mocks.createNewConversa,
+  getConversaById: mocks.getConversaById,
+}));
+vi.mock("@/hooks/next-os/useNextOS", () => ({
+  useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
+  useCiclosMensais: () => ({ data: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1" }] }),
+}));
+vi.mock("@/features/os/roteiros/RoteiroIAChat", () => ({
+  RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId }) => (
+    <div data-testid="roteiro-chat">{[activeConversaId, clienteId, cicloId, pecaId].map((value) => value || "vazio").join("|")}</div>
+  ),
+}));
+vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({
+  ConversasSidebar: ({ onNewChat, onSelect }) => (
+    <div>
+      <button type="button" onClick={onNewChat}>Novo chat lateral</button>
+      <button type="button" onClick={() => onSelect("conversa-avulsa")}>Abrir conversa avulsa</button>
+    </div>
+  ),
+}));
+vi.mock("@/components/os/MobileChatDrawer", () => ({ MobileChatDrawer: () => null }));
+
+import OSRoteiros from "./OSRoteiros";
+
+describe("OSRoteiros", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createNewConversa.mockResolvedValue({
+      id: "conversa-nova",
+      cliente_id: "",
+      ciclo_mensal_id: "",
+      peca_conteudo_id: "",
+    });
+    mocks.getConversaById.mockResolvedValue({
+      id: "conversa-avulsa",
+      cliente_id: "",
+      ciclo_mensal_id: "",
+      peca_conteudo_id: "",
+    });
+  });
+
+  it("Novo chat cria e abre imediatamente uma conversa sem seletor", async () => {
+    render(<OSRoteiros />);
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Novo chat lateral" })); });
+
+    expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro");
+    expect(screen.queryByText(/Cliente obrigatório/i)).toBeNull();
+    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-nova|vazio|vazio|vazio");
+  });
+
+  it("abre conversa avulsa existente sem solicitar associação", async () => {
+    render(<OSRoteiros />);
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Abrir conversa avulsa" })); });
+
+    expect(mocks.getConversaById).toHaveBeenCalledWith("conversa-avulsa");
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-avulsa|vazio|vazio|vazio");
+  });
+});
