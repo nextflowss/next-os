@@ -66,7 +66,9 @@ describe("adaptadores de PDF", () => {
     const proposal = `
 # Proposta Comercial — Cliente
 ## Escopo
-Planejamento e execução.
+| Serviço | Entrega |
+|---|---|
+| Planejamento | Planejamento e execução. |
 ## Cronograma
 Entrega em quatro semanas.
 ## Investimento
@@ -80,6 +82,7 @@ Conforme condições comerciais.
       html: expect.stringContaining("Planejamento e execução"),
     }));
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-block");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-split");
   });
 
   it("PDF Cliente e PDF Videomaker estruturados chamam o serviço central", () => {
@@ -96,6 +99,7 @@ Conforme condições comerciais.
       html: expect.stringContaining("Apresentação da campanha"),
     }));
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-prefer-page");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-keep-with-next");
   });
 
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
@@ -153,6 +157,7 @@ describe("download do histórico", () => {
 describe("proteções contra navegação nos fluxos de PDF", () => {
   const sources = [
     "./pdfDownload.js",
+    "../../components/os/PdfPreviewDialog.jsx",
     "../../features/os/centralIA/exportRelatorioPDF.js",
     "../../features/os/propostas/exportPropostaPDF.js",
     "../../features/os/roteiros/exportRoteirosPDF.js",

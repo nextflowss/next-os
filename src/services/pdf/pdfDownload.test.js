@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -22,10 +22,12 @@ vi.mock("html2canvas", () => ({ default: mocks.html2canvas }));
 vi.mock("jspdf", () => ({ jsPDF: vi.fn(function PdfMock() { return mocks.pdf; }) }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
-function metric(element, { top, height, parent }) {
+function metric(element, { top, height, parent, left = 0, width = 794 }) {
   Object.defineProperties(element, {
     offsetTop: { configurable: true, value: top },
+    offsetLeft: { configurable: true, value: left },
     offsetHeight: { configurable: true, value: height },
+    offsetWidth: { configurable: true, value: width },
     offsetParent: { configurable: true, value: parent },
   });
 }
@@ -53,6 +55,38 @@ function renderRoot({ blocks = [], footer } = {}) {
   }
   document.body.appendChild(root);
   return root;
+}
+
+function renderTableRoot({ tableTop = 0, headerHeight = 50, rowHeights = [] } = {}) {
+  const root = document.createElement("div");
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  headRow.innerHTML = "<th>Serviço</th><th>Entrega</th>";
+  thead.appendChild(headRow);
+  const tbody = document.createElement("tbody");
+  table.append(thead, tbody);
+  table.setAttribute("data-pdf-block", "");
+  table.setAttribute("data-pdf-split", "");
+  const tableHeight = headerHeight + rowHeights.reduce((sum, height) => sum + height, 0);
+  metric(table, { top: tableTop, height: tableHeight, parent: root, left: 40, width: 714 });
+  metric(thead, { top: 0, height: headerHeight, parent: table, width: 714 });
+  let rowTop = headerHeight;
+  rowHeights.forEach((height, index) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `<td>Item ${index + 1}</td><td>Texto que pode quebrar dentro da célula</td>`;
+    metric(row, { top: rowTop, height, parent: table, width: 714 });
+    tbody.appendChild(row);
+    rowTop += height;
+  });
+  Object.defineProperties(root, {
+    scrollWidth: { configurable: true, value: 794 },
+    clientWidth: { configurable: true, value: 794 },
+    scrollHeight: { configurable: true, value: tableTop + tableHeight },
+  });
+  root.appendChild(table);
+  document.body.appendChild(root);
+  return { root, table, thead };
 }
 
 function button(label) {
@@ -120,6 +154,98 @@ describe("paginação PDF", () => {
       { start: 0, end: 800 },
       { start: 800, end: 1_500 },
     ]);
+  });
+
+  it("mantém título junto do primeiro conteúdo", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const pages = calculatePdfPageSlices({
+      contentHeight: 1_300,
+      pageHeight: 1_000,
+      blocks: [{ top: 900, height: 50, keepWithNextHeight: 260 }],
+    });
+
+    expect(pages[0]).toEqual({ start: 0, end: 900 });
+  });
+
+  it("divide tabela por linha, repete o cabeçalho e não corta células", async () => {
+    const { root, thead } = renderTableRoot({ headerHeight: 50, rowHeights: [300, 300, 300, 300, 300] });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await buildPdfBlobFromHtml({ title: "Escopo e Entregáveis", renderRoot: root });
+
+    expect(mocks.pdf.addPage).toHaveBeenCalledTimes(1);
+    expect(mocks.html2canvas).toHaveBeenCalledTimes(3);
+    expect(mocks.html2canvas.mock.calls[1][0]).toBe(thead);
+    const pageSlices = mocks.html2canvas.mock.calls.filter(([element]) => element === root).map(([, options]) => ({ y: options.y, height: options.height }));
+    expect(pageSlices).toEqual([
+      { y: 0, height: 950 },
+      { y: 950, height: 600 },
+    ]);
+    expect(mocks.pdf.text).toHaveBeenCalledWith("Página 2 de 2", expect.any(Number), expect.any(Number), { align: "right" });
+  });
+
+  it("não move uma tabela inteira e evita o grande vazio antes das linhas", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const rows = [350, 600, 850, 1_100].map((top) => ({ top, height: 250, kind: "atomic" }));
+    const pages = calculatePdfPageSlices({
+      contentHeight: 1_350,
+      pageHeight: 1_000,
+      blocks: [{ top: 300, height: 300, kind: "atomic" }, ...rows],
+      tables: [{ id: 0, bodyTop: 350, bottom: 1_350, header: { height: 50, tableId: 0 } }],
+    });
+
+    expect(pages[0].end).toBe(850);
+    expect(pages[0].end).toBeGreaterThan(300);
+  });
+
+  it("leva conteúdo anterior com o card final para não isolar a assinatura", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const pages = calculatePdfPageSlices({
+      contentHeight: 950,
+      pageHeight: 850,
+      blocks: [
+        { top: 700, height: 100, kind: "atomic" },
+        { top: 800, height: 150, kind: "prefer-page" },
+        { top: 700, height: 250, kind: "atomic" },
+      ],
+    });
+
+    expect(pages).toEqual([
+      { start: 0, end: 700 },
+      { start: 700, end: 950 },
+    ]);
+  });
+
+  it("pagina roteiro com muitos takes somente entre blocos completos", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const pages = calculatePdfPageSlices({
+      contentHeight: 1_600,
+      pageHeight: 600,
+      blocks: [
+        { top: 0, height: 1_600, kind: "prefer-page" },
+        { top: 0, height: 200, keepWithNextHeight: 550, kind: "atomic" },
+        { top: 200, height: 350, kind: "atomic" },
+        { top: 550, height: 350, kind: "atomic" },
+        { top: 900, height: 350, kind: "atomic" },
+        { top: 1_250, height: 350, kind: "atomic" },
+      ],
+    });
+
+    expect(pages.map((page) => page.start)).toEqual([0, 550, 900, 1_250]);
+    expect(pages.map((page) => page.end)).toEqual([550, 900, 1_250, 1_600]);
+  });
+
+  it("absorve tolerância final sem criar página vazia e reserva distância do rodapé", async () => {
+    const root = renderRoot({ blocks: [{ top: 0, height: 1_001 }] });
+    const { buildPdfBlobFromHtml, calculatePdfPageSlices } = await import("./pdfDownload");
+
+    expect(calculatePdfPageSlices({ contentHeight: 1_001, pageHeight: 1_000 })).toEqual([{ start: 0, end: 1_001 }]);
+    await buildPdfBlobFromHtml({ title: "Sem página vazia", renderRoot: root });
+
+    expect(mocks.pdf.addPage).not.toHaveBeenCalled();
+    const contentImage = mocks.pdf.addImage.mock.calls[0];
+    expect(contentImage[3] + contentImage[5]).toBeLessThanOrEqual(772);
+    expect(mocks.pdf.line).toHaveBeenCalledWith(36, 814, 559, 814);
   });
 
   it("remove o rodapé HTML do conteúdo e desenha o rodapé pelo jsPDF", async () => {
@@ -212,6 +338,20 @@ describe("prévia PDF", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
+  it("prévia e download compartilham o mesmo Blob e a mesma object URL", async () => {
+    const pdfBlob = new Blob(["mesmo-pdf"], { type: "application/pdf" });
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({ title: "Mesmo arquivo", buildPdfBlob: async () => pdfBlob });
+    });
+
+    expect(URL.createObjectURL).toHaveBeenCalledWith(pdfBlob);
+    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
+    button("Baixar PDF").click();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+    expect(HTMLAnchorElement.prototype.click.mock.contexts[0].href).toBe("blob:nextos-pdf");
+  });
+
   it("Fechar revoga a object URL e remove a prévia", async () => {
     const { previewPdfHtml } = await import("./pdfDownload");
     await act(async () => {
@@ -285,7 +425,7 @@ describe("prévia PDF", () => {
       await Promise.resolve();
     });
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave).toHaveBeenCalledWith(pdfBlob, "ciclo-1");
+    expect(onSave).toHaveBeenCalledWith(pdfBlob, { clienteId: "cliente-1", cycleId: "ciclo-1", pieceId: "" });
     await act(async () => {
       resolveSave({ fileId: "file-1", webViewLink: "https://drive.test/file-1", savedAt: "now", updatedExisting: false });
       await Promise.resolve();
@@ -312,10 +452,46 @@ describe("prévia PDF", () => {
       });
     });
 
-    await act(async () => { button("Criar estrutura do Drive").click(); await Promise.resolve(); });
+    await act(async () => { button("Salvar no Drive").click(); await Promise.resolve(); });
 
-    expect(onEnsure).toHaveBeenCalledWith("ciclo-1");
-    expect(onSave).toHaveBeenCalledWith(pdfBlob, "ciclo-1");
+    expect(onEnsure).toHaveBeenCalledWith({ clienteId: "cliente-1", cycleId: "ciclo-1", pieceId: "" });
+    expect(onSave).toHaveBeenCalledWith(pdfBlob, { clienteId: "cliente-1", cycleId: "ciclo-1", pieceId: "" });
+  });
+
+  it("pede cliente e ciclo somente ao salvar uma conversa avulsa e preserva o mesmo Blob", async () => {
+    const pdfBlob = new Blob(["pdf-avulso"], { type: "application/pdf" });
+    const onEnsure = vi.fn().mockResolvedValue({ ciclo: { id: "ciclo-1", driveRoteirosFolderId: "scripts" } });
+    const onSave = vi.fn().mockResolvedValue({ fileId: "file-1", webViewLink: "https://drive.test/file-1" });
+    const { previewPdfHtml } = await import("./pdfDownload");
+    await act(async () => {
+      await previewPdfHtml({
+        buildPdfBlob: async () => pdfBlob,
+        driveSave: {
+          clienteId: "",
+          cycleId: "",
+          pieceId: "",
+          clients: [{ id: "cliente-1", nome: "Cliente" }],
+          cycles: [{ id: "ciclo-1", cliente_id: "cliente-1", nome_ciclo: "Março" }],
+          pieces: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça" }],
+          onEnsure,
+          onSave,
+        },
+      });
+    });
+
+    expect(document.querySelector("[data-pdf-drive-context-selector]")).toBeNull();
+    fireEvent.click(button("Salvar no Drive"));
+    expect(document.querySelector("[data-pdf-drive-context-selector]")).not.toBeNull();
+    const selects = document.querySelectorAll("[data-pdf-drive-context-selector] select");
+    fireEvent.change(selects[0], { target: { value: "cliente-1" } });
+    fireEvent.change(selects[1], { target: { value: "ciclo-1" } });
+    fireEvent.change(selects[2], { target: { value: "peca-1" } });
+    await act(async () => { fireEvent.click(button("Criar 01_ROTEIROS e salvar")); await Promise.resolve(); });
+
+    const context = { clienteId: "cliente-1", cycleId: "ciclo-1", pieceId: "peca-1" };
+    expect(onEnsure).toHaveBeenCalledWith(context);
+    expect(onSave).toHaveBeenCalledWith(pdfBlob, context);
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 
   it("arquivo já salvo exige confirmação para atualizar e falha preserva a prévia", async () => {

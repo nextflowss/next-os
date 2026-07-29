@@ -211,7 +211,7 @@ const BASE_CSS = `
   }
 
   /* ── Blocos de take ── */
-  .take-block { background: #F5F5F7; border-radius: 4px; padding: 12px 16px; margin: 10px 0; page-break-inside: avoid; }
+  .take-block { background: #F5F5F7; border-radius: 4px; padding: 12px 16px; margin: 10px 0; break-inside: auto; }
   .take-title { font-size: 11px; font-weight: 800; color: #FF00C8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; }
   .take-na { font-size: 11px; color: #999999; font-style: italic; }
   .bullet-list { font-size: 12px; line-height: 1.8; }
@@ -353,7 +353,7 @@ function renderVideoCliente(v) {
 
   return `
     <div class="video-section" data-pdf-block data-pdf-prefer-page>
-      <div class="video-header">
+      <div class="video-header" data-pdf-block data-pdf-keep-with-next>
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
           <div class="video-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
@@ -415,7 +415,7 @@ function renderVideoVM(v) {
 
   return `
     <div class="video-section" data-pdf-block data-pdf-prefer-page>
-      <div class="video-header">
+      <div class="video-header" data-pdf-block data-pdf-keep-with-next>
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
           <div class="video-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
@@ -442,8 +442,8 @@ function renderVideoVM(v) {
         </div>
         ${v.legenda ? `<div class="legenda-box"><strong>Legenda:</strong> ${esc(v.legenda)}</div>` : ""}
         ${v.hashtags ? `<div class="hashtag">${esc(v.hashtags)}</div>` : ""}
-        <div style="page-break-inside: avoid;" data-pdf-block>
-          ${checklistItems ? `<div style="margin-top:10px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" style="margin-top:4px">${checklistItems}</ul></div>` : ""}
+        <div data-pdf-block data-pdf-split>
+          ${checklistItems ? `<div style="margin-top:10px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" data-pdf-block data-pdf-split style="margin-top:4px">${checklistItems}</ul></div>` : ""}
           ${v.versao_cliente ? `<div style="margin-top:8px;padding:10px 14px;background:#F0FFF4;border:1px solid #00E5E5;border-radius:4px;font-size:12px"><strong style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#00897B">Versão cliente:</strong> ${esc(v.versao_cliente)}</div>` : ""}
         </div>
       </div>

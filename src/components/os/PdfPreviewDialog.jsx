@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Save, X } from "lucide-react";
 
 function DriveSaveControls({ blob, driveSave }) {
+  const [selectorOpen, setSelectorOpen] = useState(false);
+  const [selectedClientId, setSelectedClientId] = useState(driveSave?.clienteId || "");
   const [selectedCycleId, setSelectedCycleId] = useState(driveSave?.cycleId || "");
+  const [selectedPieceId, setSelectedPieceId] = useState(driveSave?.pieceId || "");
   const [cycleOverrides, setCycleOverrides] = useState({});
   const [saving, setSaving] = useState(false);
   const [ensuring, setEnsuring] = useState(false);
@@ -13,33 +16,50 @@ function DriveSaveControls({ blob, driveSave }) {
   const ensuringRef = useRef(false);
 
   useEffect(() => {
+    setSelectorOpen(false);
+    setSelectedClientId(driveSave?.clienteId || "");
     setSelectedCycleId(driveSave?.cycleId || "");
+    setSelectedPieceId(driveSave?.pieceId || "");
     setSavedUrl(driveSave?.existingUrl || "");
     setCycleOverrides({});
     setMessage("");
     setError("");
   }, [driveSave]);
 
-  const cycles = driveSave?.cycles || [];
+  const clients = driveSave?.clients || [];
+  const cycles = useMemo(() => (driveSave?.cycles || []).filter((cycle) => (
+    (cycle.id === driveSave?.cycleId || cycle.cliente_id === selectedClientId)
+    && (!driveSave?.cycleId || cycle.id === driveSave.cycleId)
+  )), [driveSave, selectedClientId]);
+  const pieces = useMemo(() => (driveSave?.pieces || []).filter((piece) => {
+    const pieceCycle = (driveSave?.cycles || []).find((cycle) => cycle.id === piece.ciclo_mensal_id);
+    const pieceClientId = piece.cliente_id || pieceCycle?.cliente_id || "";
+    return pieceClientId === selectedClientId
+      && piece.ciclo_mensal_id === selectedCycleId
+      && (!driveSave?.pieceId || piece.id === driveSave.pieceId);
+  }), [driveSave, selectedClientId, selectedCycleId]);
   const selectedCycle = useMemo(() => {
     const cycle = cycles.find((item) => item.id === selectedCycleId);
     return cycle ? { ...cycle, ...(cycleOverrides[cycle.id] || {}) } : null;
   }, [cycles, selectedCycleId, cycleOverrides]);
-  if (!driveSave?.clienteId) return null;
+  if (!driveSave) return null;
 
   const structureReady = Boolean(selectedCycle?.driveRoteirosFolderId);
+  const hasContext = Boolean(selectedClientId && selectedCycleId);
+  const context = { clienteId: selectedClientId, cycleId: selectedCycleId, pieceId: selectedPieceId };
 
-  const persistPdf = async (cycleId) => {
-    if (!blob || !cycleId || savingRef.current) return false;
+  const persistPdf = async (selectedContext) => {
+    if (!blob || !selectedContext?.clienteId || !selectedContext?.cycleId || savingRef.current) return false;
     if (savedUrl && !window.confirm("Atualizar o arquivo de roteiro já salvo no Drive?")) return;
     savingRef.current = true;
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      const result = await driveSave.onSave(blob, cycleId);
+      const result = await driveSave.onSave(blob, selectedContext);
       setSavedUrl(result?.webViewLink || savedUrl);
       setMessage(result?.updatedExisting ? "Arquivo atualizado no Drive." : "PDF salvo no Drive.");
+      setSelectorOpen(false);
       return true;
     } catch (saveError) {
       setError(saveError.message || "Não foi possível salvar o PDF no Drive.");
@@ -50,19 +70,19 @@ function DriveSaveControls({ blob, driveSave }) {
     }
   };
 
-  const ensureStructure = async () => {
+  const ensureStructure = async (selectedContext) => {
     if (!selectedCycle || ensuringRef.current) return;
     ensuringRef.current = true;
     setEnsuring(true);
     setError("");
     try {
-      const result = await driveSave.onEnsure(selectedCycle.id);
+      const result = await driveSave.onEnsure(selectedContext);
       if (!result?.ciclo?.driveRoteirosFolderId) {
         throw new Error("A pasta 01_ROTEIROS não foi retornada pela sincronização.");
       }
       setCycleOverrides((current) => ({ ...current, [selectedCycle.id]: result.ciclo }));
       setMessage("Estrutura do Drive pronta. Salvando o PDF...");
-      await persistPdf(selectedCycle.id);
+      await persistPdf(selectedContext);
     } catch (ensureError) {
       setError(ensureError.message || "Não foi possível criar a estrutura do Drive.");
     } finally {
@@ -72,46 +92,90 @@ function DriveSaveControls({ blob, driveSave }) {
   };
 
   const saveToDrive = async () => {
-    if (!selectedCycle || !structureReady) return;
-    await persistPdf(selectedCycle.id);
+    if (!hasContext) {
+      setSelectorOpen(true);
+      setError("");
+      return;
+    }
+    if (!selectedCycle) {
+      setSelectorOpen(true);
+      setError("Selecione um ciclo válido para este cliente.");
+      return;
+    }
+    if (!structureReady) {
+      await ensureStructure(context);
+      return;
+    }
+    await persistPdf(context);
   };
 
   return (
     <div className="flex-1 rounded-xl border border-border bg-secondary/60 p-3" data-pdf-drive-controls>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="min-w-0 flex-1 text-[11px] font-semibold text-muted-foreground">
-          Ciclo para salvar em 01_ROTEIROS
-          <select
-            value={selectedCycleId}
-            onChange={(event) => { setSelectedCycleId(event.target.value); setMessage(""); setError(""); }}
-            disabled={saving || ensuring}
-            className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-50"
-          >
-            <option value="">Selecionar ciclo...</option>
-            {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.nome_ciclo || cycle.mes_referencia}</option>)}
-          </select>
-        </label>
-
-        {selectedCycle && !structureReady ? (
-          <button type="button" onClick={() => void ensureStructure()} disabled={ensuring || saving} className="inline-flex items-center justify-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50">
-            {ensuring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
-            {ensuring ? "Criando estrutura..." : "Criar estrutura do Drive"}
-          </button>
-        ) : null}
-
-        {selectedCycle && structureReady ? (
+      {!selectorOpen ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-muted-foreground">
+            {hasContext ? "Salvar manualmente na pasta 01_ROTEIROS do ciclo vinculado." : "O contexto será solicitado somente para salvar no Drive."}
+          </p>
           <button type="button" onClick={() => void saveToDrive()} disabled={saving || ensuring} className="inline-flex items-center justify-center gap-2 rounded-xl bg-next-cyan px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : savedUrl ? <Save className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            {saving ? "Salvando no Drive..." : savedUrl ? "Atualizar arquivo" : "Salvar no Drive"}
+            {saving || ensuring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : structureReady ? <Save className="h-3.5 w-3.5" /> : <FolderPlus className="h-3.5 w-3.5" />}
+            {saving ? "Salvando no Drive..." : ensuring ? "Preparando 01_ROTEIROS..." : savedUrl ? "Atualizar arquivo" : "Salvar no Drive"}
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <div className="space-y-3" data-pdf-drive-context-selector>
+          <p className="text-xs font-semibold text-foreground">Contexto para salvar em 01_ROTEIROS</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              Cliente *
+              <select
+                value={selectedClientId}
+                onChange={(event) => { setSelectedClientId(event.target.value); setSelectedCycleId(""); setSelectedPieceId(""); setMessage(""); setError(""); }}
+                disabled={Boolean(driveSave.clienteId) || saving || ensuring}
+                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+              >
+                <option value="">Selecionar cliente...</option>
+                {clients.map((client) => <option key={client.id} value={client.id}>{client.nome || client.nome_fantasia || client.razao_social}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              Ciclo mensal *
+              <select
+                value={selectedCycleId}
+                onChange={(event) => { setSelectedCycleId(event.target.value); setSelectedPieceId(""); setMessage(""); setError(""); }}
+                disabled={!selectedClientId || Boolean(driveSave.cycleId) || saving || ensuring}
+                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+              >
+                <option value="">Selecionar ciclo...</option>
+                {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.nome_ciclo || cycle.mes_referencia}</option>)}
+              </select>
+            </label>
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              Peça (opcional)
+              <select
+                value={selectedPieceId}
+                onChange={(event) => { setSelectedPieceId(event.target.value); setMessage(""); setError(""); }}
+                disabled={!selectedCycleId || Boolean(driveSave.pieceId) || saving || ensuring}
+                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+              >
+                <option value="">Sem peça</option>
+                {pieces.map((piece) => <option key={piece.id} value={piece.id}>{piece.nome_peca}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setSelectorOpen(false)} disabled={saving || ensuring} className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">Cancelar</button>
+            <button type="button" onClick={() => void saveToDrive()} disabled={!hasContext || saving || ensuring} className="inline-flex items-center justify-center gap-2 rounded-xl bg-next-cyan px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">
+              {saving || ensuring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : structureReady ? <Save className="h-3.5 w-3.5" /> : <FolderPlus className="h-3.5 w-3.5" />}
+              {saving ? "Salvando..." : ensuring ? "Preparando..." : structureReady ? "Salvar no Drive" : "Criar 01_ROTEIROS e salvar"}
+            </button>
+          </div>
+        </div>
+      )}
 
-      {!cycles.length ? <p className="mt-2 text-xs text-amber-400">Vincule a conversa a um ciclo antes de salvar o PDF.</p> : null}
       {message ? <p className="mt-2 flex items-center gap-1.5 text-xs text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> {message}</p> : null}
       {error ? <p className="mt-2 text-xs text-red-400">{error} A prévia continua disponível para tentar novamente.</p> : null}
       {savedUrl ? (
-        <a href={savedUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-next-cyan hover:underline">
+        <a href={savedUrl} rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-next-cyan hover:underline">
           <ExternalLink className="h-3.5 w-3.5" /> Salvo no Drive · Abrir arquivo
         </a>
       ) : null}

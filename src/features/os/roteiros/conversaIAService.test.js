@@ -71,9 +71,13 @@ describe("histórico de ConversaIA", () => {
     }), {});
   });
 
-  it("chat avulso de roteiro exige cliente antes de criar", async () => {
-    await expect(createNewConversa("roteiro", {})).rejects.toThrow("Selecione um cliente");
-    expect(mocks.criarConversaIA).not.toHaveBeenCalled();
+  it("cria chat avulso de roteiro com cliente, ciclo e peça vazios", async () => {
+    await expect(createNewConversa("roteiro", {})).resolves.toEqual(expect.objectContaining({ id: "conversa-1" }));
+    expect(mocks.criarConversaIA).toHaveBeenCalledWith(expect.objectContaining({
+      cliente_id: "",
+      ciclo_mensal_id: "",
+      peca_conteudo_id: "",
+    }), {});
   });
 
   it("reutiliza conversa existente sem trocar silenciosamente o cliente", async () => {
@@ -81,6 +85,8 @@ describe("histórico de ConversaIA", () => {
     mocks.filter.mockResolvedValue([existing]);
 
     await expect(getOrCreateConversa({ clienteId: "cliente-novo", pecaId: "peca-1" })).resolves.toBe(existing);
+    expect(mocks.filter).toHaveBeenCalledWith({ tipo: "roteiro", status: "ativa", peca_conteudo_id: "peca-1" }, "-data_ultima_interacao", 1);
+    expect(mocks.criarConversaIA).not.toHaveBeenCalled();
     expect(mocks.atualizarConversaIA).not.toHaveBeenCalled();
   });
 

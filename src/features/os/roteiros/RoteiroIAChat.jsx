@@ -12,7 +12,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
-import { useCiclosMensais, useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
+import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePecas } from "@/hooks/next-os/useNextOS";
 import { driveService } from "@/services/drive/drive.service";
 
 const WELCOME_MESSAGE = {
@@ -88,7 +88,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [healthError, setHealthError] = useState(false);
   const [conversaId, setConversaId] = useState(null);
   const [conversa, setConversa] = useState(null);
-  const [associating, setAssociating] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
   const [msgOrder, setMsgOrder] = useState(0);
@@ -99,7 +98,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [briefing, setBriefing] = useState("");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
+  const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
+  const pecas = usePecas().data || [];
   const ensureDriveStructure = useEnsureDriveStructureMutation();
 
   const handleCopy = (content, id, shouldNormalize = true) => {
@@ -131,30 +132,38 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     async function initConversa() {
       setLoadingHistory(true);
       try {
+        let current;
         if (activeConversaId) {
           // Conversa específica selecionada no sidebar
           setConversaId(activeConversaId);
-          const current = await getConversaById(activeConversaId);
-          setConversa(current);
-          const msgs = await loadMessages(activeConversaId);
-          if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
-            setMsgOrder(msgs.length);
-          }
-        } else if (clienteId) {
+          current = await getConversaById(activeConversaId);
+        } else if (clienteId || cicloId || pecaId) {
           // Busca ou cria conversa ativa
-          const current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+          current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
           setConversaId(current.id);
-          setConversa(current);
-          const msgs = await loadMessages(current.id);
-          if (msgs.length > 0) {
-            setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
-            setMsgOrder(msgs.length);
-          }
-          onConversaChange?.(current.id);
         }
+
+        if (!current) return;
+        const shouldAssociateKnownContext = Boolean(clienteId) && (
+          !current.cliente_id
+          || (cicloId && !current.ciclo_mensal_id)
+          || (pecaId && !current.peca_conteudo_id)
+        );
+        if (shouldAssociateKnownContext) {
+          const associated = await associateConversaContext(current.id, { clienteId, cicloId, pecaId });
+          current = { ...current, ...associated };
+        }
+
+        setConversa(current);
+        const msgs = await loadMessages(current.id);
+        if (msgs.length > 0) {
+          setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
+          setMsgOrder(msgs.length);
+        }
+        onConversaChange?.(current.id, current);
       } catch (e) {
         console.error("Erro ao inicializar conversa", e);
+        setError(e.message || "Não foi possível carregar a conversa.");
       } finally {
         setLoadingHistory(false);
       }
@@ -163,22 +172,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   }, []);
 
   const conversationHasClient = Boolean(conversa?.cliente_id);
-  const canAssociateKnownContext = Boolean(conversaId && !conversationHasClient && clienteId);
-
-  const handleAssociateContext = async () => {
-    if (!canAssociateKnownContext || associating) return;
-    setAssociating(true);
-    setError("");
-    try {
-      const updated = await associateConversaContext(conversaId, { clienteId, cicloId, pecaId });
-      setConversa(updated);
-      onConversaChange?.(updated.id);
-    } catch (associationError) {
-      setError(associationError.message || "Não foi possível associar a conversa.");
-    } finally {
-      setAssociating(false);
-    }
-  };
 
   // Carrega roteiros salvos se existirem
   useEffect(() => {
@@ -311,8 +304,8 @@ Regras obrigatórias para a reescrita:
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading) return;
-    if (!conversaId || !conversationHasClient) {
-      setError("Associe esta conversa a um cliente antes de gerar um roteiro.");
+    if (!conversaId) {
+      setError("Inicie um novo chat antes de enviar a mensagem.");
       return;
     }
     if (!configured) {
@@ -508,43 +501,45 @@ Regras obrigatórias para a reescrita:
   const hasApiKey = configured === true;
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
-  const driveCycles = ciclos.filter((cycle) => (
-    cycle.cliente_id === conversationClientId
-    && (!conversationCycleId || cycle.id === conversationCycleId)
-  ));
+  const conversationPieceId = conversa?.peca_conteudo_id || "";
   const pdfPreviewOptions = {
-    driveSave: conversationClientId ? {
+    driveSave: conversaId ? {
       clienteId: conversationClientId,
       cycleId: conversationCycleId,
-      cycles: driveCycles,
+      pieceId: conversationPieceId,
+      clients: clientes,
+      cycles: ciclos,
+      pieces: pecas,
       existingUrl: conversa?.drive_pdf_url || "",
-      onEnsure: (selectedCycleId) => {
-        const selectedCycle = driveCycles.find((cycle) => cycle.id === selectedCycleId);
+      onEnsure: ({ clienteId: selectedClientId, cycleId: selectedCycleId }) => {
+        const selectedCycle = ciclos.find((cycle) => cycle.id === selectedCycleId);
         return ensureDriveStructure.mutateAsync({
-          clienteId: conversationClientId,
+          clienteId: selectedClientId,
           cicloId: selectedCycleId,
           mesReferencia: selectedCycle?.mes_referencia,
         });
       },
-      onSave: async (blob, selectedCycleId) => {
-        let current = conversa;
-        if (!current?.ciclo_mensal_id) {
-          current = await associateConversaContext(conversaId, {
-            clienteId: conversationClientId,
-            cicloId: selectedCycleId,
-            pecaId: current?.peca_conteudo_id || pecaId,
-          });
-          setConversa(current);
+      onSave: async (blob, selectedContext) => {
+        const selectedClientId = selectedContext?.clienteId || "";
+        const selectedCycleId = selectedContext?.cycleId || "";
+        const selectedPieceId = selectedContext?.pieceId || conversationPieceId || pecaId || "";
+        if (!selectedClientId || !selectedCycleId) {
+          throw new Error("Selecione cliente e ciclo para salvar no Drive.");
         }
-        if (current.ciclo_mensal_id !== selectedCycleId) {
-          throw new Error("A conversa já está vinculada a outro ciclo.");
-        }
+        const associated = await associateConversaContext(conversaId, {
+          clienteId: selectedClientId,
+          cicloId: selectedCycleId,
+          pecaId: selectedPieceId,
+        });
+        const current = { ...conversa, ...associated };
+        setConversa(current);
+        onConversaChange?.(current.id, current);
         const result = await driveService.saveRoteiroPdf({
           blob,
-          clienteId: conversationClientId,
+          clienteId: selectedClientId,
           cicloId: selectedCycleId,
           conversaId,
-          pecaId: current?.peca_conteudo_id || pecaId || undefined,
+          pecaId: selectedPieceId || undefined,
         });
         setConversa((value) => ({
           ...value,
@@ -567,7 +562,7 @@ Regras obrigatórias para a reescrita:
             <div>
               <h2 className="font-black text-foreground">Assistente de Roteiros IA</h2>
               <p className="text-xs text-muted-foreground">
-                {[clienteNome, cicloNome, pecaNome].filter(Boolean).join(" · ") || "Selecione o contexto da conversa"}
+                {[clienteNome, cicloNome, pecaNome].filter(Boolean).join(" · ") || "Conversa avulsa"}
               </p>
             </div>
           </div>
@@ -637,20 +632,9 @@ Regras obrigatórias para a reescrita:
         </div>
       ) : null}
 
-      {!loadingHistory && !conversationHasClient && (
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-300">
-          <p className="font-semibold">Esta conversa ainda não está associada a um cliente.</p>
-          <p className="mt-1 text-amber-200/80">A associação é obrigatória antes de gerar um novo roteiro.</p>
-          {canAssociateKnownContext ? (
-            <button
-              type="button"
-              onClick={() => void handleAssociateContext()}
-              disabled={associating}
-              className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 font-semibold text-amber-200 disabled:opacity-50"
-            >
-              {associating ? "Associando..." : `Associar a ${clienteNome || "este cliente"}`}
-            </button>
-          ) : null}
+      {!showHeader && !loadingHistory && conversaId && !conversationHasClient && (
+        <div className="rounded-xl border border-border bg-secondary/50 px-4 py-2 text-xs text-muted-foreground">
+          Conversa avulsa. Cliente e ciclo serão solicitados apenas se você salvar o PDF no Drive.
         </div>
       )}
       {configured === true && (
@@ -694,16 +678,16 @@ Regras obrigatórias para a reescrita:
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={!conversationHasClient ? "Selecione ou associe um cliente primeiro" : hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
-              disabled={!hasApiKey || !conversationHasClient || loading}
+              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
+              disabled={!hasApiKey || !conversaId || loading}
               rows={2}
               className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || !conversationHasClient || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               onClick={handleSend}
-              disabled={!input.trim() || !hasApiKey || !conversationHasClient || loading}
+              disabled={!input.trim() || !hasApiKey || !conversaId || loading}
               className="flex-shrink-0 flex items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

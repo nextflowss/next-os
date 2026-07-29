@@ -7,9 +7,12 @@ import { toast } from "sonner";
 import { PdfPreviewDialog } from "@/components/os/PdfPreviewDialog";
 
 const SOURCE_WIDTH_PX = 794;
-const PDF_MARGIN_PT = 36;
+const PDF_SIDE_MARGIN_PT = 36;
+const PDF_TOP_MARGIN_PT = 36;
+const PDF_BOTTOM_MARGIN_PT = 36;
 const PDF_FOOTER_SPACE_PT = 34;
 const MIN_PAGE_FRAGMENT_PX = 24;
+const PAGE_TOLERANCE_PX = 2;
 const ASSET_TIMEOUT_MS = 10_000;
 
 let running = false;
@@ -150,46 +153,183 @@ export function removePdfHtmlFooters(root) {
   root.querySelectorAll?.("[data-pdf-footer]").forEach((footer) => footer.remove());
 }
 
-function offsetWithinRoot(element, root) {
+function positionWithinRoot(element, root) {
   let top = 0;
+  let left = 0;
   let current = element;
   const visited = new Set();
   while (current && current !== root && !visited.has(current)) {
     visited.add(current);
     top += Number(current.offsetTop) || 0;
+    left += Number(current.offsetLeft) || 0;
     current = current.offsetParent;
   }
-  return top;
+  return { top, left };
 }
 
 function elementMetric(element, root) {
-  const top = offsetWithinRoot(element, root);
+  const { top, left } = positionWithinRoot(element, root);
   const height = Number(element.offsetHeight) || 0;
+  const width = Number(element.offsetWidth) || Number(root.clientWidth) || SOURCE_WIDTH_PX;
   let keepWithNextHeight;
   if (element.hasAttribute("data-pdf-keep-with-next") && element.nextElementSibling) {
-    const nextTop = offsetWithinRoot(element.nextElementSibling, root);
+    const nextTop = positionWithinRoot(element.nextElementSibling, root).top;
     const nextHeight = Number(element.nextElementSibling.offsetHeight) || 0;
     keepWithNextHeight = Math.max(height, (nextTop + nextHeight) - top);
   }
-  return { top, height, keepWithNextHeight };
+  return { element, top, left, width, height, keepWithNextHeight };
 }
 
-function collectPdfLayout(root) {
+function isStructuralElement(element) {
+  return Array.from(element.children || []).some((child) => (
+    ["ARTICLE", "DIV", "MAIN", "OL", "SECTION", "TABLE", "UL"].includes(child.tagName)
+  ));
+}
+
+function lineHeightFor(element) {
+  const view = element.ownerDocument?.defaultView;
+  const style = view?.getComputedStyle?.(element);
+  const lineHeight = Number.parseFloat(style?.lineHeight || "");
+  if (Number.isFinite(lineHeight) && lineHeight > 0) return lineHeight;
+  const fontSize = Number.parseFloat(style?.fontSize || "");
+  return Number.isFinite(fontSize) && fontSize > 0 ? fontSize * 1.25 : undefined;
+}
+
+function collectOversizedChildren(element, root, pageHeight, explicitSet, blocks) {
+  for (const child of Array.from(element.children || [])) {
+    if (["SCRIPT", "STYLE"].includes(child.tagName) || explicitSet.has(child)) continue;
+    const metric = elementMetric(child, root);
+    if (metric.height <= 0) continue;
+    if (!isStructuralElement(child)) {
+      blocks.push({
+        ...metric,
+        kind: metric.height <= pageHeight ? "atomic" : "divisible-text",
+        lineHeight: lineHeightFor(child),
+      });
+      continue;
+    }
+    collectOversizedChildren(child, root, pageHeight, explicitSet, blocks);
+  }
+}
+
+function collectTableLayout(table, root, pageHeight, tableIndex, blocks) {
+  const tableMetric = elementMetric(table, root);
+  const headerElement = table.tHead || table.querySelector("thead");
+  const header = headerElement ? elementMetric(headerElement, root) : null;
+  const rowElements = Array.from(table.tBodies || []).flatMap((body) => Array.from(body.rows || []));
+  const rows = rowElements.map((row) => {
+    const metric = elementMetric(row, root);
+    const rowBlock = {
+      ...metric,
+      bottom: metric.top + metric.height,
+      kind: metric.height <= pageHeight ? "atomic" : "divisible-text",
+      lineHeight: lineHeightFor(row),
+    };
+    blocks.push(rowBlock);
+    return rowBlock;
+  }).filter((row) => row.height > 0);
+
+  if (header?.height > 0) {
+    blocks.push({ ...header, kind: "atomic" });
+    const firstRow = rows[0];
+    if (firstRow) {
+      blocks.push({
+        top: header.top,
+        height: firstRow.bottom - header.top,
+        kind: "atomic",
+      });
+    }
+  }
+
+  return {
+    id: tableIndex,
+    top: tableMetric.top,
+    bottom: tableMetric.top + tableMetric.height,
+    bodyTop: rows[0]?.top ?? (header ? header.top + header.height : tableMetric.top),
+    header: header ? { ...header, tableId: tableIndex } : null,
+    rows,
+  };
+}
+
+function collectPdfLayout(root, pageHeight) {
   const explicit = Array.from(root.querySelectorAll("[data-pdf-block]"));
   const elements = explicit.length
     ? explicit
     : Array.from(root.children).filter((element) => !["STYLE", "SCRIPT"].includes(element.tagName));
-  const blocks = elements.map((element) => elementMetric(element, root)).filter((metric) => metric.height > 0);
+  const explicitSet = new Set(elements);
+  const blocks = [];
+  const tables = [];
+  const explicitMetrics = [];
+
+  for (const element of elements) {
+    const metric = elementMetric(element, root);
+    if (metric.height <= 0) continue;
+    explicitMetrics.push(metric);
+
+    if (element.tagName === "TABLE") {
+      tables.push(collectTableLayout(element, root, pageHeight, tables.length, blocks));
+      continue;
+    }
+
+    const divisible = element.hasAttribute("data-pdf-split") || ["OL", "UL"].includes(element.tagName);
+    if (!divisible) {
+      blocks.push({
+        ...metric,
+        kind: element.hasAttribute("data-pdf-prefer-page") ? "prefer-page" : "atomic",
+      });
+    }
+
+    if (element.hasAttribute("data-pdf-keep-with-previous") && element.previousElementSibling) {
+      const previousTop = positionWithinRoot(element.previousElementSibling, root).top;
+      blocks.push({
+        top: previousTop,
+        height: (metric.top + metric.height) - previousTop,
+        kind: "atomic",
+      });
+    }
+
+    if (divisible) {
+      for (const child of Array.from(element.children || [])) {
+        const childMetric = elementMetric(child, root);
+        if (childMetric.height > 0) blocks.push({ ...childMetric, kind: "atomic" });
+      }
+    }
+    if (metric.height > pageHeight) {
+      collectOversizedChildren(element, root, pageHeight, explicitSet, blocks);
+    }
+  }
+
   const childBottom = Array.from(root.children)
     .filter((element) => !["STYLE", "SCRIPT"].includes(element.tagName))
-    .reduce((max, element) => Math.max(max, offsetWithinRoot(element, root) + (Number(element.offsetHeight) || 0)), 0);
-  const blockBottom = blocks.reduce((max, block) => Math.max(max, block.top + block.height), 0);
-  const measuredBottom = Math.max(childBottom, blockBottom);
+    .reduce((max, element) => Math.max(max, positionWithinRoot(element, root).top + (Number(element.offsetHeight) || 0)), 0);
+  const explicitBottom = explicitMetrics.reduce((max, block) => Math.max(max, block.top + block.height), 0);
+  const measuredBottom = explicit.length ? explicitBottom : childBottom;
   const contentHeight = Math.ceil(measuredBottom > 0 ? measuredBottom : Number(root.scrollHeight) || 1);
-  return { blocks, contentHeight };
+  return { blocks, tables, contentHeight };
 }
 
-export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [] }) {
+function repeatedTableHeader(start, tables) {
+  return tables.find((table) => (
+    table.header?.height > 0
+    && start > table.bodyTop + PAGE_TOLERANCE_PX
+    && start < table.bottom - PAGE_TOLERANCE_PX
+  ))?.header || null;
+}
+
+function snapDivisibleTextEnd(start, idealEnd, blocks) {
+  const containing = blocks.find((block) => (
+    block.kind === "divisible-text"
+    && block.lineHeight > 0
+    && block.top < idealEnd - PAGE_TOLERANCE_PX
+    && block.top + block.height > idealEnd + PAGE_TOLERANCE_PX
+  ));
+  if (!containing) return idealEnd;
+  const lineCount = Math.floor((idealEnd - containing.top) / containing.lineHeight);
+  const snapped = containing.top + (lineCount * containing.lineHeight);
+  return snapped >= start + MIN_PAGE_FRAGMENT_PX ? snapped : idealEnd;
+}
+
+export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [], tables = [] }) {
   const totalHeight = Math.max(1, Number(contentHeight) || 1);
   const availableHeight = Math.max(1, Number(pageHeight) || 1);
   const normalizedBlocks = blocks
@@ -198,7 +338,7 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [] 
       const baseHeight = Math.max(0, Number(block.height) || 0);
       const preferredHeight = Math.max(baseHeight, Number(block.keepWithNextHeight) || 0);
       const height = preferredHeight <= availableHeight ? preferredHeight : baseHeight;
-      return { top, height, bottom: top + height };
+      return { ...block, top, height, bottom: top + height };
     })
     .filter((block) => block.height > 0)
     .sort((a, b) => a.top - b.top || b.height - a.height);
@@ -207,26 +347,39 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [] 
   let start = 0;
   let guard = 0;
 
-  while (start < totalHeight - 0.5 && guard < 10_000) {
+  while (start < totalHeight - PAGE_TOLERANCE_PX && guard < 10_000) {
     guard += 1;
-    const idealEnd = Math.min(totalHeight, start + availableHeight);
-    if (idealEnd >= totalHeight - 0.5) {
-      pages.push({ start, end: totalHeight });
+    const tableHeader = repeatedTableHeader(start, tables);
+    const pageCapacity = Math.max(1, availableHeight - (Number(tableHeader?.height) || 0));
+    const idealEnd = Math.min(totalHeight, start + pageCapacity);
+    if (idealEnd >= totalHeight - PAGE_TOLERANCE_PX) {
+      pages.push({
+        start,
+        end: totalHeight,
+        ...(tableHeader ? { repeatTableHeaderId: tableHeader.tableId } : {}),
+      });
       break;
     }
 
     const moveWholeBlock = normalizedBlocks.find((block) => (
-      block.height <= availableHeight
+      ["atomic", "prefer-page"].includes(block.kind || "atomic")
+      && block.height <= pageCapacity
       && block.top >= start + MIN_PAGE_FRAGMENT_PX
-      && block.top < idealEnd - 0.5
-      && block.bottom > idealEnd + 0.5
+      && block.top < idealEnd - PAGE_TOLERANCE_PX
+      && block.bottom > idealEnd + PAGE_TOLERANCE_PX
     ));
-    const end = moveWholeBlock?.top || idealEnd;
-    pages.push({ start, end });
+    const end = moveWholeBlock?.top || snapDivisibleTextEnd(start, idealEnd, normalizedBlocks);
+    pages.push({
+      start,
+      end,
+      ...(tableHeader ? { repeatTableHeaderId: tableHeader.tableId } : {}),
+    });
     start = end;
   }
 
-  return pages.length ? pages : [{ start: 0, end: totalHeight }];
+  if (start < totalHeight && pages.length) pages[pages.length - 1].end = totalHeight;
+  const meaningfulPages = pages.filter((page) => page.end - page.start > PAGE_TOLERANCE_PX);
+  return meaningfulPages.length ? meaningfulPages : [{ start: 0, end: totalHeight }];
 }
 
 function drawPdfFooter(pdf, pageIndex, pageCount, title) {
@@ -235,11 +388,11 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title) {
   const footerY = height - 18;
   pdf.setDrawColor?.(210, 210, 215);
   pdf.setLineWidth?.(0.5);
-  pdf.line?.(PDF_MARGIN_PT, footerY - 10, width - PDF_MARGIN_PT, footerY - 10);
+  pdf.line?.(PDF_SIDE_MARGIN_PT, footerY - 10, width - PDF_SIDE_MARGIN_PT, footerY - 10);
   pdf.setFontSize?.(8);
   pdf.setTextColor?.(90, 90, 98);
-  pdf.text?.(String(title || "Next OS"), PDF_MARGIN_PT, footerY);
-  pdf.text?.(`Página ${pageIndex + 1} de ${pageCount}`, width - PDF_MARGIN_PT, footerY, { align: "right" });
+  pdf.text?.(String(title || "Next OS"), PDF_SIDE_MARGIN_PT, footerY);
+  pdf.text?.(`Página ${pageIndex + 1} de ${pageCount}`, width - PDF_SIDE_MARGIN_PT, footerY, { align: "right" });
 }
 
 /**
@@ -262,20 +415,55 @@ export async function buildPdfBlobFromHtml(options = {}) {
     const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    const contentWidthPt = pageWidth - (PDF_MARGIN_PT * 2);
-    const contentHeightPt = pageHeight - (PDF_MARGIN_PT * 2) - PDF_FOOTER_SPACE_PT;
+    const contentWidthPt = pageWidth - (PDF_SIDE_MARGIN_PT * 2);
+    const contentHeightPt = pageHeight - PDF_TOP_MARGIN_PT - PDF_BOTTOM_MARGIN_PT - PDF_FOOTER_SPACE_PT;
     const sourceWidth = Math.max(SOURCE_WIDTH_PX, Number(root.scrollWidth) || 0, Number(root.clientWidth) || 0);
     const pageHeightPx = contentHeightPt * sourceWidth / contentWidthPt;
-    const layout = collectPdfLayout(root);
+    const layout = collectPdfLayout(root, pageHeightPx);
     const pages = calculatePdfPageSlices({
       contentHeight: layout.contentHeight,
       pageHeight: pageHeightPx,
       blocks: layout.blocks,
+      tables: layout.tables,
     });
+    const sourceToPdfScale = contentWidthPt / sourceWidth;
+    const tableHeaderCanvases = new Map();
 
     for (let index = 0; index < pages.length; index += 1) {
       const page = pages[index];
       if (index > 0) pdf.addPage();
+      const repeatedHeader = page.repeatTableHeaderId === undefined
+        ? null
+        : layout.tables.find((table) => table.id === page.repeatTableHeaderId)?.header;
+      let repeatedHeaderHeightPt = 0;
+      if (repeatedHeader?.element) {
+        let headerCanvas = tableHeaderCanvases.get(repeatedHeader.tableId);
+        if (!headerCanvas) {
+          headerCanvas = await html2canvas(repeatedHeader.element, {
+            scale: 2,
+            useCORS: true,
+            allowTaint: false,
+            backgroundColor: "#ffffff",
+            logging: false,
+            width: Math.max(1, Math.ceil(repeatedHeader.width)),
+            height: Math.max(1, Math.ceil(repeatedHeader.height)),
+            windowWidth: sourceWidth,
+            scrollX: 0,
+            scrollY: 0,
+          });
+          tableHeaderCanvases.set(repeatedHeader.tableId, headerCanvas);
+        }
+        const headerWidthPt = Math.min(contentWidthPt, repeatedHeader.width * sourceToPdfScale);
+        repeatedHeaderHeightPt = repeatedHeader.height * sourceToPdfScale;
+        pdf.addImage(
+          headerCanvas.toDataURL("image/jpeg", 0.92),
+          "JPEG",
+          PDF_SIDE_MARGIN_PT + (repeatedHeader.left * sourceToPdfScale),
+          PDF_TOP_MARGIN_PT,
+          headerWidthPt,
+          repeatedHeaderHeightPt,
+        );
+      }
       const sliceHeight = Math.max(1, Math.ceil(page.end - page.start));
       const canvas = await html2canvas(root, {
         scale: 2,
@@ -292,8 +480,16 @@ export async function buildPdfBlobFromHtml(options = {}) {
         scrollX: 0,
         scrollY: 0,
       });
-      const renderedHeight = Math.min(contentHeightPt, canvas.height * contentWidthPt / canvas.width);
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", PDF_MARGIN_PT, PDF_MARGIN_PT, contentWidthPt, renderedHeight);
+      const availableSliceHeightPt = Math.max(1, contentHeightPt - repeatedHeaderHeightPt);
+      const renderedHeight = Math.min(availableSliceHeightPt, canvas.height * contentWidthPt / canvas.width);
+      pdf.addImage(
+        canvas.toDataURL("image/jpeg", 0.92),
+        "JPEG",
+        PDF_SIDE_MARGIN_PT,
+        PDF_TOP_MARGIN_PT + repeatedHeaderHeightPt,
+        contentWidthPt,
+        renderedHeight,
+      );
       drawPdfFooter(pdf, index, pages.length, title);
     }
 

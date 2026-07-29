@@ -61,7 +61,7 @@ function markdownToHTML(md = "") {
       const tds = row.split("|").filter(Boolean).map((d) => `<td>${d.trim()}</td>`).join("");
       return `<tr>${tds}</tr>`;
     }).join("");
-    return `<table data-pdf-block><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    return `<table data-pdf-block data-pdf-split><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
   });
 
   const lines = html.split("\n");
@@ -71,7 +71,7 @@ function markdownToHTML(md = "") {
     const bullet = line.match(/^[-*✅🚀📅💳📱📧🌟💡⏱️]\s*(.+)$/);
     const numbered = line.match(/^\d+\.\s+(.+)$/);
     if (bullet || numbered) {
-      if (!inList) { out += '<ul data-pdf-block>'; inList = true; }
+      if (!inList) { out += '<ul data-pdf-block data-pdf-split>'; inList = true; }
       out += `<li>${bullet ? bullet[1] : numbered[1]}</li>`;
       continue;
     }
@@ -175,10 +175,10 @@ const CSS = `
   em { color: #4E4858; }
   ul { padding-left: 18px; margin: 8px 0 12px; }
   li { font-size: 12.6px; line-height: 1.62; color: #383441; margin: 3px 0; }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 14px 0 18px; font-size: 11.5px; page-break-inside: avoid; border: 1px solid #E7E2EE; border-radius: 14px; overflow: hidden; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 14px 0 18px; font-size: 11.5px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 14px; overflow: hidden; table-layout: fixed; }
   thead { background: #F2E8FF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   th { background: #F2E8FF; color: #241B2F; padding: 9px 10px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .45px; border-bottom: 1px solid #E1D7EA; }
-  td { padding: 8px 10px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: top; }
+  td { padding: 8px 10px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: top; overflow-wrap: anywhere; }
   tr:last-child td { border-bottom: none; }
   tr:nth-child(even) td { background: #FCFAFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
@@ -235,7 +235,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     </section>
     <main class="content">
       ${htmlContent}
-      <div class="signature" data-pdf-block>
+      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous>
         <p><strong>NEXT.</strong> Agência de Marketing, Desenvolvimento, IA, Design e Impressos.</p>
         <p class="small">CNPJ ${NEXT_CNPJ} · Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
