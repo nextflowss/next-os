@@ -42,11 +42,7 @@ export async function getNextosAIHealth() {
   }
 
   return {
-    function_available: health.function_available === true,
-    base44_ai_available: health.base44_ai_available === true,
     openai_configured: health.openai_configured === true,
-    transcription_configured: health.transcription_configured === true,
-    authenticated: health.authenticated === true,
   };
 }
 

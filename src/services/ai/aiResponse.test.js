@@ -69,6 +69,26 @@ describe("nextosAIClient", () => {
   it("retorna string para operação textual", async () => {
     mocks.invoke.mockResolvedValue({ data: { content: "resposta" } });
     await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toBe("resposta");
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAI", {
+      operation: "central_operacional",
+      prompt: "teste",
+    });
+  });
+
+  it("mantém Propostas e Roteiros na Function autorizada", async () => {
+    mocks.invoke.mockResolvedValue({ data: { content: "resposta" } });
+
+    await invokeNextosAI("propostas-ia", { prompt: "proposta" });
+    await invokeNextosAI("roteiros", { messages: [{ role: "user", content: "roteiro" }] });
+
+    expect(mocks.invoke).toHaveBeenNthCalledWith(1, "nextosAI", {
+      operation: "gerar_proposta",
+      prompt: "proposta",
+    });
+    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "nextosAI", {
+      operation: "gerar_roteiro",
+      messages: [{ role: "user", content: "roteiro" }],
+    });
   });
 
   it("retorna objeto para operação estruturada", async () => {
@@ -79,25 +99,20 @@ describe("nextosAIClient", () => {
 
   it("retorna health direto e com contrato explícito", async () => {
     mocks.invoke.mockResolvedValue({ data: {
-      function_available: true,
-      base44_ai_available: true,
       openai_configured: true,
-      transcription_configured: false,
-      authenticated: true,
     } });
 
     await expect(getNextosAIHealth()).resolves.toEqual({
-      function_available: true,
-      base44_ai_available: true,
       openai_configured: true,
-      transcription_configured: false,
-      authenticated: true,
     });
   });
 
   it("retorna somente data.text na transcrição", async () => {
     mocks.invoke.mockResolvedValue({ data: { text: "transcrição" } });
     await expect(transcribeAudioFile(new File(["audio"], "audio.m4a"))).resolves.toBe("transcrição");
+    expect(mocks.invoke).toHaveBeenCalledWith("transcribeAudio", {
+      audio: expect.any(File),
+    });
   });
 
   it("preserva mensagem, status, code e detalhes seguros do erro Base44", async () => {

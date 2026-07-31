@@ -574,12 +574,12 @@ export async function handleRequest(
   try {
     const user = await base44.auth.me(); if (!user) return error(401, "Sua sessão expirou. Entre novamente.");
     const body = await req.json().catch(() => null); const operation = body?.operation;
-    if (operation === "health") return Response.json({ function_available: true, base44_ai_available: true, openai_configured: Boolean(envGet("OPENAI_API_KEY")), transcription_configured: Boolean(envGet("OPENAI_API_KEY")), authenticated: true });
+    if (operation === "health") return Response.json({ openai_configured: Boolean(envGet("OPENAI_API_KEY")) });
     if (!BASE44_OPS.has(operation) && !OPENAI_OPS.has(operation)) return error(400, "Operação não permitida.");
     if (OPENAI_OPS.has(operation)) {
       const messages = body?.messages;
       if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES || !messages.every((m) => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.length <= 16_000)) return error(400, "Payload inválido para roteiros.");
-      if (!envGet("OPENAI_API_KEY")) return error(503, "A chave da OpenAI ainda não foi configurada para roteiros.");
+      if (!envGet("OPENAI_API_KEY")) return error(503, "A OpenAI ainda não foi configurada para roteiros.", "OPENAI_NOT_CONFIGURED");
       const content = await openAI([{ role: "system", content: ROTEIRO_SYSTEM_PROMPT }, ...messages], deps);
       if (!content || typeof content !== "string") return error(503, "A IA da Base44 está temporariamente indisponível.");
       return Response.json({ content });
@@ -589,7 +589,7 @@ export async function handleRequest(
     const result = await base44.integrations.Core.InvokeLLM({ prompt: body.prompt, ...(schema ? { response_json_schema: schema } : {}) });
     return Response.json(schema ? { data: result } : { content: result });
   } catch (caught) {
-    if ((caught as { code?: string })?.code === "MISSING_KEY") return error(503, "A chave da OpenAI ainda não foi configurada para roteiros.");
+    if ((caught as { code?: string })?.code === "MISSING_KEY") return error(503, "A OpenAI ainda não foi configurada para roteiros.", "OPENAI_NOT_CONFIGURED");
     const [status, message, code] = sanitizedError(caught); return error(status, message, code);
   } finally { base44.cleanup?.(); }
 }
