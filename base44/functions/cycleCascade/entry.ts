@@ -1,0 +1,800 @@
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+
+const READ_LIMIT = 500;
+const CASCADE_ORIGIN = "CicloMensal";
+const OPERATIONS = new Set(["preview", "archive", "restore", "purge"]);
+const DRIVE_REFERENCE_FIELDS = [
+  "pasta_drive",
+  "driveFolderId",
+  "driveYearFolderId",
+  "driveRoteirosFolderId",
+  "driveBrutosFolderId",
+  "driveVideoFolderId",
+  "driveFotosFolderId",
+  "driveProjetosFolderId",
+  "driveEntregaveisFolderId",
+  "roteiro_drive_file_id",
+  "roteiro_drive_url",
+  "drive_pdf_file_id",
+  "drive_pdf_url",
+];
+
+export type CycleCascadeDependencies = {
+  createClient: (request: Request) => any;
+  now?: () => Date;
+  uuid?: () => string;
+  log?: (event: Record<string, unknown>) => void;
+};
+
+const defaultDependencies: CycleCascadeDependencies = {
+  createClient: createClientFromRequest,
+};
+
+class SafeFunctionError extends Error {
+  status: number;
+  code: string;
+  partial: boolean;
+  details: Record<string, unknown>;
+
+  constructor(
+    status: number,
+    message: string,
+    code: string,
+    options: { partial?: boolean; details?: Record<string, unknown> } = {},
+  ) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.partial = options.partial === true;
+    this.details = options.details || {};
+  }
+}
+
+type CascadeContext = {
+  entities: any;
+  user: any;
+  now: () => Date;
+  uuid: () => string;
+};
+
+type ChildGraph = {
+  tarefas: any[];
+  pecas: any[];
+};
+
+type PreservedGraph = {
+  financeiro: any[];
+  conversas: any[];
+  mensagens: any[];
+  registrosIA: any[];
+  eventosSistema: any[];
+  driveReferences: number;
+  total: number;
+};
+
+function isAdmin(user: any) {
+  return String(user?.role || "").toLowerCase() === "admin";
+}
+
+function canUpdateCycle(user: any, ciclo: any) {
+  if (isAdmin(user)) return true;
+  const email = String(user?.email || "").trim().toLowerCase();
+  return Boolean(email && String(ciclo?.created_by || "").trim().toLowerCase() === email);
+}
+
+function userIdentifier(user: any) {
+  if (user?.id) return String(user.id);
+  const email = String(user?.email || "");
+  const [local, domain] = email.split("@");
+  return domain ? `${local.slice(0, 1)}***@${domain}` : "usuario-autenticado";
+}
+
+function uniqueId(context: CascadeContext) {
+  return context.uuid();
+}
+
+function safeCode(error: unknown, fallback = "CASCADE_WRITE_FAILED") {
+  if (error instanceof SafeFunctionError) return error.code;
+  const candidate = String((error as any)?.code || "");
+  return /^[A-Z0-9_]{3,80}$/.test(candidate) ? candidate : fallback;
+}
+
+function safeLog(dependencies: CycleCascadeDependencies, event: Record<string, unknown>) {
+  if (dependencies.log) dependencies.log(event);
+  else console.error("[cycleCascade]", event);
+}
+
+function errorResponse(error: SafeFunctionError) {
+  return Response.json({
+    error: error.message,
+    code: error.code,
+    partial: error.partial,
+    ...error.details,
+  }, { status: error.status });
+}
+
+function countDriveReferences(records: any[]) {
+  return records.reduce((total, record) => (
+    total + DRIVE_REFERENCE_FIELDS.filter((field) => Boolean(record?.[field])).length
+  ), 0);
+}
+
+async function safeFilter(entity: any, filter: Record<string, unknown>, order = "-created_date") {
+  const rows = await entity.filter(filter, order, READ_LIMIT);
+  if (!Array.isArray(rows)) return [];
+  if (rows.length >= READ_LIMIT) {
+    throw new SafeFunctionError(
+      409,
+      "A operaÃ§Ã£o foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
+      "CASCADE_SCOPE_LIMIT",
+    );
+  }
+  return rows;
+}
+
+function dedupe(records: any[]) {
+  return [...new Map(records.filter((record) => record?.id).map((record) => [record.id, record])).values()];
+}
+
+async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph> {
+  const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId }, "ordem_da_peca");
+  const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId }, "ordem")];
+
+  for (const peca of pecas) {
+    const linked = await safeFilter(entities.Tarefa, { peca_conteudo_id: peca.id }, "ordem");
+    for (const tarefa of linked) {
+      if (tarefa.ciclo_mensal_id && tarefa.ciclo_mensal_id !== cycleId) {
+        throw new SafeFunctionError(
+          409,
+          "Existe uma tarefa ligada Ã  peÃ§a e a outro ciclo. Corrija o vÃ­nculo antes de continuar.",
+          "INVALID_TASK_RELATIONSHIP",
+        );
+      }
+      tarefas.push(tarefa);
+    }
+  }
+
+  return { tarefas: dedupe(tarefas), pecas: dedupe(pecas) };
+}
+
+async function loadPreserved(entities: any, ciclo: any, graph: ChildGraph): Promise<PreservedGraph> {
+  const pieceIds = new Set(graph.pecas.map((peca) => peca.id));
+  const financeiro = await safeFilter(entities.Financeiro, { ciclo_mensal_id: ciclo.id });
+  const conversas = [...await safeFilter(entities.ConversaIA, { ciclo_mensal_id: ciclo.id })];
+  const registrosIA = [...await safeFilter(entities.RegistroIA, {
+    entidade_afetada: "CicloMensal",
+    registro_id: ciclo.id,
+  })];
+  const eventosSistema = [...await safeFilter(entities.EventoSistema, {
+    entidade: "CicloMensal",
+    registro_id: ciclo.id,
+  })];
+
+  for (const pieceId of pieceIds) {
+    conversas.push(...await safeFilter(entities.ConversaIA, { peca_conteudo_id: pieceId }));
+    registrosIA.push(...await safeFilter(entities.RegistroIA, {
+      entidade_afetada: "PecaConteudo",
+      registro_id: pieceId,
+    }));
+    eventosSistema.push(...await safeFilter(entities.EventoSistema, {
+      entidade: "PecaConteudo",
+      registro_id: pieceId,
+    }));
+  }
+
+  const uniqueConversas = dedupe(conversas);
+  const mensagens: any[] = [];
+  for (const conversa of uniqueConversas) {
+    mensagens.push(...await safeFilter(entities.MensagemIA, { conversa_id: conversa.id }, "ordem"));
+  }
+
+  const uniqueMensagens = dedupe(mensagens);
+  const uniqueRegistros = dedupe(registrosIA);
+  const uniqueEventos = dedupe(eventosSistema);
+  const driveReferences = countDriveReferences([ciclo, ...graph.pecas, ...uniqueConversas]);
+  const total = financeiro.length + uniqueConversas.length + uniqueMensagens.length
+    + uniqueRegistros.length + uniqueEventos.length + driveReferences;
+
+  return {
+    financeiro,
+    conversas: uniqueConversas,
+    mensagens: uniqueMensagens,
+    registrosIA: uniqueRegistros,
+    eventosSistema: uniqueEventos,
+    driveReferences,
+    total,
+  };
+}
+
+function operationName(operation: string) {
+  return `cycle_cascade_${operation}`;
+}
+
+async function appendCascadeEvent(context: CascadeContext, options: {
+  operation: string;
+  cycleId: string;
+  batchId: string;
+  tasks: number;
+  pieces: number;
+  preserved: number;
+  stages: string[];
+  result: string;
+  errorCode?: string;
+}) {
+  const timestamp = context.now().toISOString();
+  const command = operationName(options.operation);
+  const metadata = {
+    operation: command,
+    cycle_id: options.cycleId,
+    cascade_batch_id: options.batchId,
+    quantidade_tarefas: options.tasks,
+    quantidade_pecas: options.pieces,
+    quantidade_preservada: options.preserved,
+    etapas_concluidas: options.stages,
+    resultado: options.result,
+    codigo_erro: options.errorCode || "",
+    timestamp,
+  };
+
+  return context.entities.EventoSistema.create({
+    entidade: "CicloMensal",
+    registro_id: options.cycleId,
+    acao: options.operation === "purge" ? "delete" : "update",
+    dados_anteriores: "null",
+    dados_posteriores: JSON.stringify(metadata),
+    usuario_id: userIdentifier(context.user),
+    origem: "funcao_backend",
+    comando: command,
+    correlation_id: options.batchId,
+    causation_id: "",
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: timestamp,
+  });
+}
+
+async function auditWithWarning(context: CascadeContext, options: Parameters<typeof appendCascadeEvent>[1]) {
+  try {
+    const event = await appendCascadeEvent(context, options);
+    return { audit_status: "recorded", event_id: event?.id || null, warnings: [] };
+  } catch {
+    return {
+      audit_status: "failed",
+      event_id: null,
+      warnings: ["A operaÃ§Ã£o foi concluÃ­da, mas o EventoSistema nÃ£o pÃ´de ser registrado."],
+    };
+  }
+}
+
+async function getCycle(entities: any, cycleId: string) {
+  const ciclo = await entities.CicloMensal.get(cycleId).catch(() => null);
+  if (!ciclo) throw new SafeFunctionError(404, "Ciclo mensal nÃ£o encontrado.", "CYCLE_NOT_FOUND");
+  return ciclo;
+}
+
+function assertUpdatePermission(user: any, ciclo: any) {
+  if (!canUpdateCycle(user, ciclo)) {
+    throw new SafeFunctionError(403, "VocÃª nÃ£o tem permissÃ£o para alterar este ciclo.", "FORBIDDEN");
+  }
+}
+
+function assertAdmin(user: any) {
+  if (!isAdmin(user)) {
+    throw new SafeFunctionError(403, "Somente administradores podem excluir um ciclo permanentemente.", "FORBIDDEN");
+  }
+}
+
+function assertNoConflictingOperation(ciclo: any, desired: string) {
+  if (
+    ciclo.cascade_status === "in_progress"
+    && ciclo.cascade_operation
+    && ciclo.cascade_operation !== desired
+  ) {
+    throw new SafeFunctionError(
+      409,
+      "Existe outra operaÃ§Ã£o de cascata em andamento para este ciclo.",
+      "CASCADE_OPERATION_CONFLICT",
+    );
+  }
+}
+
+function cascadeState(operation: string, batchId: string, status: string, stage: string, now: string, errorCode = "") {
+  return {
+    cascade_batch_id: batchId,
+    cascade_operation: operation,
+    cascade_status: status,
+    cascade_stage: stage,
+    cascade_error_code: errorCode,
+    cascade_updated_at: now,
+  };
+}
+
+async function markPartialFailure(context: CascadeContext, options: {
+  cycleId: string;
+  operation: string;
+  batchId: string;
+  stage: string;
+  code: string;
+  tasks: number;
+  pieces: number;
+  preserved?: number;
+  stages: string[];
+}) {
+  const now = context.now().toISOString();
+  await context.entities.CicloMensal.update(options.cycleId, cascadeState(
+    options.operation,
+    options.batchId,
+    "failed",
+    options.stage,
+    now,
+    options.code,
+  )).catch(() => undefined);
+  await appendCascadeEvent(context, {
+    operation: "partial_failure",
+    cycleId: options.cycleId,
+    batchId: options.batchId,
+    tasks: options.tasks,
+    pieces: options.pieces,
+    preserved: options.preserved || 0,
+    stages: options.stages,
+    result: "partial_failure",
+    errorCode: options.code,
+  }).catch(() => undefined);
+}
+
+async function previewCycle(context: CascadeContext, cycleId: string) {
+  const ciclo = await getCycle(context.entities, cycleId);
+  assertAdmin(context.user);
+  assertNoConflictingOperation(ciclo, "purge");
+  const graph = await loadChildren(context.entities, cycleId);
+  const preserved = await loadPreserved(context.entities, ciclo, graph);
+  const token = uniqueId(context);
+  const timestamp = context.now().toISOString();
+
+  await context.entities.CicloMensal.update(cycleId, {
+    cascade_preview_token: token,
+    cascade_preview_at: timestamp,
+    cascade_preview_tarefas: graph.tarefas.length,
+    cascade_preview_pecas: graph.pecas.length,
+    cascade_preview_preservados: preserved.total,
+  });
+
+  const audit = await auditWithWarning(context, {
+    operation: "preview",
+    cycleId,
+    batchId: token,
+    tasks: graph.tarefas.length,
+    pieces: graph.pecas.length,
+    preserved: preserved.total,
+    stages: ["preview_created"],
+    result: "success",
+  });
+
+  return {
+    ok: true,
+    operation: operationName("preview"),
+    previewToken: token,
+    ciclo: { id: ciclo.id, nome_ciclo: ciclo.nome_ciclo, mes_referencia: ciclo.mes_referencia },
+    tarefas: graph.tarefas.length,
+    pecas: graph.pecas.length,
+    preservados: {
+      financeiro: preserved.financeiro.length,
+      conversasIA: preserved.conversas.length,
+      mensagensIA: preserved.mensagens.length,
+      registrosIA: preserved.registrosIA.length,
+      eventosSistema: preserved.eventosSistema.length,
+      driveReferences: preserved.driveReferences,
+      total: preserved.total,
+    },
+    ...audit,
+  };
+}
+
+async function archiveCycle(context: CascadeContext, cycleId: string, reason: string) {
+  const ciclo = await getCycle(context.entities, cycleId);
+  assertUpdatePermission(context.user, ciclo);
+  assertNoConflictingOperation(ciclo, "archive");
+
+  if (ciclo.arquivado === true) {
+    if (ciclo.cascade_operation === "archive" && ciclo.cascade_batch_id) {
+      return {
+        ok: true,
+        operation: operationName("archive"),
+        cascadeBatchId: ciclo.cascade_batch_id,
+        alreadyCompleted: true,
+        stage: ciclo.cascade_stage || "cycle_archived",
+      };
+    }
+    throw new SafeFunctionError(
+      409,
+      "Este ciclo foi arquivado sem um lote recuperÃ¡vel. Nenhum filho foi alterado.",
+      "LEGACY_ARCHIVE_WITHOUT_BATCH",
+    );
+  }
+
+  const graph = await loadChildren(context.entities, cycleId);
+  const resumable = ciclo.cascade_operation === "archive"
+    && ["in_progress", "failed"].includes(ciclo.cascade_status)
+    && ciclo.cascade_batch_id;
+  const sequence = resumable ? Number(ciclo.cascade_sequence || 1) : Number(ciclo.cascade_sequence || 0) + 1;
+  const batchId = resumable ? ciclo.cascade_batch_id : `${cycleId}:archive:${sequence}`;
+  const timestamp = context.now().toISOString();
+  const archivedBy = userIdentifier(context.user);
+  const stages: string[] = [];
+  let stage = "initialized";
+  let archivedTasks = graph.tarefas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
+  let archivedPieces = graph.pecas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
+
+  await context.entities.CicloMensal.update(cycleId, {
+    ...cascadeState("archive", batchId, "in_progress", stage, timestamp),
+    cascade_sequence: sequence,
+  });
+
+  try {
+    for (const tarefa of graph.tarefas) {
+      if (tarefa.arquivado === true) continue;
+      await context.entities.Tarefa.update(tarefa.id, {
+        arquivado: true,
+        arquivado_em: timestamp,
+        arquivado_por: archivedBy,
+        motivo_arquivamento: reason || "Arquivada com o ciclo mensal.",
+        cascade_batch_id: batchId,
+        cascade_origin: CASCADE_ORIGIN,
+        cascade_cycle_id: cycleId,
+        cascade_archived_at: timestamp,
+      });
+      archivedTasks += 1;
+    }
+    stage = "tasks_archived";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
+
+    for (const peca of graph.pecas) {
+      if (peca.arquivado === true) continue;
+      await context.entities.PecaConteudo.update(peca.id, {
+        arquivado: true,
+        arquivado_em: timestamp,
+        arquivado_por: archivedBy,
+        motivo_arquivamento: reason || "Arquivada com o ciclo mensal.",
+        cascade_batch_id: batchId,
+        cascade_origin: CASCADE_ORIGIN,
+        cascade_cycle_id: cycleId,
+        cascade_archived_at: timestamp,
+      });
+      archivedPieces += 1;
+    }
+    stage = "pieces_archived";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
+
+    stage = "cycle_archived";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, {
+      arquivado: true,
+      arquivado_em: timestamp,
+      arquivado_por: archivedBy,
+      motivo_arquivamento: reason || "Arquivado em cascata.",
+      ...cascadeState("archive", batchId, "completed", stage, context.now().toISOString()),
+    });
+
+    const audit = await auditWithWarning(context, {
+      operation: "archive",
+      cycleId,
+      batchId,
+      tasks: archivedTasks,
+      pieces: archivedPieces,
+      preserved: 0,
+      stages,
+      result: "success",
+    });
+    return {
+      ok: true,
+      operation: operationName("archive"),
+      cascadeBatchId: batchId,
+      tarefasArquivadas: archivedTasks,
+      pecasArquivadas: archivedPieces,
+      stage,
+      ...audit,
+    };
+  } catch (caught) {
+    const code = safeCode(caught);
+    await markPartialFailure(context, {
+      cycleId, operation: "archive", batchId, stage, code,
+      tasks: archivedTasks, pieces: archivedPieces, stages,
+    });
+    throw new SafeFunctionError(
+      409,
+      "O arquivamento foi interrompido e pode ser retomado com seguranÃ§a.",
+      "CASCADE_PARTIAL_FAILURE",
+      { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
+    );
+  }
+}
+
+async function restoreCycle(context: CascadeContext, cycleId: string) {
+  const ciclo = await getCycle(context.entities, cycleId);
+  assertUpdatePermission(context.user, ciclo);
+  assertNoConflictingOperation(ciclo, "restore");
+
+  if (ciclo.arquivado !== true && ciclo.cascade_operation === "restore" && ciclo.cascade_status === "completed") {
+    return { ok: true, operation: operationName("restore"), alreadyCompleted: true, stage: ciclo.cascade_stage };
+  }
+  if (!ciclo.cascade_batch_id) {
+    throw new SafeFunctionError(
+      409,
+      "Este ciclo nÃ£o possui lote de arquivamento recuperÃ¡vel. Nenhum filho foi restaurado.",
+      "CASCADE_BATCH_NOT_FOUND",
+    );
+  }
+
+  const graph = await loadChildren(context.entities, cycleId);
+  const batchId = ciclo.cascade_batch_id;
+  const stages: string[] = [];
+  let stage = "initialized";
+  const restoredTasks = graph.tarefas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
+  const restoredPieces = graph.pecas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
+  const timestamp = context.now().toISOString();
+
+  try {
+    stage = "cycle_restored";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, {
+      arquivado: false,
+      arquivado_em: "",
+      arquivado_por: "",
+      motivo_arquivamento: "",
+      ...cascadeState("restore", batchId, "in_progress", stage, timestamp),
+    });
+
+    for (const peca of graph.pecas) {
+      if (peca.arquivado !== true || peca.cascade_batch_id !== batchId || peca.cascade_cycle_id !== cycleId) continue;
+      await context.entities.PecaConteudo.update(peca.id, {
+        arquivado: false,
+        arquivado_em: "",
+        arquivado_por: "",
+        motivo_arquivamento: "",
+      });
+    }
+    stage = "pieces_restored";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
+
+    for (const tarefa of graph.tarefas) {
+      if (tarefa.arquivado !== true || tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
+      await context.entities.Tarefa.update(tarefa.id, {
+        arquivado: false,
+        arquivado_em: "",
+        arquivado_por: "",
+        motivo_arquivamento: "",
+      });
+    }
+    stage = "tasks_restored";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, {
+      ...cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()),
+    });
+
+    for (const peca of graph.pecas) {
+      if (peca.cascade_batch_id !== batchId || peca.cascade_cycle_id !== cycleId) continue;
+      await context.entities.PecaConteudo.update(peca.id, {
+        cascade_batch_id: "",
+        cascade_origin: "",
+        cascade_cycle_id: "",
+        cascade_archived_at: "",
+      });
+    }
+    for (const tarefa of graph.tarefas) {
+      if (tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
+      await context.entities.Tarefa.update(tarefa.id, {
+        cascade_batch_id: "",
+        cascade_origin: "",
+        cascade_cycle_id: "",
+        cascade_archived_at: "",
+      });
+    }
+    stage = "cascade_metadata_finalized";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, {
+      ...cascadeState("restore", "", "completed", stage, context.now().toISOString()),
+    });
+
+    const audit = await auditWithWarning(context, {
+      operation: "restore",
+      cycleId,
+      batchId,
+      tasks: restoredTasks,
+      pieces: restoredPieces,
+      preserved: 0,
+      stages,
+      result: "success",
+    });
+    return {
+      ok: true,
+      operation: operationName("restore"),
+      cascadeBatchId: batchId,
+      tarefasRestauradas: restoredTasks,
+      pecasRestauradas: restoredPieces,
+      stage,
+      ...audit,
+    };
+  } catch (caught) {
+    const code = safeCode(caught);
+    await markPartialFailure(context, {
+      cycleId, operation: "restore", batchId, stage, code,
+      tasks: restoredTasks, pieces: restoredPieces, stages,
+    });
+    throw new SafeFunctionError(
+      409,
+      "A restauraÃ§Ã£o foi interrompida e pode ser retomada com seguranÃ§a.",
+      "CASCADE_PARTIAL_FAILURE",
+      { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
+    );
+  }
+}
+
+async function purgeCycle(context: CascadeContext, cycleId: string, confirmation: string, previewToken: string) {
+  assertAdmin(context.user);
+  if (confirmation !== "EXCLUIR") {
+    throw new SafeFunctionError(400, "Digite EXCLUIR para confirmar a exclusÃ£o permanente.", "PURGE_CONFIRMATION_REQUIRED");
+  }
+  if (!previewToken) {
+    throw new SafeFunctionError(400, "Gere uma nova prÃ©via antes de excluir permanentemente.", "PURGE_PREVIEW_REQUIRED");
+  }
+
+  const ciclo = await context.entities.CicloMensal.get(cycleId).catch(() => null);
+  if (!ciclo) {
+    const prior = await safeFilter(context.entities.EventoSistema, {
+      correlation_id: previewToken,
+      comando: operationName("purge"),
+    });
+    if (prior.length > 0) return { ok: true, operation: operationName("purge"), alreadyCompleted: true };
+    throw new SafeFunctionError(404, "Ciclo mensal nÃ£o encontrado.", "CYCLE_NOT_FOUND");
+  }
+  assertNoConflictingOperation(ciclo, "purge");
+
+  const resuming = ciclo.cascade_operation === "purge"
+    && ["in_progress", "failed"].includes(ciclo.cascade_status)
+    && ciclo.cascade_batch_id === previewToken;
+  if (!resuming && ciclo.cascade_preview_token !== previewToken) {
+    throw new SafeFunctionError(409, "A prÃ©via expirou ou nÃ£o pertence a este ciclo.", "PURGE_PREVIEW_STALE");
+  }
+
+  const graph = await loadChildren(context.entities, cycleId);
+  if (!resuming && (
+    graph.tarefas.length !== Number(ciclo.cascade_preview_tarefas || 0)
+    || graph.pecas.length !== Number(ciclo.cascade_preview_pecas || 0)
+  )) {
+    throw new SafeFunctionError(409, "Os dependentes mudaram desde a prÃ©via. Revise as contagens novamente.", "PURGE_PREVIEW_STALE");
+  }
+
+  const originalTasks = resuming ? Number(ciclo.cascade_preview_tarefas || graph.tarefas.length) : graph.tarefas.length;
+  const originalPieces = resuming ? Number(ciclo.cascade_preview_pecas || graph.pecas.length) : graph.pecas.length;
+  const batchId = previewToken;
+  const stages: string[] = [];
+  let stage = "initialized";
+  let preservedTotal = 0;
+  await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
+
+  try {
+    for (const tarefa of graph.tarefas) await context.entities.Tarefa.delete(tarefa.id);
+    stage = "tasks_deleted";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
+
+    const preserved = await loadPreserved(context.entities, ciclo, graph);
+    preservedTotal = preserved.total;
+    const pieceIds = new Set(graph.pecas.map((peca) => peca.id));
+    for (const conversa of preserved.conversas) {
+      const patch: Record<string, string> = {};
+      if (conversa.ciclo_mensal_id === cycleId) patch.ciclo_mensal_id = "";
+      if (pieceIds.has(conversa.peca_conteudo_id)) patch.peca_conteudo_id = "";
+      if (Object.keys(patch).length > 0) await context.entities.ConversaIA.update(conversa.id, patch);
+    }
+    for (const registro of preserved.financeiro) {
+      await context.entities.Financeiro.update(registro.id, { ciclo_mensal_id: "" });
+    }
+    for (const registro of preserved.registrosIA) {
+      await context.entities.RegistroIA.update(registro.id, { registro_id: "" });
+    }
+    stage = "preserved_references_detached";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
+
+    for (const peca of graph.pecas) await context.entities.PecaConteudo.delete(peca.id);
+    stage = "pieces_deleted";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
+
+    await context.entities.CicloMensal.delete(cycleId);
+    stage = "cycle_deleted";
+    stages.push(stage);
+
+    const audit = await auditWithWarning(context, {
+      operation: "purge",
+      cycleId,
+      batchId,
+      tasks: originalTasks,
+      pieces: originalPieces,
+      preserved: preservedTotal,
+      stages,
+      result: "success",
+    });
+    return {
+      ok: true,
+      operation: operationName("purge"),
+      cascadeBatchId: batchId,
+      tarefasExcluidas: originalTasks,
+      pecasExcluidas: originalPieces,
+      preservados: preservedTotal,
+      stage,
+      ...audit,
+    };
+  } catch (caught) {
+    const code = safeCode(caught);
+    await markPartialFailure(context, {
+      cycleId, operation: "purge", batchId, stage, code,
+      tasks: originalTasks, pieces: originalPieces, preserved: preservedTotal, stages,
+    });
+    throw new SafeFunctionError(
+      409,
+      "A exclusÃ£o permanente foi interrompida. O ciclo nÃ£o serÃ¡ removido antes das etapas anteriores.",
+      "CASCADE_PARTIAL_FAILURE",
+      { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
+    );
+  }
+}
+
+export async function handleRequest(
+  request: Request,
+  dependencies: CycleCascadeDependencies = defaultDependencies,
+) {
+  const base44 = dependencies.createClient(request);
+  const now = dependencies.now || (() => new Date());
+  const uuid = dependencies.uuid || (() => globalThis.crypto.randomUUID());
+
+  try {
+    const user = await base44.auth.me();
+    if (!user) throw new SafeFunctionError(401, "Sua sessÃ£o expirou. Entre novamente.", "UNAUTHORIZED");
+    const body = await request.json().catch(() => ({}));
+    const operation = String(body?.operation || "").trim();
+    const cycleId = String(body?.cycleId || "").trim();
+    if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "OperaÃ§Ã£o de cascata invÃ¡lida.", "INVALID_OPERATION");
+    if (!cycleId) throw new SafeFunctionError(400, "cycleId Ã© obrigatÃ³rio.", "INVALID_CYCLE");
+
+    const context: CascadeContext = {
+      entities: base44.asServiceRole.entities,
+      user,
+      now,
+      uuid,
+    };
+    let result;
+    if (operation === "preview") result = await previewCycle(context, cycleId);
+    else if (operation === "archive") result = await archiveCycle(context, cycleId, String(body?.reason || "").trim());
+    else if (operation === "restore") result = await restoreCycle(context, cycleId);
+    else result = await purgeCycle(
+      context,
+      cycleId,
+      String(body?.confirmation || ""),
+      String(body?.previewToken || ""),
+    );
+    return Response.json(result);
+  } catch (caught) {
+    const failure = caught instanceof SafeFunctionError
+      ? caught
+      : new SafeFunctionError(500, "NÃ£o foi possÃ­vel concluir a operaÃ§Ã£o de cascata.", "CYCLE_CASCADE_FAILED");
+    safeLog(dependencies, {
+      function: "cycleCascade",
+      status: failure.status,
+      code: failure.code,
+      partial: failure.partial,
+    });
+    return errorResponse(failure);
+  } finally {
+    base44.cleanup?.();
+  }
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
+}

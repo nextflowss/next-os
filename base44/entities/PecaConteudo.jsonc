@@ -137,7 +137,11 @@
     "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
     "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
     "arquivado_por": { "type": "string", "title": "Arquivado por" },
-    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" }
+    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
+    "cascade_batch_id": { "type": "string", "title": "Lote da cascata" },
+    "cascade_origin": { "type": "string", "title": "Origem da cascata" },
+    "cascade_cycle_id": { "type": "string", "title": "Ciclo que originou a cascata" },
+    "cascade_archived_at": { "type": "string", "format": "date-time", "title": "Arquivada pela cascata em" }
   },
   "required": [
     "nome_peca"
