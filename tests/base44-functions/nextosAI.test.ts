@@ -56,15 +56,16 @@ async function result(response: Response) {
 
 Deno.test("health autenticado informa disponibilidade sem expor o Secret", async () => {
   const response = await result(await handleRequest(request({ operation: "health" }), dependencies()));
+  const missing = await result(await handleRequest(
+    request({ operation: "health" }),
+    dependencies({ envGet: () => undefined }),
+  ));
 
   assertEquals(response.status, 200);
   assertEquals(response.body, {
-    function_available: true,
-    base44_ai_available: true,
     openai_configured: true,
-    transcription_configured: true,
-    authenticated: true,
   });
+  assertEquals(missing.body, { openai_configured: false });
   assert(!JSON.stringify(response.body).includes("test-secret"));
 });
 
@@ -253,7 +254,8 @@ Deno.test("informa OPENAI_API_KEY ausente", async () => {
   ));
 
   assertEquals(response.status, 503);
-  assertEquals(response.body.error, "A chave da OpenAI ainda não foi configurada para roteiros.");
+  assertEquals(response.body.error, "A OpenAI ainda não foi configurada para roteiros.");
+  assertEquals(response.body.code, "OPENAI_NOT_CONFIGURED");
 });
 
 Deno.test("sanitiza timeout da OpenAI", async () => {

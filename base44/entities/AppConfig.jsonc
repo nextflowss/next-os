@@ -1,10 +1,11 @@
 {
   "name": "AppConfig",
   "type": "object",
-  "properties": {
-    "openai_key": {
-      "type": "string",
-      "title": "OpenAI API Key"
-    }
+  "properties": {},
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }
