@@ -22,6 +22,27 @@ import {
   executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
 } from "@/features/os/centralIA/centralIAActions";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+
+const ACTION_QUERY_KEYS = {
+  Cliente: [nextOsKeys.clientes()],
+  Contrato: [nextOsKeys.contratos(), nextOsKeys.clientes(), nextOsKeys.ciclos()],
+  CicloMensal: [nextOsKeys.ciclos(), nextOsKeys.tarefas(), nextOsKeys.pecas()],
+  Tarefa: [nextOsKeys.tarefas(), nextOsKeys.pecas(), nextOsKeys.ciclos()],
+  PecaConteudo: [nextOsKeys.pecas(), nextOsKeys.tarefas(), nextOsKeys.ciclos()],
+  Financeiro: [nextOsKeys.financeiro()],
+  Catalogo: [nextOsKeys.catalogo()],
+  Trabalho: [nextOsKeys.trabalhos()],
+};
+
+async function invalidateActionResults(queryClient, results) {
+  const queryKeys = [["central-ia-context"]];
+  for (const result of results) {
+    if (result?.success !== false) queryKeys.push(...(ACTION_QUERY_KEYS[result?.entity] || []));
+  }
+  const uniqueKeys = [...new Map(queryKeys.map((key) => [JSON.stringify(key), key])).values()];
+  await Promise.all(uniqueKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
 
 // ─── System context ───────────────────────────────────────────────────────────
 
@@ -281,8 +302,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             executionResults.push({ success: false, operation: action.operation, entity: action.entity, error: execErr.message });
           }
         }
-        queryClient.invalidateQueries({ queryKey: ["central-ia-context"] });
-        queryClient.invalidateQueries();
+        await invalidateActionResults(queryClient, executionResults);
       }
 
       const isReport = detectReport(cleanText);
@@ -343,7 +363,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     try {
       result = await executeAction(confirmAction);
       await logActionToHistory(confirmAction, result, user?.email);
-      queryClient.invalidateQueries();
+      await invalidateActionResults(queryClient, [result]);
     } catch (err) {
       result = { success: false, operation: confirmAction.operation, entity: confirmAction.entity, error: err.message };
     }

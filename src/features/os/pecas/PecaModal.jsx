@@ -34,7 +34,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     }, [peca?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
     const clienteId = watch("cliente_id");
-    const status = watch("status_da_peca");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
     const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle]);
     const effectiveCycle = syncedCycle?.id === selectedCycle?.id ? { ...selectedCycle, ...syncedCycle } : selectedCycle;
@@ -55,12 +54,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
     useEffect(() => {
         setSyncedCycle(null);
     }, [selectedCycle?.id]);
-    useEffect(() => {
-        // se o status for "publicado", marcar o boolean publicado
-        if (status === "publicado") {
-            setValue("publicado", true, { shouldDirty: true });
-        }
-    }, [status, setValue]);
     const isEditing = Boolean(peca?.id);
     const handleEnsureDrive = async () => {
         if (!selectedCliente?.id || !selectedCycle?.id) return;
@@ -236,12 +229,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
               <textarea rows={4} {...register("legenda_pronta")} className={`${formControlClassName} resize-none`}/>
             </FormField>
 
-            <FormField label="Publicado" error={errors.publicado?.message}>
-              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
-                <input type="checkbox" {...register("publicado")} className="accent-pink-500"/>
-                Marcar como publicado
-              </label>
-            </FormField>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">

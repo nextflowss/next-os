@@ -12,6 +12,7 @@ import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
+import { productionStateService } from "@/services/producao/production-state.service";
 const entities = base44.entities;
 
 /** @typedef {Record<string, unknown>} EntityPayload */
@@ -19,7 +20,7 @@ const entities = base44.entities;
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
 /** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean }} OpenContractCycleMutationVariables */
-/** @typedef {{ id: string, publicado?: boolean }} TogglePublishedPecaMutationVariables */
+/** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
 
 function getErrorMessage(error) {
@@ -161,13 +162,13 @@ export function useSavePecaMutation() {
             /** @type {SaveMutationVariables} */
             { id, data }
         ) => {
-            if (id)
-                return unwrapCommandResult(await atualizarPeca(id, data));
-            return unwrapCommandResult(await criarPeca(data));
+            const result = id ? await atualizarPeca(id, data) : await criarPeca(data);
+            return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
-        onSuccess: async (_, variables) => {
+        onSuccess: async (saved, variables) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success(variables.id ? "Peça atualizada com sucesso." : "Peça criada com sucesso.");
+            for (const warning of saved?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -175,10 +176,14 @@ export function useSavePecaMutation() {
 export function useDeletePecaMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ pecaId) => unwrapCommandResult(await arquivarPeca(pecaId)),
-        onSuccess: async () => {
+        mutationFn: async (/** @type {string} */ pecaId) => {
+            const result = await arquivarPeca(pecaId);
+            return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
+        },
+        onSuccess: async (archived) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Peça excluída com sucesso.");
+            for (const warning of archived?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -189,11 +194,13 @@ export function useTogglePublishedPecaMutation() {
         mutationFn: async (/** @type {TogglePublishedPecaMutationVariables} */ peca) => {
             // quando marcar como publicado: status_da_peca vira "publicado";
             // ao desmarcar, regride para o último status oficial antes da publicação
-            return unwrapCommandResult(await alterarPublicacaoPeca(peca.id, !peca.publicado));
+            const result = await alterarPublicacaoPeca(peca.id, peca.status_da_peca !== "publicado");
+            return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
-        onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.pecas()]);
+        onSuccess: async (updated) => {
+            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos()]);
             toast.success("Status da peça atualizado.");
+            for (const warning of updated?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -299,6 +306,57 @@ export function useGeneratePieceTasksMutation() {
             await invalidate(queryClient, [nextOsKeys.tarefas(), nextOsKeys.ciclos()]);
             const createdCount = result?.created?.length || 0;
             toast.success(createdCount > 0 ? `${createdCount} tarefa(s) criada(s).` : "As tarefas da peça já estavam completas.");
+            if (result?.warning) toast.warning(result.warning);
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useRecalculatePieceStatusMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (/** @type {string} */ pieceId) => {
+            const preview = await productionStateService.preview("piece", pieceId);
+            if (preview.wouldChange && !window.confirm(`O status será alterado de ${preview.currentStatus} para ${preview.automaticStatus}. Continuar?`)) {
+                return { cancelled: true, preview };
+            }
+            return productionStateService.recalculatePiece(pieceId, { reason: "manual_piece_reconciliation" });
+        },
+        onSuccess: async (result) => {
+            if (result?.cancelled) return;
+            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
+            toast.success("Status da peça recalculado.");
+            for (const warning of result?.warnings || []) toast.warning(warning);
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useResumePieceAutomaticStatusMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (/** @type {string} */ pieceId) => productionStateService.resumeAutomaticStatus("piece", pieceId),
+        onSuccess: async (result) => {
+            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
+            toast.success("Status automático retomado.");
+            for (const warning of result?.warnings || []) toast.warning(warning);
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+export function useRecalculateCycleStatusMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (/** @type {string} */ cycleId) => {
+            const preview = await productionStateService.preview("cycle", cycleId);
+            if (preview.wouldChange && !window.confirm(`O status será alterado de ${preview.currentStatus} para ${preview.automaticStatus}. Continuar?`)) {
+                return { cancelled: true, preview };
+            }
+            return productionStateService.recalculateCycleGraph(cycleId, { reason: "manual_cycle_reconciliation" });
+        },
+        onSuccess: async (result) => {
+            if (result?.cancelled) return;
+            await invalidate(queryClient, [nextOsKeys.ciclos(), nextOsKeys.pecas(), nextOsKeys.tarefas()]);
+            toast.success("Status do ciclo recalculado.");
+            for (const warning of result?.warnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
@@ -398,7 +456,7 @@ export function usePecasPageData() {
         return {
             total: pecas.length,
             // peças marcadas como publicadas ou com status "publicado"
-            publicadas: pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length,
+            publicadas: pecas.filter((item) => item.status_da_peca === "publicado").length,
             // peças em fase de aprovação
             aprovacao: pecas.filter((item) => item.status_da_peca === "aguardando_aprovacao").length,
             producao: pecas.filter((item) => item.status_da_peca === "producao").length,
@@ -489,8 +547,8 @@ export function useDashboardPageData() {
         const clientesAtivos = clientes.filter((item) => item.status === "ativo").length;
         const contratosAtivos = contratos.filter((item) => item.status_contrato === "ativo").length;
         const ciclosRisco = ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).length;
-        const tarefasPendentes = tarefas.filter((item) => !(item.concluida || item.status === "concluida")).length;
-        const publicadas = pecas.filter((item) => item.publicado || item.status_da_peca === "publicado").length;
+        const tarefasPendentes = tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).length;
+        const publicadas = pecas.filter((item) => item.status_da_peca === "publicado").length;
         const previsto = financeiro.reduce((acc, item) => acc + Number(item.total_previsto || 0), 0);
         return {
             leads,
@@ -504,7 +562,7 @@ export function useDashboardPageData() {
         };
     }, [clientes, contratos, ciclos, tarefas, pecas, financeiro]);
     const riskCycles = useMemo(() => ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).slice(0, 5), [ciclos]);
-    const openTasks = useMemo(() => tarefas.filter((item) => !(item.concluida || item.status === "concluida")).slice(0, 6), [tarefas]);
+    const openTasks = useMemo(() => tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).slice(0, 6), [tarefas]);
     const latestPieces = useMemo(() => pecas.slice(0, 6), [pecas]);
     return {
         clientes,

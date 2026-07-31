@@ -87,7 +87,7 @@ export function getPecaDefaultValues(peca) {
         produto: peca?.produto ?? "",
         link_do_arquivo: peca?.link_do_arquivo ?? "",
         legenda_pronta: peca?.legenda_pronta ?? "",
-        publicado: Boolean(peca?.publicado ?? false),
+        publicado: normalizePecaStatus(peca?.status_da_peca) === "publicado",
         descricao: peca?.descricao ?? "",
         orcamento: peca?.orcamento ?? "",
         tarefa_id: peca?.tarefa_id ?? "",

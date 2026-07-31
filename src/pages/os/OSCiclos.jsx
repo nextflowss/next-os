@@ -1,12 +1,13 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
-import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef, syncCycleMetrics } from "@/lib/nextos";
+import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
@@ -14,8 +15,14 @@ import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog"
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
+import { useRecalculateCycleStatusMutation } from "@/hooks/next-os/useNextOS";
+import { buildCycleOperationalSummary } from "@/services/producao/production-state";
 
 const SAUDE_COLORS = {
+  saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
+  bloqueado: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+  atrasado: "bg-red-500/10 text-red-400 border-red-500/20",
+  concluido: "bg-green-500/10 text-green-400 border-green-500/20",
   otimo: "bg-green-500/10 text-green-400 border-green-500/20",
   bom: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
   atencao: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
@@ -29,6 +36,7 @@ const STATUS_COLORS = {
   aprovacao: "bg-next-purple/10 text-next-purple border-next-purple/20",
   concluido: "bg-green-500/10 text-green-400 border-green-500/20",
   atrasado: "bg-red-500/10 text-red-400 border-red-500/20",
+  cancelado: "bg-red-500/10 text-red-400 border-red-500/20",
 };
 
 const STATUS_LABELS = {
@@ -38,9 +46,8 @@ const STATUS_LABELS = {
   aprovacao: "Aprovação",
   concluido: "Concluído",
   atrasado: "Atrasado",
+  cancelado: "Cancelado",
 };
-
-const today = new Date().toISOString().slice(0, 10);
 
 export default function OSCiclos() {
   const queryClient = useQueryClient();
@@ -49,6 +56,8 @@ export default function OSCiclos() {
   const [contratos, setContratos] = useState([]);
   const [catalogo, setCatalogo] = useState([]);
   const [financeiro, setFinanceiro] = useState([]);
+  const [tarefas, setTarefas] = useState([]);
+  const [pecas, setPecas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
@@ -60,22 +69,27 @@ export default function OSCiclos() {
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [saudeFilter, setSaudeFilter] = useState("todos");
+  const recalculateCycleStatus = useRecalculateCycleStatusMutation();
 
   const load = async () => {
     setLoading(true);
     try {
-      const [ciclosData, clientesData, contratosData, catalogoData, financeiroData] = await Promise.all([
+      const [ciclosData, clientesData, contratosData, catalogoData, financeiroData, tarefasData, pecasData] = await Promise.all([
         base44.entities.CicloMensal.list("-created_date", 500),
         base44.entities.Cliente.list("-created_date", 500),
         base44.entities.Contrato.list("-created_date", 500),
         base44.entities.Catalogo.list("-created_date", 500),
         base44.entities.Financeiro.list("-created_date", 500),
+        base44.entities.Tarefa.list("ordem", 500),
+        base44.entities.PecaConteudo.list("ordem_da_peca", 500),
       ]);
       setCiclos(ciclosData);
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setContratos(contratosData.filter((item) => item.arquivado !== true));
       setCatalogo(catalogoData.filter((item) => item.arquivado !== true));
       setFinanceiro(financeiroData.filter((item) => item.arquivado !== true));
+      setTarefas(tarefasData.filter((item) => item.arquivado !== true));
+      setPecas(pecasData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
@@ -89,12 +103,13 @@ export default function OSCiclos() {
   const getFinanceiro = (cycleId) => financeiro.find((item) => item.ciclo_mensal_id === cycleId);
 
   const activeCycles = useMemo(() => ciclos.filter((item) => item.arquivado !== true), [ciclos]);
+  const getSummary = useCallback((cycle) => buildCycleOperationalSummary(cycle, tarefas, pecas), [tarefas, pecas]);
   const stats = useMemo(() => ({
     ativos: activeCycles.filter((item) => item.status_do_ciclo !== "concluido").length,
-    risco: activeCycles.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo)).length,
-    atrasados: activeCycles.filter((item) => item.status_do_ciclo !== "concluido" && item.prazo_do_mes && item.prazo_do_mes < today).length,
+    risco: activeCycles.filter((item) => ["atencao", "atrasado", "bloqueado"].includes(getSummary(item).health)).length,
+    atrasados: activeCycles.filter((item) => getSummary(item).health === "atrasado").length,
     concluidos: activeCycles.filter((item) => item.status_do_ciclo === "concluido").length,
-  }), [activeCycles]);
+  }), [activeCycles, getSummary]);
 
   const filtered = useMemo(() => ciclos.filter((c) => {
     const matchArchive = cycleView === "archived" ? c.arquivado === true : c.arquivado !== true;
@@ -102,9 +117,9 @@ export default function OSCiclos() {
     const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(search.toLowerCase()) || cliente?.nome?.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
     const matchStatus = statusFilter === "todos" || c.status_do_ciclo === statusFilter;
-    const matchSaude = saudeFilter === "todos" || c.saude_do_ciclo === saudeFilter;
+    const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
     return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude;
-  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, clientes]);
+  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, clientes, getSummary]);
 
   const handleLifecycleSuccess = async (result) => {
     await load();
@@ -115,8 +130,10 @@ export default function OSCiclos() {
   const handleSync = async (cycleId) => {
     setSyncingId(cycleId);
     try {
-      await syncCycleMetrics(cycleId);
+      await recalculateCycleStatus.mutateAsync(cycleId);
       await load();
+    } catch {
+      // O hook jÃ¡ apresenta a mensagem segura ao usuÃ¡rio.
     } finally {
       setSyncingId("");
     }
@@ -188,10 +205,10 @@ export default function OSCiclos() {
         </select>
         <select value={saudeFilter} onChange={(e) => setSaudeFilter(e.target.value)} className={selectClass}>
           <option value="todos">Toda saúde</option>
-          <option value="otimo">Ótimo</option>
-          <option value="bom">Bom</option>
+          <option value="saudavel">Saudável</option>
           <option value="atencao">Atenção</option>
-          <option value="critico">Crítico</option>
+          <option value="bloqueado">Bloqueado</option>
+          <option value="concluido">Concluído</option>
         </select>
         <div className="flex rounded-xl border border-border bg-card p-1" aria-label="VisualizaÃ§Ã£o dos ciclos">
           <button
@@ -226,8 +243,9 @@ export default function OSCiclos() {
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
             const financeiroItem = getFinanceiro(ciclo.id);
-            const isAtrasado = ciclo.status_do_ciclo !== "concluido" && ciclo.prazo_do_mes && ciclo.prazo_do_mes < today;
-            const semTarefas = (ciclo.total_tarefas || 0) === 0;
+            const summary = getSummary(ciclo);
+            const isAtrasado = summary.health === "atrasado";
+            const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
             return (
               <div
@@ -252,7 +270,7 @@ export default function OSCiclos() {
                     </div>
                   </div>
                   <div className="text-right flex flex-col items-end gap-2">
-                    <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[ciclo.saude_do_ciclo] || "border-border text-muted-foreground"}`}>{ciclo.saude_do_ciclo}</span>
+                    <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{summary.health}</span>
                   </div>
                 </div>
 
@@ -263,6 +281,14 @@ export default function OSCiclos() {
                     Sem tarefas criadas. <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="underline hover:no-underline">Editar ciclo</button>
                   </div>
                 )}
+                {ciclo.status_override_ativo ? (
+                  <div className="mt-3 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs text-orange-300">
+                    Override manual ativo
+                    {ciclo.status_automatico_calculado && ciclo.status_automatico_calculado !== ciclo.status_do_ciclo
+                      ? ` · Sugestão automática: ${ciclo.status_automatico_calculado.replaceAll("_", " ")}`
+                      : ""}
+                  </div>
+                ) : null}
 
                 <div className="mt-3">
                   <DriveFolderLink
@@ -287,7 +313,7 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Info grid */}
-                <div className="mt-4 grid grid-cols-3 gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Info
                     label="Status"
                     value={STATUS_LABELS[ciclo.status_do_ciclo] || ciclo.status_do_ciclo?.replaceAll("_", " ")}
@@ -295,8 +321,13 @@ export default function OSCiclos() {
                   />
                   <Info
                     label="Tarefas"
-                    value={`${ciclo.tarefas_concluidas || 0}/${ciclo.total_tarefas || 0}`}
+                    value={`${summary.tasks.completed}/${summary.tasks.total}`}
                     icon={<CheckSquare className="h-4 w-4 text-next-cyan" />}
+                  />
+                  <Info
+                    label="Peças"
+                    value={`${summary.pieces.completed}/${summary.pieces.total}`}
+                    icon={<Layers className="h-4 w-4 text-next-purple" />}
                   />
                   <Info
                     label="Financeiro"
@@ -304,6 +335,7 @@ export default function OSCiclos() {
                     highlight={!financeiroItem}
                   />
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
 
                 {/* Footer */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -439,7 +471,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
     try {
       let cycleForDrive;
       if (modal.mode === "edit") {
-        cycleForDrive = unwrapCommandResult(await atualizarCiclo(form.id, {
+        const commandResult = await atualizarCiclo(form.id, {
           nome_ciclo: form.nome_ciclo,
           cliente_id: form.cliente_id,
           contrato_id: form.contrato_id,
@@ -447,12 +479,12 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           mes_referencia: form.mes_referencia,
           prazo_do_mes: form.prazo_do_mes,
           status_do_ciclo: form.status_do_ciclo,
-          saude_do_ciclo: form.saude_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
           descricao: form.descricao,
           orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
-        }));
-        await syncCycleMetrics(form.id);
+        });
+        cycleForDrive = unwrapCommandResult(commandResult);
+        for (const warning of commandResult.meta?.warnings || []) toast.warning(warning);
       } else {
         const result = await createCycleFlowFromContract({
           contractId: form.contractId,
@@ -538,14 +570,6 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
               <Field label="Status">
                 <select value={form.status_do_ciclo || "planejamento"} onChange={(event) => setForm((current) => ({ ...current, status_do_ciclo: event.target.value }))} className={inputClass}>
                   {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </Field>
-              <Field label="Saúde">
-                <select value={form.saude_do_ciclo || "bom"} onChange={(event) => setForm((current) => ({ ...current, saude_do_ciclo: event.target.value }))} className={inputClass}>
-                  <option value="otimo">Ótimo</option>
-                  <option value="bom">Bom</option>
-                  <option value="atencao">Atenção</option>
-                  <option value="critico">Crítico</option>
                 </select>
               </Field>
             </div>

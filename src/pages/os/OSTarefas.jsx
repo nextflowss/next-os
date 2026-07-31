@@ -1,22 +1,24 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
-import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
-import { syncCycleMetrics } from "@/lib/nextos";
+import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { resolveDriveFolderForTask } from "@/services/drive/driveFolders";
+import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
   em_andamento: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
+  bloqueada: "bg-orange-500/10 text-orange-400 border-orange-500/20",
   revisao: "bg-next-purple/10 text-next-purple border-next-purple/20",
   concluida: "bg-green-500/10 text-green-400 border-green-500/20",
   cancelada: "bg-red-500/10 text-red-400 border-red-500/20",
@@ -84,7 +86,7 @@ export default function OSTarefas() {
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, tarefa.responsavel].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
     const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
     const matchStatus = statusFilter === "todos"
-      || (statusFilter === "concluidas" ? tarefa.concluida : statusFilter === "pendentes" ? !tarefa.concluida : tarefa.status === statusFilter);
+      || (statusFilter === "concluidas" ? isTaskComplete(tarefa) : statusFilter === "pendentes" ? !["concluida", "cancelada"].includes(tarefa.status) : getEffectiveTaskStatus(tarefa, tarefas) === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || tarefa.responsavel === responsavelFilter;
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
     return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
@@ -92,18 +94,27 @@ export default function OSTarefas() {
 
   const stats = useMemo(() => ({
     total: tarefas.length,
-    concluidas: tarefas.filter((item) => item.concluida || item.status === "concluida").length,
-    atrasadas: tarefas.filter((item) => !item.concluida && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length,
-    pendentes: tarefas.filter((item) => !item.concluida && item.status !== "concluida" && item.status !== "cancelada").length,
+    concluidas: tarefas.filter(isTaskComplete).length,
+    atrasadas: tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length,
+    pendentes: tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).length,
   }), [tarefas]);
 
   const toggleConcluida = async (tarefa) => {
-    const result = tarefa.concluida
-      ? await reabrirTarefa(tarefa.id)
-      : await concluirTarefa(tarefa.id);
-    unwrapCommandResult(result);
-    if (tarefa.ciclo_mensal_id) await syncCycleMetrics(tarefa.ciclo_mensal_id);
-    await load();
+    const blockers = getTaskBlockers(tarefa, tarefas);
+    if (!isTaskComplete(tarefa) && blockers.length > 0) {
+      toast.error(`Conclua primeiro ${blockers.length} dependÃªncia(s) bloqueante(s).`);
+      return;
+    }
+    try {
+      const result = isTaskComplete(tarefa)
+        ? await reabrirTarefa(tarefa.id)
+        : await concluirTarefa(tarefa.id);
+      unwrapCommandResult(result);
+      for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      await load();
+    } catch (error) {
+      toast.error(error?.message || "NÃ£o foi possÃ­vel alterar a tarefa.");
+    }
   };
 
   return (
@@ -138,7 +149,7 @@ export default function OSTarefas() {
           <option value="todos">Todos os status</option>
           <option value="pendentes">Pendentes</option>
           <option value="concluidas">Concluídas</option>
-          {['pendente', 'em_andamento', 'revisao', 'aprovacao', 'publicacao', 'concluida', 'cancelada'].map((status) => <option key={status} value={status}>{TASK_STATUS_LABELS[status] || status.replaceAll('_', ' ')}</option>)}
+          {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
         <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os responsáveis</option>
@@ -171,7 +182,10 @@ export default function OSTarefas() {
             const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id);
             const peca = getPeca(tarefa.peca_conteudo_id);
             const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
-            const atrasada = !tarefa.concluida && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
+            const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
+            const blockers = getTaskBlockers(tarefa, tarefas);
+            const completed = isTaskComplete(tarefa);
+            const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
             return (
               <div
                 key={tarefa.id}
@@ -185,16 +199,18 @@ export default function OSTarefas() {
                       event.stopPropagation();
                       toggleConcluida(tarefa);
                     }}
-                    className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors"
+                    disabled={!completed && blockers.length > 0}
+                    aria-label={completed ? "Reabrir tarefa" : blockers.length > 0 ? "ConclusÃ£o bloqueada por dependÃªncias" : "Concluir tarefa"}
+                    className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:text-orange-400/60"
                   >
-                    {tarefa.concluida ? <CheckSquare className="w-5 h-5 text-green-400" /> : <Square className="w-5 h-5" />}
+                    {completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 ? <AlertTriangle className="w-5 h-5" /> : <Square className="w-5 h-5" />}
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <p className={`text-sm font-medium ${tarefa.concluida ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                      <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-xs font-bold uppercase ${PRIO_C[tarefa.prioridade] || "text-white/40"}`}>{tarefa.prioridade || "normal"}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[tarefa.status] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[tarefa.status || "pendente"] || (tarefa.status || "pendente").replaceAll("_", " ")}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
@@ -208,6 +224,7 @@ export default function OSTarefas() {
                         <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-orange-400">⚠ Sem responsável</span>
                       )}
                       {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {tarefa.prazo}{atrasada && " ⚠"}</span>}
+                      {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
                     </div>
                     {(tarefa.checklist || tarefa.link_arquivo) && (
                       <div className="mt-2 space-y-1">
@@ -303,30 +320,38 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
 
   const handleSave = async () => {
     setSaving(true);
-    const payload = {
-      ...form,
-      ordem: Number(form.ordem || 0),
-      concluida: form.status === "concluida" ? true : !!form.concluida,
-      // ensure dependencias is an array of strings
-      dependencias: Array.isArray(form.dependencias) ? form.dependencias : [],
-      orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
-    };
-    if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
-    if (form.id) unwrapCommandResult(await atualizarTarefa(form.id, payload));
-    else unwrapCommandResult(await criarTarefa(payload));
-    if (payload.ciclo_mensal_id) await syncCycleMetrics(payload.ciclo_mensal_id);
-    setSaving(false);
-    onSave();
-    onClose();
+    try {
+      const payload = {
+        ...form,
+        ordem: Number(form.ordem || 0),
+        concluida: form.status === "concluida",
+        dependencias: Array.isArray(form.dependencias) ? form.dependencias : [],
+        orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
+      };
+      if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
+      const result = form.id ? await atualizarTarefa(form.id, payload) : await criarTarefa(payload);
+      unwrapCommandResult(result);
+      for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      await onSave();
+      onClose();
+    } catch (error) {
+      toast.error(error?.message || "NÃ£o foi possÃ­vel salvar a tarefa.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async () => {
     if (!form.id || !window.confirm("Arquivar esta tarefa?")) return;
-    const cycleId = form.ciclo_mensal_id;
-    unwrapCommandResult(await arquivarTarefa(form.id));
-    if (cycleId) await syncCycleMetrics(cycleId);
-    onSave();
-    onClose();
+    try {
+      const result = await arquivarTarefa(form.id);
+      unwrapCommandResult(result);
+      for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      await onSave();
+      onClose();
+    } catch (error) {
+      toast.error(error?.message || "NÃ£o foi possÃ­vel arquivar a tarefa.");
+    }
   };
 
   return (
@@ -400,7 +425,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           </Field>
           <Field label="Status">
             <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={inputClass}>
-              {["pendente", "em_andamento", "revisao", "aprovacao", "publicacao", "concluida", "cancelada"].map((status) => <option key={status} value={status}>{TASK_STATUS_LABELS[status] || status.replaceAll('_', ' ')}</option>)}
+              {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
         </div>
@@ -422,7 +447,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
               const selected = Array.from(event.target.selectedOptions).map((o) => o.value);
               setForm((current) => ({ ...current, dependencias: selected }));
             }} className={inputClass + " h-32"}>
-              {tarefas && tarefas.filter((t) => !t.id || t.id !== form.id).map((t) => (
+              {tarefas && tarefas.filter((t) => (!form.id || t.id !== form.id) && (!form.ciclo_mensal_id || t.ciclo_mensal_id === form.ciclo_mensal_id)).map((t) => (
                 <option key={t.id} value={t.id}>{t.titulo}</option>
               ))}
             </select>

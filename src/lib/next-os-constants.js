@@ -41,9 +41,8 @@ export const CLIENT_ORIGIN_OPTIONS = [
 export const TASK_STATUS_OPTIONS = [
   { value: "pendente", label: "Pendente" },
   { value: "em_andamento", label: "Em andamento" },
+  { value: "bloqueada", label: "Bloqueada" },
   { value: "revisao", label: "Revisão" },
-  { value: "aprovacao", label: "Aprovação" },
-  { value: "publicacao", label: "Publicação" },
   { value: "concluida", label: "Concluída" },
   { value: "cancelada", label: "Cancelada" },
 ];
@@ -51,9 +50,8 @@ export const TASK_STATUS_OPTIONS = [
 export const TASK_STATUS_LABELS = {
   pendente: "Pendente",
   em_andamento: "Em andamento",
+  bloqueada: "Bloqueada",
   revisao: "Revisão",
-  aprovacao: "Aprovação",
-  publicacao: "Publicação",
   concluida: "Concluída",
   cancelada: "Cancelada",
 };

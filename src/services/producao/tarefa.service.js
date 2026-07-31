@@ -15,7 +15,21 @@ async function executeTarefaWrite(operation, write) {
 export const tarefaService = {
   getById(id) { return executeTarefaWrite("get", () => base44.entities.Tarefa.get(id)); },
   listByCycle(cicloId) {
-    return base44.entities.Tarefa.filter({ ciclo_mensal_id: cicloId }, "ordem", 500);
+    return executeTarefaWrite("list", async () => {
+      const records = await base44.entities.Tarefa.filter({ ciclo_mensal_id: cicloId }, "ordem", 500);
+      if (records.length >= 500) {
+        throw createBase44ServiceError(new Error("O conjunto de tarefas atingiu o limite seguro de leitura."), {
+          entity: "Tarefa",
+          operation: "list",
+        });
+      }
+      return records;
+    });
+  },
+  async getMany(ids = []) {
+    const records = [];
+    for (const id of [...new Set(ids)].slice(0, 50)) records.push(await this.getById(id));
+    return records;
   },
   create(payload) {
     return executeTarefaWrite("create", () => base44.entities.Tarefa.create(payload));

@@ -11,7 +11,7 @@
     "typecheck": "tsc -p ./jsconfig.json",
     "test": "npm run test:frontend",
     "test:frontend": "vitest run",
-    "test:functions": "deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts tests/base44-functions/transcribeAudio.test.ts tests/base44-functions/createClientDriveFolder.test.ts tests/base44-functions/saveRoteiroPdfToDrive.test.ts tests/base44-functions/cycleCascade.test.ts",
+    "test:functions": "deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts tests/base44-functions/transcribeAudio.test.ts tests/base44-functions/createClientDriveFolder.test.ts tests/base44-functions/saveRoteiroPdfToDrive.test.ts tests/base44-functions/cycleCascade.test.ts tests/base44-functions/syncProductionState.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

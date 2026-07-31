@@ -127,13 +127,13 @@ async function executeTrabalhoAction(action) {
 async function executeCicloAction(action) {
   switch (action.operation) {
     case "create": {
-      const result = await criarCiclo(action.data);
+      const result = await criarCiclo(action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "create", entity: action.entity, id: data.id, data };
     }
     case "update": {
       if (!action.id) throw new Error("ID obrigatório para atualização.");
-      const result = await atualizarCiclo(action.id, action.data);
+      const result = await atualizarCiclo(action.id, action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "update", entity: action.entity, id: action.id, data };
     }
@@ -151,13 +151,13 @@ async function executeCicloAction(action) {
 async function executeTarefaAction(action) {
   switch (action.operation) {
     case "create": {
-      const result = await criarTarefa(action.data);
+      const result = await criarTarefa(action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "create", entity: action.entity, id: data.id, data };
     }
     case "update": {
       if (!action.id) throw new Error("ID obrigatório para atualização.");
-      const result = await atualizarTarefa(action.id, action.data);
+      const result = await atualizarTarefa(action.id, action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "update", entity: action.entity, id: action.id, data };
     }
@@ -175,13 +175,13 @@ async function executeTarefaAction(action) {
 async function executePecaAction(action) {
   switch (action.operation) {
     case "create": {
-      const result = await criarPeca(action.data);
+      const result = await criarPeca(action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "create", entity: action.entity, id: data.id, data };
     }
     case "update": {
       if (!action.id) throw new Error("ID obrigatório para atualização.");
-      const result = await atualizarPeca(action.id, action.data);
+      const result = await atualizarPeca(action.id, action.data, { origem: "central_ia" });
       const data = unwrapCommandResult(result);
       return { success: true, operation: "update", entity: action.entity, id: action.id, data };
     }

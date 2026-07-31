@@ -65,6 +65,7 @@
       "enum": [
         "pendente",
         "em_andamento",
+        "bloqueada",
         "revisao",
         "concluida",
         "cancelada"
@@ -96,6 +97,18 @@
       "type": "string",
       "format": "date",
       "title": "Data de Conclus\u00e3o Real"
+    },
+    "data_inicio": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Iniciada em"
+    },
+    "dependencias": {
+      "type": "array",
+      "title": "Tarefas bloqueantes",
+      "items": { "type": "string" },
+      "maxItems": 50,
+      "default": []
     },
     "comentario_ia": {
       "type": "string",

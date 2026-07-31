@@ -74,6 +74,36 @@
       ],
       "default": "briefing"
     },
+    "status_source": {
+      "type": "string",
+      "title": "Origem do status",
+      "enum": ["automatico", "manual"],
+      "default": "automatico"
+    },
+    "status_override_ativo": {
+      "type": "boolean",
+      "title": "Override manual ativo",
+      "default": false
+    },
+    "status_override_por": { "type": "string", "title": "Override definido por" },
+    "status_override_em": { "type": "string", "format": "date-time", "title": "Override definido em" },
+    "status_automatico_calculado": {
+      "type": "string",
+      "title": "Status automÃ¡tico calculado",
+      "enum": [
+        "briefing",
+        "roteiro",
+        "producao",
+        "revisao_interna",
+        "aguardando_aprovacao",
+        "aprovado",
+        "publicado",
+        "cancelado"
+      ]
+    },
+    "status_recalculado_em": { "type": "string", "format": "date-time", "title": "Status recalculado em" },
+    "status_recalculo_motivo": { "type": "string", "title": "Motivo do recÃ¡lculo" },
+    "status_recalculo_hash": { "type": "string", "title": "Hash idempotente do recÃ¡lculo" },
     "tema_titulo": {
       "type": "string",
       "title": "Tema / T\u00edtulo"

@@ -1,26 +1,75 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { cicloService } from "@/services/ciclos/ciclo.service";
 import { cycleCascadeService } from "@/services/ciclos/cycle-cascade.service";
 import { commandFailure, commandSuccess } from "@/services/core/command-result";
+import { ServiceError } from "@/services/core/service-error";
+import { attachProductionRecalculation } from "@/services/producao/production-state.service";
+
+const CYCLE_STATUSES = new Set(["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado", "cancelado"]);
 
 function executeCicloCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
   return executeAuditedEntityCommand({ command, entity: "CicloMensal", operation, recordId: id || "", auditContext }, execute, audit);
 }
 
-export function criarCiclo(payload, auditOptions = {}) {
-  return executeCicloCommand("CriarCiclo", "create", "", auditOptions, () => cicloService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "create", before: null, after: await cicloService.getById(created.id), command: context.command, context: context.auditContext }));
+function cycleError(code, message) {
+  return new ServiceError({ code, message, entity: "CicloMensal", operation: "update", cause: undefined });
 }
 
-export function atualizarCiclo(id, payload, auditOptions = {}) {
+async function normalizeCyclePatch(before, payload, auditOptions = {}, creating = false) {
+  const patch = { ...payload };
+  const currentStatus = before?.status_do_ciclo || "planejamento";
+  const nextStatus = patch.status_do_ciclo ?? currentStatus;
+  if (nextStatus === "atrasado" && currentStatus !== "atrasado") {
+    throw cycleError("CYCLE_HEALTH_IS_NOT_STATUS", "Atraso e saude derivada do ciclo e nao pode ser definido como status.");
+  }
+  if (!CYCLE_STATUSES.has(nextStatus)) throw cycleError("INVALID_CYCLE_STATUS", "Status de ciclo invÃ¡lido.");
+  if (auditOptions.origem === "central_ia" && nextStatus === "cancelado" && currentStatus !== "cancelado") {
+    throw cycleError("HUMAN_CONFIRMATION_REQUIRED", "O cancelamento do ciclo exige confirmaÃ§Ã£o humana explÃ­cita.");
+  }
+  patch.status_do_ciclo = nextStatus;
+  if (nextStatus !== currentStatus && (!creating || nextStatus !== "planejamento")) {
+    patch.status_source = "manual";
+    patch.status_override_ativo = true;
+    patch.status_override_por = await getAvailableUserIdentifier();
+    patch.status_override_em = new Date().toISOString();
+  } else if (creating) {
+    patch.status_source = "automatico";
+    patch.status_override_ativo = false;
+  }
+  return patch;
+}
+
+export async function criarCiclo(payload, auditOptions = {}) {
+  const normalized = await normalizeCyclePatch({}, payload, auditOptions, true);
+  const result = await executeCicloCommand("CriarCiclo", "create", "", auditOptions, () => cicloService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "create", before: null, after: await cicloService.getById(created.id), command: context.command, context: context.auditContext }));
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { cycleId: result?.data?.id, reason: "cycle_created" });
+}
+
+export async function atualizarCiclo(id, payload, auditOptions = {}) {
   let before;
-  return executeCicloCommand("AtualizarCiclo", "update", id, auditOptions, async () => { before = await cicloService.getById(id); return cicloService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after: cicloService.getById(id), command: context.command, context: context.auditContext }));
+  const result = await executeCicloCommand("AtualizarCiclo", "update", id, auditOptions, async () => {
+    before = await cicloService.getById(id);
+    return cicloService.update(id, await normalizeCyclePatch(before, payload, auditOptions));
+  }, async (_, context) => {
+    const after = await cicloService.getById(id);
+    const auditCommand = before?.status_override_ativo !== true && after?.status_override_ativo === true
+      ? "production_status_override_enabled"
+      : context.command;
+    return auditoriaService.appendEntityEvent({ entity: "CicloMensal", action: "update", before, after, command: auditCommand, context: context.auditContext });
+  });
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { cycleId: id, reason: "cycle_updated" });
 }
 
-async function executeCycleCascadeCommand(command, operation, id, execute) {
+async function executeCycleCascadeCommand(command, operation, id, execute, recalculateAfter = false) {
   try {
-    return commandSuccess(await execute());
+    const result = commandSuccess(await execute());
+    return recalculateAfter
+      ? attachProductionRecalculation(result, { cycleGraphId: id, reason: "cycle_restored" })
+      : result;
   } catch (error) {
     return commandFailure(error, { command, entity: "CicloMensal", operation, recordId: id });
   }
@@ -35,7 +84,7 @@ export function archiveCycleCascade(id, motivo = "") {
 }
 
 export function restoreCycleCascade(id) {
-  return executeCycleCascadeCommand("RestoreCycleCascade", "restore", id, () => cycleCascadeService.restore(id));
+  return executeCycleCascadeCommand("RestoreCycleCascade", "restore", id, () => cycleCascadeService.restore(id), true);
 }
 
 export function purgeCycleCascade(id, confirmation) {

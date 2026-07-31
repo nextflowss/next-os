@@ -11,6 +11,7 @@ vi.mock("@/services/ciclos/cycle-cascade.service", () => ({ cycleCascadeService:
 vi.mock("@/services/ciclos/ciclo.service", () => ({ cicloService: {} }));
 vi.mock("@/commands/core/audited-entity-command", () => ({ executeAuditedEntityCommand: vi.fn() }));
 vi.mock("@/services/auditoria/auditoria.service", () => ({ auditoriaService: {}, createAuditContext: vi.fn() }));
+vi.mock("@/services/producao/production-state.service", () => ({ attachProductionRecalculation: vi.fn(async (result) => result) }));
 
 import { archiveCycleCascade, previewCycleCascade, purgeCycleCascade, restoreCycleCascade } from "./ciclo.commands";
 
