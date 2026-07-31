@@ -8,15 +8,20 @@ vi.mock("@/commands/core/audited-entity-command", () => ({
 vi.mock("@/services/auditoria/auditoria.service", () => ({
   auditoriaService: { appendEntityEvent: vi.fn() },
   createAuditContext: () => ({ correlationId: "test" }),
+  getAvailableUserEmail: vi.fn().mockResolvedValue("owner@next.test"),
   getAvailableUserIdentifier: vi.fn(),
 }));
 vi.mock("@/services/producao/tarefa.service", () => ({
   tarefaService: {
     listByCycle: mocks.listByCycle,
+    getMany: vi.fn().mockResolvedValue([]),
     create: mocks.create,
     getById: mocks.getById,
     update: vi.fn(),
   },
+}));
+vi.mock("@/services/producao/production-state.service", () => ({
+  attachProductionRecalculation: vi.fn(async (result) => result),
 }));
 
 import { gerarTarefasDaPeca } from "./tarefa.commands";

@@ -1,0 +1,84 @@
+const CLOSED_TASK_STATUSES = new Set(["concluida", "cancelada"]);
+const CLOSED_PIECE_STATUSES = new Set(["publicado", "cancelado"]);
+
+export function isTaskComplete(task) {
+  return task?.status === "concluida";
+}
+
+export function isTaskOperationallyOpen(task) {
+  return task?.arquivado !== true && !CLOSED_TASK_STATUSES.has(task?.status);
+}
+
+export function isPiecePublished(piece) {
+  return piece?.status_da_peca === "publicado";
+}
+
+export function getTaskDependencyIds(task) {
+  return [...new Set(Array.isArray(task?.dependencias) ? task.dependencias.filter(Boolean) : [])];
+}
+
+export function getTaskBlockers(task, tasks = []) {
+  const tasksById = new Map(tasks.map((item) => [item.id, item]));
+  return getTaskDependencyIds(task).map((id) => tasksById.get(id) || { id, missing: true }).filter((dependency) => (
+    dependency.missing || dependency.arquivado === true || dependency.status !== "concluida"
+  ));
+}
+
+export function getEffectiveTaskStatus(task, tasks = []) {
+  if (task?.arquivado === true) return "arquivada";
+  if (!CLOSED_TASK_STATUSES.has(task?.status) && getTaskBlockers(task, tasks).length > 0) return "bloqueada";
+  return task?.status || "pendente";
+}
+
+function parseDate(value) {
+  if (!value) return null;
+  const parsed = new Date(`${value}T23:59:59`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function deriveCycleOperationalHealth({ cycle, tasks = [], pieces = [], now = new Date(), attentionDays = 3 }) {
+  if (cycle?.arquivado === true) return "arquivado";
+  if (cycle?.status_do_ciclo === "concluido") return "concluido";
+
+  const activeTasks = tasks.filter((task) => task.arquivado !== true && task.ciclo_mensal_id === cycle?.id);
+  if (activeTasks.some((task) => getEffectiveTaskStatus(task, activeTasks) === "bloqueada" || task.status === "bloqueada")) {
+    return "bloqueado";
+  }
+
+  const openTasks = activeTasks.filter(isTaskOperationallyOpen);
+  if (openTasks.some((task) => {
+    const due = parseDate(task.prazo);
+    return due && due < now;
+  })) return "atrasado";
+
+  const attentionLimit = new Date(now);
+  attentionLimit.setDate(attentionLimit.getDate() + attentionDays);
+  const hasNearTask = openTasks.some((task) => {
+    const due = parseDate(task.prazo);
+    return due && due >= now && due <= attentionLimit;
+  });
+  const hasNearPiece = pieces.some((piece) => {
+    if (piece.arquivado === true || CLOSED_PIECE_STATUSES.has(piece.status_da_peca)) return false;
+    const due = parseDate(piece.prazo);
+    return due && due >= now && due <= attentionLimit;
+  });
+  return hasNearTask || hasNearPiece ? "atencao" : "saudavel";
+}
+
+export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now = new Date()) {
+  const cycleTasks = tasks.filter((task) => task.arquivado !== true && task.ciclo_mensal_id === cycle?.id);
+  const cyclePieces = pieces.filter((piece) => piece.arquivado !== true && piece.ciclo_mensal_id === cycle?.id);
+  const overdue = cycleTasks.filter((task) => {
+    const due = parseDate(task.prazo);
+    return isTaskOperationallyOpen(task) && due && due < now;
+  });
+  const blocked = cycleTasks.filter((task) => getEffectiveTaskStatus(task, cycleTasks) === "bloqueada");
+
+  return {
+    tasks: { completed: cycleTasks.filter(isTaskComplete).length, total: cycleTasks.length },
+    pieces: { completed: cyclePieces.filter((piece) => CLOSED_PIECE_STATUSES.has(piece.status_da_peca)).length, total: cyclePieces.length },
+    overdue: overdue.length,
+    blocked: blocked.length,
+    health: deriveCycleOperationalHealth({ cycle, tasks: cycleTasks, pieces: cyclePieces, now }),
+  };
+}

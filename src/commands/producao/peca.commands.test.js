@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ piece: null }));
+vi.mock("@/services/auditoria/auditoria.service", () => ({
+  auditoriaService: { appendEntityEvent: vi.fn(async () => ({ id: "event-1" })) },
+  createAuditContext: (options = {}) => ({ origem: options.origem || "usuario", correlationId: "correlation-1", causationId: "" }),
+  getAvailableUserIdentifier: vi.fn(async () => "user-1"),
+}));
+vi.mock("@/services/producao/peca.service", () => ({
+  pecaService: {
+    getById: vi.fn(async () => state.piece),
+    update: vi.fn(async (_id, patch) => { state.piece = { ...state.piece, ...patch }; return state.piece; }),
+    create: vi.fn(),
+  },
+}));
+vi.mock("@/services/producao/production-state.service", () => ({
+  attachProductionRecalculation: vi.fn(async (result) => result),
+}));
+
+import { atualizarPeca, confirmarAprovacaoPeca } from "./peca.commands";
+
+describe("status manual da peÃ§a", () => {
+  beforeEach(() => {
+    state.piece = { id: "piece-1", status_da_peca: "briefing", publicado: false };
+  });
+
+  it("ativa override somente em mudanÃ§a manual explÃ­cita", async () => {
+    const result = await atualizarPeca("piece-1", { status_da_peca: "producao" });
+    expect(result.success).toBe(true);
+    expect(state.piece).toMatchObject({ status_da_peca: "producao", status_source: "manual", status_override_ativo: true, publicado: false });
+  });
+
+  it("aprovaÃ§Ã£o humana Ã© gate, nÃ£o override acidental", async () => {
+    const result = await confirmarAprovacaoPeca("piece-1");
+    expect(result.success).toBe(true);
+    expect(state.piece).toMatchObject({ status_da_peca: "aprovado", status_source: "manual", status_override_ativo: false });
+  });
+
+  it("Central IA nÃ£o confirma aprovaÃ§Ã£o", async () => {
+    const result = await atualizarPeca("piece-1", { status_da_peca: "aprovado" }, { origem: "central_ia" });
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe("HUMAN_CONFIRMATION_REQUIRED");
+    expect(state.piece.status_da_peca).toBe("briefing");
+  });
+});

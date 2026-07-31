@@ -6,7 +6,7 @@ import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
-import { usePecasPageData, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
+import { usePecasPageData, useRecalculatePieceStatusMutation, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
@@ -28,6 +28,8 @@ export default function OSPecas() {
     getClienteById, getCicloById, getConversaById, getConversaByPecaId,
   } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
+  const recalculateStatus = useRecalculatePieceStatusMutation();
+  const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   // load tasks to allow linking pieces to tasks
   const tarefasQuery = useTarefas();
@@ -145,6 +147,8 @@ export default function OSPecas() {
                   const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
                   const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
+                  const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
+                  const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                   return (
                     <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
                       <div className="flex items-start justify-between gap-2">
@@ -168,19 +172,51 @@ export default function OSPecas() {
                         <span>{peca.canal || "—"}</span>
                         {peca.responsavel ? <span>{peca.responsavel}</span> : null}
                       </div>
+                      <div className="mt-2 text-[11px]">
+                        {peca.status_override_ativo ? (
+                          <div className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2 py-1.5 text-orange-300">
+                            Override manual ativo
+                            {peca.status_automatico_calculado && peca.status_automatico_calculado !== peca.status_da_peca
+                              ? ` · Sugestão: ${peca.status_automatico_calculado.replaceAll("_", " ")}`
+                              : ""}
+                          </div>
+                        ) : peca.status_source === "automatico" ? (
+                          <span className="text-next-cyan">Atualizado automaticamente</span>
+                        ) : null}
+                      </div>
                       <div className="mt-3 flex items-center justify-between gap-2">
                         {/* Botão de publicação aparece apenas para peças a partir do status Revisão */}
                         {(["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) && (
                           <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling}
                             className={`rounded-lg border px-2 py-1 text-xs ${
-                              peca.publicado
+                              peca.status_da_peca === "publicado"
                                 ? "border-green-500/20 bg-green-500/10 text-green-400"
                                 : "border-border text-foreground hover:border-foreground/30"
                             }`}>
-                            {isToggling ? "Atualizando..." : peca.publicado ? "Publicado" : "Marcar publicado"}
+                            {isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}
                           </button>
                         )}
                         {peca.prazo ? <span className="text-xs text-muted-foreground">{peca.prazo}</span> : null}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => recalculateStatus.mutate(peca.id)}
+                          disabled={isRecalculating || isResuming}
+                          className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+                        >
+                          {isRecalculating ? "Recalculando..." : "Recalcular status"}
+                        </button>
+                        {peca.status_override_ativo ? (
+                          <button
+                            type="button"
+                            onClick={() => resumeAutomaticStatus.mutate(peca.id)}
+                            disabled={isRecalculating || isResuming}
+                            className="rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2 py-1 text-[11px] font-semibold text-next-cyan disabled:opacity-50"
+                          >
+                            {isResuming ? "Retomando..." : "Retomar status automático"}
+                          </button>
+                        ) : null}
                       </div>
                       {/* Geração idempotente de tarefas vinculadas à peça */}
                       <div className="mt-2 pt-2 border-t border-border/50">

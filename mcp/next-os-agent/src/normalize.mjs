@@ -11,11 +11,15 @@ export function normalizeCollections(collections) {
   return Object.fromEntries(Object.entries(collections).map(([entity, records]) => [entity, records.map((record) => ({ ...record, _active: record.arquivado !== true }))]));
 }
 
-export const isOpenTask = (record) => !record.concluida && !CLOSED_TASK_STATUSES.has(text(record.status));
+export const isOpenTask = (record) => text(record.status)
+  ? !CLOSED_TASK_STATUSES.has(text(record.status))
+  : !record.concluida;
 export const isOpenCycle = (record) => !CLOSED_CYCLE_STATUSES.has(text(record.status_do_ciclo));
 export const isActiveContract = (record) => ACTIVE_CONTRACT_STATUSES.has(text(record.status_contrato));
 export const isPaid = (record) => PAID_STATUSES.has(text(record.status_pagamento));
-export const isPendingPiece = (record) => !record.publicado && text(record.status_da_peca) !== "publicado";
+export const isPendingPiece = (record) => text(record.status_da_peca)
+  ? text(record.status_da_peca) !== "publicado"
+  : !record.publicado;
 export const isStoppedPiece = (record) => STOPPED_PIECE_STATUSES.has(text(record.status_da_peca));
 export const isAuditFailure = (record) => ["falha", "failed", "erro", "error"].includes(text(record.status_processamento)) || Boolean(String(record.erro_processamento || "").trim());
 export const recordDate = date;

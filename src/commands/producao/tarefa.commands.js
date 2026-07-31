@@ -1,36 +1,166 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
-import { tarefaService } from "@/services/producao/tarefa.service";
+import { auditoriaService, createAuditContext, getAvailableUserEmail, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
+import { ServiceError } from "@/services/core/service-error";
 import { loadPieceTaskGenerationState } from "@/services/producao/peca-task.service";
+import { attachProductionRecalculation } from "@/services/producao/production-state.service";
+import { tarefaService } from "@/services/producao/tarefa.service";
+
+const TASK_STATUSES = new Set(["pendente", "em_andamento", "bloqueada", "revisao", "concluida", "cancelada"]);
 
 function executeTarefaCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
   return executeAuditedEntityCommand({ command, entity: "Tarefa", operation, recordId: id || "", auditContext }, execute, audit);
 }
 
-function atualizarTarefaAuditoria(command, id, payload, auditOptions = {}) {
+function taskError(code, message, operation = "update") {
+  return new ServiceError({ code, message, entity: "Tarefa", operation, cause: undefined });
+}
+
+function dependencyIds(task) {
+  return [...new Set(Array.isArray(task?.dependencias) ? task.dependencias.filter(Boolean).map(String) : [])];
+}
+
+async function validateDependencies(taskId, payload, before = {}) {
+  const ids = dependencyIds(payload);
+  if (ids.length > 50) throw taskError("TASK_DEPENDENCY_LIMIT", "Uma tarefa pode ter no mÃ¡ximo 50 dependÃªncias.");
+  if (taskId && ids.includes(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "Uma tarefa nÃ£o pode depender dela mesma.");
+  if (ids.length === 0) return [];
+
+  let dependencies;
+  try {
+    dependencies = await tarefaService.getMany(ids);
+  } catch {
+    throw taskError("TASK_DEPENDENCY_NOT_FOUND", "Uma das dependÃªncias selecionadas nÃ£o existe ou nÃ£o estÃ¡ acessÃ­vel.");
+  }
+  const cycleId = payload.ciclo_mensal_id ?? before.ciclo_mensal_id ?? "";
+  const clientId = payload.cliente_id ?? before.cliente_id ?? "";
+  for (const dependency of dependencies) {
+    if (cycleId && dependency.ciclo_mensal_id && dependency.ciclo_mensal_id !== cycleId) {
+      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependÃªncia precisa pertencer ao mesmo ciclo da tarefa.");
+    }
+    if (clientId && dependency.cliente_id && dependency.cliente_id !== clientId) {
+      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependÃªncia precisa pertencer ao mesmo cliente da tarefa.");
+    }
+  }
+
+  if (taskId && cycleId) {
+    const cycleTasks = await tarefaService.listByCycle(cycleId);
+    const graph = new Map(cycleTasks.map((task) => [task.id, dependencyIds(task)]));
+    graph.set(taskId, ids);
+    const visits = new Set();
+    const stack = new Set();
+    const visit = (id) => {
+      if (stack.has(id)) return true;
+      if (visits.has(id)) return false;
+      visits.add(id);
+      stack.add(id);
+      for (const dependencyId of graph.get(id) || []) if (visit(dependencyId)) return true;
+      stack.delete(id);
+      return false;
+    };
+    if (visit(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "As dependÃªncias formam um ciclo e precisam ser corrigidas.");
+  }
+  return dependencies;
+}
+
+async function assertCanComplete(task) {
+  const dependencies = await validateDependencies(task.id, task, task);
+  const blockers = dependencies.filter((dependency) => dependency.arquivado === true || dependency.status !== "concluida");
+  if (blockers.length > 0) {
+    throw taskError("TASK_BLOCKED_BY_DEPENDENCY", `Conclua primeiro ${blockers.length} dependÃªncia(s) bloqueante(s).`, "complete");
+  }
+}
+
+async function normalizeTaskPatch(before, payload) {
+  const patch = { ...payload };
+  if (patch.dependencias !== undefined) patch.dependencias = dependencyIds(patch);
+  const nextStatus = patch.status ?? before?.status ?? "pendente";
+  if (!TASK_STATUSES.has(nextStatus)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa invÃ¡lido.");
+  patch.status = nextStatus;
+  patch.concluida = nextStatus === "concluida";
+  if (nextStatus === "concluida") {
+    await assertCanComplete({ ...before, ...patch });
+    patch.data_conclusao = new Date().toISOString().slice(0, 10);
+  } else if (before?.status === "concluida") {
+    patch.data_conclusao = "";
+  }
+  if (nextStatus === "em_andamento" && before?.status !== "em_andamento") {
+    patch.data_inicio = before?.data_inicio || new Date().toISOString();
+    if (!patch.responsavel && !before?.responsavel) patch.responsavel = await getAvailableUserEmail();
+  }
+  await validateDependencies(before?.id || "", { ...before, ...patch }, before);
+  return patch;
+}
+
+function transitionCommand(before, patch, fallback) {
+  if (patch.status === "concluida" && before?.status !== "concluida") return "ConcluirTarefa";
+  if (patch.status === "cancelada" && before?.status !== "cancelada") return "CancelarTarefa";
+  if (before?.status === "concluida" && patch.status !== "concluida") return "ReabrirTarefa";
+  if (patch.status === "em_andamento" && before?.status !== "em_andamento") return "IniciarTarefa";
+  return fallback;
+}
+
+async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {}) {
   let before;
-  return executeTarefaCommand(command, "update", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  let effectiveCommand = command;
+  const result = await executeTarefaCommand(command, "update", id, auditOptions, async () => {
+    before = await tarefaService.getById(id);
+    const patch = await normalizeTaskPatch(before, payload);
+    effectiveCommand = transitionCommand(before, patch, command);
+    return tarefaService.update(id, patch);
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: effectiveCommand, context: context.auditContext }));
+  if ("meta" in result && result.meta) result.meta.command = effectiveCommand;
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { taskId: id, reason: "task_status_or_relationship_changed" });
 }
 
-export function criarTarefa(payload, auditOptions = {}) {
-  return executeTarefaCommand("CriarTarefa", "create", "", auditOptions, () => tarefaService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "create", before: null, after: await tarefaService.getById(created.id), command: context.command, context: context.auditContext }));
+export async function criarTarefa(payload, auditOptions = {}) {
+  const normalized = await normalizeTaskPatch({}, payload);
+  const result = await executeTarefaCommand("CriarTarefa", "create", "", auditOptions, () => tarefaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "create", before: null, after: await tarefaService.getById(created.id), command: context.command, context: context.auditContext }));
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { taskId: result?.data?.id, reason: "task_created" });
 }
 
-export function atualizarTarefa(id, payload, auditOptions = {}) { return atualizarTarefaAuditoria("AtualizarTarefa", id, payload, auditOptions); }
+export function atualizarTarefa(id, payload, auditOptions = {}) {
+  return atualizarTarefaAuditoria("AtualizarTarefa", id, payload, auditOptions);
+}
 
-export function arquivarTarefa(id, motivo = "", auditOptions = {}) {
+export async function arquivarTarefa(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeTarefaCommand("ArquivarTarefa", "update", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  const result = await executeTarefaCommand("ArquivarTarefa", "update", id, auditOptions, async () => {
+    before = await tarefaService.getById(id);
+    return tarefaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  return attachProductionRecalculation(result, { taskId: id, reason: "task_archived" });
 }
-export function restaurarTarefa(id, auditOptions = {}) { let before; return executeTarefaCommand("RestaurarTarefa", "update", id, auditOptions, async () => { before = await tarefaService.getById(id); return tarefaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: tarefaService.getById(id), command: context.command, context: context.auditContext })); }
 
-export function concluirTarefa(id, auditOptions = {}) { return atualizarTarefaAuditoria("ConcluirTarefa", id, { concluida: true, status: "concluida" }, auditOptions); }
+export async function restaurarTarefa(id, auditOptions = {}) {
+  let before;
+  const result = await executeTarefaCommand("RestaurarTarefa", "update", id, auditOptions, async () => {
+    before = await tarefaService.getById(id);
+    return tarefaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  return attachProductionRecalculation(result, { taskId: id, reason: "task_restored" });
+}
 
-export function reabrirTarefa(id, auditOptions = {}) { return atualizarTarefaAuditoria("ReabrirTarefa", id, { concluida: false, status: "pendente" }, auditOptions); }
+export function iniciarTarefa(id, auditOptions = {}) {
+  return atualizarTarefaAuditoria("IniciarTarefa", id, { status: "em_andamento" }, auditOptions);
+}
+
+export function concluirTarefa(id, auditOptions = {}) {
+  return atualizarTarefaAuditoria("ConcluirTarefa", id, { status: "concluida" }, auditOptions);
+}
+
+export function reabrirTarefa(id, auditOptions = {}) {
+  return atualizarTarefaAuditoria("ReabrirTarefa", id, { status: "pendente" }, auditOptions);
+}
+
+export function cancelarTarefa(id, auditOptions = {}) {
+  return atualizarTarefaAuditoria("CancelarTarefa", id, { status: "cancelada" }, auditOptions);
+}
 
 export async function gerarTarefasDaPeca({ peca, ciclo, cliente }, auditOptions = {}) {
-  if (!peca?.id) throw new Error("Selecione uma peça válida.");
+  if (!peca?.id) throw new Error("Selecione uma peÃ§a vÃ¡lida.");
   const initial = await loadPieceTaskGenerationState(peca);
   const created = [];
 
@@ -50,12 +180,13 @@ export async function gerarTarefasDaPeca({ peca, ciclo, cliente }, auditOptions 
       prazo: peca.prazo || ciclo?.prazo_do_mes || "",
       status: "pendente",
       prioridade: "normal",
-      concluida: false,
       ordem: templateIndex + 1,
-    }, auditOptions);
+    }, { ...auditOptions, deferProductionSync: true });
     created.push(result);
   }
 
   const finalState = await loadPieceTaskGenerationState(peca);
-  return { created, skipped: initial.total - initial.missingTemplates.length, state: finalState };
+  const syncResult = await attachProductionRecalculation({ success: true, data: peca, meta: { warnings: [] } }, { pieceId: peca.id, reason: "piece_tasks_generated" });
+  const warning = syncResult.meta?.production_status === "synchronized" ? "" : syncResult.meta?.warnings?.at(-1) || "";
+  return { created, skipped: initial.total - initial.missingTemplates.length, state: finalState, warning };
 }

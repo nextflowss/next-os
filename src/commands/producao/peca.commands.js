@@ -1,37 +1,114 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
+import { ServiceError } from "@/services/core/service-error";
 import { pecaService } from "@/services/producao/peca.service";
+import { attachProductionRecalculation } from "@/services/producao/production-state.service";
+
+const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
+const HUMAN_GATES = new Set(["aprovado", "publicado"]);
 
 function executePecaCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
   return executeAuditedEntityCommand({ command, entity: "PecaConteudo", operation, recordId: id || "", auditContext }, execute, audit);
 }
 
-function atualizarPecaAuditoria(command, id, payload, auditOptions = {}) {
+function pieceError(code, message) {
+  return new ServiceError({ code, message, entity: "PecaConteudo", operation: "update", cause: undefined });
+}
+
+async function normalizePiecePatch(before, payload, auditOptions = {}, { creating = false, humanGate = false } = {}) {
+  const patch = { ...payload };
+  const currentStatus = before?.status_da_peca || "briefing";
+  const nextStatus = patch.status_da_peca ?? currentStatus;
+  if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de peÃ§a invÃ¡lido.");
+  if (auditOptions.origem === "central_ia" && HUMAN_GATES.has(nextStatus) && nextStatus !== currentStatus) {
+    throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "AprovaÃ§Ã£o e publicaÃ§Ã£o exigem confirmaÃ§Ã£o humana explÃ­cita.");
+  }
+
+  patch.status_da_peca = nextStatus;
+  patch.publicado = nextStatus === "publicado";
+  if (nextStatus === "publicado" && currentStatus !== "publicado") patch.data_publicacao_real = new Date().toISOString().slice(0, 10);
+
+  const explicitStatusChange = nextStatus !== currentStatus && (!creating || nextStatus !== "briefing");
+  if (explicitStatusChange) {
+    const override = !humanGate && !HUMAN_GATES.has(nextStatus);
+    patch.status_source = "manual";
+    patch.status_override_ativo = override;
+    patch.status_override_por = override ? await getAvailableUserIdentifier() : "";
+    patch.status_override_em = override ? new Date().toISOString() : "";
+  } else if (creating) {
+    patch.status_source = "automatico";
+    patch.status_override_ativo = false;
+  }
+  return patch;
+}
+
+async function atualizarPecaAuditoria(command, id, payload, auditOptions = {}, options = {}) {
   let before;
-  return executePecaCommand(command, "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext }));
+  const result = await executePecaCommand(command, "update", id, auditOptions, async () => {
+    before = await pecaService.getById(id);
+    return pecaService.update(id, await normalizePiecePatch(before, payload, auditOptions, options));
+  }, async (_, context) => {
+    const after = await pecaService.getById(id);
+    const auditCommand = before?.status_override_ativo !== true && after?.status_override_ativo === true
+      ? "production_status_override_enabled"
+      : context.command;
+    return auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after, command: auditCommand, context: context.auditContext });
+  });
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { pieceId: id, reason: options.reason || "piece_updated" });
 }
 
-export function criarPeca(payload, auditOptions = {}) {
-  return executePecaCommand("CriarPeca", "create", "", auditOptions, () => pecaService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "create", before: null, after: await pecaService.getById(created.id), command: context.command, context: context.auditContext }));
+export async function criarPeca(payload, auditOptions = {}) {
+  const normalized = await normalizePiecePatch({}, payload, auditOptions, { creating: true });
+  const result = await executePecaCommand("CriarPeca", "create", "", auditOptions, () => pecaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "create", before: null, after: await pecaService.getById(created.id), command: context.command, context: context.auditContext }));
+  if (auditOptions.deferProductionSync === true) return result;
+  return attachProductionRecalculation(result, { pieceId: result?.data?.id, reason: "piece_created" });
 }
 
-export function atualizarPeca(id, payload, auditOptions = {}) { return atualizarPecaAuditoria("AtualizarPeca", id, payload, auditOptions); }
+export function atualizarPeca(id, payload, auditOptions = {}) {
+  return atualizarPecaAuditoria("AtualizarPeca", id, payload, auditOptions);
+}
 
-export function arquivarPeca(id, motivo = "", auditOptions = {}) {
+export async function arquivarPeca(id, motivo = "", auditOptions = {}) {
   let before;
-  return executePecaCommand("ArquivarPeca", "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext }));
+  const result = await executePecaCommand("ArquivarPeca", "update", id, auditOptions, async () => {
+    before = await pecaService.getById(id);
+    return pecaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: await pecaService.getById(id), command: context.command, context: context.auditContext }));
+  return attachProductionRecalculation(result, { pieceId: id, reason: "piece_archived" });
 }
-export function restaurarPeca(id, auditOptions = {}) { let before; return executePecaCommand("RestaurarPeca", "update", id, auditOptions, async () => { before = await pecaService.getById(id); return pecaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: pecaService.getById(id), command: context.command, context: context.auditContext })); }
+
+export async function restaurarPeca(id, auditOptions = {}) {
+  let before;
+  const result = await executePecaCommand("RestaurarPeca", "update", id, auditOptions, async () => {
+    before = await pecaService.getById(id);
+    return pecaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: await pecaService.getById(id), command: context.command, context: context.auditContext }));
+  return attachProductionRecalculation(result, { pieceId: id, reason: "piece_restored" });
+}
+
+export function confirmarAprovacaoPeca(id, auditOptions = {}) {
+  return atualizarPecaAuditoria("ConfirmarAprovacaoPeca", id, { status_da_peca: "aprovado" }, auditOptions, { humanGate: true, reason: "piece_approval_human_confirmed" });
+}
+
+export function confirmarPublicacaoPeca(id, auditOptions = {}) {
+  return atualizarPecaAuditoria("ConfirmarPublicacaoPeca", id, { status_da_peca: "publicado" }, auditOptions, { humanGate: true, reason: "piece_publication_human_confirmed" });
+}
 
 export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
-  return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { publicado, status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions);
+  return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions, { humanGate: true, reason: publicado ? "piece_publication_human_confirmed" : "piece_publication_reopened" });
 }
 
-export function salvarRoteirosGeradosPeca(id, roteiros, conversaId = "", auditOptions = {}) {
-  return atualizarPecaAuditoria("SalvarRoteirosGeradosPeca", id, {
-    roteiros_ia: JSON.stringify(roteiros),
-    status_roteiro: "gerado",
-    ...(conversaId ? { roteiro_conversa_id: conversaId } : {}),
-  }, auditOptions);
+export async function salvarRoteirosGeradosPeca(id, roteiros, conversaId = "", auditOptions = {}) {
+  let before;
+  const result = await executePecaCommand("SalvarRoteirosGeradosPeca", "update", id, auditOptions, async () => {
+    before = await pecaService.getById(id);
+    return pecaService.update(id, {
+      roteiros_ia: JSON.stringify(roteiros),
+      status_roteiro: "gerado",
+      ...(conversaId ? { roteiro_conversa_id: conversaId } : {}),
+    });
+  }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: await pecaService.getById(id), command: context.command, context: context.auditContext }));
+  return attachProductionRecalculation(result, { pieceId: id, reason: "piece_script_generated" });
 }

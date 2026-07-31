@@ -72,7 +72,7 @@ export async function runTool(name, args = {}, context) {
       context.dataClient.list("Tarefa", { limit: context.config.maxPageSize }),
       context.dataClient.list("PecaConteudo", { limit: context.config.maxPageSize }),
     ]);
-    return { clients: active(clients).length, active_contracts: active(contracts).filter((item) => item.status_contrato === "ativo").length, open_cycles: active(cycles).filter((item) => item.status_do_ciclo !== "concluido").length, open_tasks: active(tasks).filter((item) => !item.concluida && item.status !== "concluida").length, pending_content: active(pieces).filter((item) => !item.publicado && item.status_da_peca !== "publicado").length };
+    return { clients: active(clients).length, active_contracts: active(contracts).filter((item) => item.status_contrato === "ativo").length, open_cycles: active(cycles).filter((item) => item.status_do_ciclo !== "concluido").length, open_tasks: active(tasks).filter((item) => item.status ? !["concluida", "cancelada"].includes(item.status) : !item.concluida).length, pending_content: active(pieces).filter((item) => item.status_da_peca ? item.status_da_peca !== "publicado" : !item.publicado).length };
   }
 
   if (name === "nextos_list_clients") return sanitizeList("Cliente", active(await context.dataClient.list("Cliente", { limit })).slice(0, limit));
@@ -84,14 +84,14 @@ export async function runTool(name, args = {}, context) {
   if (name === "nextos_list_overdue_tasks") {
     const today = new Date().toISOString().slice(0, 10);
     const records = active(await context.dataClient.list("Tarefa", { limit: context.config.maxPageSize }))
-      .filter((item) => !item.concluida && item.status !== "concluida" && typeof item.prazo === "string" && item.prazo < today)
+      .filter((item) => (item.status ? !["concluida", "cancelada"].includes(item.status) : !item.concluida) && typeof item.prazo === "string" && item.prazo < today)
       .slice(0, limit);
     return sanitizeList("Tarefa", records);
   }
 
   if (name === "nextos_list_pending_content") {
     const records = active(await context.dataClient.list("PecaConteudo", { limit: context.config.maxPageSize }))
-      .filter((item) => !item.publicado && item.status_da_peca !== "publicado")
+      .filter((item) => item.status_da_peca ? item.status_da_peca !== "publicado" : !item.publicado)
       .slice(0, limit);
     return sanitizeList("PecaConteudo", records);
   }

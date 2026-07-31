@@ -9,6 +9,7 @@ import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
+import { productionStateService } from "@/services/producao/production-state.service";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
@@ -136,32 +137,8 @@ export async function syncClientStatusById(clientId) {
 
 export async function syncCycleMetrics(cycleId) {
   if (!cycleId) return null;
-  const [cycles, tasks] = await Promise.all([
-    base44.entities.CicloMensal.list("-created_date", 500),
-    base44.entities.Tarefa.list("ordem", 500),
-  ]);
-  const cycle = cycles.find((item) => item.id === cycleId);
-  if (!cycle) return null;
-  const related = tasks.filter((task) => task.ciclo_mensal_id === cycleId);
-  const total = related.length;
-  const completed = related.filter((task) => task.concluida || task.status === "concluida").length;
-  const percentual = total > 0 ? Math.round((completed / total) * 100) : Number(cycle.percentual_do_ciclo || 0);
-  const status = deriveCycleStatus({ percentual, dueDate: cycle.prazo_do_mes });
-  const saude = deriveCycleHealth({ percentual, dueDate: cycle.prazo_do_mes, status });
-
-  const updated = unwrapCommandResult(await atualizarCiclo(cycleId, {
-    total_tarefas: total,
-    tarefas_concluidas: completed,
-    percentual_do_ciclo: percentual,
-    status_do_ciclo: status,
-    saude_do_ciclo: saude,
-  }));
-
-  if (cycle.cliente_id) {
-    await syncClientStatusById(cycle.cliente_id);
-  }
-
-  return updated;
+  await productionStateService.recalculateCycleGraph(cycleId, { reason: "legacy_cycle_sync_entrypoint" });
+  return base44.entities.CicloMensal.get(cycleId);
 }
 
 // ── Helper: adiciona N dias corridos a uma data ISO (YYYY-MM-DD) ──────────
@@ -372,7 +349,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
       status: "pendente",
       tipo: template.tipo,
       checklist: "",
-    }));
+    }, { deferProductionSync: true }));
     tasks.push(task);
   }
 
@@ -428,7 +405,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
       nome_peca: `Criar ${qtdVideos} vídeos`,
       ordem_da_peca: ordem++,
       tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
-    }));
+    }, { deferProductionSync: true }));
     pieces.push(piece);
   }
 
@@ -439,7 +416,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
       nome_peca: "Criar story sazonal",
       ordem_da_peca: ordem++,
       tipo_de_peca: "stories",
-    }));
+    }, { deferProductionSync: true }));
     pieces.push(piece);
   }
 
@@ -450,7 +427,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
       nome_peca: "Elaborar consultoria",
       ordem_da_peca: ordem++,
       tipo_de_peca: "outro",
-    }));
+    }, { deferProductionSync: true }));
     pieces.push(piece);
   }
 
@@ -461,7 +438,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
       nome_peca: "Criar conteúdo do mês",
       ordem_da_peca: 1,
       tipo_de_peca: "outro",
-    }));
+    }, { deferProductionSync: true }));
     pieces.push(piece);
   }
 
@@ -495,7 +472,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
 
   let cycle = existing;
   if (existing) {
-    cycle = unwrapCommandResult(await atualizarCiclo(existing.id, cyclePayload));
+    cycle = unwrapCommandResult(await atualizarCiclo(existing.id, cyclePayload, { deferProductionSync: true }));
   } else {
     cycle = unwrapCommandResult(await criarCiclo({
       ...cyclePayload,
@@ -504,7 +481,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
       percentual_do_ciclo: 0,
       total_tarefas: 0,
       tarefas_concluidas: 0,
-    }));
+    }, { deferProductionSync: true }));
   }
 
   await createTasksForCycle({ cycle, product, client, overwrite: overwriteTasks });
