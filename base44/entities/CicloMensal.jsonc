@@ -139,7 +139,27 @@
     "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
     "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
     "arquivado_por": { "type": "string", "title": "Arquivado por" },
-    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" }
+    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
+    "cascade_batch_id": { "type": "string", "title": "Lote da cascata" },
+    "cascade_sequence": { "type": "number", "title": "SequÃªncia da cascata", "default": 0 },
+    "cascade_operation": {
+      "type": "string",
+      "title": "OperaÃ§Ã£o da cascata",
+      "enum": ["archive", "restore", "purge"]
+    },
+    "cascade_status": {
+      "type": "string",
+      "title": "Status da cascata",
+      "enum": ["in_progress", "completed", "failed"]
+    },
+    "cascade_stage": { "type": "string", "title": "Etapa concluÃ­da da cascata" },
+    "cascade_error_code": { "type": "string", "title": "CÃ³digo sanitizado da falha da cascata" },
+    "cascade_updated_at": { "type": "string", "format": "date-time", "title": "Cascata atualizada em" },
+    "cascade_preview_token": { "type": "string", "title": "Token da prÃ©via de purge" },
+    "cascade_preview_at": { "type": "string", "format": "date-time", "title": "PrÃ©via de purge criada em" },
+    "cascade_preview_tarefas": { "type": "number", "title": "Tarefas na prÃ©via de purge" },
+    "cascade_preview_pecas": { "type": "number", "title": "PeÃ§as na prÃ©via de purge" },
+    "cascade_preview_preservados": { "type": "number", "title": "ReferÃªncias preservadas na prÃ©via" }
   },
   "required": [
     "nome_ciclo",
