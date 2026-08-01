@@ -14,6 +14,8 @@ import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, get
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
+import { authorizedDataService } from "@/services/access/access.service";
+import { useAuth } from "@/lib/AuthContext";
 const entities = base44.entities;
 
 /** @typedef {Record<string, unknown>} EntityPayload */
@@ -33,25 +35,25 @@ async function invalidate(queryClient, keys) {
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 export function useClientes() {
-    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await entities.Cliente.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
+    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true) });
 }
-export function useContratos() {
-    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: async () => (await entities.Contrato.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
+export function useContratos(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: async () => (await authorizedDataService.listResource("Contrato", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
 export function useCiclosMensais() {
-    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await entities.CicloMensal.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
+    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await authorizedDataService.listResource("CicloMensal", "-created_date")).filter((item) => item.arquivado !== true) });
 }
 export function usePecas() {
     return useQuery({
         queryKey: nextOsKeys.pecas(),
         queryFn: async () => {
-            const pecas = await entities.PecaConteudo.list("ordem_da_peca", 500);
+            const pecas = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
             return pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord);
         },
     });
 }
 export function useTarefas() {
-    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await entities.Tarefa.list("ordem", 500)).filter((item) => item.arquivado !== true) });
+    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
 }
 export function useConversasIA(tipo = "roteiro") {
     return useQuery({
@@ -61,15 +63,15 @@ export function useConversasIA(tipo = "roteiro") {
     });
 }
 export function useCatalogo() {
-    return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => entities.Catalogo.list("-created_date", 500) });
+    return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => authorizedDataService.listResource("Catalogo", "-created_date") });
 }
 export function useFinanceiro() {
-    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: async () => (await entities.Financeiro.list("-created_date", 500)).filter((item) => item.arquivado !== true) });
+    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: async () => (await authorizedDataService.listResource("Financeiro", "-created_date")).filter((item) => item.arquivado !== true) });
 }
 export function useTrabalhos() {
     return useQuery({
         queryKey: nextOsKeys.trabalhos(),
-        queryFn: async () => (await entities.Trabalho.list("-created_date", 500)).filter((item) => item.arquivado !== true),
+        queryFn: async () => (await authorizedDataService.listResource("Trabalho", "-created_date")).filter((item) => item.arquivado !== true),
     });
 }
 export function useSaveContratoMutation() {
@@ -497,8 +499,9 @@ export function useCatalogoPageData() {
     };
 }
 export function useClientesPageData() {
+    const { canAccessModule } = useAuth();
     const clientesQuery = useClientes();
-    const contratosQuery = useContratos();
+    const contratosQuery = useContratos(canAccessModule("contratos"));
     const clientes = clientesQuery.data ?? [];
     const contratos = contratosQuery.data ?? [];
     const stats = useMemo(() => ({

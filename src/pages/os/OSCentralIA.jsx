@@ -1,9 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { base44 } from "@/api/base44Client";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { useAuth } from "@/lib/AuthContext";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Bot, CheckCircle2, ChevronRight, Clock,
   Copy, Download, Loader2, Menu, Send, Sparkles, User, X, XCircle,
@@ -17,7 +16,6 @@ import {
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
-import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import {
   executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
 } from "@/features/os/centralIA/centralIAActions";
@@ -42,129 +40,6 @@ async function invalidateActionResults(queryClient, results) {
   }
   const uniqueKeys = [...new Map(queryKeys.map((key) => [JSON.stringify(key), key])).values()];
   await Promise.all(uniqueKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-}
-
-// ─── System context ───────────────────────────────────────────────────────────
-
-function useSystemContext() {
-  return useQuery({
-    queryKey: ["central-ia-context"],
-    queryFn: async () => {
-      const [tarefas, pecas, ciclos, clientes, contratos, financeiro, catalogo, conversas, memoriaMensagens] = await Promise.all([
-        base44.entities.Tarefa.list("-prazo", 300),
-        base44.entities.PecaConteudo.list("-updated_date", 200),
-        base44.entities.CicloMensal.list("-created_date", 200),
-        base44.entities.Cliente.list("-created_date", 200),
-        base44.entities.Contrato.list("-created_date", 200),
-        base44.entities.Financeiro.list("data_vencimento", 200),
-        base44.entities.Catalogo.list("-created_date", 500),
-        base44.entities.ConversaIA.list("-data_ultima_interacao", 80),
-        base44.entities.MensagemIA.list("-created_date", 500),
-      ]);
-      return { tarefas: tarefas.filter((item) => item.arquivado !== true), pecas: pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord), ciclos: ciclos.filter((item) => item.arquivado !== true), clientes: clientes.filter((item) => item.arquivado !== true), contratos: contratos.filter((item) => item.arquivado !== true), financeiro: financeiro.filter((item) => item.arquivado !== true), catalogo: catalogo.filter((item) => item.arquivado !== true), conversas, memoriaMensagens };
-    },
-    staleTime: 120_000,
-  });
-}
-
-function buildSystemContext(ctx) {
-  if (!ctx) return "";
-  const today = new Date().toISOString().slice(0, 10);
-  const isOverdue = (d) => d && d < today;
-  const clienteMap = Object.fromEntries(ctx.clientes.map((c) => [c.id, c.nome]));
-  const tarefasAtrasadas = ctx.tarefas.filter((t) => isOverdue(t.prazo) && !["concluida", "cancelada"].includes(t.status));
-  const cobrancasAtrasadas = ctx.financeiro.filter((f) => isOverdue(f.data_vencimento) && f.status_pagamento !== "pago");
-  const pecasAprovacao = ctx.pecas.filter((p) => p.status_da_peca === "aguardando_aprovacao");
-
-  return `
-=== CONTEXTO DO SISTEMA (${new Date().toLocaleDateString("pt-BR")}) ===
-
-CLIENTES (${ctx.clientes.length} total | ${ctx.clientes.filter((c) => c.status === "ativo").length} ativos):
-${ctx.clientes.map((c) => `- [ID:${c.id}] ${c.nome} | status: ${c.status} | responsavel: ${c.responsavel_interno || "?"} | email: ${c.email || "?"} | whatsapp: ${c.telefone_whatsapp || "?"}`).join("\n")}
-
-CONTRATOS (${ctx.contratos.length} total | ${ctx.contratos.filter((c) => c.status_contrato === "ativo").length} ativos):
-${ctx.contratos.map((c) => `- [ID:${c.id}] ${c.nome_contrato} | clienteId: ${c.cliente_id} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_contrato} | valor: R$${c.valor_mensal || 0} | inicio: ${c.data_inicio || "?"} | fim: ${c.data_fim || "?"}`).join("\n")}
-
-CICLOS MENSAIS (${ctx.ciclos.length}):
-${ctx.ciclos.map((c) => `- [ID:${c.id}] ${c.nome_ciclo} | clienteId: ${c.cliente_id} | cliente: ${clienteMap[c.cliente_id] || "?"} | status: ${c.status_do_ciclo} | saude: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluido`).join("\n")}
-
-TAREFAS ATRASADAS (${tarefasAtrasadas.length}):
-${tarefasAtrasadas.slice(0, 30).map((t) => `- [ID:${t.id}] ${t.titulo} | clienteId: ${t.cliente_id} | cliente: ${clienteMap[t.cliente_id] || "?"} | prazo: ${t.prazo} | prioridade: ${t.prioridade} | status: ${t.status}`).join("\n")}
-
-PECAS AGUARDANDO APROVACAO (${pecasAprovacao.length}):
-${pecasAprovacao.map((p) => `- [ID:${p.id}] ${p.nome_peca} | clienteId: ${p.cliente_id} | cliente: ${clienteMap[p.cliente_id] || "?"} | prazo: ${p.prazo || "?"}`).join("\n")}
-
-COBRANCAS ATRASADAS (${cobrancasAtrasadas.length}):
-${cobrancasAtrasadas.map((f) => `- [ID:${f.id}] ${f.registro_financeiro} | clienteId: ${f.cliente_id} | cliente: ${clienteMap[f.cliente_id] || "?"} | vencimento: ${f.data_vencimento} | R$${f.total_previsto || 0} | status: ${f.status_pagamento}`).join("\n")}
-
-CATÁLOGO DE PRODUTOS (${ctx.catalogo?.length || 0} produtos):
-${(ctx.catalogo || []).map((p) => `- [ID:${p.id}] ${p.nome_produto} | linha: ${p.linha || "?"} | tipo: ${p.tipo_contrato || "?"} | preço: ${p.faixa_preco_publica || p.preco_publico_resumo || (p.preco ? `R$${p.preco}` : "sob consulta")} | status: ${p.status}`).join("\n")}
-`.trim();
-}
-
-function buildSystemPrompt(ctx) {
-  return `Você é a Central IA da Next, uma agência de marketing digital.
-Seu papel é atuar como assistente operacional REAL: consultar, analisar, criar, editar e excluir dados do sistema com segurança.
-
-━━━ REGRA FUNDAMENTAL ━━━
-VOCÊ NUNCA PODE DIZER "cadastrei", "criei", "atualizei", "apaguei" ou similar SEM ter emitido um bloco de ação e aguardado a execução real.
-Se não emitir um bloco de ação, você está apenas gerando texto — e deve deixar isso CLARO ao usuário.
-
-━━━ COMO EXECUTAR AÇÕES REAIS ━━━
-
-Para criação/atualização imediata (sem risco), emita:
-%%ACTION%%
-{"operation":"create","entity":"NomeDaEntidade","data":{...campos}}
-%%END_ACTION%%
-
-Para operações sensíveis (exclusão, encerrar contrato, alterar valores, marcar pagamento), emita:
-%%CONFIRM%%
-{"operation":"delete","entity":"NomeDaEntidade","id":"ID_REAL","confirmMessage":"Descrição clara do que será feito","actionLabel":"Texto do botão"}
-%%END_CONFIRM%%
-
-Entidades graváveis disponíveis (use exatamente esses nomes):
-- Cliente → campos principais: nome, status (lead/ativo/pausado/encerrado), email, telefone_whatsapp, instagram, cidade, responsavel_interno, observacoes
-- Contrato → obrigatórios: nome_contrato, cliente_id | opcionais: status_contrato (proposta/ativo/pausado/encerrado), valor_mensal, data_inicio, data_fim, produto_catalogo_id, observacoes
-- Financeiro → obrigatórios: registro_financeiro, cliente_id | opcionais: status_pagamento (pendente/pago/atrasado/cancelado), data_vencimento, total_previsto, valor_mensal, contrato_id
-- Tarefa → obrigatórios: titulo | opcionais: cliente_id, ciclo_mensal_id, status (pendente/em_andamento/revisao/concluida/cancelada), prioridade (baixa/normal/alta/urgente), prazo, responsavel, tipo
-- PecaConteudo → obrigatórios: nome_peca | opcionais: cliente_id, ciclo_mensal_id, status_da_peca (briefing/roteiro/producao/revisao_interna/aguardando_aprovacao/aprovado/publicado/cancelado), canal, tipo_de_peca
-- Catalogo → obrigatórios: nome_produto | opcionais: linha, tipo_contrato, preco, status (ativo/inativo/interno/rascunho)
-- Trabalho → obrigatórios: nome_do_trabalho | opcionais: cliente_id, categoria, resumo, visivel_no_site
-
-CicloMensal está disponível somente para consulta na Central IA. Não emita blocos ACTION ou CONFIRM para criar, atualizar ou excluir ciclos; oriente o usuário a usar as telas de Contratos ou Ciclos.
-
-━━━ REGRAS DE VINCULAÇÃO ━━━
-- SEMPRE busque o cliente pelo nome no contexto antes de criar contratos ou tarefas.
-- Use o ID REAL do cliente (formato: [ID:xxxx]) que aparece no contexto.
-- Se encontrar múltiplos clientes parecidos → liste opções e pergunte qual usar ANTES de emitir o bloco.
-- Se não encontrar o cliente → pergunte se deseja cadastrar ou criar avulso.
-
-━━━ VALIDAÇÃO ANTES DE CRIAR ━━━
-- Se faltarem dados obrigatórios → pergunte ANTES de emitir o bloco de ação.
-- Exemplo: "Consigo criar o contrato, mas preciso saber: 1) data de início 2) valor mensal 3) duração."
-
-━━━ QUANDO NÃO EXECUTAR AÇÃO ━━━
-Se a resposta for apenas texto/análise/relatório, diga claramente:
-"Preparei a análise, mas não realizei nenhuma alteração no banco."
-
-━━━ CONFIRMAÇÕES OBRIGATÓRIAS (sempre usar %%CONFIRM%%) ━━━
-- Qualquer exclusão de registro
-- Alterar valor de contrato
-- Encerrar contrato (status encerrado)
-- Marcar cobrança como paga
-- Inativar cliente
-
-━━━ APRESENTAÇÃO DAS RESPOSTAS ━━━
-- Responda sempre em Markdown válido e nunca retorne um envelope JSON com a resposta.
-- Quando o usuário solicitar uma tabela, use uma tabela Markdown válida.
-- Use tabelas para comparações, listas operacionais ou conjuntos com três ou mais registros quando isso melhorar a leitura.
-- Antes de qualquer tabela, apresente uma conclusão curta.
-- Formate datas, moedas, números e percentuais em pt-BR.
-- Evite IDs técnicos em respostas normais. Mostre IDs apenas quando forem solicitados ou necessários para executar uma ação.
-- Não crie tabela quando uma resposta curta ou uma lista simples for mais clara.
-- Nunca coloque blocos %%ACTION%% ou %%CONFIRM%% dentro de tabelas. Preserve exatamente o formato desses blocos fora da tabela.
-
-${buildSystemContext(ctx)}`;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -200,7 +75,7 @@ const WELCOME_MSG = {
 
 // ─── Chat component ───────────────────────────────────────────────────────────
 
-function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) {
+function CentralIAChat({ activeConversaId, onConversaChange }) {
   const [messages, setMessages] = useState([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -210,7 +85,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, papel } = useAuth();
 
   useEffect(() => {
     async function init() {
@@ -279,13 +154,12 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     }
 
     try {
-      const systemPrompt = buildSystemPrompt(ctx);
-      const historyLines = newMessages
+      const authorizedMessages = newMessages
         .filter((m) => m.id !== "welcome")
-        .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.role === "assistant" ? normalizeAIContent(m.content) : m.content}`)
-        .join("\n\n");
+        .slice(-30)
+        .map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.content) : m.content }));
 
-      const response = await invokeNextosAI("central-ia", { prompt: `${systemPrompt}\n\n=== CONVERSA ===\n${historyLines}\n\nAssistente:` });
+      const response = await invokeNextosAI("central-ia", { messages: authorizedMessages });
 
       const rawText = normalizeAIContent(response);
       const { cleanText, actions, confirms } = parseActionBlocks(rawText);
@@ -422,7 +296,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         <div className="border-t border-border px-4 py-3">
           <p className="mb-2 text-xs text-muted-foreground">Sugestões de comandos:</p>
           <div className="flex flex-wrap gap-2">
-            {SUGESTOES.map((s) => (
+            {SUGESTOES.filter((s) => papel === "admin" || (papel === "producao" ? !/financeiro|cobran|clientes ativos/i.test(s) : /clientes/i.test(s))).map((s) => (
               <button key={s} type="button" onClick={() => void sendMessage(s)}
                 className="flex items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs text-foreground hover:border-next-pink/30 hover:bg-next-pink/5 hover:text-next-pink transition-colors">
                 <ChevronRight className="h-3 w-3" /> {s}
@@ -444,10 +318,10 @@ function CentralIAChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         <div className="flex items-end gap-2 sm:gap-3">
           <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
             placeholder="Digite um comando... (Enter para enviar)"
-            rows={2} disabled={loading || ctxLoading}
+            rows={2} disabled={loading}
             className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
-          <AudioTranscriptionButton disabled={loading || ctxLoading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
-          <button type="button" onClick={() => void sendMessage()} disabled={loading || ctxLoading || !input.trim()}
+          <AudioTranscriptionButton disabled={loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+          <button type="button" onClick={() => void sendMessage()} disabled={loading || !input.trim()}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>
@@ -550,8 +424,6 @@ export default function OSCentralIA() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const { data: ctx, isLoading: ctxLoading } = useSystemContext();
-
   const handleConversaChange = (id) => {
     setSidebarRefresh((r) => r + 1);
     if (id === null) {
@@ -595,11 +467,6 @@ export default function OSCentralIA() {
             <p className="text-xs text-muted-foreground">Assistente operacional · ações reais no banco · relatórios em PDF</p>
           </div>
         </div>
-        {ctxLoading && (
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando contexto...
-          </div>
-        )}
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
@@ -618,8 +485,6 @@ export default function OSCentralIA() {
           key={chatKey}
           activeConversaId={activeConversaId}
           onConversaChange={handleConversaChange}
-          ctx={ctx}
-          ctxLoading={ctxLoading}
         />
       </div>
       <MobileChatDrawer open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)}>

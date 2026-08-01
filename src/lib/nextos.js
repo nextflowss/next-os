@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
@@ -108,7 +108,7 @@ export function extractContractSequence(code = "") {
 }
 
 export async function getNextContractCode(startAt = 26) {
-  const contracts = await base44.entities.Contrato.list("-created_date", 500);
+  const contracts = await authorizedDataService.listResource("Contrato", "-created_date");
   const maxSequence = contracts.reduce((max, item) => Math.max(max, extractContractSequence(item.codigo_contrato)), 0);
   return formatContractCode(Math.max(startAt, maxSequence + 1));
 }
@@ -124,8 +124,8 @@ export function inferClientStatusFromContracts(contracts = []) {
 export async function syncClientStatusById(clientId) {
   if (!clientId) return null;
   const [clients, contracts] = await Promise.all([
-    base44.entities.Cliente.list("-created_date", 500),
-    base44.entities.Contrato.list("-created_date", 500),
+    authorizedDataService.listResource("Cliente", "-created_date"),
+    authorizedDataService.listResource("Contrato", "-created_date"),
   ]);
   const client = clients.find((item) => item.id === clientId);
   if (!client) return null;
@@ -138,7 +138,7 @@ export async function syncClientStatusById(clientId) {
 export async function syncCycleMetrics(cycleId) {
   if (!cycleId) return null;
   await productionStateService.recalculateCycleGraph(cycleId, { reason: "legacy_cycle_sync_entrypoint" });
-  return base44.entities.CicloMensal.get(cycleId);
+  return authorizedDataService.getRecord("CicloMensal", cycleId);
 }
 
 // ── Helper: adiciona N dias corridos a uma data ISO (YYYY-MM-DD) ──────────
@@ -235,7 +235,7 @@ export function buildFinancialInstallments({ contract, product, client, cycle, m
 
 export async function syncFinancialRecord(recordId) {
   if (!recordId) return null;
-  const records = await base44.entities.Financeiro.list("-created_date", 500);
+  const records = await authorizedDataService.listResource("Financeiro", "-created_date");
   const record = records.find((item) => item.id === recordId);
   if (!record) return null;
   const daysToDue = daysBetween(record.data_vencimento);
@@ -260,7 +260,7 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   const duracaoMeses = Number(contract.duracao_minima_meses || 1);
   const installments = buildFinancialInstallments({ contract, product, client, duracaoMeses });
 
-  const allRecords = await base44.entities.Financeiro.list("-created_date", 500);
+  const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
   // Registros do contrato sem vínculo de ciclo
   const existing = allRecords.filter((r) => r.contrato_id === contract.id && !r.ciclo_mensal_id);
 
@@ -284,7 +284,7 @@ export async function createFinancialScheduleForContract({ contract, client, pro
 }
 
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
-  const allRecords = await base44.entities.Financeiro.list("-created_date", 500);
+  const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
   // Todos os registros já existentes para este ciclo
   const existingForCycle = allRecords.filter((item) => item.ciclo_mensal_id === cycle.id);
 
@@ -318,7 +318,7 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
 }
 
 export async function createTasksForCycle({ cycle, product, client, overwrite = false }) {
-  const allTasks = await base44.entities.Tarefa.list("ordem", 500);
+  const allTasks = await authorizedDataService.listResource("Tarefa", "ordem");
   const existing = allTasks.filter((task) => task.ciclo_mensal_id === cycle.id);
 
   if (existing.length > 0 && !overwrite) {
@@ -358,7 +358,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
 }
 
 export async function createPiecesForCycle({ cycle, product, client, overwrite = false }) {
-  const allPieces = await base44.entities.PecaConteudo.list("ordem_da_peca", 500);
+  const allPieces = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
   const existing = allPieces.filter((piece) => piece.ciclo_mensal_id === cycle.id);
 
   if (existing.length > 0 && !overwrite) return existing;
@@ -449,10 +449,10 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const [contracts, clients, products, allCycles] = await Promise.all([
-    base44.entities.Contrato.list("-created_date", 500),
-    base44.entities.Cliente.list("-created_date", 500),
-    base44.entities.Catalogo.list("-created_date", 500),
-    base44.entities.CicloMensal.list("-created_date", 500),
+    authorizedDataService.listResource("Contrato", "-created_date"),
+    authorizedDataService.listResource("Cliente", "-created_date"),
+    authorizedDataService.listResource("Catalogo", "-created_date"),
+    authorizedDataService.listResource("CicloMensal", "-created_date"),
   ]);
 
   const contract = contracts.find((item) => item.id === contractId);
@@ -510,7 +510,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
 }
 
 export async function seedCatalogDefaults() {
-  const currentItems = await base44.entities.Catalogo.list("-created_date", 500);
+  const currentItems = await authorizedDataService.listResource("Catalogo", "-created_date");
   const removed = [];
 
   // Remove registros antigos que não devem mais existir no catálogo interno.
@@ -528,7 +528,7 @@ export async function seedCatalogDefaults() {
     }
   }
 
-  const refreshedItems = await base44.entities.Catalogo.list("-created_date", 500);
+  const refreshedItems = await authorizedDataService.listResource("Catalogo", "-created_date");
   const bySlug = new Map(refreshedItems.map((item) => [item.slug || item.nome_produto, item]));
   const created = [];
   const updated = [];
@@ -552,14 +552,14 @@ export async function seedCatalogDefaults() {
 
 export async function resolveNextOSData() {
   const [clientes, contratos, catalogo, ciclos, tarefas, financeiro, pecas, trabalhos] = await Promise.all([
-    base44.entities.Cliente.list("-created_date", 500),
-    base44.entities.Contrato.list("-created_date", 500),
-    base44.entities.Catalogo.list("-created_date", 500),
-    base44.entities.CicloMensal.list("-created_date", 500),
-    base44.entities.Tarefa.list("ordem", 500),
-    base44.entities.Financeiro.list("-created_date", 500),
-    base44.entities.PecaConteudo.list("-created_date", 500),
-    base44.entities.Trabalho.list("-created_date", 500),
+    authorizedDataService.listResource("Cliente", "-created_date"),
+    authorizedDataService.listResource("Contrato", "-created_date"),
+    authorizedDataService.listResource("Catalogo", "-created_date"),
+    authorizedDataService.listResource("CicloMensal", "-created_date"),
+    authorizedDataService.listResource("Tarefa", "ordem"),
+    authorizedDataService.listResource("Financeiro", "-created_date"),
+    authorizedDataService.listResource("PecaConteudo", "-created_date"),
+    authorizedDataService.listResource("Trabalho", "-created_date"),
   ]);
 
   return {

@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canPerform, resolveAccessProfile } from "../_shared/nextos-access.ts";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -246,14 +247,9 @@ async function shareFolder(folderId: string, email: string, accessToken: string,
   );
 }
 
-function isAdmin(user: any) {
-  return String(user?.role || "").toLowerCase() === "admin";
-}
-
 function canOperateClient(user: any, cliente: any) {
-  if (isAdmin(user)) return true;
-  const email = String(user?.email || "").trim().toLowerCase();
-  return Boolean(email && String(cliente?.responsavel_interno || "").trim().toLowerCase() === email);
+  void cliente;
+  return canPerform(user?.nextos_profile, "update", "CicloMensal");
 }
 
 function clientName(cliente: any) {
@@ -295,6 +291,9 @@ export async function ensureClientDriveStructure(
   try {
     const user = await base44.auth.me();
     if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    user.nextos_profile = access.rawProfile;
+    if (!access.allowed || !user.nextos_profile) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
 
     const body = await request.json().catch(() => ({}));
     clienteId = String(body?.clienteId || body?.event?.entity_id || "").trim();

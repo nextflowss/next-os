@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Plus, X } from "lucide-react";
@@ -15,10 +15,9 @@ export default function OSTrabalhos() {
   const load = async () => {
     setLoading(true);
     try {
-      const [trabalhosData, clientesData] = await Promise.all([
-        base44.entities.Trabalho.list("-created_date", 500),
-        base44.entities.Cliente.list("-created_date", 500),
-      ]);
+      const data = await authorizedDataService.listResources(["Trabalho", "Cliente"]);
+      const trabalhosData = data.Trabalho || [];
+      const clientesData = data.Cliente || [];
       setItems(trabalhosData);
       setClientes(clientesData);
     } finally {

@@ -2,6 +2,11 @@ import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-comm
 import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
+import { assertCurrentPermission, hasNextOSAccessSession } from "@/security/access-session";
+
+function requirePermission(action, resource) {
+  if (hasNextOSAccessSession()) assertCurrentPermission(action, resource);
+}
 
 function executeConversaIACommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
@@ -14,6 +19,7 @@ function executeMensagemIACommand(command, operation, id, auditOptions, execute,
 }
 
 function atualizarConversaIAComAuditoria(command, id, payload, auditOptions = {}) {
+  requirePermission("update", "ConversaIA");
   let before;
   return executeConversaIACommand(
     command,
@@ -36,6 +42,7 @@ function atualizarConversaIAComAuditoria(command, id, payload, auditOptions = {}
 }
 
 export function criarConversaIA(payload, auditOptions = {}) {
+  requirePermission("create", "ConversaIA");
   return executeConversaIACommand(
     "CriarConversaIA",
     "create",
@@ -66,6 +73,7 @@ export function excluirConversaIALogicamente(id, auditOptions = {}) {
 }
 
 export function criarMensagemIA(payload, auditOptions = {}) {
+  requirePermission("create", "MensagemIA");
   return executeMensagemIACommand(
     "CriarMensagemIA",
     "create",

@@ -6,6 +6,7 @@ import { ClienteModal } from "@/features/os/clientes/ClienteModal";
 import { useClientesPageData } from "@/hooks/next-os/useNextOS";
 import { CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { useAuth } from "@/lib/AuthContext";
 const STATUS_COLORS = {
     lead: "bg-next-pink/10 text-next-pink border-next-pink/20",
     ativo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -22,6 +23,7 @@ const VIEW_PRESETS = [
     { id: "cadastro_manual", label: "Cadastro manual" },
 ];
 export default function OSClientes() {
+    const { canPerform } = useAuth();
     const [search, setSearch] = useState("");
     const [view, setView] = useState("todos");
     const [selectedCliente, setSelectedCliente] = useState(null);
@@ -72,9 +74,9 @@ export default function OSClientes() {
             Atualizar
           </button>
 
-          <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-next-pink/90">
+          {canPerform("create", "Cliente") ? <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-next-pink/90">
             <Plus className="h-4 w-4"/> Novo
-          </button>
+          </button> : null}
         </div>
       </div>
 

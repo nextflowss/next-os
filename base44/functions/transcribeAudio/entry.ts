@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canPerform, resolveAccessProfile } from "../_shared/nextos-access.ts";
 
 const ALLOWED = new Set([
   "audio/webm",
@@ -111,6 +112,10 @@ export async function handleRequest(
   try {
     const user = await base44.auth.me();
     if (!user) return error(401, "Sua sessão expirou. Entre novamente.");
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    if (!access.allowed || !access.rawProfile || (!canPerform(access.rawProfile, "use_ai", "CentralIA") && !canPerform(access.rawProfile, "use_ai", "PecaConteudo"))) {
+      return error(403, "Acesso negado.", "FORBIDDEN");
+    }
 
     const form = await request.formData();
     const audio = form.get("audio");

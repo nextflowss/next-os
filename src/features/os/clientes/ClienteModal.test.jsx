@@ -20,6 +20,7 @@ vi.mock("react-hook-form", () => ({
   }),
 }));
 vi.mock("@hookform/resolvers/zod", () => ({ zodResolver: () => undefined }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => true }) }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => mocks.ensure,
   useSaveClienteMutation: () => mocks.save,

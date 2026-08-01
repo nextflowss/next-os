@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useState } from "react";
+import { Check, Clipboard, Loader2, Mail, Pencil, Plus, RotateCcw, Search, ShieldBan, UserX } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/AuthContext";
+import { accessService } from "@/services/access/access.service";
+
+const ROLE_LABELS = { admin: "Admin", producao: "Produção", comercial: "Comercial", leitura: "Leitura" };
+const MODULE_LABELS = {
+  hoje: "Hoje", visao_geral: "Visão Geral", ciclos: "Ciclos Mensais", tarefas: "Tarefas",
+  pecas: "Peças", roteiros_ia: "Roteiros IA", clientes: "Clientes/Leads", propostas_ia: "Propostas IA",
+  contratos: "Contratos", financeiro: "Financeiro", central_ia_producao: "Central IA · Produção",
+  central_ia_comercial: "Central IA · Comercial", catalogo: "Catálogo", trabalhos: "Trabalhos",
+  registro_ia: "Histórico IA", documentacao: "Documentação", configuracoes: "Configurações", usuarios: "Usuários",
+};
+const CATEGORY_LABELS = {
+  gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
+  programacao: "Programação", estrategia_marketing: "Estratégia de Marketing",
+};
+/** @type {Array<[string, string[]]>} */
+const SUGGESTIONS = [
+  ["Julio Eduardo", ["gravacao", "edicao"]], ["João", ["gravacao", "edicao"]],
+  ["Douglas Angel", ["gravacao", "edicao"]], ["Barros Neto", ["trafego_pago", "investidor"]],
+  ["Jacob CEO", ["programacao", "estrategia_marketing"]],
+];
+
+function emptyDraft(role = "producao", policy) {
+  return {
+    nome: "", email: "", papel: role,
+    modulos_habilitados: [...(policy?.roleMaxModules?.[role] || [])],
+    categorias_responsabilidade: [], observacoes: "",
+  };
+}
+
+function CheckList({ values, options, labels, onChange, disabled = false }) {
+  const selected = new Set(values || []);
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {options.map((value) => (
+        <label key={value} className={`flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs ${disabled ? "opacity-60" : "cursor-pointer hover:border-next-pink/30"}`}>
+          <input type="checkbox" checked={selected.has(value)} disabled={disabled}
+            onChange={() => onChange(selected.has(value) ? [...selected].filter((item) => item !== value) : [...selected, value])} />
+          {labels[value] || value}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail = false }) {
+  const [draft, setDraft] = useState(initial);
+  const maximum = policy?.roleMaxModules?.[draft.papel] || [];
+  const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
+  return (
+    <div className="space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
+      <div className="grid gap-3 md:grid-cols-3">
+        <input value={draft.nome} onChange={(event) => setDraft({ ...draft, nome: event.target.value })} placeholder="Nome" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+        {includeEmail ? <input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="E-mail" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
+        <select value={draft.papel} onChange={(event) => setRole(event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-sm">
+          {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-semibold text-muted-foreground">Módulos habilitados (nunca ampliam o limite do papel)</p>
+        <CheckList values={draft.modulos_habilitados} options={maximum} labels={MODULE_LABELS}
+          disabled={draft.papel === "admin"} onChange={(values) => setDraft({ ...draft, modulos_habilitados: values })} />
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-semibold text-muted-foreground">Categorias de responsabilidade</p>
+        <CheckList values={draft.categorias_responsabilidade} options={policy?.categories || []} labels={CATEGORY_LABELS}
+          onChange={(values) => setDraft({ ...draft, categorias_responsabilidade: values })} />
+      </div>
+      <textarea value={draft.observacoes} onChange={(event) => setDraft({ ...draft, observacoes: event.target.value })} placeholder="Observações" className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+      <div className="flex justify-end gap-2">
+        {onCancel ? <button type="button" onClick={onCancel} className="rounded-xl border border-border px-4 py-2 text-sm">Cancelar</button> : null}
+        <button type="button" disabled={saving} onClick={() => onSave(draft)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Salvar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function UsuariosAcessosPanel() {
+  const { nativeAdmin, nativeCapabilities, refreshAccess } = useAuth();
+  const [profiles, setProfiles] = useState([]);
+  const [policy, setPolicy] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const result = await accessService.listProfiles();
+      setProfiles(result?.profiles || []);
+      setPolicy(result?.policy || null);
+    } catch (error) { toast.error(error?.message || "Não foi possível listar os acessos."); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return profiles.filter((profile) => !term || `${profile.nome} ${profile.email_normalizado}`.toLowerCase().includes(term));
+  }, [profiles, search]);
+
+  const run = async (work, success) => {
+    setSaving(true);
+    try { await work(); toast.success(success); await load(); await refreshAccess(); }
+    catch (error) { toast.error(error?.message || "Não foi possível concluir a operação."); }
+    finally { setSaving(false); }
+  };
+
+  const create = (draft) => run(async () => {
+    await accessService.createProfile(draft);
+    setCreating(false);
+  }, "Autorização criada. O convite Base44 ainda precisa ser enviado.");
+
+  const update = (draft) => run(async () => {
+    await accessService.updateProfile(editing.id, draft);
+    setEditing(null);
+  }, "Perfil atualizado.");
+
+  const changeStatus = (operation, id, message) => run(() => accessService.changeStatus(operation, id), message);
+  const invite = (profile) => run(async () => {
+    await accessService.inviteNativeUser(profile.email_normalizado);
+    await accessService.recordNativeInvite(profile.id);
+  }, "Convite Base44 enviado.");
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h1 className="text-2xl font-black">Usuários e acessos</h1><p className="mt-1 text-sm text-muted-foreground">Autorizações próprias do Next OS, separadas da entidade nativa User.</p></div>
+        <button type="button" onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Nova autorização</button>
+      </div>
+
+      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
+        <p className="font-semibold">Convites e remoções Base44</p>
+        <p className="mt-1 text-xs text-amber-100/70">O SDK comprova convite, mas somente o admin nativo pode enviá-lo. Não há API comprovada para reenviar convite. Remoção nativa continua manual no Dashboard; revogar aqui bloqueia o Next OS imediatamente.</p>
+      </div>
+
+      {creating && policy ? <ProfileForm initial={emptyDraft("producao", policy)} policy={policy} includeEmail onCancel={() => setCreating(false)} onSave={create} saving={saving} /> : null}
+
+      <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar nome ou e-mail" className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
+
+      {loading ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
+        <div className="space-y-3">
+          {filtered.map((profile) => editing?.id === profile.id && policy ? (
+            <ProfileForm key={profile.id} initial={{ ...profile }} policy={policy} onCancel={() => setEditing(null)} onSave={update} saving={saving} />
+          ) : (
+            <div key={profile.id} className="rounded-2xl border border-border bg-card p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p><p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
+                  {profile.status === "convidado" && nativeAdmin && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
+                  {profile.status === "convidado" && profile.convite_nativo_enviado_em ? <span className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">Convite registrado</span> : null}
+                  {profile.status === "ativo" ? <button type="button" onClick={() => changeStatus("suspend", profile.id, "Acesso suspenso.")} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
+                  {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => changeStatus("reactivate", profile.id, "Acesso reativado.")} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
+                  {profile.status !== "revogado" ? <button type="button" onClick={() => changeStatus("revoke", profile.id, "Acesso revogado.")} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
+                </div>
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">Módulos efetivos: {(profile.effectiveModules || []).map((item) => MODULE_LABELS[item] || item).join(", ") || "nenhum"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-border bg-card p-4"><p className="font-semibold">Sugestões de cadastro (sem e-mails e sem convites)</p><div className="mt-3 grid gap-2 md:grid-cols-2">{SUGGESTIONS.map(([name, categories]) => <p key={name} className="text-xs text-muted-foreground"><strong className="text-foreground">{name}:</strong> {categories.map((item) => CATEGORY_LABELS[item]).join(", ")}</p>)}</div></div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
@@ -14,6 +14,7 @@ import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
+import { useAuth } from "@/lib/AuthContext";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -32,6 +33,7 @@ const PRIO_C = {
 };
 
 export default function OSTarefas() {
+  const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tarefas, setTarefas] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -49,12 +51,14 @@ export default function OSTarefas() {
   const load = async () => {
     setLoading(true);
     try {
-      const [tarefasData, clientesData, ciclosData, pecasData] = await Promise.all([
-        base44.entities.Tarefa.list("ordem", 500),
-        base44.entities.Cliente.list("-created_date", 500),
-        base44.entities.CicloMensal.list("-created_date", 500),
-        base44.entities.PecaConteudo.list("ordem_da_peca", 500),
-      ]);
+      const data = await authorizedDataService.listResources(
+        ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo"],
+        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", PecaConteudo: "ordem_da_peca" },
+      );
+      const tarefasData = data.Tarefa || [];
+      const clientesData = data.Cliente || [];
+      const ciclosData = data.CicloMensal || [];
+      const pecasData = data.PecaConteudo || [];
       setTarefas(tarefasData.filter((item) => item.arquivado !== true));
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setCiclos(ciclosData.filter((item) => item.arquivado !== true));
@@ -124,9 +128,9 @@ export default function OSTarefas() {
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
           <p className="text-muted-foreground text-sm">Checklist operacional de cada ciclo</p>
         </div>
-        <button onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
+        {canPerform("create", "Tarefa") ? <button onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Nova tarefa
-        </button>
+        </button> : null}
       </div>
 
       <MetricGrid className="sm:grid-cols-4" items={[
@@ -277,6 +281,9 @@ export default function OSTarefas() {
 }
 
 function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, onClose, onSave }) {
+  const { canPerform } = useAuth();
+  const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
+  const canArchive = canPerform("archive", "Tarefa");
   const [form, setForm] = useState(() => {
     if (tarefa) {
       return {
@@ -474,13 +481,13 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
 
         <div className="flex items-center justify-between gap-3 mt-6">
           <div>
-            {form.id && <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar tarefa</button>}
+            {form.id && canArchive ? <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar tarefa</button> : null}
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
-            <button onClick={handleSave} disabled={saving || !form.titulo} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
+            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
               {saving ? "Salvando..." : "Salvar tarefa"}
-            </button>
+            </button> : null}
           </div>
         </div>
 

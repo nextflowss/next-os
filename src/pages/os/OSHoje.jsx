@@ -31,7 +31,7 @@ function useCurrentDateKey() {
 }
 
 export default function OSHoje() {
-  const { user } = useAuth();
+  const { user, canPerform } = useAuth();
   const today = useCurrentDateKey();
   const {
     clientes,
@@ -101,8 +101,8 @@ export default function OSHoje() {
             clientsById={clientsById}
             cyclesById={cyclesById}
             piecesById={piecesById}
-            onStart={(task) => void runTaskAction(task, "start")}
-            onComplete={(task) => void runTaskAction(task, "complete")}
+            onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
+            onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
             actionTaskId={actionTaskId}
           />
           <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} />

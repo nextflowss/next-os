@@ -11,10 +11,14 @@ import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefing
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
+import { useAuth } from "@/lib/AuthContext";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
 export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [], contratos = [], catalogo = [] }) {
+    const { canPerform } = useAuth();
+    const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
+    const canArchive = canPerform("archive", "PecaConteudo");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [briefingModalOpen, setBriefingModalOpen] = useState(false);
@@ -233,7 +237,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {peca?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
+              {peca?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
                   Arquivar peça
                 </button>) : null}
             </div>
@@ -243,9 +247,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
                 Cancelar
               </button>
 
-              <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {canSave ? <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {savePeca.isPending ? "Salvando..." : "Salvar peça"}
-              </button>
+              </button> : null}
             </div>
           </div>
         </form>

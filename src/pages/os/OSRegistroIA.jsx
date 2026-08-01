@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { AlertCircle, CheckCircle2, Clock, Filter, RefreshCw, XCircle } from "lucide-react";
 import { MetricGrid } from "@/components/os/MetricGrid";
 
@@ -49,7 +49,7 @@ const TIPO_LABEL = {
 function useRegistros() {
   return useQuery({
     queryKey: ["registro-ia"],
-    queryFn: () => base44.entities.RegistroIA.list("-created_date", 500),
+    queryFn: () => authorizedDataService.listResource("RegistroIA", "-created_date"),
     staleTime: 30_000,
   });
 }

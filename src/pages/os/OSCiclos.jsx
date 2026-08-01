@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
+import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -50,6 +51,7 @@ const STATUS_LABELS = {
 };
 
 export default function OSCiclos() {
+  const { canAccessModule } = useAuth();
   const queryClient = useQueryClient();
   const [ciclos, setCiclos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -74,15 +76,17 @@ export default function OSCiclos() {
   const load = async () => {
     setLoading(true);
     try {
-      const [ciclosData, clientesData, contratosData, catalogoData, financeiroData, tarefasData, pecasData] = await Promise.all([
-        base44.entities.CicloMensal.list("-created_date", 500),
-        base44.entities.Cliente.list("-created_date", 500),
-        base44.entities.Contrato.list("-created_date", 500),
-        base44.entities.Catalogo.list("-created_date", 500),
-        base44.entities.Financeiro.list("-created_date", 500),
-        base44.entities.Tarefa.list("ordem", 500),
-        base44.entities.PecaConteudo.list("ordem_da_peca", 500),
-      ]);
+      const resources = ["CicloMensal", "Cliente", "Catalogo", "Tarefa", "PecaConteudo"];
+      if (canAccessModule("contratos")) resources.push("Contrato");
+      if (canAccessModule("financeiro")) resources.push("Financeiro");
+      const data = await authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" });
+      const ciclosData = data.CicloMensal || [];
+      const clientesData = data.Cliente || [];
+      const contratosData = data.Contrato || [];
+      const catalogoData = data.Catalogo || [];
+      const financeiroData = data.Financeiro || [];
+      const tarefasData = data.Tarefa || [];
+      const pecasData = data.PecaConteudo || [];
       setCiclos(ciclosData);
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setContratos(contratosData.filter((item) => item.arquivado !== true));

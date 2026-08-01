@@ -3,8 +3,12 @@ import { useEffect, useState } from "react";
 import { resolveNextOSData } from "@/lib/nextos";
 import { CheckCircle2, Settings, TriangleAlert, Key } from "lucide-react";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
+import { Link } from "react-router-dom";
+import { useAuth } from "@/lib/AuthContext";
+import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
 
-export default function OSConfig() {
+export default function OSConfig({ initialSection = "diagnostico" }) {
+  const { canAccessModule } = useAuth();
   const [diagnostics, setDiagnostics] = useState(null);
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -41,12 +45,21 @@ export default function OSConfig() {
     { label: "Financeiro sem ciclo", value: diagnostics.financialWithoutCycle },
   ] : [];
 
+  if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
+
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-2xl sm:text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
         <p className="text-muted-foreground text-sm mt-1">Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
+
+      {canAccessModule("usuarios") ? (
+        <Link to="/os/config/usuarios" className="mb-6 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
+          <div><p className="font-bold text-foreground">Usuários e acessos</p><p className="mt-1 text-xs text-muted-foreground">Administrar autorizações, papéis, módulos e status.</p></div>
+          <span className="text-sm font-semibold text-next-pink">Abrir</span>
+        </Link>
+      ) : null}
 
       {/* Diagnóstico */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

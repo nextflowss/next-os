@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { criarPeca } from "@/commands/producao/peca.commands";
+import { authorizedDataService } from "@/services/access/access.service";
 import { X, Layers, CheckCircle2, AlertTriangle, Film, Image, BookImage, Star, Megaphone } from "lucide-react";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -65,7 +66,7 @@ export function GerarPecasDialog({ ciclo, contrato, produto, cliente, onClose, o
   const handleConfirm = async () => {
     setStep("saving");
     try {
-      const existing = await base44.entities.PecaConteudo.filter({ ciclo_mensal_id: ciclo.id });
+      const existing = (await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca")).filter((item) => item.ciclo_mensal_id === ciclo.id);
       const existingNames = new Set(existing.map((p) => p.nome_peca));
 
       const toCreate = pecasPreview.filter((p) => !existingNames.has(p.nome_peca));

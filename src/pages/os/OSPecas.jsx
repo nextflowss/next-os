@@ -10,10 +10,12 @@ import { usePecasPageData, useRecalculatePieceStatusMutation, useResumePieceAuto
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
+import { useAuth } from "@/lib/AuthContext";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
 export default function OSPecas() {
+  const { canPerform } = useAuth();
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
@@ -94,10 +96,10 @@ export default function OSPecas() {
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
-          <button type="button" onClick={handleCreate}
+          {canPerform("create", "PecaConteudo") ? <button type="button" onClick={handleCreate}
             className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4" /> Nova peça
-          </button>
+          </button> : null}
         </div>
       </div>
 

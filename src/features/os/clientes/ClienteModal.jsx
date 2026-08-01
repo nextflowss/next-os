@@ -8,8 +8,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/clientes/cliente.schema";
 import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
+import { useAuth } from "@/lib/AuthContext";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
+    const { canPerform } = useAuth();
+    const canSave = canPerform(cliente?.id ? "update" : "create", "Cliente");
+    const canArchive = canPerform("archive", "Cliente");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [driveError, setDriveError] = useState("");
     const [driveState, setDriveState] = useState(() => ({
@@ -250,13 +254,13 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {cliente?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
+              {cliente?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
             </div>
             <div className="flex gap-3">
               <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button>
-              <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {canSave ? <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saveCliente.isPending ? "Salvando..." : "Salvar"}
-              </button>
+              </button> : null}
             </div>
           </div>
         </form>
