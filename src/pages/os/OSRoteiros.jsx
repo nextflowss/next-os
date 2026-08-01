@@ -93,7 +93,7 @@ export default function OSRoteiros() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-foreground flex items-center gap-2">
               <Sparkles className="h-6 w-6 text-next-pink" />
-              Assistente de Roteiros IA
+              Roteiros IA
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               Gere roteiros profissionais para Reels, TikTok, Stories e Ads.

@@ -33,12 +33,17 @@ const SECTIONS = [
   },
 ];
 
+export const PRODUCTION_SHORTCUTS = [
+  { label: "Tarefas", to: "/os/tarefas", description: "Ver tarefas e acompanhar a execução operacional." },
+  { label: "Ciclos Mensais", to: "/os/ciclos", description: "Ver ciclos, progresso e saúde mensal." },
+  { label: "Peças de Conteúdo", to: "/os/pecas", description: "Ver a fila editorial e a publicação das entregas." },
+  { label: "Roteiros IA", to: "/os/roteiros", description: "Criar e acompanhar roteiros vinculados à produção." },
+];
+
 const SHORTCUTS = [
   { label: "Clientes", to: "/os/clientes", description: "Cadastro e status automáticos do CRM." },
   { label: "Contratos", to: "/os/contratos", description: "Contratos, código sequencial e filtros avançados." },
-  { label: "Ciclos", to: "/os/ciclos", description: "Criar ciclo completo, recalcular progresso e saúde." },
-  { label: "Tarefas", to: "/os/tarefas", description: "Acompanhar execução e status padronizados." },
-  { label: "Peças", to: "/os/pecas", description: "Fila editorial e publicação das entregas." },
+  ...PRODUCTION_SHORTCUTS,
   { label: "Financeiro", to: "/os/financeiro", description: "Vencimentos, saúde financeira e renovações." },
 ];
 
@@ -55,11 +60,11 @@ export default function OSDocs() {
           <Workflow className="h-5 w-5 text-next-cyan" />
           <h2 className="text-lg font-bold text-foreground">Mapa do fluxo</h2>
         </div>
-        <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 md:grid-cols-5">
-          {["Clientes", "Contratos", "Ciclos", "Tarefas / Peças", "Financeiro"].map((item, index) => (
+        <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-6">
+          {["Clientes", "Contratos", "Ciclos Mensais", "Tarefas", "Peças de Conteúdo", "Financeiro"].map((item, index) => (
             <div key={item} className="rounded-xl border border-border bg-secondary p-4 text-center text-foreground/60">
               <p className="font-semibold text-foreground">{item}</p>
-              {index < 4 ? <p className="mt-2 text-next-pink">→</p> : null}
+              {index < 5 ? <p className="mt-2 text-next-pink">→</p> : null}
             </div>
           ))}
         </div>
