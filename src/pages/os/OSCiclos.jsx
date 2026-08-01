@@ -165,8 +165,8 @@ export default function OSCiclos() {
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Ciclos mensais</h1>
-          <p className="text-sm text-muted-foreground">Contrato → ciclo → tarefas → peças → financeiro</p>
+          <h1 className="text-2xl sm:text-3xl font-black">Ciclos Mensais</h1>
+          <p className="text-sm text-muted-foreground">Ciclo Mensal → Tarefas → Peças de Conteúdo → Entrega/Publicação</p>
         </div>
         <button
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}

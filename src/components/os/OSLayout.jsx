@@ -28,12 +28,20 @@ import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import { base44 } from "@/api/base44Client";
 
+export const PRODUCTION_NAV_ITEMS = [
+  { icon: Sun, label: "Hoje", to: "/os/hoje" },
+  { icon: LayoutDashboard, label: "Visão Geral", to: "/os" },
+  { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos", section: "Planejamento" },
+  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", section: "Execução" },
+  { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas", section: "Entregável" },
+  { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", section: "Entregável" },
+];
+
 const navGroups = [
   {
-    single: true,
-    icon: Sun,
-    label: "Hoje",
-    to: "/os/hoje",
+    label: "Produção",
+    defaultOpen: true,
+    items: PRODUCTION_NAV_ITEMS,
   },
   {
     label: "Comercial",
@@ -42,16 +50,6 @@ const navGroups = [
       { icon: FileSignature, label: "Propostas IA", to: "/os/propostas" },
       { icon: FileText, label: "Contratos", to: "/os/contratos" },
       { icon: DollarSign, label: "Financeiro", to: "/os/financeiro" },
-    ],
-  },
-  {
-    label: "Produção",
-    items: [
-      { icon: LayoutDashboard, label: "Visão Geral", to: "/os" },
-      { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos" },
-      { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas" },
-      { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros" },
-      { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas" },
     ],
   },
   {
@@ -95,45 +93,48 @@ export default function OSLayout() {
   const isExpanded = (group) =>
     openGroups[group.label] !== undefined
       ? openGroups[group.label]
-      : isGroupActive(group);
+      : group.defaultOpen || isGroupActive(group);
 
-  const SidebarContent = () => (
+  const SidebarContent = ({ navigationLabel, isCollapsed }) => (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border p-4">
-        {!collapsed ? <NextLogo size="sm" /> : null}
+        {!isCollapsed ? <NextLogo size="sm" /> : null}
         <button
+          type="button"
           onClick={() => setCollapsed((value) => !value)}
-          className="hidden p-1 text-foreground/50 transition-colors hover:text-foreground lg:flex"
+          aria-label={isCollapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          className="hidden rounded p-1 text-foreground/50 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 lg:flex"
         >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+      <nav aria-label={navigationLabel} className="flex-1 space-y-0.5 overflow-y-auto p-2">
         {navGroups.map((group) => {
           if (group.single) {
             const Icon = group.icon;
             const active = pathname === group.to || pathname.startsWith(group.to + "/");
             return (
               <Link key={group.to} to={group.to} onClick={() => setMobileOpen(false)}
-                title={collapsed ? group.label : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all ${
+                title={isCollapsed ? group.label : undefined}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
                   active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
                 }`}>
                 <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
-                {!collapsed && <span className="truncate">{group.label}</span>}
+                {!isCollapsed && <span className="truncate">{group.label}</span>}
               </Link>
             );
           }
 
           const groupActive = isGroupActive(group);
-          const expanded = !collapsed && isExpanded(group);
+          const expanded = !isCollapsed && isExpanded(group);
 
           return (
             <div key={group.label}>
-              {!collapsed ? (
+              {!isCollapsed ? (
                 <button type="button" onClick={() => toggleGroup(group.label)}
-                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold tracking-wide transition-all ${
+                  aria-expanded={expanded}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
                     groupActive ? "text-next-pink" : "text-foreground/40 hover:text-foreground/70"
                   }`}>
                   <span>{group.label}</span>
@@ -142,21 +143,30 @@ export default function OSLayout() {
                   }`} />
                 </button>
               ) : null}
-              {(expanded || collapsed) && (
-                <div className={collapsed ? "" : "mt-0.5 space-y-0.5"}>
-                  {group.items.map(({ icon: Icon, label, to }) => {
+              {(expanded || isCollapsed) && (
+                <div className={isCollapsed ? "" : "mt-0.5 space-y-0.5"}>
+                  {group.items.map(({ icon: Icon, label, to, section }, index) => {
                     const active = to === "/os" ? pathname === "/os" : pathname.startsWith(to);
+                    const showSection = !isCollapsed && section && section !== group.items[index - 1]?.section;
                     return (
-                      <Link key={to} to={to} onClick={() => setMobileOpen(false)}
-                        title={collapsed ? label : undefined}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all ${
-                          collapsed ? "justify-center" : "pl-4"
-                        } ${
-                          active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
-                        }`}>
-                        <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
-                        {!collapsed && <span className="truncate">{label}</span>}
-                      </Link>
+                      <div key={to}>
+                        {showSection ? (
+                          <p className="px-4 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-foreground/30">
+                            {section}
+                          </p>
+                        ) : null}
+                        <Link to={to} onClick={() => setMobileOpen(false)}
+                          title={isCollapsed ? label : undefined}
+                          aria-current={active ? "page" : undefined}
+                          className={`flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
+                            isCollapsed ? "justify-center" : "pl-4"
+                          } ${
+                            active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
+                          }`}>
+                          <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
+                          {!isCollapsed && <span className="min-w-0 truncate">{label}</span>}
+                        </Link>
+                      </div>
                     );
                   })}
                 </div>
@@ -170,7 +180,7 @@ export default function OSLayout() {
         <div className="flex justify-start mb-5">
           <ThemeToggle />
         </div>
-        {user && !collapsed ? (
+        {user && !isCollapsed ? (
           <div className="mb-3 flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-next-pink/20 text-xs font-bold text-next-pink">
               {user.full_name?.charAt(0) || "?"}
@@ -183,10 +193,10 @@ export default function OSLayout() {
         ) : null}
         <button
           onClick={() => base44.auth.logout("/")}
-          className={`flex items-center gap-2 text-xs text-foreground/45 transition-colors hover:text-foreground ${collapsed ? "justify-center" : ""}`}
+          className={`flex items-center gap-2 text-xs text-foreground/45 transition-colors hover:text-foreground ${isCollapsed ? "justify-center" : ""}`}
         >
           <LogOut className="h-4 w-4" />
-          {!collapsed ? "Sair" : null}
+          {!isCollapsed ? "Sair" : null}
         </button>
       </div>
     </div>
@@ -195,21 +205,21 @@ export default function OSLayout() {
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <aside className={`hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 lg:flex ${collapsed ? "w-16" : "w-64"}`}>
-        <SidebarContent />
+        <SidebarContent navigationLabel="Navegação principal" isCollapsed={collapsed} />
       </aside>
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
           <aside className="relative flex w-72 flex-col border-r border-sidebar-border bg-sidebar">
-            <SidebarContent />
+            <SidebarContent navigationLabel="Navegação mobile" isCollapsed={false} />
           </aside>
         </div>
       ) : null}
 
       <div className="flex flex-1 flex-col overflow-hidden">
         <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-3 lg:hidden">
-          <button onClick={() => setMobileOpen(true)} className="text-foreground/70">
+          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="rounded text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
             <Menu className="h-5 w-5" />
           </button>
           <NextLogo size="sm" />
