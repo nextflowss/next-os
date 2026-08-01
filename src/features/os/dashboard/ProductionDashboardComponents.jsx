@@ -1,0 +1,255 @@
+import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Info, UserRound } from "lucide-react";
+
+const KPI_TONES = {
+  cyan: "border-next-cyan/20 bg-next-cyan/5 text-next-cyan",
+  pink: "border-next-pink/20 bg-next-pink/5 text-next-pink",
+  purple: "border-next-purple/20 bg-next-purple/5 text-next-purple",
+  yellow: "border-yellow-500/20 bg-yellow-500/5 text-yellow-400",
+  red: "border-red-500/20 bg-red-500/5 text-red-400",
+  green: "border-green-500/20 bg-green-500/5 text-green-400",
+};
+
+const HEALTH_STYLE = {
+  bloqueado: "border-orange-500/20 bg-orange-500/10 text-orange-400",
+  atrasado: "border-red-500/20 bg-red-500/10 text-red-400",
+  atencao: "border-yellow-500/20 bg-yellow-500/10 text-yellow-400",
+  saudavel: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan",
+  concluido: "border-green-500/20 bg-green-500/10 text-green-400",
+};
+
+const HEALTH_LABEL = {
+  bloqueado: "Bloqueado",
+  atrasado: "Atrasado",
+  atencao: "Atenção",
+  saudavel: "Saudável",
+  concluido: "Concluído",
+};
+
+const CYCLE_STATUS_LABEL = {
+  planejamento: "Planejamento",
+  em_andamento: "Em andamento",
+  revisao: "Revisão",
+  aprovacao: "Aprovação",
+  concluido: "Concluído",
+  atrasado: "Atrasado (legado)",
+  cancelado: "Cancelado",
+};
+
+function formatDate(value) {
+  if (!value) return "Sem prazo";
+  const [year, month, day] = value.split("-");
+  return year && month && day ? `${day}/${month}/${year}` : value;
+}
+
+function Count({ value, partial }) {
+  return <>{partial ? `≥${value}` : value}</>;
+}
+
+export function DataScopeNotice({ scope, partialError = false, partialLoading = false }) {
+  if (partialError) {
+    return (
+      <div role="status" className="flex items-start gap-2 rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        Parte dos dados não pôde ser atualizada. As seções abaixo usam somente os registros carregados; tente atualizar novamente.
+      </div>
+    );
+  }
+  if (partialLoading) {
+    return (
+      <div role="status" className="flex items-start gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-3 py-2 text-xs text-next-cyan">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+        Carregamento parcial em andamento. As seções serão atualizadas conforme as consultas terminarem.
+      </div>
+    );
+  }
+  return (
+    <div className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${scope.potentiallyTruncated ? "border-yellow-500/20 bg-yellow-500/5 text-yellow-300" : "border-border bg-secondary/40 text-muted-foreground"}`}>
+      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+      {scope.potentiallyTruncated
+        ? `Dados parciais: ao menos uma consulta atingiu o limite de ${scope.limit} registros. As contagens são mínimos do conjunto carregado.`
+        : `Contagens derivadas dos registros ativos autorizados e carregados (limite técnico de ${scope.limit} por entidade).`}
+    </div>
+  );
+}
+
+export function DashboardSection({ title, description = "", action = null, children, className = "" }) {
+  return (
+    <section className={`rounded-2xl border border-border bg-card ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
+        <div>
+          <h2 className="text-sm font-bold text-foreground">{title}</h2>
+          {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}
+        </div>
+        {action}
+      </div>
+      <div className="p-4 sm:p-5">{children}</div>
+    </section>
+  );
+}
+
+export function ProductionKpiGrid({ items, partialByEntity = {} }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {items.map(({ icon: Icon, label, value, tone = "pink", to, entity, help }) => (
+        <Link
+          key={label}
+          to={to}
+          aria-label={`${label}: ${partialByEntity[entity] ? `pelo menos ${value}` : value}. Abrir módulo relacionado`}
+          className={`group rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${KPI_TONES[tone] || KPI_TONES.pink}`}
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <Icon className="h-4 w-4" />
+            <ArrowRight className="h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5" />
+          </div>
+          <p className="text-2xl font-black"><Count value={value} partial={partialByEntity[entity]} /></p>
+          <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+          {help ? <p className="mt-1 text-[10px] text-muted-foreground/70">{help}</p> : null}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function CycleHealthList({ items }) {
+  if (!items.length) return <CompactEmpty message="Nenhum ciclo ativo no conjunto carregado." />;
+  return (
+    <div className="space-y-3">
+      {items.map((item) => {
+        const taskProgress = item.tasks.total ? Math.round((item.tasks.completed / item.tasks.total) * 100) : 0;
+        const pieceProgress = item.pieces.total ? Math.round((item.pieces.completed / item.pieces.total) * 100) : 0;
+        return (
+          <Link key={item.cycle.id} to="/os/ciclos" className="block rounded-xl border border-border bg-secondary/40 p-4 transition hover:border-next-pink/30 hover:bg-secondary/70">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">{item.client?.nome || "Sem cliente"}</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {item.cycle.nome_ciclo} · {item.cycle.mes_referencia || "Sem competência"} · {CYCLE_STATUS_LABEL[item.cycle.status_do_ciclo] || item.cycle.status_do_ciclo}
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Responsável: <span className={item.cycle.responsavel_id ? "text-foreground" : "font-semibold text-orange-400"}>{item.cycle.responsavel_id || "Sem responsável"}</span>
+                </p>
+              </div>
+              <span className={`rounded-full border px-2 py-1 text-xs font-medium ${HEALTH_STYLE[item.health] || "border-border text-muted-foreground"}`}>
+                {HEALTH_LABEL[item.health] || item.health}
+              </span>
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Progress label="Tarefas" value={taskProgress} detail={`${item.tasks.completed}/${item.tasks.total}`} />
+              <Progress label="Peças" value={pieceProgress} detail={`${item.pieces.completed}/${item.pieces.total}`} />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+              <span className={item.overdue ? "text-red-400" : "text-muted-foreground"}>{item.overdue} atrasada(s)</span>
+              <span className={item.blocked ? "text-orange-400" : "text-muted-foreground"}>{item.blocked} bloqueada(s)</span>
+              <span className="text-muted-foreground">Prazo: {formatDate(item.cycle.prazo_do_mes)}</span>
+            </div>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function Progress({ label, value, detail }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex justify-between text-[11px] text-muted-foreground"><span>{label}</span><span>{detail} · {value}%</span></div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
+        <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function WorkloadByOwner({ items }) {
+  if (!items.length) return <CompactEmpty message="Nenhuma carga operacional aberta." />;
+  return (
+    <div className="space-y-2">
+      {items.map((item) => (
+        <div key={item.key} className="rounded-xl border border-border bg-secondary/40 p-3">
+          <div className="flex items-center gap-2">
+            <UserRound className={`h-4 w-4 ${item.key === "__unassigned__" ? "text-orange-400" : "text-next-cyan"}`} />
+            <p className={`text-sm font-semibold ${item.key === "__unassigned__" ? "text-orange-400" : "text-foreground"}`}>{item.owner}</p>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-5">
+            <MiniMetric label="Abertas" value={item.openTasks} />
+            <MiniMetric label="Hoje" value={item.dueToday} />
+            <MiniMetric label="Atrasadas" value={item.overdue} danger={item.overdue > 0} />
+            <MiniMetric label="Bloqueadas" value={item.blocked} danger={item.blocked > 0} />
+            <MiniMetric label="Peças em andamento" value={item.piecesInProgress} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MiniMetric({ label, value, danger = false }) {
+  return <div className="rounded-lg border border-border bg-card/60 px-2 py-2"><p className={`font-bold ${danger ? "text-red-400" : "text-foreground"}`}>{value}</p><p className="text-muted-foreground">{label}</p></div>;
+}
+
+export function PiecePipeline({ stages, cancelled = 0 }) {
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        {stages.map((stage, index) => (
+          <Link key={stage.value} to="/os/pecas" className="relative rounded-xl border border-border bg-secondary/40 p-3 transition hover:border-next-cyan/30">
+            <p className="text-xl font-black text-foreground">{stage.count}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{stage.label}</p>
+            {index < stages.length - 1 ? <ArrowRight className="absolute -right-2 top-1/2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground xl:block" /> : null}
+          </Link>
+        ))}
+      </div>
+      {cancelled > 0 ? <p className="mt-3 text-xs text-muted-foreground">{cancelled} peça(s) cancelada(s), fora do fluxo ativo.</p> : null}
+    </div>
+  );
+}
+
+export function WeeklyDeliveries({ data }) {
+  const items = [
+    { label: "Previstas", value: data.planned, tone: "text-foreground" },
+    { label: "Concluídas", value: data.completed, tone: "text-green-400" },
+    { label: "Pendentes", value: data.pending, tone: "text-yellow-400" },
+    { label: "Atrasadas", value: data.overdue, tone: "text-red-400" },
+  ];
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><CalendarDays className="h-4 w-4" /> {formatDate(data.weekStart)} a {formatDate(data.weekEnd)}</div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {items.map((item) => <div key={item.label} className="rounded-xl border border-border bg-secondary/40 p-3"><p className={`text-xl font-black ${item.tone}`}>{item.value}</p><p className="text-xs text-muted-foreground">{item.label}</p></div>)}
+      </div>
+      {data.planned === 0 ? <p className="mt-3 text-xs text-muted-foreground">Nenhuma peça ou publicação com prazo nesta semana.</p> : null}
+    </div>
+  );
+}
+
+export function OperationalAlerts({ data }) {
+  const alerts = [
+    { label: "Tarefas atrasadas", value: data.overdueTasks, detail: data.maxOverdueDays ? `Maior atraso: ${data.maxOverdueDays} dia(s)` : "Sem atraso", danger: data.overdueTasks > 0 },
+    { label: "Dependências bloqueantes", value: data.blockingDependencies, detail: `${data.blockedTasks} tarefa(s) afetada(s)`, danger: data.blockedTasks > 0 },
+    { label: "Ciclos com risco", value: data.riskyCycles, detail: "Bloqueio, atraso ou atenção", danger: data.riskyCycles > 0 },
+    { label: "Peças paradas", value: data.stalledPieces, detail: "Sem atualização há mais de 7 dias", danger: data.stalledPieces > 0 },
+    { label: "Sem responsável", value: data.ownerlessTasks, detail: "Tarefas abertas sem ownership", danger: data.ownerlessTasks > 0 },
+  ];
+  if (!alerts.some((item) => item.value > 0)) return <CompactEmpty message="Nenhum gargalo relevante no conjunto carregado." success />;
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      {alerts.map((item) => (
+        <Link key={item.label} to={item.label === "Peças paradas" ? "/os/pecas" : item.label === "Ciclos com risco" ? "/os/ciclos" : "/os/tarefas"} className={`rounded-xl border p-3 transition hover:brightness-110 ${item.danger ? "border-red-500/20 bg-red-500/5" : "border-border bg-secondary/40"}`}>
+          <div className="flex items-center justify-between"><p className="text-xs font-semibold text-foreground">{item.label}</p>{item.danger ? <CircleAlert className="h-4 w-4 text-red-400" /> : null}</div>
+          <p className={`mt-2 text-xl font-black ${item.danger ? "text-red-400" : "text-foreground"}`}>{item.value}</p>
+          <p className="mt-1 text-[10px] text-muted-foreground">{item.detail}</p>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function CompactEmpty({ message, success = false }) {
+  return (
+    <div className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-sm ${success ? "border-green-500/20 bg-green-500/5 text-green-400" : "border-border bg-secondary/40 text-muted-foreground"}`}>
+      {success ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Info className="h-4 w-4 shrink-0" />}
+      {message}
+    </div>
+  );
+}
