@@ -7,6 +7,7 @@ import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clie
 import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
 import { alterarPublicacaoPeca, arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { gerarTarefasDaPeca } from "@/commands/producao/tarefa.commands";
+import { getDashboardDataScope } from "@/features/os/dashboard/production-dashboard";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
@@ -527,59 +528,34 @@ export function useClientesPageData() {
 }
 export function useDashboardPageData() {
     const clientesQuery = useClientes();
-    const contratosQuery = useContratos();
     const ciclosQuery = useCiclosMensais();
     const tarefasQuery = useTarefas();
     const pecasQuery = usePecas();
-    const financeiroQuery = useFinanceiro();
-    const trabalhosQuery = useTrabalhos();
     const clientes = clientesQuery.data ?? [];
-    const contratos = contratosQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const pecas = pecasQuery.data ?? [];
-    const financeiro = financeiroQuery.data ?? [];
-    const trabalhos = trabalhosQuery.data ?? [];
+    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
-    const metrics = useMemo(() => {
-        const leads = clientes.filter((item) => item.status === "lead").length;
-        const clientesAtivos = clientes.filter((item) => item.status === "ativo").length;
-        const contratosAtivos = contratos.filter((item) => item.status_contrato === "ativo").length;
-        const ciclosRisco = ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).length;
-        const tarefasPendentes = tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).length;
-        const publicadas = pecas.filter((item) => item.status_da_peca === "publicado").length;
-        const previsto = financeiro.reduce((acc, item) => acc + Number(item.total_previsto || 0), 0);
-        return {
-            leads,
-            clientesAtivos,
-            contratosAtivos,
-            ciclosRisco,
-            tarefasPendentes,
-            publicadas,
-            previsto,
-            previstoFormatado: new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(previsto),
-        };
-    }, [clientes, contratos, ciclos, tarefas, pecas, financeiro]);
-    const riskCycles = useMemo(() => ciclos.filter((item) => ["atencao", "critico"].includes(item.saude_do_ciclo || "")).slice(0, 5), [ciclos]);
-    const openTasks = useMemo(() => tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).slice(0, 6), [tarefas]);
-    const latestPieces = useMemo(() => pecas.slice(0, 6), [pecas]);
+    const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
+    const scope = useMemo(() => getDashboardDataScope({ clientes, ciclos, tarefas, pecas }), [clientes, ciclos, tarefas, pecas]);
+    const errors = queries.map((query) => query.error).filter(Boolean);
+    const hasLoadedData = queries.some((query) => query.data !== undefined);
     return {
         clientes,
-        contratos,
         ciclos,
         tarefas,
         pecas,
-        financeiro,
-        trabalhos,
-        metrics,
-        riskCycles,
-        openTasks,
-        latestPieces,
-        currentMonthRef: getCurrentMonthRef(),
-        humanMonthRef,
-        ...getCommonState([clientesQuery, contratosQuery, ciclosQuery, tarefasQuery, pecasQuery, financeiroQuery, trabalhosQuery]),
+        scope,
+        isLoading: !hasLoadedData && queries.some((query) => query.isPending),
+        isFetching: queries.some((query) => query.isFetching),
+        error: !hasLoadedData && errors.length ? errors[0] : null,
+        partialError: hasLoadedData && errors.length > 0,
+        partialLoading: hasLoadedData && queries.some((query) => query.isPending),
+        refetchAll: async () => Promise.all(queries.map((query) => query.refetch())),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCycleById: (id) => (id ? ciclosById.get(id) ?? null : null),
+        getPieceById: (id) => (id ? pecasById.get(id) ?? null : null),
     };
 }
