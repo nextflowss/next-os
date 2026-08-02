@@ -14,8 +14,8 @@ const OPERATIONS = new Set([
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "bloqueada", "revisao", "concluida", "cancelada"]);
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
 const CYCLE_STATUSES = new Set(["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado", "cancelado"]);
-const PRODUCTION_TASK_TYPES = new Set(["planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "producao"]);
-const OPERATIONAL_TASK_TYPES = new Set(["gravacao", "material_fotografico", "edicao", "producao"]);
+const PRODUCTION_TASK_TYPES = new Set(["planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
+const OPERATIONAL_TASK_TYPES = new Set(["gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
 
 export type SyncProductionStateDependencies = {
   createClient: (request: Request) => any;
@@ -82,10 +82,12 @@ function normalizedEmail(value: unknown) {
 function canUpdateOwnedRecord(user: any, record: any, responsibleField = "responsavel") {
   if (isAdmin(user)) return true;
   const email = normalizedEmail(user?.email);
+  const accessId = String(user?.nextos_profile?.id || "");
+  const canonicalResponsibleId = String(record?.responsavel_id || "");
   return Boolean(email && (
     normalizedEmail(record?.created_by) === email
     || normalizedEmail(record?.[responsibleField]) === email
-  ));
+  )) || Boolean(accessId && canonicalResponsibleId === accessId);
 }
 
 function canUpdateCycle(user: any, cycle: any) {

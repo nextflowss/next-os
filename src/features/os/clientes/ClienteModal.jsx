@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { BaseModal } from "@/components/shared/BaseModal";
@@ -9,6 +9,7 @@ import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/client
 import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
+import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform } = useAuth();
@@ -32,7 +33,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     const ensureDriveStructure = useEnsureDriveStructureMutation();
 
     // useForm deve vir antes de qualquer uso de watch/setValue/etc.
-    const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
+    const { control, register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
         resolver: zodResolver(clienteFormSchema),
         defaultValues: getClienteDefaultValues(cliente),
     });
@@ -212,8 +213,14 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
               <FormField label="Origem detalhada" error={errors.origem_detalhada?.message}>
                 <input {...register("origem_detalhada")} className={formControlClassName}/>
               </FormField>
-              <FormField label="Responsável interno" error={errors.responsavel_interno?.message}>
-                <input {...register("responsavel_interno")} className={formControlClassName}/>
+              <FormField label="Responsável interno" required error={errors.responsavel_interno_id?.message}>
+                <Controller
+                  control={control}
+                  name="responsavel_interno_id"
+                  render={({ field }) => (
+                    <ResponsibleUserSelect resource="Cliente" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável interno" />
+                  )}
+                />
               </FormField>
               <FormField label="Faturamento mensal" error={errors.faturamento_mensal?.message}>
                 <select {...register("faturamento_mensal")} className={formControlClassName}>

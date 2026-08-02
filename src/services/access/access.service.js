@@ -22,6 +22,10 @@ export const accessService = {
   listProfiles() {
     return invoke("manageNextOSAccess", { operation: "list_access_profiles" });
   },
+  async listResponsibleDirectory(resource) {
+    const result = await invoke("manageNextOSAccess", { operation: "list_responsible_directory", resource });
+    return result?.profiles || [];
+  },
   createProfile(payload) {
     return invoke("manageNextOSAccess", { operation: "create_access_profile", ...payload });
   },

@@ -11,9 +11,10 @@ import {
   publicAccessProfile,
   resolveAccessProfile,
 } from "../_shared/nextos-access.ts";
+import { publicResponsibleProfile } from "../_shared/responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_access_profiles", "create_access_profile",
+  "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "remove_native_user",
 ]);
@@ -94,6 +95,14 @@ async function listProfiles(entities: any) {
       } : null;
     })(),
   }));
+}
+
+async function listResponsibleDirectory(entities: any) {
+  const rows = await entities.UsuarioAcesso.list("nome", 500);
+  return (Array.isArray(rows) ? rows : [])
+    .filter((profile) => profile?.arquivado !== true)
+    .map(publicResponsibleProfile)
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
 async function getProfile(entities: any, id: unknown) {
@@ -209,6 +218,17 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: true,
         nativeResendSupported: false, nativeRemovalSupported: true,
       });
+    }
+
+    if (operation === "list_responsible_directory") {
+      const resource = String(body?.resource || "");
+      if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"].includes(resource)) {
+        throw new SafeAccessError(400, "Área de responsabilidade inválida.", "INVALID_RESPONSIBLE_RESOURCE");
+      }
+      if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
+        throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      return Response.json({ profiles: await listResponsibleDirectory(entities), policy: policyMetadata() });
     }
 
     requireAdmin(access);

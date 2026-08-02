@@ -81,7 +81,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
           cliente_id: ciclo.cliente_id,
           prazo: ciclo.prazo_do_mes || "",
           produto: produto?.nome_produto || "",
-          responsavel: cliente?.responsavel_interno || "",
+          responsavel_id: ciclo.responsavel_id || "",
           publicado: false,
           ordem_da_peca: i + 1 + skippedCount,
         }));
@@ -179,13 +179,20 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
               </>
             )}
 
+            {!ciclo.responsavel_id ? (
+              <div className="mt-3 flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-yellow-400">
+                <AlertTriangle className="h-5 w-5 shrink-0" />
+                <p className="text-sm">Atribua o responsável operacional do ciclo antes de gerar peças.</p>
+              </div>
+            ) : null}
+
             <div className="mt-5 flex gap-3">
               <button onClick={onClose} disabled={step === "saving"} className="flex-1 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60 disabled:opacity-50">
                 Cancelar
               </button>
               <button
                 onClick={() => void handleConfirm()}
-                disabled={step === "saving" || pecasPreview.length === 0}
+                disabled={step === "saving" || pecasPreview.length === 0 || !ciclo.responsavel_id}
                 className="flex-1 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {step === "saving" ? "Gerando..." : "Confirmar e gerar"}

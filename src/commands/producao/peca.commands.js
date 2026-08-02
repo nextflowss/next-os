@@ -40,6 +40,14 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
     patch.status_source = "automatico";
     patch.status_override_ativo = false;
   }
+  const merged = { ...before, ...patch };
+  const required = [
+    ["nome_peca", "título/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
+    ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
+    ["responsavel_id", "responsável"],
+  ];
+  const missing = required.find(([field]) => !String(merged[field] || "").trim());
+  if (missing) throw pieceError("PIECE_REQUIRED_FIELD", `Informe ${missing[1]} da peça.`);
   return patch;
 }
 

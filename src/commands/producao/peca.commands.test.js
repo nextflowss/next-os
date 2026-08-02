@@ -21,7 +21,11 @@ import { atualizarPeca, confirmarAprovacaoPeca } from "./peca.commands";
 
 describe("status manual da peÃ§a", () => {
   beforeEach(() => {
-    state.piece = { id: "piece-1", status_da_peca: "briefing", publicado: false };
+    state.piece = {
+      id: "piece-1", nome_peca: "Peça", cliente_id: "client-1", ciclo_mensal_id: "cycle-1",
+      tipo_de_peca: "reels", prazo: "2027-04-30", responsavel_id: "access-1",
+      status_da_peca: "briefing", publicado: false,
+    };
   });
 
   it("ativa override somente em mudanÃ§a manual explÃ­cita", async () => {

@@ -5,6 +5,10 @@ import {
   normalizeRole,
   resolveAccessProfile,
 } from "../_shared/nextos-access.ts";
+import {
+  RESPONSIBLE_CONFIG,
+  responsibilityCategoryForTask,
+} from "../_shared/responsible-users.ts";
 
 const OPERATIONS = new Set(["list_resources", "get_record", "command"]);
 const RESOURCE_NAMES = [
@@ -15,21 +19,21 @@ type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
 
 const WRITE_FIELDS: Record<string, string[]> = {
-  Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
+  Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "responsavel_interno_id", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
   Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "verba_anuncio", "renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado"],
   Catalogo: ["nome_produto", "slug", "linha", "tipo_contrato", "preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "link_aprovacao"],
-  Tarefa: ["titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
-  PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "cliente_id", "legenda_pronta", "link_do_arquivo", "ordem_da_peca", "prazo", "produto", "publicado", "responsavel", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
+  Tarefa: ["titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
+  PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "cliente_id", "legenda_pronta", "link_do_arquivo", "ordem_da_peca", "prazo", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url"],
   RegistroIA: [],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
 };
 
-const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "status", "responsavel_interno", "created_date", "updated_date"];
-const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "created_date", "updated_date"];
+const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "responsavel_interno_nome_snapshot", "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 const OPERATIONAL_CATALOG_FIELDS = ["id", "nome_produto", "linha", "tipo_contrato", "entrega_padrao", "descricao_operacional", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "tarefas_padrao", "status", "arquivado"];
 const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato"];
 
@@ -54,7 +58,8 @@ function pick(record: any, fields: string[]) {
 }
 
 function baseFields(resource: string) {
-  return ["id", ...(WRITE_FIELDS[resource] || []), "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+  const snapshotField = RESPONSIBLE_CONFIG[resource]?.snapshotField;
+  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
 function projectRecord(resource: string, record: any, profile: any) {
@@ -70,7 +75,7 @@ function projectRecord(resource: string, record: any, profile: any) {
   }
   if (resource === "Contrato") return pick(record, OPERATIONAL_CONTRACT_FIELDS);
   if (resource === "CicloMensal") {
-    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "responsavel_id", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
+    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "responsavel_id", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
   }
   if (resource === "Tarefa") return pick(record, baseFields(resource).filter((field) => field !== "orcamento"));
   if (resource === "PecaConteudo") return pick(record, baseFields(resource));
@@ -107,6 +112,82 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   return Object.fromEntries(entries);
 }
 
+function hasText(value: unknown) {
+  return Boolean(String(value || "").trim());
+}
+
+function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
+  const required: Record<string, Array<[string, string]>> = {
+    Tarefa: [
+      ["titulo", "título"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
+      ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
+    ],
+    PecaConteudo: [
+      ["nome_peca", "título/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
+      ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
+    ],
+    CicloMensal: [["mes_referencia", "competência"]],
+    Cliente: [["nome", "nome"]],
+  };
+  const missing = (required[resource] || []).find(([field]) => !hasText(data[field]));
+  if (missing) throw new SafeDataError(400, `Campo operacional obrigatório: ${missing[1]}.`, "OPERATIONAL_FIELD_REQUIRED");
+  if (resource === "CicloMensal" && !hasText(data.cliente_id) && !hasText(data.contrato_id)) {
+    throw new SafeDataError(400, "Cliente ou contrato é obrigatório para o ciclo.", "OPERATIONAL_FIELD_REQUIRED");
+  }
+  if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
+    throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
+  }
+}
+
+function responsibilityRequired(resource: ResourceName, action: string, merged: Record<string, any>) {
+  if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"].includes(resource)) return false;
+  if (resource === "Cliente") return action === "create" || String(merged.status || "lead") !== "lead";
+  return true;
+}
+
+async function normalizeResponsible(
+  entities: any,
+  resource: ResourceName,
+  action: string,
+  data: Record<string, any>,
+  current: Record<string, any> | null,
+) {
+  const config = RESPONSIBLE_CONFIG[resource];
+  if (!config) return data;
+  const merged = { ...(current || {}), ...data };
+  const id = String(merged[config.idField] || "").trim();
+  if (!id) {
+    if (responsibilityRequired(resource, action, merged) || (config.legacyField && hasText(data[config.legacyField]))) {
+      throw new SafeDataError(400, "Selecione um responsável autorizado.", "RESPONSIBLE_REQUIRED");
+    }
+    return data;
+  }
+  const responsible = await entities.UsuarioAcesso.get(id).catch(() => null);
+  if (!responsible) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
+  if (responsible.arquivado === true || responsible.status !== "ativo" || !hasText(responsible.user_id)) {
+    throw new SafeDataError(400, "O responsável selecionado não possui acesso ativo.", "RESPONSIBLE_INACTIVE");
+  }
+  if (!canPerform(responsible, "update", resource)) {
+    throw new SafeDataError(403, "O perfil selecionado não pode atuar nesta área.", "RESPONSIBLE_NOT_ELIGIBLE");
+  }
+  const name = String(responsible.nome || "").trim();
+  return {
+    ...data,
+    [config.idField]: id,
+    [config.snapshotField]: name,
+    ...(config.legacyField ? { [config.legacyField]: name } : {}),
+  };
+}
+
+function responsibleId(resource: string, record: any) {
+  const field = RESPONSIBLE_CONFIG[resource]?.idField;
+  return field ? String(record?.[field] || "").trim() : "";
+}
+
+function responsibleCategory(resource: string, record: any) {
+  return resource === "Tarefa" ? responsibilityCategoryForTask(record?.tipo) : "";
+}
+
 function ownsRecord(user: any, record: any) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
@@ -141,6 +222,75 @@ async function appendEvent(entities: any, input: { resource: string; id: string;
   });
 }
 
+async function appendResponsibleEvent(entities: any, input: {
+  resource: string;
+  id: string;
+  before: any;
+  after: any;
+  actor: string;
+}, now: () => Date) {
+  if (!RESPONSIBLE_CONFIG[input.resource]) return null;
+  const previousId = responsibleId(input.resource, input.before);
+  const nextId = responsibleId(input.resource, input.after);
+  if (!nextId || previousId === nextId) return null;
+  const timestamp = now().toISOString();
+  const action = previousId ? "responsible_changed" : "responsible_assigned";
+  const metadata = {
+    entity_type: input.resource,
+    entity_id: input.id,
+    previous_responsible_id: previousId,
+    responsible_id: nextId,
+    category: responsibleCategory(input.resource, input.after),
+    actor: input.actor,
+    timestamp,
+  };
+  return entities.EventoSistema.create({
+    entidade: input.resource,
+    registro_id: input.id,
+    acao: action,
+    dados_anteriores: JSON.stringify({ previous_responsible_id: previousId }),
+    dados_posteriores: JSON.stringify(metadata),
+    usuario_id: input.actor,
+    origem: "funcao_backend",
+    comando: action,
+    correlation_id: crypto.randomUUID(),
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    data_evento: timestamp,
+  });
+}
+
+async function appendResponsibleValidationEvent(entities: any, input: {
+  resource: string;
+  id: string;
+  actor: string;
+  code: string;
+  category?: string;
+}, now: () => Date) {
+  const timestamp = now().toISOString();
+  const action = input.code === "RESPONSIBLE_INACTIVE" ? "responsible_inactive_detected" : "responsible_required";
+  return entities.EventoSistema.create({
+    entidade: input.resource || "UsuarioAcesso",
+    registro_id: input.id || input.actor,
+    acao: action,
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify({
+      entity_type: input.resource,
+      entity_id: input.id,
+      category: input.category || "",
+      actor: input.actor,
+      timestamp,
+    }),
+    usuario_id: input.actor,
+    origem: "funcao_backend",
+    comando: action,
+    correlation_id: crypto.randomUUID(),
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    data_evento: timestamp,
+  });
+}
+
 async function appendDenied(entities: any, user: any, operation: string, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
@@ -157,10 +307,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   const now = deps.now || (() => new Date());
   let user: any = null;
   let operation = "";
+  let body: any = null;
+  let requestedResource = "";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
-    const body = await req.json().catch(() => null);
+    body = await req.json().catch(() => null);
     operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
@@ -186,6 +338,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
 
     const resource = requireResource(body?.resource);
+    requestedResource = resource;
     if (operation === "get_record") {
       requireRead(profile, resource);
       const id = String(body?.id || "").trim();
@@ -205,6 +358,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const entity = entities[resource];
     let record: any;
+    let previousRecord: any = null;
     if (action === "create") {
       let data = normalizePayload(resource, body?.data, profile, action);
       if (resource === "CicloMensal" && normalizeRole(profile?.papel) === "producao") {
@@ -220,6 +374,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           produto_id: String(contract.produto_catalogo_id || ""),
         };
       }
+      requireCreateFields(resource, data);
+      data = await normalizeResponsible(entities, resource, action, data, null);
       if (["ConversaIA", "MensagemIA"].includes(resource)) {
         data = {
           ...data,
@@ -233,24 +389,37 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
       if (!current) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      previousRecord = current;
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
+      const responsiblePatch = ["approve", "publish"].includes(action)
+        ? await normalizeResponsible(entities, resource, "update", {}, current)
+        : {};
       if (action === "archive") {
         record = await entity.update(id, { arquivado: true, arquivado_em: now().toISOString(), arquivado_por: actorIdentifier(user), motivo_arquivamento: String(body?.reason || "").trim().slice(0, 500) });
       } else if (action === "restore") {
         record = await entity.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
       } else if (action === "approve" && resource === "PecaConteudo") {
-        record = await entity.update(id, { status_da_peca: "aprovado", status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
+        record = await entity.update(id, { ...responsiblePatch, status_da_peca: "aprovado", status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else if (action === "publish" && resource === "PecaConteudo") {
-        record = await entity.update(id, { status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
+        record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
-        record = await entity.update(id, normalizePayload(resource, body?.data, profile, action));
+        let data = normalizePayload(resource, body?.data, profile, action);
+        data = await normalizeResponsible(entities, resource, action, data, current);
+        record = await entity.update(id, data);
       }
     }
     let auditRecorded = true;
     try {
       await appendEvent(entities, { resource, id: String(record.id), action, actor: actorIdentifier(user) }, now);
+      await appendResponsibleEvent(entities, {
+        resource,
+        id: String(record.id),
+        before: previousRecord,
+        after: record,
+        actor: actorIdentifier(user),
+      }, now);
     } catch {
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
@@ -260,6 +429,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const error = caught instanceof SafeDataError
       ? caught
       : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
+    if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
+      await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
+        resource: requestedResource,
+        id: String(body?.id || ""),
+        actor: actorIdentifier(user),
+        code: error.code,
+        category: requestedResource === "Tarefa" ? responsibilityCategoryForTask(body?.data?.tipo) : "",
+      }, now).catch(() => undefined);
+    }
     if (error.status === 403 && user?.id) {
       await appendDenied(base44.asServiceRole.entities, user, operation, now).catch(() => undefined);
     }

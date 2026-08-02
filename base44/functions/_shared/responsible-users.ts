@@ -1,0 +1,40 @@
+import { canPerform } from "./nextos-access.ts";
+
+export const TASK_TYPE_RESPONSIBILITY_CATEGORY: Record<string, string> = {
+  gravacao: "gravacao",
+  edicao: "edicao",
+  trafego_pago: "trafego_pago",
+  programacao: "programacao",
+  estrategia_marketing: "estrategia_marketing",
+};
+
+export const RESPONSIBLE_CONFIG: Record<string, {
+  idField: string;
+  snapshotField: string;
+  legacyField?: string;
+}> = {
+  Tarefa: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "responsavel" },
+  PecaConteudo: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "responsavel" },
+  CicloMensal: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
+  Cliente: { idField: "responsavel_interno_id", snapshotField: "responsavel_interno_nome_snapshot", legacyField: "responsavel_interno" },
+};
+
+export function publicResponsibleProfile(profile: any) {
+  return {
+    id: String(profile?.id || ""),
+    user_id: String(profile?.user_id || ""),
+    nome: String(profile?.nome || ""),
+    status: String(profile?.status || ""),
+    papel: String(profile?.papel || ""),
+    categorias_responsabilidade: Array.isArray(profile?.categorias_responsabilidade)
+      ? profile.categorias_responsabilidade.map(String)
+      : [],
+    arquivado: profile?.arquivado === true,
+    eligibleResources: ["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"]
+      .filter((resource) => canPerform(profile, "update", resource)),
+  };
+}
+
+export function responsibilityCategoryForTask(type: unknown) {
+  return TASK_TYPE_RESPONSIBILITY_CATEGORY[String(type || "")] || "";
+}

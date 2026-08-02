@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
@@ -12,6 +12,7 @@ import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
+import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -26,7 +27,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
-    const { register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
+    const { control, register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
         resolver: zodResolver(pecaFormSchema),
         defaultValues: getPecaDefaultValues(peca),
     });
@@ -170,8 +171,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
               <input type="number" {...register("ordem_da_peca")} className={formControlClassName}/>
             </FormField>
 
-            <FormField label="Responsável" error={errors.responsavel?.message}>
-              <input {...register("responsavel")} className={formControlClassName}/>
+            <FormField label="Responsável operacional" required error={errors.responsavel_id?.message}>
+              <Controller
+                control={control}
+                name="responsavel_id"
+                render={({ field }) => (
+                  <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável principal" />
+                )}
+              />
             </FormField>
 
             <FormField label="Produto" error={errors.produto?.message}>

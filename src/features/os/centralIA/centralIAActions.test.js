@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, parseActionBlocks } from "./centralIAActions";
+import { executeAction, isDestructiveAction, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -24,8 +24,16 @@ describe("Central IA destructive action boundary", () => {
       .rejects.toMatchObject({ code: "HUMAN_CONFIRMATION_REQUIRED" });
   });
 
-  it("keeps non-destructive creates eligible for immediate execution", () => {
-    const parsed = parseActionBlocks('%%ACTION%% {"operation":"create","entity":"Cliente","data":{"nome":"Lead"}} %%END_ACTION%%');
+  it("move criação e troca de responsável para confirmação humana", () => {
+    const parsed = parseActionBlocks('%%ACTION%% {"operation":"create","entity":"Cliente","data":{"nome":"Lead","responsavel_interno_id":"access-1"}} %%END_ACTION%%');
+    const update = { operation: "update", entity: "Tarefa", id: "task-1", data: { responsavel_id: "access-2" } };
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
+    expect(requiresResponsibleConfirmation(update)).toBe(true);
+  });
+
+  it("mantém ação não destrutiva e sem responsável elegível para execução imediata", () => {
+    const parsed = parseActionBlocks('%%ACTION%% {"operation":"create","entity":"Contrato","data":{"nome_contrato":"Contrato"}} %%END_ACTION%%');
     expect(parsed.actions).toHaveLength(1);
     expect(parsed.confirms).toEqual([]);
   });

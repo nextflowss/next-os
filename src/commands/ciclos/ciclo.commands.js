@@ -38,6 +38,10 @@ async function normalizeCyclePatch(before, payload, auditOptions = {}, creating 
     patch.status_source = "automatico";
     patch.status_override_ativo = false;
   }
+  const merged = { ...before, ...patch };
+  if (!String(merged.mes_referencia || "").trim()) throw cycleError("CYCLE_REQUIRED_FIELD", "Informe a competência do ciclo.");
+  if (!String(merged.cliente_id || merged.contrato_id || "").trim()) throw cycleError("CYCLE_REQUIRED_FIELD", "Informe o cliente ou contrato do ciclo.");
+  if (!String(merged.responsavel_id || "").trim()) throw cycleError("RESPONSIBLE_REQUIRED", "Selecione o responsável operacional do ciclo.");
   return patch;
 }
 

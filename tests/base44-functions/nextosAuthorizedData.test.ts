@@ -4,15 +4,15 @@ import { ROLE_MAX_MODULES } from "../../base44/functions/_shared/nextos-access.t
 function assert(condition: unknown, message = "Assertion failed"): asserts condition { if (!condition) throw new Error(message); }
 function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`); }
 
-function setup(options: { status?: string; role?: "admin" | "producao" | "comercial" | "leitura"; auditFail?: boolean } = {}) {
+function setup(options: { status?: string; role?: "admin" | "producao" | "comercial" | "leitura"; auditFail?: boolean; extraProfiles?: any[] } = {}) {
   const role = options.role || "producao";
   const user = { id: "user-1", email: "user@next.test", role: "user" };
   const profile = {
     id: "access-1", user_id: user.id, email_normalizado: user.email, status: options.status || "ativo",
-    papel: role, modulos_habilitados: [...ROLE_MAX_MODULES[role]], arquivado: false,
+    papel: role, modulos_habilitados: [...ROLE_MAX_MODULES[role]], categorias_responsabilidade: [], arquivado: false,
   };
   const seed: Record<string, any[]> = {
-    UsuarioAcesso: [profile],
+    UsuarioAcesso: [profile, ...(options.extraProfiles || [])],
     Contrato: [{ id: "contract-1", nome_contrato: "Contrato operacional", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", valor_mensal: 9000 }],
     CicloMensal: [{ id: "cycle-1", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", orcamento: 9000 }],
     ConversaIA: [
@@ -62,7 +62,7 @@ Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", asyn
 
 Deno.test("criacao operacional de ciclo deriva cliente e produto do contrato", async () => {
   const state = setup();
-  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02" } }), state.deps));
+  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02", responsavel_id: "access-1" } }), state.deps));
   assertEquals(response.status, 200);
   assertEquals(response.body.record.cliente_id, "client-1");
   assertEquals(response.body.record.produto_id, "product-1");
@@ -113,8 +113,61 @@ Deno.test("perfil suspenso e bloqueado antes de qualquer leitura de negocio", as
 
 Deno.test("falha de auditoria nao reporta mutacao ja concluida como falha", async () => {
   const state = setup({ auditFail: true });
-  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1" } }), state.deps));
+  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02", responsavel_id: "access-1" } }), state.deps));
   assertEquals(response.status, 200);
   assertEquals(response.body.auditRecorded, false);
   assert(state.stores.CicloMensal.some((item: any) => item.nome_ciclo === "Novo"));
+});
+
+Deno.test("tarefa operacional exige UsuarioAcesso ativo e grava snapshot canônico", async () => {
+  const responsible = {
+    id: "responsible-1", user_id: "native-2", email_normalizado: "responsible@next.test", nome: "Responsável",
+    status: "ativo", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao],
+    categorias_responsabilidade: ["gravacao"], arquivado: false,
+  };
+  const state = setup({ extraProfiles: [responsible] });
+  const response = await result(await handleRequest(request({
+    operation: "command", resource: "Tarefa", action: "create", data: {
+      titulo: "Gravar", ciclo_mensal_id: "cycle-1", tipo: "gravacao", status: "pendente",
+      prioridade: "normal", prazo: "2027-01-20", responsavel_id: responsible.id,
+    },
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.record.responsavel_id, responsible.id);
+  assertEquals(response.body.record.responsavel_nome_snapshot, "Responsável");
+  assertEquals(response.body.record.responsavel, "Responsável");
+  assert(state.stores.EventoSistema.some((event: any) => event.acao === "responsible_assigned"));
+});
+
+Deno.test("responsável ausente, suspenso e ID arbitrário falham fechados", async () => {
+  const suspended = {
+    id: "suspended-1", user_id: "native-3", email_normalizado: "suspended@next.test", nome: "Suspenso",
+    status: "suspenso", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao],
+    categorias_responsabilidade: ["edicao"], arquivado: false,
+  };
+  const state = setup({ extraProfiles: [suspended] });
+  const base = { titulo: "Editar", ciclo_mensal_id: "cycle-1", tipo: "edicao", status: "pendente", prioridade: "normal", prazo: "2027-01-20" };
+  const missing = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "create", data: base }), state.deps));
+  const inactive = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "create", data: { ...base, responsavel_id: suspended.id } }), state.deps));
+  const arbitrary = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "create", data: { ...base, responsavel_id: "arbitrary" } }), state.deps));
+  assertEquals(missing.body.code, "RESPONSIBLE_REQUIRED");
+  assertEquals(inactive.body.code, "RESPONSIBLE_INACTIVE");
+  assertEquals(arbitrary.body.code, "RESPONSIBLE_NOT_FOUND");
+  assert(state.stores.EventoSistema.some((event: any) => event.acao === "responsible_required"));
+  assert(state.stores.EventoSistema.some((event: any) => event.acao === "responsible_inactive_detected"));
+});
+
+Deno.test("categoria operacional não amplia permissão do perfil", async () => {
+  const commercialEditor = {
+    id: "commercial-editor", user_id: "native-4", email_normalizado: "commercial@next.test", nome: "Comercial",
+    status: "ativo", papel: "comercial", modulos_habilitados: [...ROLE_MAX_MODULES.comercial],
+    categorias_responsabilidade: ["edicao"], arquivado: false,
+  };
+  const state = setup({ extraProfiles: [commercialEditor] });
+  const response = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "create", data: {
+    titulo: "Editar", ciclo_mensal_id: "cycle-1", tipo: "edicao", status: "pendente",
+    prioridade: "normal", prazo: "2027-01-20", responsavel_id: commercialEditor.id,
+  } }), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "RESPONSIBLE_NOT_ELIGIBLE");
 });

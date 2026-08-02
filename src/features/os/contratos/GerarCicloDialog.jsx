@@ -2,11 +2,14 @@ import { useState } from "react";
 import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
 import { getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
+import { CycleResponsibilityFields, hasRequiredGeneratedTaskAssignments } from "@/components/os/CycleResponsibilityFields";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
   const [monthRef, setMonthRef] = useState(getCurrentMonthRef());
   const [dueDate, setDueDate] = useState(getLastDayOfMonth(getCurrentMonthRef()));
   const [resultado, setResultado] = useState(null);
+  const [responsavelId, setResponsavelId] = useState(cicloExistente?.responsavel_id || "");
+  const [taskAssignments, setTaskAssignments] = useState({});
 
   const openCycleMutation = useOpenContractCycleMutation();
   const ensureDriveStructure = useEnsureDriveStructureMutation();
@@ -22,6 +25,8 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       monthRef,
       dueDate,
       overwriteTasks: false,
+      responsavelId,
+      taskAssignments,
     });
     setResultado(result);
   };
@@ -127,6 +132,15 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               />
             </label>
 
+            <CycleResponsibilityFields
+              responsibleId={responsavelId}
+              onResponsibleChange={setResponsavelId}
+              taskAssignments={taskAssignments}
+              onTaskAssignmentChange={(type, responsibleId) => setTaskAssignments((current) => ({ ...current, [type]: responsibleId }))}
+              includeTaskAssignments
+              disabled={openCycleMutation.isPending}
+            />
+
             {/* Prazo do mês */}
             <label className="block">
               <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Prazo do mês</span>
@@ -171,7 +185,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               </button>
               <button
                 onClick={() => void handleGerar()}
-                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado"}
+                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || !responsavelId || !hasRequiredGeneratedTaskAssignments(taskAssignments)}
                 className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {openCycleMutation.isPending ? (

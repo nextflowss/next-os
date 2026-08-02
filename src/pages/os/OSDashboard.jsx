@@ -40,6 +40,7 @@ export default function OSDashboard() {
     ciclos,
     tarefas,
     pecas,
+    responsibleDirectory = [],
     scope,
     isLoading,
     isFetching,
@@ -48,7 +49,7 @@ export default function OSDashboard() {
     partialLoading,
     refetchAll,
   } = useDashboardPageData();
-  const overview = useMemo(() => buildProductionOverview({ clientes, ciclos, tarefas, pecas, today }), [clientes, ciclos, tarefas, pecas, today]);
+  const overview = useMemo(() => buildProductionOverview({ clientes, ciclos, tarefas, pecas, responsibleDirectory, today }), [clientes, ciclos, tarefas, pecas, responsibleDirectory, today]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
