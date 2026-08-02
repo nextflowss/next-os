@@ -13,14 +13,14 @@ function assertEquals(actual: unknown, expected: unknown) {
 
 const completeCompany = {
   id: "config-1", config_key: "next_legal_contracting_party",
-  razao_social: "Next Teste Ltda.", nome_fantasia: "Next Teste", cpf_cnpj: "00.000.000/0000-00",
-  endereco: "Rua da Contratada", numero: "10", cidade: "São Paulo", uf: "SP", cep: "00000-000",
+  razao_social: "Next Teste Ltda.", nome_fantasia: "Next Teste", cpf_cnpj: "11.222.333/0001-81",
+  endereco: "Rua da Contratada", numero: "10", cidade: "São Paulo", uf: "SP", cep: "01001-000",
   foro_padrao: "Comarca de São Paulo/SP", representante_nome: "Representante Teste",
 };
 
 const completeClient = {
-  id: "client-1", tipo_pessoa: "pf", nome: "Cliente Teste", cpf: "000.000.000-00",
-  rua: "Rua do Cliente", numero: "20", cidade: "Campinas", estado: "SP", cep: "00000-001",
+  id: "client-1", tipo_pessoa: "pf", nome: "Cliente Teste", cpf: "123.456.789-09",
+  rua: "Rua do Cliente", numero: "20", cidade: "Campinas", estado: "SP", cep: "13010-000",
   email: "cliente@example.test", arquivado: false,
 };
 
@@ -48,6 +48,7 @@ function setup(options: {
   contract?: any;
   catalog?: any;
   auditFail?: boolean;
+  auditFailures?: number;
 } = {}) {
   const role = options.role || "admin";
   const user = { id: "user-1", email: "admin@next.test", full_name: "Admin Teste", role: role === "admin" ? "admin" : "user" };
@@ -65,12 +66,16 @@ function setup(options: {
     ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
+  let auditFailuresRemaining = options.auditFailures ?? (options.auditFail ? Number.POSITIVE_INFINITY : 0);
   const entities = Object.fromEntries(Object.entries(stores).map(([name, rows]: [string, any[]]) => [name, {
     list: async () => rows,
     filter: async (query: Record<string, unknown>) => rows.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)),
     get: async (id: string) => rows.find((row) => row.id === id) || null,
     create: async (data: Record<string, unknown>) => {
-      if (name === "EventoSistema" && options.auditFail) throw new Error("audit-private-error");
+      if (name === "EventoSistema" && auditFailuresRemaining > 0) {
+        auditFailuresRemaining -= 1;
+        throw new Error("audit-private-error");
+      }
       const row = { id: `${name}-${rows.length + 1}`, ...structuredClone(data) };
       rows.push(row);
       return structuredClone(row);
@@ -112,17 +117,19 @@ Deno.test("prévia PF usa somente dados estruturados e registra template version
   assertEquals(response.body.snapshot.financial_snapshot.valor, 2500);
   assertEquals(response.body.snapshot.status_documento, "rascunho");
   assert(response.body.snapshot.document_hash.length === 64);
+  assertEquals(response.body.snapshot.contratada_snapshot.logo_asset_snapshot, { strategy: "wordmark_v1", label: "NEXT." });
+  assert(!("logo_url" in response.body.snapshot.contratada_snapshot));
 });
 
 Deno.test("prévia PJ preserva razão social e representante legal quando cadastrado", async () => {
   const state = setup({ client: {
     tipo_pessoa: "pj", nome: "Contato PJ", razao_social: "Cliente PJ Teste Ltda.", nome_fantasia: "Cliente PJ",
-    cpf: "", cnpj: "00.000.000/0000-01", representante_legal_nome: "Representante PJ",
+    cpf: "", cnpj: "11.444.777/0001-61", representante_legal_nome: "Representante PJ",
   } });
   const response = await result(await handleRequest(request({ operation: "preview", contractId: "contract-1" }), state.deps));
   assertEquals(response.status, 200);
   assertEquals(response.body.snapshot.contratante_snapshot.nome_legal, "Cliente PJ Teste Ltda.");
-  assertEquals(response.body.snapshot.contratante_snapshot.cpf_cnpj, "00.000.000/0000-01");
+  assertEquals(response.body.snapshot.contratante_snapshot.cpf_cnpj, "11.444.777/0001-61");
   assertEquals(response.body.snapshot.contratante_snapshot.representante_legal_nome, "Representante PJ");
 });
 
@@ -130,7 +137,7 @@ Deno.test("campos críticos ausentes bloqueiam geração e listam cada pendênci
   const state = setup({ company: { cpf_cnpj: "", endereco: "" }, client: { cpf: "", rua: "" }, contract: {
     forma_pagamento: "", condicoes_pagamento: "", valor_mensal: 0,
   }, catalog: { descricao_operacional: "", entrega_padrao: "", inclui: "", qtd_videos: 0, qtd_cards: 0 } });
-  const response = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1" }), state.deps));
+  const response = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-missing-fields" }), state.deps));
   assertEquals(response.status, 422);
   assertEquals(response.body.error, "Não é possível gerar o contrato ainda.");
   const missing = response.body.details.missingFields;
@@ -145,7 +152,7 @@ Deno.test("campos críticos ausentes bloqueiam geração e listam cada pendênci
 
 Deno.test("snapshot emitido não muda quando Cliente ou Catálogo mudam e nova emissão substitui a anterior", async () => {
   const state = setup();
-  const issued = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1" }), state.deps));
+  const issued = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-first-version" }), state.deps));
   assertEquals(issued.status, 200);
   const firstId = issued.body.document.id;
   state.stores.Cliente[0].nome = "Nome Alterado";
@@ -156,15 +163,18 @@ Deno.test("snapshot emitido não muda quando Cliente ou Catálogo mudam e nova e
 
   state.deps.now = () => new Date("2027-02-10T12:00:00Z");
   state.deps.randomUUID = () => "87654321-1234-1234-1234-123456789abc";
-  const second = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1" }), state.deps));
+  const second = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-second-version" }), state.deps));
   assertEquals(second.status, 200);
   assertEquals(state.stores.ContratoDocumento.find((item: any) => item.id === firstId).status_documento, "substituido");
   assertEquals(second.body.document.contratante_snapshot.nome_legal, "Nome Alterado");
   assert(second.body.document.document_hash !== old.body.document.document_hash);
 });
 
-Deno.test("COMERCIAL, PRODUCAO e perfil suspenso não acessam snapshot jurídico/financeiro", async () => {
-  for (const options of [{ role: "comercial" }, { role: "producao" }, { role: "admin", status: "suspenso" }] as const) {
+Deno.test("COMERCIAL, PRODUCAO e perfil suspenso/revogado não acessam snapshot jurídico/financeiro", async () => {
+  for (const options of [
+    { role: "comercial" }, { role: "producao" },
+    { role: "admin", status: "suspenso" }, { role: "admin", status: "revogado" },
+  ] as const) {
     const state = setup(options);
     const response = await result(await handleRequest(request({ operation: "preview", contractId: "contract-1" }), state.deps));
     assertEquals(response.status, 403);
@@ -172,7 +182,7 @@ Deno.test("COMERCIAL, PRODUCAO e perfil suspenso não acessam snapshot jurídico
   }
 });
 
-Deno.test("ID de versão arbitrário precisa pertencer ao Contrato e ao Cliente reconsultados", async () => {
+Deno.test("ID de versão arbitrário precisa pertencer ao Contrato reconsultado", async () => {
   const state = setup();
   state.stores.ContratoDocumento.push({
     id: "foreign-doc", contrato_id: "other-contract", cliente_id: "client-1", status_documento: "emitido",
@@ -186,7 +196,7 @@ Deno.test("ID de versão arbitrário precisa pertencer ao Contrato e ao Cliente 
 
 Deno.test("download audita metadados mínimos sem CPF, endereço ou conteúdo integral", async () => {
   const state = setup();
-  const issued = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1" }), state.deps));
+  const issued = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-download" }), state.deps));
   const documentId = issued.body.document.id;
   const response = await result(await handleRequest(request({ operation: "record_download", contractId: "contract-1", documentId }), state.deps));
   assertEquals(response.status, 200);
@@ -197,7 +207,9 @@ Deno.test("download audita metadados mínimos sem CPF, endereço ou conteúdo in
 });
 
 Deno.test("dados da contratada são editáveis somente por ADMIN e auditoria não grava valores", async () => {
-  const admin = setup();
+  const admin = setup({ company: { logo_url: "https://assets.example.test/logo.png" } });
+  const current = await result(await handleRequest(request({ operation: "get_company_settings" }), admin.deps));
+  assertEquals(current.body.settings.logo_url, "https://assets.example.test/logo.png");
   const response = await result(await handleRequest(request({ operation: "update_company_settings", data: {
     razao_social: completeCompany.razao_social, nome_fantasia: completeCompany.nome_fantasia,
     cpf_cnpj: "11.111.111/1111-11", endereco: completeCompany.endereco, numero: completeCompany.numero,
@@ -215,11 +227,126 @@ Deno.test("dados da contratada são editáveis somente por ADMIN e auditoria nã
   assertEquals(denied.status, 403);
 });
 
+Deno.test("validação semântica bloqueia documentos e datas brasileiras inválidas", async () => {
+  const cases = [
+    [{ company: { cpf_cnpj: "11.111.111/1111-11" } }, "Contratada: CPF/CNPJ inválido"],
+    [{ company: { cep: "123" } }, "Contratada: CEP inválido"],
+    [{ company: { uf: "XX" } }, "Contratada: UF inválida"],
+    [{ client: { cpf: "000.000.000-00" } }, "Contratante: CPF inválido"],
+    [{ client: { cep: "999" } }, "Contratante: CEP inválido"],
+    [{ client: { estado: "ZZ" } }, "Contratante: UF inválida"],
+    [{ contract: { data_inicio: "2027-02-30" } }, "Contrato: data de início inválida"],
+    [{ contract: { data_fim: "2026-12-31" } }, "Contrato: data de fim anterior à data de início"],
+    [{ contract: { dia_vencimento: 32 } }, "Contrato: dia de vencimento inválido"],
+    [{ contract: { numero_parcelas: 1.5 } }, "Contrato: número de parcelas inválido"],
+    [{ contract: { tipo_valor: "estimado" } }, "Contrato: natureza do valor inválida"],
+    [{ contract: { duracao_minima_meses: -1 } }, "Contrato: duração mínima inválida"],
+    [{ contract: { valor_mensal: -1 } }, "Contrato: valor não definido"],
+  ] as const;
+  for (const [options, expected] of cases) {
+    const state = setup(options);
+    const response = await result(await handleRequest(request({ operation: "preview", contractId: "contract-1" }), state.deps));
+    assertEquals(response.status, 422);
+    assert(response.body.details.missingFields.includes(expected), expected);
+  }
+
+  const pj = setup({ client: { tipo_pessoa: "pj", cpf: "", cnpj: "12.345.678/0001-00", razao_social: "PJ Teste" } });
+  const pjResponse = await result(await handleRequest(request({ operation: "preview", contractId: "contract-1" }), pj.deps));
+  assert(pjResponse.body.details.missingFields.includes("Contratante: CNPJ inválido"));
+});
+
+Deno.test("leitura histórica usa o vínculo imutável com o contrato, mesmo se o cliente atual divergir", async () => {
+  const state = setup();
+  const issued = await result(await handleRequest(request({
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-historical-client",
+  }), state.deps));
+  state.stores.Contrato[0].cliente_id = "client-2";
+  const historical = await result(await handleRequest(request({
+    operation: "get_version", contractId: "contract-1", documentId: issued.body.document.id,
+  }), state.deps));
+  assertEquals(historical.status, 200);
+  assertEquals(historical.body.document.cliente_id, "client-1");
+});
+
+Deno.test("LEITURA lista, abre e registra download, mas não gera prévia nem emite", async () => {
+  const state = setup();
+  const issued = await result(await handleRequest(request({
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-reading-role",
+  }), state.deps));
+  state.stores.UsuarioAcesso[0].papel = "leitura";
+  state.stores.UsuarioAcesso[0].modulos_habilitados = [...ROLE_MAX_MODULES.leitura];
+  for (const body of [
+    { operation: "list_versions", contractId: "contract-1" },
+    { operation: "get_version", contractId: "contract-1", documentId: issued.body.document.id },
+    { operation: "record_download", contractId: "contract-1", documentId: issued.body.document.id },
+  ]) {
+    assertEquals((await result(await handleRequest(request(body), state.deps))).status, 200);
+  }
+  assertEquals((await result(await handleRequest(request({ operation: "preview", contractId: "contract-1" }), state.deps))).status, 403);
+  assertEquals((await result(await handleRequest(request({
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-reading-denied",
+  }), state.deps))).status, 403);
+});
+
+Deno.test("integridade inválida é marcada na lista e bloqueia abertura ou download", async () => {
+  const state = setup();
+  const issued = await result(await handleRequest(request({
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-integrity",
+  }), state.deps));
+  const document = state.stores.ContratoDocumento[0];
+  document.financial_snapshot.valor = 1;
+  const list = await result(await handleRequest(request({ operation: "list_versions", contractId: "contract-1" }), state.deps));
+  assertEquals(list.body.documents[0].integrity_status, "invalid");
+  for (const operation of ["get_version", "record_download"]) {
+    const response = await result(await handleRequest(request({
+      operation, contractId: "contract-1", documentId: issued.body.document.id,
+    }), state.deps));
+    assertEquals(response.status, 409);
+    assertEquals(response.body.code, "DOCUMENT_INTEGRITY_INVALID");
+  }
+});
+
+Deno.test("mesma chave de emissão é idempotente, concorrente e reconciliável", async () => {
+  const state = setup({ auditFailures: 1 });
+  const body = { operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-retry-same-version" };
+  const pending = await result(await handleRequest(request(body), state.deps));
+  assertEquals(pending.status, 202);
+  const completed = await result(await handleRequest(request(body), state.deps));
+  assertEquals(completed.status, 200);
+  assertEquals(completed.body.emissionCompleted, true);
+  assertEquals(state.stores.ContratoDocumento.length, 1);
+  assertEquals(state.stores.EventoSistema.filter((event: any) => event.registro_id === completed.body.document.id).length, 2);
+
+  const concurrent = setup();
+  const concurrentBody = { operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-concurrent-same" };
+  const responses = await Promise.all([
+    handleRequest(request(concurrentBody), concurrent.deps),
+    handleRequest(request(concurrentBody), concurrent.deps),
+  ]);
+  assertEquals(responses.map((response) => response.status), [200, 200]);
+  assertEquals(concurrent.stores.ContratoDocumento.length, 1);
+
+  await handleRequest(request({ ...concurrentBody, idempotencyKey: "attempt-deliberate-new" }), concurrent.deps);
+  assertEquals(concurrent.stores.ContratoDocumento.length, 2);
+});
+
+Deno.test("duplicidade persistida da mesma tentativa falha fechada", async () => {
+  const state = setup();
+  const body = { operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-duplicate-detected" };
+  const first = await result(await handleRequest(request(body), state.deps));
+  state.stores.ContratoDocumento.push({ ...structuredClone(first.body.document), id: "duplicate-document" });
+  const duplicate = await result(await handleRequest(request(body), state.deps));
+  assertEquals(duplicate.status, 409);
+  assertEquals(duplicate.body.code, "DUPLICATE_DOCUMENT_VERSION");
+});
+
 Deno.test("falha de auditoria após emissão é sinalizada sem negar snapshot já criado", async () => {
   const state = setup({ auditFail: true });
-  const response = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1" }), state.deps));
-  assertEquals(response.status, 200);
+  const response = await result(await handleRequest(request({ operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-audit-failure" }), state.deps));
+  assertEquals(response.status, 202);
   assertEquals(response.body.auditRecorded, false);
+  assertEquals(response.body.retryRequired, true);
   assert(response.body.warnings.length > 0);
   assertEquals(state.stores.ContratoDocumento.length, 1);
+  assertEquals(state.stores.ContratoDocumento[0].status_documento, "rascunho");
 });

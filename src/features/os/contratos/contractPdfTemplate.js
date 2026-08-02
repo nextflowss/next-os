@@ -1,6 +1,10 @@
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import {
+  ACTIVE_CONTRACT_TEMPLATE_VERSION,
+  CONTRACT_TEMPLATE_REGISTRY,
+} from "../../../../base44/functions/_shared/contract-template-registry";
 
-export const CONTRACT_TEMPLATE_VERSION = "next_contract_v1";
+export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 
 function escapeHtml(value = "") {
   return String(value)
@@ -95,7 +99,6 @@ const CSS = `
   .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
   .brand { font-size: 26px; font-weight: 900; letter-spacing: -1px; }
   .brand span { color: #ff00c8; }
-  .logo { max-width: 120px; max-height: 48px; object-fit: contain; }
   .meta { text-align: right; color: #6a6470; font-size: 10px; }
   .header h1 { margin: 22px 0 6px; font-size: 25px; line-height: 1.15; letter-spacing: -.5px; }
   .header .number { color: #7a2cff; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
@@ -118,10 +121,7 @@ const CSS = `
   .template-meta { margin-top: 28px; color: #77717d; font-size: 8.5px; text-align: center; }
 `;
 
-export function contractDocumentToHtml(snapshot) {
-  if (!snapshot || snapshot.template_version !== CONTRACT_TEMPLATE_VERSION) {
-    throw new Error("Versão do template de contrato não suportada.");
-  }
+function renderNextContractV1(snapshot) {
   const contractor = snapshot.contratada_snapshot || {};
   const client = snapshot.contratante_snapshot || {};
   const scope = snapshot.scope_snapshot || {};
@@ -134,9 +134,12 @@ export function contractDocumentToHtml(snapshot) {
   const revisions = options.revisoes
     ? `As revisões observarão a regra cadastrada no escopo comercial: ${escapeHtml(options.revisoes)}.`
     : "As revisões seguirão exclusivamente o escopo comercial contratado, sem quantidade presumida por este instrumento.";
-  const logo = contractor.logo_url
-    ? `<img class="logo" src="${escapeHtml(contractor.logo_url)}" alt="${escapeHtml(contractor.nome_fantasia || contractor.razao_social)}" />`
-    : `<div class="brand">NEXT<span>.</span></div>`;
+  const registeredWordmark = CONTRACT_TEMPLATE_REGISTRY.next_contract_v1.wordmark;
+  const wordmark = contractor.logo_asset_snapshot?.strategy === "wordmark_v1"
+    ? contractor.logo_asset_snapshot.label || registeredWordmark
+    : registeredWordmark;
+  const wordmarkStem = String(wordmark).endsWith(".") ? String(wordmark).slice(0, -1) : String(wordmark);
+  const logo = `<div class="brand">${escapeHtml(wordmarkStem)}<span>.</span></div>`;
 
   const clauses = [
     section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
@@ -159,6 +162,16 @@ export function contractDocumentToHtml(snapshot) {
   ].join("");
 
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}. Template operacional ${escapeHtml(snapshot.template_version)}.</div></main></body></html>`;
+}
+
+export const CONTRACT_RENDERERS = Object.freeze({
+  next_contract_v1: renderNextContractV1,
+});
+
+export function contractDocumentToHtml(snapshot) {
+  const renderer = snapshot && CONTRACT_RENDERERS[snapshot.template_version];
+  if (!renderer) throw new Error("Versão do template de contrato não suportada.");
+  return renderer(snapshot);
 }
 
 export function previewContractDocument(snapshot, callbacks = {}) {

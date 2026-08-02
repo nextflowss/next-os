@@ -19,8 +19,8 @@ export const contractDocumentService = {
   preview(contractId) {
     return invoke({ operation: "preview", contractId });
   },
-  issue(contractId) {
-    return invoke({ operation: "issue", contractId });
+  issue(contractId, idempotencyKey) {
+    return invoke({ operation: "issue", contractId, idempotencyKey });
   },
   listVersions(contractId) {
     return invoke({ operation: "list_versions", contractId }).then((result) => result?.documents || []);

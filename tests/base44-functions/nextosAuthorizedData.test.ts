@@ -19,7 +19,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], EventoSistema: [],
+    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -48,6 +48,28 @@ Deno.test("producao le somente projecao operacional de contrato", async () => {
   assertEquals(response.status, 200);
   assertEquals(response.body.resources.Contrato[0].nome_contrato, "Contrato operacional");
   assert(!("valor_mensal" in response.body.resources.Contrato[0]));
+});
+
+Deno.test("ADMIN não troca cliente de contrato com documento emitido", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.ContratoDocumento.push({
+    id: "document-1", contrato_id: "contract-1", cliente_id: "client-1", status_documento: "emitido",
+  });
+  const response = await result(await handleRequest(request({
+    operation: "command", resource: "Contrato", action: "update", id: "contract-1", data: { cliente_id: "client-2" },
+  }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "CONTRACT_CLIENT_IMMUTABLE");
+  assertEquals(state.stores.Contrato[0].cliente_id, "client-1");
+});
+
+Deno.test("ADMIN pode corrigir cliente antes de qualquer documento emitido", async () => {
+  const state = setup({ role: "admin" });
+  const response = await result(await handleRequest(request({
+    operation: "command", resource: "Contrato", action: "update", id: "contract-1", data: { cliente_id: "client-2" },
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(state.stores.Contrato[0].cliente_id, "client-2");
 });
 
 Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", async () => {

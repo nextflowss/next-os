@@ -11,6 +11,8 @@ import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/con
 import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
 import { createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/AuthContext";
 
 const NOME_CONTRATO_OPTIONS = [
   "Serviços de Marketing",
@@ -19,6 +21,9 @@ const NOME_CONTRATO_OPTIONS = [
   "Prestação de Serviços Digitais",
 ];
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
+    const { canPerform } = useAuth();
+    const canSave = canPerform(contrato?.id ? "update" : "create", "Contrato");
+    const canArchive = canPerform("archive", "Contrato");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
@@ -96,6 +101,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         }
     };
     const onSubmit = handleSubmit(async (values) => {
+        if (!canSave) return;
         const { id: _id, ...rawPayload } = values;
         const payload = {
             ...rawPayload,
@@ -106,11 +112,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         if (!isEditing && saved?.id) {
             const client = clientes.find((c) => c.id === values.cliente_id);
             const product = catalogo.find((p) => p.id === values.produto_catalogo_id);
-            await createFinancialScheduleForContract({
+            const financialResult = await createFinancialScheduleForContract({
                 contract: { ...payload, id: saved.id },
                 client,
                 product,
             });
+            if (!financialResult.automatic) {
+                toast.warning(`Contrato salvo sem cobranças automáticas. ${financialResult.reason}`);
+            }
             reset(getContratoDefaultValues(undefined));
         }
         onOpenChange(false);
@@ -128,7 +137,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         onOpenChange(false);
     };
     const isBusy = saveContrato.isPending || deleteContrato.isPending;
-    const clienteBloqueado = Boolean(contrato?.id);
+    const clienteBloqueado = Boolean(contrato?.id) || !canSave;
     const clienteOptions = clientes
         .slice()
         .sort((a, b) => a.nome.localeCompare(b.nome))
@@ -147,8 +156,10 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         description: [produto.linha, produto.faixa_preco_publica || produto.preco_publico_resumo].filter(Boolean).join(" • "),
     }));
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={contrato?.id ? "Editar contrato" : "Novo contrato"} description="Fluxo comercial → operacional do Next OS" className="max-w-3xl">
+      <BaseModal open={open} onOpenChange={onOpenChange} title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"} description={!canSave ? "Consulta de dados e histórico documental" : "Fluxo comercial → operacional do Next OS"} className="max-w-3xl">
         <form onSubmit={onSubmit} className="max-h-[75vh] space-y-6 overflow-y-auto pr-1" noValidate>
+          {!canSave ? <p className="rounded-xl border border-next-purple/20 bg-next-purple/5 p-3 text-xs text-muted-foreground">Modo leitura: os dados do contrato não podem ser alterados.</p> : null}
+          <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <FormField label="Código do contrato" required error={errors.codigo_contrato?.message}>
               <div className="relative">
@@ -304,6 +315,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               </FormField>
             ) : null}
           </div>
+          </fieldset>
 
           {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} /> : (
             <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
@@ -323,7 +335,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {contrato?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
+              {contrato?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
                   Arquivar contrato
                 </button>) : null}
             </div>
@@ -335,15 +347,15 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60"
                 disabled={isBusy}
               >
-                Cancelar
+                {canSave ? "Cancelar" : "Fechar"}
               </button>
-              <button
+              {canSave ? <button
                 type="submit"
                 disabled={isBusy}
                 className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {saveContrato.isPending ? "Salvando..." : "Salvar"}
-              </button>
+              </button> : null}
             </div>
           </div>
         </form>

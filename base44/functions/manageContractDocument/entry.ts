@@ -1,11 +1,17 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import {
   canAccessModule,
+  canPerform,
   normalizeRole,
   resolveAccessProfile,
 } from "../_shared/nextos-access.ts";
+import {
+  ACTIVE_CONTRACT_TEMPLATE_VERSION,
+  CONTRACT_TEMPLATE_REGISTRY,
+  isSupportedContractTemplateVersion,
+} from "../_shared/contract-template-registry.ts";
 
-export const CONTRACT_TEMPLATE_VERSION = "next_contract_v1";
+export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 export const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
 
 const OPERATIONS = new Set([
@@ -17,6 +23,8 @@ const OPERATIONS = new Set([
   "get_version",
   "record_download",
 ]);
+
+const issuanceLocks = new Map<string, Promise<void>>();
 
 const COMPANY_FIELDS = [
   "razao_social", "nome_fantasia", "cpf_cnpj", "endereco", "numero",
@@ -108,7 +116,40 @@ async function sha256(value: unknown) {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const INTEGRITY_FIELDS = [
+  "contrato_id", "cliente_id", "numero_contrato", "nome_contrato",
+  "document_version", "template_version", "generated_at", "generated_by",
+  "generated_by_name", "contratada_snapshot", "contratante_snapshot",
+  "scope_snapshot", "financial_snapshot", "term_snapshot", "clauses_options_snapshot",
+] as const;
+
+export function contractDocumentIntegrityPayload(document: any) {
+  return Object.fromEntries(INTEGRITY_FIELDS.map((field) => [field, document?.[field]]));
+}
+
+export function calculateContractDocumentHash(document: any) {
+  return sha256(contractDocumentIntegrityPayload(document));
+}
+
+export async function verifyContractDocumentIntegrity(document: any) {
+  if (!isSupportedContractTemplateVersion(document?.template_version)) return false;
+  const storedHash = text(document?.document_hash);
+  return Boolean(storedHash) && storedHash === await calculateContractDocumentHash(document);
+}
+
 function contractorSnapshot(config: any) {
+  return compactObject({
+    ...Object.fromEntries(COMPANY_FIELDS
+      .filter((field) => field !== "logo_url")
+      .map((field) => [field, text(config?.[field])])),
+    logo_asset_snapshot: {
+      strategy: CONTRACT_TEMPLATE_REGISTRY[CONTRACT_TEMPLATE_VERSION].logoStrategy,
+      label: CONTRACT_TEMPLATE_REGISTRY[CONTRACT_TEMPLATE_VERSION].wordmark,
+    },
+  });
+}
+
+function companySettingsResponse(config: any) {
   return compactObject(Object.fromEntries(COMPANY_FIELDS.map((field) => [field, text(config?.[field])])));
 }
 
@@ -206,6 +247,67 @@ function missingAddress(snapshot: any, prefix: string) {
   return checks.filter(([field]) => !text(snapshot?.[field])).map(([, label]) => label);
 }
 
+const BRAZILIAN_UFS = new Set([
+  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG",
+  "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+]);
+
+function digits(value: unknown) {
+  return text(value).replace(/\D/g, "");
+}
+
+function hasValidCpf(value: unknown) {
+  const number = digits(value);
+  if (!/^\d{11}$/.test(number) || /^(\d)\1+$/.test(number)) return false;
+  const check = (length: number) => {
+    const sum = number.slice(0, length).split("").reduce((total, digit, index) => (
+      total + Number(digit) * (length + 1 - index)
+    ), 0);
+    const remainder = (sum * 10) % 11;
+    return (remainder === 10 ? 0 : remainder) === Number(number[length]);
+  };
+  return check(9) && check(10);
+}
+
+function hasValidCnpj(value: unknown) {
+  const number = digits(value);
+  if (!/^\d{14}$/.test(number) || /^(\d)\1+$/.test(number)) return false;
+  const check = (length: number) => {
+    const factors = length === 12
+      ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+      : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const sum = number.slice(0, length).split("").reduce((total, digit, index) => (
+      total + Number(digit) * factors[index]
+    ), 0);
+    const remainder = sum % 11;
+    return (remainder < 2 ? 0 : 11 - remainder) === Number(number[length]);
+  };
+  return check(12) && check(13);
+}
+
+function hasValidCpfOrCnpj(value: unknown) {
+  const length = digits(value).length;
+  return length === 11 ? hasValidCpf(value) : length === 14 && hasValidCnpj(value);
+}
+
+function hasValidCep(value: unknown) {
+  return /^\d{8}$/.test(digits(value));
+}
+
+function hasValidIsoDate(value: unknown) {
+  const raw = text(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const [year, month, day] = raw.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month - 1
+    && parsed.getUTCDate() === day;
+}
+
+function hasValue(value: unknown) {
+  return value !== undefined && value !== null && text(value) !== "";
+}
+
 export function validateContractPartyData(input: {
   contract: any;
   client: any;
@@ -222,7 +324,10 @@ export function validateContractPartyData(input: {
 
   if (!text(company.razao_social)) missing.push("Contratada: razão social ausente");
   if (!text(company.cpf_cnpj)) missing.push("Contratada: CPF/CNPJ ausente");
+  else if (!hasValidCpfOrCnpj(company.cpf_cnpj)) missing.push("Contratada: CPF/CNPJ inválido");
   missing.push(...missingAddress(company, "Contratada"));
+  if (text(company.cep) && !hasValidCep(company.cep)) missing.push("Contratada: CEP inválido");
+  if (text(company.uf) && !BRAZILIAN_UFS.has(text(company.uf).toUpperCase())) missing.push("Contratada: UF inválida");
   if (!text(company.foro_padrao)) missing.push("Contratada: foro padrão ausente");
 
   if (!input.client) missing.push("Contratante: cliente não encontrado");
@@ -235,8 +340,12 @@ export function validateContractPartyData(input: {
     }
     if (!text(client.cpf_cnpj)) {
       missing.push(client.tipo_pessoa === "pj" ? "Contratante: CNPJ ausente" : "Contratante: CPF ausente");
+    } else if (client.tipo_pessoa === "pj" ? !hasValidCnpj(client.cpf_cnpj) : !hasValidCpf(client.cpf_cnpj)) {
+      missing.push(client.tipo_pessoa === "pj" ? "Contratante: CNPJ inválido" : "Contratante: CPF inválido");
     }
     missing.push(...missingAddress(client, "Contratante"));
+    if (text(client.cep) && !hasValidCep(client.cep)) missing.push("Contratante: CEP inválido");
+    if (text(client.uf) && !BRAZILIAN_UFS.has(text(client.uf).toUpperCase())) missing.push("Contratante: UF inválida");
   }
 
   if (!text(input.contract?.codigo_contrato)) missing.push("Contrato: número/código ausente");
@@ -251,10 +360,32 @@ export function validateContractPartyData(input: {
   if (!hasScope) missing.push("Contrato: escopo/entregáveis não definidos");
   if (!positiveNumber(financial.valor)) missing.push("Contrato: valor não definido");
   if (!text(financial.tipo_valor)) missing.push("Contrato: natureza do valor não definida");
+  else if (!["mensal", "total"].includes(text(financial.tipo_valor))) missing.push("Contrato: natureza do valor inválida");
   if (!text(financial.forma_pagamento)) missing.push("Contrato: forma de pagamento não definida");
   if (!text(financial.condicoes_pagamento)) missing.push("Contrato: condições de pagamento não definidas");
   if (!text(term.data_inicio)) missing.push("Contrato: data de início ausente");
+  else if (!hasValidIsoDate(term.data_inicio)) missing.push("Contrato: data de início inválida");
+  if (text(term.data_fim) && !hasValidIsoDate(term.data_fim)) missing.push("Contrato: data de fim inválida");
+  if (hasValidIsoDate(term.data_inicio) && hasValidIsoDate(term.data_fim) && text(term.data_fim) < text(term.data_inicio)) {
+    missing.push("Contrato: data de fim anterior à data de início");
+  }
   if (!text(term.data_fim) && !positiveNumber(term.duracao_minima_meses)) missing.push("Contrato: vigência não definida");
+  if (hasValue(input.contract?.duracao_minima_meses)) {
+    const duration = Number(input.contract.duracao_minima_meses);
+    if (!Number.isInteger(duration) || duration < 0) missing.push("Contrato: duração mínima inválida");
+    else if (!text(term.data_fim) && duration === 0) missing.push("Contrato: duração mínima deve ser maior que zero sem data final");
+  }
+  if (hasValue(input.contract?.dia_vencimento)) {
+    const dueDay = Number(input.contract.dia_vencimento);
+    if (dueDay !== 0 && (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31)) missing.push("Contrato: dia de vencimento inválido");
+  }
+  if (hasValue(input.contract?.numero_parcelas)) {
+    const installments = Number(input.contract.numero_parcelas);
+    if (installments !== 0 && (!Number.isInteger(installments) || installments < 1)) missing.push("Contrato: número de parcelas inválido");
+  }
+  if (/parcel/i.test(text(input.contract?.condicoes_pagamento)) && !optionalPositiveInteger(input.contract?.numero_parcelas)) {
+    missing.push("Contrato: número de parcelas obrigatório para a condição informada");
+  }
   if (!text(term.regra_renovacao)) missing.push("Contrato: regra de renovação não definida");
   if (!text(options.autorizacao_uso_portfolio)) missing.push("Contrato: autorização de uso em portfólio não definida");
   if (options.autorizacao_uso_portfolio === "personalizado" && !text(options.texto_personalizado_uso_portfolio)) {
@@ -304,6 +435,12 @@ function requireAdmin(profile: any, module: "contratos" | "configuracoes") {
   }
 }
 
+function requireDocumentRead(profile: any) {
+  if (!canPerform(profile, "read", "ContratoDocumento")) {
+    throw new ContractDocumentError(403, "Acesso negado.", "FORBIDDEN");
+  }
+}
+
 function actorId(user: any) {
   return text(user?.id) || "usuario-autenticado";
 }
@@ -333,9 +470,27 @@ async function loadContractGraph(entities: any, contractId: string) {
   return { contract, client, catalog, company };
 }
 
-function versionId(now: Date, randomUUID: () => string) {
-  const stamp = now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
-  return `${stamp}-${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+function issueDocumentVersion(value: unknown) {
+  const key = text(value);
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(key)) {
+    throw new ContractDocumentError(400, "Identificador da tentativa de emissão inválido.", "INVALID_IDEMPOTENCY_KEY");
+  }
+  return `issue-${key}`;
+}
+
+async function withIssuanceLock<T>(contractId: string, operation: () => Promise<T>) {
+  const previous = issuanceLocks.get(contractId) || Promise.resolve();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const marker = previous.catch(() => undefined).then(() => gate);
+  issuanceLocks.set(contractId, marker);
+  await previous.catch(() => undefined);
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (issuanceLocks.get(contractId) === marker) issuanceLocks.delete(contractId);
+  }
 }
 
 async function appendContractEvent(entities: any, input: {
@@ -376,6 +531,17 @@ async function appendContractEvent(entities: any, input: {
   });
 }
 
+async function ensureContractEvent(entities: any, input: Parameters<typeof appendContractEvent>[1]) {
+  if (input.documentId) {
+    const current = await entities.EventoSistema.filter({
+      registro_id: input.documentId,
+      acao: input.action,
+    }, "-data_evento", 1);
+    if (Array.isArray(current) && current.length > 0) return current[0];
+  }
+  return appendContractEvent(entities, input);
+}
+
 async function validatedSnapshot(entities: any, input: {
   contractId: string;
   user: any;
@@ -407,7 +573,7 @@ async function validatedSnapshot(entities: any, input: {
     documentVersion: input.documentVersion,
     status: input.status,
   });
-  return { graph, snapshot: { ...snapshot, document_hash: await sha256(snapshot) } };
+  return { graph, snapshot: { ...snapshot, document_hash: await calculateContractDocumentHash(snapshot) } };
 }
 
 async function getLinkedDocument(entities: any, contractId: string, documentId: string) {
@@ -417,13 +583,13 @@ async function getLinkedDocument(entities: any, contractId: string, documentId: 
   }
   const document = await entities.ContratoDocumento.get(documentId).catch(() => null);
   if (!document) throw new ContractDocumentError(404, "Versão do contrato não encontrada.", "DOCUMENT_NOT_FOUND");
-  if (text(document.contrato_id) !== contractId || text(document.cliente_id) !== text(contract.cliente_id)) {
+  if (text(document.contrato_id) !== contractId) {
     throw new ContractDocumentError(403, "Acesso negado.", "INVALID_DOCUMENT_RELATIONSHIP");
   }
   return document;
 }
 
-function documentMetadata(document: any) {
+async function documentMetadata(document: any) {
   return {
     id: text(document?.id),
     contrato_id: text(document?.contrato_id),
@@ -436,6 +602,7 @@ function documentMetadata(document: any) {
     generated_by_name: text(document?.generated_by_name),
     document_hash: text(document?.document_hash),
     status_documento: text(document?.status_documento),
+    integrity_status: await verifyContractDocumentIntegrity(document) ? "valid" : "invalid",
   };
 }
 
@@ -452,7 +619,6 @@ function normalizeCompanyPatch(payload: unknown) {
 export async function handleRequest(req: Request, deps: ContractDocumentDependencies = defaultDependencies) {
   const base44 = deps.createClient(req);
   const now = deps.now || (() => new Date());
-  const randomUUID = deps.randomUUID || (() => crypto.randomUUID());
   try {
     const user = await base44.auth.me();
     if (!user) throw new ContractDocumentError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -467,7 +633,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     if (operation === "get_company_settings") {
       requireAdmin(profile, "configuracoes");
       const settings = await findCompanyConfig(entities);
-      return Response.json({ settings: settings ? { id: settings.id, ...contractorSnapshot(settings) } : {} });
+      return Response.json({ settings: settings ? { id: settings.id, ...companySettingsResponse(settings) } : {} });
     }
 
     if (operation === "update_company_settings") {
@@ -487,15 +653,17 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
         processado_pelo_agente: false, erro_processamento: "", data_evento: timestamp,
       }).then(() => true).catch(() => false);
       return Response.json({
-        settings: { id: settings.id, ...contractorSnapshot(settings) },
+        settings: { id: settings.id, ...companySettingsResponse(settings) },
         auditRecorded,
         warnings: auditRecorded ? [] : ["Os dados foram salvos, mas o evento de auditoria não foi registrado."],
       });
     }
 
-    requireAdmin(profile, "contratos");
     const contractId = text(body?.contractId);
     if (!contractId) throw new ContractDocumentError(400, "Contrato não informado.", "CONTRACT_ID_REQUIRED");
+
+    if (["preview", "issue"].includes(operation)) requireAdmin(profile, "contratos");
+    else requireDocumentRead(profile);
 
     if (operation === "preview") {
       const timestamp = now();
@@ -514,38 +682,94 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     }
 
     if (operation === "issue") {
-      const timestamp = now();
-      const currentDocuments = await entities.ContratoDocumento.filter({ contrato_id: contractId }, "-generated_at", 100);
-      const { snapshot } = await validatedSnapshot(entities, {
-        contractId, user, profile, now: timestamp,
-        documentVersion: versionId(timestamp, randomUUID), status: "emitido",
-      });
-      const created = await entities.ContratoDocumento.create(snapshot);
-      const replacementFailures: string[] = [];
-      for (const previous of Array.isArray(currentDocuments) ? currentDocuments : []) {
-        if (previous.status_documento === "emitido") {
-          await entities.ContratoDocumento.update(previous.id, { status_documento: "substituido" }).catch(() => {
-            replacementFailures.push(text(previous.id));
-          });
+      const documentVersion = issueDocumentVersion(body?.idempotencyKey);
+      return await withIssuanceLock(contractId, async () => {
+        const timestamp = now();
+        const currentDocuments = await entities.ContratoDocumento.filter({
+          contrato_id: contractId,
+          status_documento: "emitido",
+        }, "-generated_at", 100);
+        const attemptDocuments = await entities.ContratoDocumento.filter({
+          contrato_id: contractId,
+          document_version: documentVersion,
+        }, "generated_at", 10);
+        if (Array.isArray(attemptDocuments) && attemptDocuments.length > 1) {
+          throw new ContractDocumentError(
+            409,
+            "Há mais de uma versão para a mesma tentativa de emissão. A reconciliação manual é necessária.",
+            "DUPLICATE_DOCUMENT_VERSION",
+          );
         }
-      }
-      const versionAuditRecorded = await appendContractEvent(entities, {
-        action: "contract_version_created", contractId, clientId: text(snapshot.cliente_id), documentId: text(created.id),
-        templateVersion: CONTRACT_TEMPLATE_VERSION, actor: actorId(user), timestamp: timestamp.toISOString(), result: "success",
-      }).then(() => true).catch(() => false);
-      const issueAuditRecorded = await appendContractEvent(entities, {
-        action: "contract_issued", contractId, clientId: text(snapshot.cliente_id), documentId: text(created.id),
-        templateVersion: CONTRACT_TEMPLATE_VERSION, actor: actorId(user), timestamp: timestamp.toISOString(), result: "success",
-      }).then(() => true).catch(() => false);
-      const warnings = [
-        ...(!versionAuditRecorded || !issueAuditRecorded ? ["O contrato foi emitido, mas um ou mais eventos de auditoria não foram registrados."] : []),
-        ...(replacementFailures.length ? ["A nova versão foi emitida, mas uma versão anterior não pôde ser marcada como substituída."] : []),
-      ];
-      return Response.json({
-        document: created,
-        auditRecorded: versionAuditRecorded && issueAuditRecorded,
-        replacementCompleted: replacementFailures.length === 0,
-        warnings,
+        let document = Array.isArray(attemptDocuments) ? attemptDocuments[0] : null;
+        if (!document) {
+          const { snapshot } = await validatedSnapshot(entities, {
+            contractId, user, profile, now: timestamp,
+            documentVersion, status: "rascunho",
+          });
+          document = await entities.ContratoDocumento.create(snapshot);
+        }
+
+        const auditInput = {
+          contractId,
+          clientId: text(document.cliente_id),
+          documentId: text(document.id),
+          templateVersion: text(document.template_version),
+          actor: actorId(user),
+          timestamp: text(document.generated_at) || timestamp.toISOString(),
+          result: "success" as const,
+        };
+        const versionAuditRecorded = await ensureContractEvent(entities, {
+          ...auditInput, action: "contract_version_created",
+        }).then(() => true).catch(() => false);
+        const issueAuditRecorded = versionAuditRecorded && await ensureContractEvent(entities, {
+          ...auditInput, action: "contract_issued",
+        }).then(() => true).catch(() => false);
+
+        if (!versionAuditRecorded || !issueAuditRecorded) {
+          return Response.json({
+            document,
+            emissionCompleted: false,
+            retryRequired: true,
+            auditRecorded: false,
+            replacementCompleted: false,
+            warnings: ["A emissão ficou pendente porque a auditoria não foi concluída. Tente novamente; a mesma tentativa será retomada sem duplicar a versão."],
+          }, { status: 202 });
+        }
+
+        if (document.status_documento !== "emitido") {
+          const pendingDocument = document;
+          document = await entities.ContratoDocumento.update(document.id, { status_documento: "emitido" })
+            .catch(() => null);
+          if (!document) {
+            return Response.json({
+              document: pendingDocument,
+              emissionCompleted: false,
+              retryRequired: true,
+              auditRecorded: true,
+              replacementCompleted: false,
+              warnings: ["A auditoria foi registrada, mas a emissão ainda precisa ser finalizada. Tente novamente."],
+            }, { status: 202 });
+          }
+        }
+
+        const replacementFailures: string[] = [];
+        for (const previous of Array.isArray(currentDocuments) ? currentDocuments : []) {
+          if (text(previous.id) !== text(document.id) && previous.status_documento === "emitido") {
+            await entities.ContratoDocumento.update(previous.id, { status_documento: "substituido" }).catch(() => {
+              replacementFailures.push(text(previous.id));
+            });
+          }
+        }
+        return Response.json({
+          document,
+          emissionCompleted: true,
+          retryRequired: false,
+          auditRecorded: true,
+          replacementCompleted: replacementFailures.length === 0,
+          warnings: replacementFailures.length
+            ? ["A nova versão foi emitida, mas uma versão anterior não pôde ser marcada como substituída."]
+            : [],
+        });
       });
     }
 
@@ -553,15 +777,20 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
       const contract = await entities.Contrato.get(contractId).catch(() => null);
       if (!contract || contract.arquivado === true) throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
       const rows = await entities.ContratoDocumento.filter({ contrato_id: contractId }, "-generated_at", 100);
-      const documents = (Array.isArray(rows) ? rows : [])
-        .filter((document: any) => text(document.cliente_id) === text(contract.cliente_id))
-        .map(documentMetadata);
+      const documents = await Promise.all((Array.isArray(rows) ? rows : []).map(documentMetadata));
       return Response.json({ documents });
     }
 
     const documentId = text(body?.documentId);
     if (!documentId) throw new ContractDocumentError(400, "Versão não informada.", "DOCUMENT_ID_REQUIRED");
     const document = await getLinkedDocument(entities, contractId, documentId);
+    if (!await verifyContractDocumentIntegrity(document)) {
+      throw new ContractDocumentError(
+        409,
+        "A integridade desta versão do contrato não pôde ser confirmada.",
+        "DOCUMENT_INTEGRITY_INVALID",
+      );
+    }
     let auditRecorded = true;
     if (operation === "record_download") {
       auditRecorded = await appendContractEvent(entities, {

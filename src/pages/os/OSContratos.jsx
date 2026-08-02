@@ -8,6 +8,7 @@ import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDial
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { useAuth } from "@/lib/AuthContext";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -27,6 +28,12 @@ const VIEW_OPTIONS = [
 ];
 
 export default function OSContratos() {
+  const { canPerform } = useAuth();
+  const canCreateContract = canPerform("create", "Contrato");
+  const canUpdateContract = canPerform("update", "Contrato");
+  const canReadDocuments = canPerform("read", "ContratoDocumento");
+  const canCreateFinance = canPerform("create", "Financeiro");
+  const canCreateCycle = canPerform("create", "CicloMensal");
   const [selectedContrato, setSelectedContrato] = useState(null);
   const [cicloDialog, setCicloDialog] = useState(null);
   const [cobrancasDialog, setCobrancasDialog] = useState(null);
@@ -90,10 +97,10 @@ export default function OSContratos() {
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
-          <button type="button" onClick={handleCreateContract}
+          {canCreateContract ? <button type="button" onClick={handleCreateContract}
             className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4" /> Novo Contrato
-          </button>
+          </button> : null}
         </div>
       </div>
 
@@ -163,8 +170,8 @@ export default function OSContratos() {
                     <tr
                       key={contrato.id}
                       className="border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]"
-                      onClick={() => handleEditContract(contrato)}
-                      style={{ cursor: "pointer" }}
+                      onClick={() => { if (canUpdateContract || canReadDocuments) handleEditContract(contrato); }}
+                      style={{ cursor: canUpdateContract || canReadDocuments ? "pointer" : "default" }}
                     >
                       <td className="px-4 py-3 align-top">
                         <p className="text-sm font-semibold text-foreground">{contrato.nome_contrato}</p>
@@ -199,7 +206,7 @@ export default function OSContratos() {
                       <td className="px-4 py-3 align-top">
                         <div className="flex flex-wrap items-center justify-end gap-2">
                           {/* Botão de ciclo separado do clique na linha. stopPropagation impede que a linha abra a edição. */}
-                          <button
+                          {canCreateFinance ? <button
                             type="button"
                             onClick={(e) => handleAbrirCobrancasDialog(e, contrato)}
                             disabled={contrato.status_contrato === "encerrado"}
@@ -207,8 +214,8 @@ export default function OSContratos() {
                           >
                             <DollarSign className="h-3.5 w-3.5" />
                             Gerar cobranças
-                          </button>
-                          <button
+                          </button> : null}
+                          {canCreateCycle ? <button
                             type="button"
                             onClick={(e) => handleAbrirCicloDialog(e, contrato)}
                             disabled={contrato.status_contrato === "encerrado"}
@@ -216,7 +223,7 @@ export default function OSContratos() {
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                             {currentCycle ? "Atualizar ciclo" : "Gerar ciclo mensal"}
-                          </button>
+                          </button> : null}
                         </div>
                       </td>
                     </tr>

@@ -139,6 +139,32 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   }
 }
 
+async function requireContractClientUnchanged(
+  entities: any,
+  current: Record<string, any>,
+  data: Record<string, unknown>,
+) {
+  if (!("cliente_id" in data)) return;
+  const currentClientId = String(current?.cliente_id || "").trim();
+  const nextClientId = String(data.cliente_id || "").trim();
+  if (!nextClientId || nextClientId === currentClientId) return;
+  const documents = await entities.ContratoDocumento.filter(
+    { contrato_id: String(current.id || "") },
+    "-generated_at",
+    100,
+  );
+  const hasIssuedDocument = (Array.isArray(documents) ? documents : []).some((document: any) => (
+    ["emitido", "substituido"].includes(String(document?.status_documento || ""))
+  ));
+  if (hasIssuedDocument) {
+    throw new SafeDataError(
+      409,
+      "Este contrato já possui documento emitido. Para alterar o cliente, crie um novo contrato.",
+      "CONTRACT_CLIENT_IMMUTABLE",
+    );
+  }
+}
+
 function responsibilityRequired(resource: ResourceName, action: string, merged: Record<string, any>) {
   if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"].includes(resource)) return false;
   if (resource === "Cliente") return action === "create" || String(merged.status || "lead") !== "lead";
@@ -406,6 +432,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
+        if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
       }

@@ -3,7 +3,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
-import { arquivarRegistroFinanceiro, atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
+import { atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
@@ -11,6 +11,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { safeErrorLog } from "@/lib/safe-error";
+import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
@@ -154,88 +155,9 @@ export function addDays(dateIso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-// ── Helper: monta parcelas conforme a linha do produto ────────────────────
-// duracaoMeses: quando chamado por ciclo = 1 (comportamento original preservado)
-// quando chamado por contrato = duracao_minima_meses (gera todas as parcelas)
-export function buildFinancialInstallments({ contract, product, client, cycle, monthRef, duracaoMeses = 1 }) {
-  const tipoContrato = product?.tipo_contrato || "recorrencia";
-  const valorBase = Number(contract?.valor_mensal || product?.preco || 0);
-  const dataInicio = contract?.data_inicio || "";
-  const dataFim = contract?.data_fim || "";
-  const nomeCliente = client?.nome || cycle?.nome_ciclo || "";
-  const ref = monthRef || getCurrentMonthRef();
-
-  const base = {
-    ciclo_mensal_id: cycle?.id || "",
-    cliente_id: client?.id || cycle?.cliente_id || "",
-    contrato_id: contract?.id || "",
-    plano: product?.nome_produto || contract?.nome_contrato || "",
-    renovacao: Boolean(contract?.renovacao),
-    verba_anuncio: Number(contract?.verba_anuncio || 0),
-    status_pagamento: "pendente",
-  };
-
-  // ── RECORRÊNCIA / ASSINATURA: 2 cobranças por mês (50% + 50%) ──────────
-  if (tipoContrato === "recorrencia" || tipoContrato === "assinatura") {
-    const metade1 = Math.round(valorBase * 50) / 100;
-    const metade2 = valorBase - metade1;
-    const installments = [];
-    for (let m = 0; m < duracaoMeses; m++) {
-      const mesInicio = addDays(dataInicio, m * 30);
-      const mesRef = mesInicio.slice(0, 7);
-      installments.push({
-        ...base,
-        registro_financeiro: `Parcela 1/2 - Assinatura ${mesRef} - ${nomeCliente}`,
-        valor_mensal: metade1,
-        // verba de anúncio apenas na 1ª parcela do 1º mês
-        total_previsto: metade1 + (m === 0 ? base.verba_anuncio : 0),
-        data_vencimento: mesInicio,
-      });
-      installments.push({
-        ...base,
-        registro_financeiro: `Parcela 2/2 - Assinatura ${mesRef} - ${nomeCliente}`,
-        valor_mensal: metade2,
-        total_previsto: metade2,
-        data_vencimento: addDays(mesInicio, 15),
-      });
-    }
-    return installments;
-  }
-
-  // ── PROJETO: 50% no ato + 50% na data final ────────────────────────────
-  if (tipoContrato === "projeto") {
-    const metade1 = Math.round(valorBase * 50) / 100;
-    const metade2 = valorBase - metade1;
-    // Se não houver data final, usa 30 dias como fallback
-    const vencimento2 = dataFim || addDays(dataInicio, 30);
-    return [
-      {
-        ...base,
-        registro_financeiro: `Entrada 50% - Projeto ${nomeCliente}`,
-        valor_mensal: metade1,
-        total_previsto: metade1,
-        data_vencimento: dataInicio,
-      },
-      {
-        ...base,
-        registro_financeiro: `Entrega final 50% - Projeto ${nomeCliente}`,
-        valor_mensal: metade2,
-        total_previsto: metade2,
-        data_vencimento: vencimento2,
-      },
-    ];
-  }
-
-  // ── ONE-DEMAND: pagamento integral no ato ────────────────────────────────
-  return [
-    {
-      ...base,
-      registro_financeiro: `Pagamento integral - One-demand ${nomeCliente}`,
-      valor_mensal: valorBase,
-      total_previsto: valorBase + base.verba_anuncio,
-      data_vencimento: dataInicio,
-    },
-  ];
+// Compatibilidade para consumidores existentes; a regra vive no serviço de contrato.
+export function buildFinancialInstallments({ contract, client }) {
+  return buildContractFinancialSchedule({ contract, client }).installments;
 }
 
 export async function syncFinancialRecord(recordId) {
@@ -262,45 +184,44 @@ export async function syncFinancialRecord(recordId) {
 // ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
 // Chamado ao criar contrato novo. Não vincula a ciclo (ciclo_mensal_id vazio).
 export async function createFinancialScheduleForContract({ contract, client, product }) {
-  const duracaoMeses = Number(contract.duracao_minima_meses || 1);
-  const installments = buildFinancialInstallments({ contract, product, client, duracaoMeses });
+  const schedule = buildContractFinancialSchedule({ contract, client, product });
+  if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
+  const { installments } = schedule;
 
   const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
-  // Registros do contrato sem vínculo de ciclo
-  const existing = allRecords.filter((r) => r.contrato_id === contract.id && !r.ciclo_mensal_id);
+  const existing = allRecords.filter((record) => record.contrato_id === contract.id);
+  const existingByName = new Map(existing.map((record) => [record.registro_financeiro, record]));
+  let created = 0;
+  let updated = 0;
 
-  for (let i = 0; i < installments.length; i++) {
+  for (const installment of installments) {
     let record;
-    if (existing[i]) {
-      record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing[i].id, installments[i]));
+    const current = existingByName.get(installment.registro_financeiro);
+    if (current) {
+      record = unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, installment));
+      updated += 1;
     } else {
-      record = unwrapCommandResult(await criarRegistroFinanceiro(installments[i]));
+      record = unwrapCommandResult(await criarRegistroFinanceiro(installment));
+      created += 1;
     }
     await syncFinancialRecord(record.id);
   }
-
-  // Remove excedentes se houver
-  if (existing.length > installments.length) {
-    const extras = existing.slice(installments.length);
-    await Promise.allSettled(extras.map(async (r) => {
-      unwrapCommandResult(await arquivarRegistroFinanceiro(r.id, "Registro excedente substituÃ­do pela sincronizaÃ§Ã£o."));
-    }));
-  }
+  return { ...schedule, created, updated };
 }
 
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
+  const schedule = buildContractFinancialSchedule({ contract, client, product });
+  if (!schedule.automatic) return [];
   const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
-  // Todos os registros já existentes para este ciclo
-  const existingForCycle = allRecords.filter((item) => item.ciclo_mensal_id === cycle.id);
-
   const monthRef = cycle.mes_referencia || getCurrentMonthRef();
-  const installments = buildFinancialInstallments({ contract, product, client, cycle, monthRef });
-
+  const installments = schedule.installments.filter((item) => item.data_vencimento?.slice(0, 7) === monthRef);
   const results = [];
 
-  for (let i = 0; i < installments.length; i++) {
-    const payload = installments[i];
-    const existing = existingForCycle[i]; // match por posição para não duplicar
+  for (const installment of installments) {
+    const payload = { ...installment, ciclo_mensal_id: cycle.id };
+    const existing = allRecords.find((item) => (
+      item.contrato_id === contract.id && item.registro_financeiro === payload.registro_financeiro
+    ));
     let record;
     if (existing) {
       record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing.id, payload));
@@ -310,15 +231,6 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
     await syncFinancialRecord(record.id);
     results.push(record);
   }
-
-  // Se havia mais registros antigos do que as novas parcelas, remover os excedentes
-  if (existingForCycle.length > installments.length) {
-    const extras = existingForCycle.slice(installments.length);
-    await Promise.allSettled(extras.map(async (r) => {
-      unwrapCommandResult(await arquivarRegistroFinanceiro(r.id, "Registro excedente substituÃ­do pela sincronizaÃ§Ã£o."));
-    }));
-  }
-
   return results;
 }
 

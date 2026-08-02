@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculatePdfPageSlices } from "@/services/pdf/pdfDownload";
-import { CONTRACT_TEMPLATE_VERSION, contractDocumentToHtml } from "@/features/os/contratos/contractPdfTemplate";
+import { CONTRACT_RENDERERS, CONTRACT_TEMPLATE_VERSION, contractDocumentToHtml } from "@/features/os/contratos/contractPdfTemplate";
+import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/functions/_shared/contract-template-registry";
 
 function snapshot(overrides = {}) {
   return {
@@ -13,14 +14,14 @@ function snapshot(overrides = {}) {
     generated_at: "2027-01-10T12:00:00Z",
     document_hash: "abc123",
     contratada_snapshot: {
-      razao_social: "Next Teste Ltda.", nome_fantasia: "Next Teste", cpf_cnpj: "00.000.000/0000-00",
-      endereco: "Rua da Next", numero: "10", cidade: "São Paulo", uf: "SP", cep: "00000-000",
+      razao_social: "Next Teste Ltda.", nome_fantasia: "Next Teste", cpf_cnpj: "11.222.333/0001-81",
+      endereco: "Rua da Next", numero: "10", cidade: "São Paulo", uf: "SP", cep: "01001-000",
       representante_nome: "Representante Next", foro_padrao: "São Paulo/SP",
     },
     contratante_snapshot: {
       tipo_pessoa: "pj", nome_legal: "Cliente Teste Ltda.", nome_fantasia: "Cliente Teste",
-      cpf_cnpj: "00.000.000/0000-01", endereco: "Rua do Cliente", numero: "20",
-      cidade: "Campinas", uf: "SP", cep: "00000-001", representante_legal_nome: "Representante Cliente",
+      cpf_cnpj: "11.444.777/0001-61", endereco: "Rua do Cliente", numero: "20",
+      cidade: "Campinas", uf: "SP", cep: "13010-000", representante_legal_nome: "Representante Cliente",
     },
     scope_snapshot: {
       servico_principal: "Plano Teste", objeto: "Gestão de conteúdo digital.",
@@ -98,6 +99,28 @@ describe("contractDocumentToHtml", () => {
 
   it("rejeita versão de template não suportada", () => {
     expect(() => contractDocumentToHtml(snapshot({ template_version: "next_contract_v2" }))).toThrow(/não suportada/i);
+  });
+
+  it("usa o registro compartilhado e preserva a estrutura numerada da v1", () => {
+    expect(CONTRACT_TEMPLATE_VERSION).toBe(ACTIVE_CONTRACT_TEMPLATE_VERSION);
+    expect(Object.keys(CONTRACT_RENDERERS)).toEqual(["next_contract_v1"]);
+    const html = contractDocumentToHtml(snapshot());
+    expect(Array.from(html.matchAll(/<h2[^>]*>(\d+)\./g), (match) => Number(match[1]))).toEqual(
+      Array.from({ length: 17 }, (_, index) => index + 1),
+    );
+  });
+
+  it("renderiza wordmark reproduzível sem buscar logo remoto", () => {
+    const html = contractDocumentToHtml(snapshot({
+      contratada_snapshot: {
+        ...snapshot().contratada_snapshot,
+        logo_url: "https://indisponivel.example.test/logo.png",
+        logo_asset_snapshot: { strategy: "wordmark_v1", label: "NEXT." },
+      },
+    }));
+    expect(html).toContain('<div class="brand">NEXT<span>.</span></div>');
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("indisponivel.example.test");
   });
 });
 
