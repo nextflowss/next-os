@@ -10,8 +10,8 @@ import {
   policyMetadata,
   publicAccessProfile,
   resolveAccessProfile,
-} from "../_shared/nextos-access.ts";
-import { publicResponsibleProfile } from "../_shared/responsible-users.ts";
+} from "../../shared/nextos-access.ts";
+import { publicResponsibleProfile } from "../../shared/responsible-users.ts";
 
 const OPERATIONS = new Set([
   "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",

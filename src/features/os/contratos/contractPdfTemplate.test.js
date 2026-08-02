@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculatePdfPageSlices } from "@/services/pdf/pdfDownload";
 import { CONTRACT_RENDERERS, CONTRACT_TEMPLATE_VERSION, contractDocumentToHtml } from "@/features/os/contratos/contractPdfTemplate";
-import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/functions/_shared/contract-template-registry";
+import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/shared/contract-template-registry";
 
 function snapshot(overrides = {}) {
   return {

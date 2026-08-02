@@ -94,7 +94,7 @@ A prévia é dinâmica e não persiste snapshot. A emissão valida e cria um sna
 
 Não há upload automático do PDF: o documento é reconstruído deterministicamente do snapshot. O hash cobre somente os campos imutáveis do snapshot canônico, não os bytes rasterizados do PDF nem o status mutável. Antes de abrir ou baixar, o backend recalcula o hash; a lista marca versões inválidas e a recuperação falha fechada.
 
-O registro compartilhado em `base44/functions/_shared/contract-template-registry.ts` é a fonte única das versões suportadas. Cada versão preservada tem renderer próprio; snapshots com versão desconhecida não são renderizados.
+O registro compartilhado em `base44/shared/contract-template-registry.ts` é a fonte única das versões suportadas. Cada versão preservada tem renderer próprio; snapshots com versão desconhecida não são renderizados.
 
 ## Fonte financeira do contrato
 
