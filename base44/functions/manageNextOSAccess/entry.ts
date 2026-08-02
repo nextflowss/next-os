@@ -15,7 +15,7 @@ import {
 const OPERATIONS = new Set([
   "resolve_current_access", "list_access_profiles", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
-  "record_native_invite",
+  "record_native_invite", "invite_native_user", "remove_native_user",
 ]);
 
 export type ManageAccessDependencies = {
@@ -55,12 +55,26 @@ function validateEmail(value: unknown) {
 }
 
 async function filter(entity: any, query: Record<string, unknown>) {
-  const rows = await entity.filter(query, "-updated_date", 500).catch(() => []);
+  const rows = await entity.filter(query, "-updated_date", 500);
   return Array.isArray(rows) ? rows : [];
 }
 
+async function nativeUsers(entities: any) {
+  const rows = await entities.User.list("-created_date", 500);
+  return Array.isArray(rows) ? rows : [];
+}
+
+function linkedNativeUser(profile: any, users: any[]) {
+  const profileEmail = normalizeEmail(profile?.email_normalizado);
+  return users.find((nativeUser) =>
+    (profile?.user_id && String(nativeUser?.id || "") === String(profile.user_id)) ||
+    normalizeEmail(nativeUser?.email) === profileEmail
+  ) || null;
+}
+
 async function listProfiles(entities: any) {
-  const rows = await entities.UsuarioAcesso.list("-created_date", 500).catch(() => []);
+  const rows = await entities.UsuarioAcesso.list("-created_date", 500);
+  const users = await nativeUsers(entities);
   return (Array.isArray(rows) ? rows : []).map((profile) => ({
     ...publicAccessProfile(profile),
     criado_por: String(profile.criado_por || ""),
@@ -70,6 +84,15 @@ async function listProfiles(entities: any) {
     revogado_em: String(profile.revogado_em || ""),
     observacoes: String(profile.observacoes || ""),
     arquivado: profile.arquivado === true,
+    nativeAccount: (() => {
+      const nativeUser = linkedNativeUser(profile, users);
+      return nativeUser ? {
+        id: String(nativeUser.id || ""),
+        email: normalizeEmail(nativeUser.email),
+        full_name: String(nativeUser.full_name || ""),
+        role: String(nativeUser.role || "user").toLowerCase(),
+      } : null;
+    })(),
   }));
 }
 
@@ -124,6 +147,22 @@ async function protectLastAdmin(entities: any, target: any, next: { papel?: stri
   }
 }
 
+function requireNativeAdmin(user: any) {
+  if (String(user?.role || "").toLowerCase() !== "admin") {
+    throw new SafeAccessError(403, "A operação exige um administrador nativo Base44.", "NATIVE_ADMIN_REQUIRED");
+  }
+}
+
+function protectSelfAccessChange(user: any, target: any, operation: string, nextRole?: string) {
+  const sameUser = String(target?.user_id || "") === String(user?.id || "") ||
+    normalizeEmail(target?.email_normalizado) === normalizeEmail(user?.email);
+  const removesOwnAccess = ["suspend", "revoke"].includes(operation) ||
+    (operation === "update_access_profile" && target?.papel === "admin" && nextRole !== "admin");
+  if (sameUser && removesOwnAccess) {
+    throw new SafeAccessError(409, "Você não pode suspender, revogar ou rebaixar o próprio acesso.", "SELF_ACCESS_CHANGE_FORBIDDEN");
+  }
+}
+
 async function appendAccessEvent(entities: any, input: {
   action: string; targetId: string; actorId: string; command: string; result?: string;
   role?: string; modules?: string[]; code?: string;
@@ -152,11 +191,13 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
   const base44 = deps.createClient(req);
   const now = deps.now || (() => new Date());
   let user: any = null;
+  let body: any = null;
+  let operation = "";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeAccessError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
-    const body = await req.json().catch(() => null);
-    const operation = String(body?.operation || "");
+    body = await req.json().catch(() => null);
+    operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true });
@@ -166,7 +207,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         allowed: access.allowed, reason: access.reason, accessProfile: access.profile,
         policy: policyMetadata(), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: true,
-        nativeResendSupported: false, nativeRemovalSupported: false,
+        nativeResendSupported: false, nativeRemovalSupported: true,
       });
     }
 
@@ -193,6 +234,47 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     }
 
     const target = await getProfile(entities, body?.id);
+    if (operation === "invite_native_user") {
+      requireNativeAdmin(user);
+      const users = await nativeUsers(entities);
+      const existing = linkedNativeUser(target, users);
+      const alreadyInvited = Boolean(target.convite_nativo_enviado_em);
+      if (!existing && !alreadyInvited) {
+        await base44.auth.inviteUser(normalizeEmail(target.email_normalizado), "user");
+      }
+      const sentAt = target.convite_nativo_enviado_em || now().toISOString();
+      const updated = alreadyInvited
+        ? target
+        : await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
+      if (!alreadyInvited) {
+        await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      }
+      return Response.json({ invited: !existing && !alreadyInvited, alreadyCompleted: Boolean(existing || alreadyInvited), profile: publicAccessProfile(updated) });
+    }
+    if (operation === "remove_native_user") {
+      requireNativeAdmin(user);
+      protectSelfAccessChange(user, target, "revoke");
+      if (target.status !== "revogado") {
+        throw new SafeAccessError(409, "Revogue o acesso ao Next OS antes de remover a conta nativa.", "NEXTOS_REVOCATION_REQUIRED");
+      }
+      const expectedConfirmation = `REMOVER ${normalizeEmail(target.email_normalizado)}`;
+      if (String(body?.confirmation || "").trim() !== expectedConfirmation) {
+        throw new SafeAccessError(400, "A confirmação reforçada não confere.", "INVALID_NATIVE_REMOVAL_CONFIRMATION");
+      }
+      const users = await nativeUsers(entities);
+      const nativeUser = linkedNativeUser(target, users);
+      if (!nativeUser) return Response.json({ removed: false, alreadyCompleted: true, profile: publicAccessProfile(target) });
+      if (String(nativeUser.role || "").toLowerCase() === "admin") {
+        const remainingNativeAdmins = users.filter((item) => String(item?.role || "").toLowerCase() === "admin" && String(item?.id || "") !== String(nativeUser.id || ""));
+        if (remainingNativeAdmins.length === 0) {
+          throw new SafeAccessError(409, "O último administrador nativo não pode ser removido.", "LAST_NATIVE_ADMIN");
+        }
+      }
+      await entities.User.delete(String(nativeUser.id));
+      const updated = await entities.UsuarioAcesso.update(target.id, { user_id: "" });
+      await appendAccessEvent(entities, { action: "native_user_removed", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      return Response.json({ removed: true, profile: publicAccessProfile(updated) });
+    }
     if (operation === "record_native_invite") {
       if (String(user.role || "").toLowerCase() !== "admin") {
         throw new SafeAccessError(403, "Somente um administrador nativo pode registrar convite Base44.", "NATIVE_ADMIN_REQUIRED");
@@ -209,6 +291,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (operation === "update_access_profile") {
       const role = normalizeRole(body?.papel ?? target.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
+      protectSelfAccessChange(user, target, operation, role);
       await protectLastAdmin(entities, target, { papel: role });
       patch = {
         nome: safeName(body?.nome ?? target.nome), papel: role,
@@ -217,6 +300,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         observacoes: safeNotes(body?.observacoes ?? target.observacoes),
       };
     } else if (operation === "suspend") {
+      protectSelfAccessChange(user, target, operation);
       await protectLastAdmin(entities, target, { status: "suspenso" });
       patch = { status: "suspenso", suspenso_em: now().toISOString() };
       eventAction = "user_access_suspended";
@@ -224,6 +308,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       patch = { status: "ativo", suspenso_em: "", revogado_em: "", arquivado: false };
       eventAction = "user_access_reactivated";
     } else if (operation === "revoke") {
+      protectSelfAccessChange(user, target, operation);
       await protectLastAdmin(entities, target, { status: "revogado" });
       patch = { status: "revogado", revogado_em: now().toISOString() };
       eventAction = "user_access_revoked";
@@ -235,9 +320,13 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     const error = caught instanceof SafeAccessError
       ? caught
       : new SafeAccessError(500, "Não foi possível administrar os acessos.", "ACCESS_MANAGEMENT_FAILED");
-    if (error.status === 403 && user?.id) {
+    if (user?.id) {
       const entities = base44.asServiceRole?.entities;
-      await appendAccessEvent(entities, { action: "permission_denied", targetId: String(user.id), actorId: String(user.id), command: "manageNextOSAccess", result: "negado", code: error.code }, now).catch(() => undefined);
+      await appendAccessEvent(entities, {
+        action: error.status === 403 ? "permission_denied" : "access_operation_failed",
+        targetId: String(body?.id || user.id), actorId: String(user.id),
+        command: operation || "manageNextOSAccess", result: "falha", code: error.code,
+      }, now).catch(() => undefined);
     }
     if (deps.log) deps.log({ function: "manageNextOSAccess", status: error.status, code: error.code });
     return responseError(error);

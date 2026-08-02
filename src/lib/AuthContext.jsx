@@ -79,13 +79,21 @@ export const AuthProvider = ({ children }) => {
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
     if (!isAuthenticated) return null;
-    const resolved = await accessService.resolveCurrentAccess();
-    const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
-    setAccessProfile(normalized);
-    setCurrentAccessProfile(normalized);
-    setAccessReason(String(resolved?.reason || "profile_missing"));
-    setPolicy(resolved?.policy || null);
-    return normalized;
+    try {
+      const resolved = await accessService.resolveCurrentAccess();
+      const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
+      setAccessProfile(normalized);
+      setCurrentAccessProfile(normalized);
+      setAccessReason(String(resolved?.reason || "profile_missing"));
+      setPolicy(resolved?.policy || null);
+      return normalized;
+    } catch {
+      setAccessProfile(null);
+      setCurrentAccessProfile(null);
+      setAccessReason("access_check_failed");
+      setPolicy(null);
+      return null;
+    }
   }, [isAuthenticated]);
 
   const value = useMemo(() => ({

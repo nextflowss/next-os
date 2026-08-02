@@ -21,6 +21,7 @@ import {
 } from "@/features/os/centralIA/centralIAActions";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { safeErrorLog } from "@/lib/safe-error";
 
 const ACTION_QUERY_KEYS = {
   Cliente: [nextOsKeys.clientes()],
@@ -125,7 +126,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
           onConversaChange?.(conversa.id);
         }
       } catch (e) {
-        console.error("Erro ao inicializar Central IA", e);
+        console.error("Erro ao inicializar Central IA", safeErrorLog(e, "Inicializacao da Central IA indisponivel."));
       } finally {
         setLoadingHistory(false);
         setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
@@ -235,7 +236,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
     setLoading(true);
     let result;
     try {
-      result = await executeAction(confirmAction);
+      result = await executeAction(confirmAction, { humanConfirmed: true });
       await logActionToHistory(confirmAction, result, user?.email);
       await invalidateActionResults(queryClient, [result]);
     } catch (err) {

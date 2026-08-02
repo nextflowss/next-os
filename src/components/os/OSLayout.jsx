@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -80,7 +80,24 @@ export default function OSLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {} } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
+  useEffect(() => {
+    void refreshAccess();
+  }, [pathname, refreshAccess]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshAccess();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const intervalId = window.setInterval(() => void refreshAccess(), 60_000);
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.clearInterval(intervalId);
+    };
+  }, [refreshAccess]);
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,

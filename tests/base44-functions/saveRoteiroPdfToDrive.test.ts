@@ -2,6 +2,7 @@ import {
   handleRequest,
   type SaveRoteiroPdfDependencies,
 } from "../../base44/functions/saveRoteiroPdfToDrive/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -50,10 +51,12 @@ function setup(options: {
   const conversa: Record<string, any> = { id: "conversa-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1", created_by: "owner@next.test", titulo: "Roteiro", ...(options.conversa || {}) };
   const peca: Record<string, any> = { id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça", ...(options.peca || {}) };
   const updates = { conversa: [] as Record<string, unknown>[], peca: [] as Record<string, unknown>[], audit: [] as Record<string, unknown>[] };
+  const user = options.user === undefined ? { id: "user-1", email: "owner@next.test", role: "user" } : options.user;
+  const accessRole = String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao";
   const client = {
-    auth: { me: async () => options.user === undefined ? { id: "user-1", email: "owner@next.test", role: "user" } : options.user },
+    auth: { me: async () => user },
     asServiceRole: {
-      entities: {
+      entities: withAccessEntities({
         Cliente: { get: async (id: string) => id === cliente.id ? cliente : null },
         CicloMensal: { get: async (id: string) => id === ciclo.id ? ciclo : null },
         ConversaIA: {
@@ -65,7 +68,7 @@ function setup(options: {
           update: async (_id: string, patch: Record<string, unknown>) => { updates.peca.push(patch); Object.assign(peca, patch); },
         },
         EventoSistema: { create: async (event: Record<string, unknown>) => { updates.audit.push(event); return event; } },
-      },
+      }, user, accessRole),
       connectors: {
         getConnection: async () => {
           if (options.connector === "missing") throw new Error("credencial-interna");

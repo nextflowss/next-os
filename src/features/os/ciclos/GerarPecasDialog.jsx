@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
 import { criarPeca } from "@/commands/producao/peca.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { X, Layers, CheckCircle2, AlertTriangle, Film, Image, BookImage, Star, Megaphone } from "lucide-react";
@@ -56,7 +55,7 @@ const ICON_MAP = {
   extra: <Layers className="h-4 w-4 text-muted-foreground" />,
 };
 
-export function GerarPecasDialog({ ciclo, contrato, produto, cliente, onClose, onSuccess }) {
+export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }) {
   const [step, setStep] = useState("preview"); // "preview" | "saving" | "success" | "empty"
   const [skipped, setSkipped] = useState(0);
   const [created, setCreated] = useState(0);
@@ -80,7 +79,6 @@ export function GerarPecasDialog({ ciclo, contrato, produto, cliente, onClose, o
           status_da_peca: "briefing",
           ciclo_mensal_id: ciclo.id,
           cliente_id: ciclo.cliente_id,
-          contrato_id: ciclo.contrato_id || contrato?.id || "",
           prazo: ciclo.prazo_do_mes || "",
           produto: produto?.nome_produto || "",
           responsavel: cliente?.responsavel_interno || "",

@@ -2,10 +2,10 @@ import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-comm
 import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
-import { assertCurrentPermission, hasNextOSAccessSession } from "@/security/access-session";
+import { assertCurrentPermission } from "@/security/access-session";
 
 function requirePermission(action, resource) {
-  if (hasNextOSAccessSession()) assertCurrentPermission(action, resource);
+  assertCurrentPermission(action, resource);
 }
 
 function executeConversaIACommand(command, operation, id, auditOptions, execute, audit) {

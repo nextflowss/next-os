@@ -2,6 +2,7 @@ import {
   handleRequest,
   type CycleCascadeDependencies,
 } from "../../base44/functions/cycleCascade/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -19,6 +20,7 @@ function setup(options: {
   user?: Record<string, unknown> | null;
   seed?: Record<string, any[]>;
   failures?: Failure[];
+  accessRole?: "admin" | "producao" | "comercial" | "leitura";
 } = {}) {
   const seed = options.seed || {};
   const stores: Record<string, Map<string, any>> = {};
@@ -75,13 +77,15 @@ function setup(options: {
     }];
   }));
 
+  const user = options.user === undefined
+    ? { id: "admin-1", email: "admin@next.test", role: "admin" }
+    : options.user;
+  const accessRole = options.accessRole || (String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao");
   const client = {
     auth: {
-      me: async () => options.user === undefined
-        ? { id: "admin-1", email: "admin@next.test", role: "admin" }
-        : options.user,
+      me: async () => user,
     },
-    asServiceRole: { entities },
+    asServiceRole: { entities: withAccessEntities(entities, user, accessRole) },
     cleanup: () => undefined,
   };
   let uuidIndex = 1;
@@ -340,7 +344,7 @@ Deno.test("falha ao excluir peÃ§a impede a exclusÃ£o do ciclo e permite reto
 Deno.test("arquivamento bloqueia usuÃ¡rio que nÃ£o Ã© criador nem admin", async () => {
   const response = await result(await handleRequest(
     request("archive"),
-    setup({ seed: baseSeed(), user: { id: "user-2", email: "other@next.test", role: "user" } }).dependencies,
+    setup({ seed: baseSeed(), user: { id: "user-2", email: "other@next.test", role: "user" }, accessRole: "leitura" }).dependencies,
   ));
   assertEquals(response.status, 403);
   assertEquals(response.body.code, "FORBIDDEN");

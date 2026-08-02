@@ -17,6 +17,7 @@ import {
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportPropostaPDF, isProposalContent } from "@/features/os/propostas/exportPropostaPDF";
+import { safeErrorLog } from "@/lib/safe-error";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
@@ -271,7 +272,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           onConversaChange?.(conversa.id);
         }
       } catch (err) {
-        console.error("Erro ao inicializar Propostas IA", err);
+        console.error("Erro ao inicializar Propostas IA", safeErrorLog(err, "Inicializacao de Propostas IA indisponivel."));
       } finally {
         setLoadingHistory(false);
         setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);

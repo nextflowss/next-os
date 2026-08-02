@@ -1,0 +1,99 @@
+import { handleRequest } from "../../base44/functions/nextosAuthorizedData/entry.ts";
+import { ROLE_MAX_MODULES } from "../../base44/functions/_shared/nextos-access.ts";
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition { if (!condition) throw new Error(message); }
+function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`); }
+
+function setup(options: { status?: string; role?: "admin" | "producao" | "comercial" | "leitura"; auditFail?: boolean } = {}) {
+  const role = options.role || "producao";
+  const user = { id: "user-1", email: "user@next.test", role: "user" };
+  const profile = {
+    id: "access-1", user_id: user.id, email_normalizado: user.email, status: options.status || "ativo",
+    papel: role, modulos_habilitados: [...ROLE_MAX_MODULES[role]], arquivado: false,
+  };
+  const seed: Record<string, any[]> = {
+    UsuarioAcesso: [profile],
+    Contrato: [{ id: "contract-1", nome_contrato: "Contrato operacional", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", valor_mensal: 9000 }],
+    CicloMensal: [{ id: "cycle-1", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", orcamento: 9000 }],
+    ConversaIA: [
+      { id: "own", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
+      { id: "other", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
+    ],
+    MensagemIA: [], Cliente: [], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], EventoSistema: [],
+  };
+  const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
+  let updates = 0;
+  const entities = Object.fromEntries(Object.entries(stores).map(([name, rows]: [string, any[]]) => [name, {
+    list: async () => rows,
+    filter: async (query: Record<string, unknown>) => rows.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)),
+    get: async (id: string) => rows.find((row) => row.id === id) || null,
+    create: async (data: Record<string, unknown>) => { if (name === "EventoSistema" && options.auditFail) throw new Error("audit-private-error"); const row = { id: `${name}-${rows.length + 1}`, ...data }; rows.push(row); return row; },
+    update: async (id: string, patch: Record<string, unknown>) => { updates += 1; const row = rows.find((item) => item.id === id); Object.assign(row, patch); return row; },
+  }]));
+  return {
+    stores,
+    get updates() { return updates; },
+    deps: { createClient: () => ({ auth: { me: async () => user }, asServiceRole: { entities }, cleanup: () => undefined }), now: () => new Date("2027-01-10T00:00:00Z") },
+  };
+}
+
+function request(body: Record<string, unknown>) {
+  return new Request("http://nextos.test/nextosAuthorizedData", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
+
+Deno.test("producao le somente projecao operacional de contrato", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["Contrato"] }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.resources.Contrato[0].nome_contrato, "Contrato operacional");
+  assert(!("valor_mensal" in response.body.resources.Contrato[0]));
+});
+
+Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { orcamento: 1 } }), state.deps));
+  const createResponse = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { contrato_id: "contract-1", cliente_id: "forged-client" } }), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "SENSITIVE_FIELD_FORBIDDEN");
+  assertEquals(createResponse.status, 403);
+  assertEquals(state.updates, 0);
+});
+
+Deno.test("criacao operacional de ciclo deriva cliente e produto do contrato", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02" } }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.record.cliente_id, "client-1");
+  assertEquals(response.body.record.produto_id, "product-1");
+  assert(!("orcamento" in response.body.record));
+});
+
+Deno.test("conversas e mensagens ficam limitadas ao proprietario autenticado", async () => {
+  const state = setup();
+  const listed = await result(await handleRequest(request({ operation: "list_resources", resources: ["ConversaIA"] }), state.deps));
+  const forbidden = await result(await handleRequest(request({ operation: "get_record", resource: "ConversaIA", id: "other" }), state.deps));
+  assertEquals(listed.body.resources.ConversaIA.map((item: any) => item.id), ["own"]);
+  assertEquals(forbidden.status, 403);
+});
+
+Deno.test("campos desconhecidos sao rejeitados mesmo quando undefined no cliente", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request({ operation: "command", resource: "PecaConteudo", action: "create", data: { nome_peca: "Peca", orcamento: null } }), state.deps));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "FIELD_NOT_ALLOWED");
+});
+
+Deno.test("perfil suspenso e bloqueado antes de qualquer leitura de negocio", async () => {
+  const state = setup({ status: "suspenso" });
+  const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["CicloMensal"] }), state.deps));
+  assertEquals(response.status, 403);
+});
+
+Deno.test("falha de auditoria nao reporta mutacao ja concluida como falha", async () => {
+  const state = setup({ auditFail: true });
+  const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1" } }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.auditRecorded, false);
+  assert(state.stores.CicloMensal.some((item: any) => item.nome_ciclo === "Novo"));
+});

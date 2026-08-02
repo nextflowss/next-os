@@ -2,6 +2,7 @@ import {
   handleRequest,
   type NextosAIDependencies,
 } from "../../base44/functions/nextosAI/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -26,8 +27,12 @@ function client(options: {
   invoke?: (payload: Record<string, unknown>) => unknown | Promise<unknown>;
   cleanup?: () => void;
 } = {}) {
+  const user = options.user === undefined
+    ? { id: "user-1", email: "user@next.test", role: "admin" }
+    : options.user;
   return {
-    auth: { me: async () => options.user === undefined ? { id: "user-1" } : options.user },
+    auth: { me: async () => user },
+    asServiceRole: { entities: withAccessEntities({}, user) },
     integrations: {
       Core: {
         InvokeLLM: options.invoke || (async ({ prompt, response_json_schema }) =>
@@ -98,7 +103,7 @@ Deno.test("rejeita operação fora da allowlist", async () => {
 
 Deno.test("rejeita payload inválido", async () => {
   const emptyPrompt = await result(await handleRequest(
-    request({ operation: "central_operacional", prompt: "   " }),
+    request({ operation: "central_operacional", messages: [] }),
     dependencies(),
   ));
   const invalidMessages = await result(await handleRequest(
@@ -107,7 +112,7 @@ Deno.test("rejeita payload inválido", async () => {
   ));
 
   assertEquals(emptyPrompt.status, 400);
-  assertEquals(emptyPrompt.body.error, "Payload inválido para esta operação.");
+  assertEquals(emptyPrompt.body.error, "Conversa inválida.");
   assertEquals(invalidMessages.status, 400);
   assertEquals(invalidMessages.body.error, "Payload inválido para roteiros.");
 });
@@ -132,7 +137,7 @@ Deno.test("rejeita payload excessivo", async () => {
 Deno.test("Central IA usa InvokeLLM mockado", async () => {
   let received: Record<string, unknown> | undefined;
   const response = await result(await handleRequest(
-    request({ operation: "central_operacional", prompt: "estado operacional" }),
+    request({ operation: "central_operacional", messages: [{ role: "user", content: "estado operacional" }], context: {} }),
     dependencies({
       createClient: () => client({ invoke: async (payload) => {
         received = payload;
@@ -142,7 +147,7 @@ Deno.test("Central IA usa InvokeLLM mockado", async () => {
   ));
 
   assertEquals(response.body.content, "resposta central");
-  assertEquals(received, { prompt: "estado operacional" });
+  assert(String(received?.prompt || "").includes("estado operacional"));
 });
 
 Deno.test("Propostas usa InvokeLLM mockado", async () => {
@@ -286,7 +291,7 @@ Deno.test("sanitiza timeout da OpenAI", async () => {
 
 Deno.test("sanitiza erro do InvokeLLM", async () => {
   const response = await result(await handleRequest(
-    request({ operation: "central_operacional", prompt: "teste" }),
+    request({ operation: "central_operacional", messages: [{ role: "user", content: "teste" }], context: {} }),
     dependencies({
       createClient: () => client({ invoke: async () => {
         throw new Error("credencial-interna-invoke");

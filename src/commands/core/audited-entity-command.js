@@ -1,4 +1,5 @@
 import { commandFailure, commandSuccess } from "@/services/core/command-result";
+import { wasAuditedByBackend } from "@/services/access/access.service";
 
 function auditFailureMeta(context, error) {
   const warning = "A operação foi concluída, mas o evento de auditoria não foi registrado.";
@@ -39,10 +40,26 @@ function auditSuccessMeta(context, event) {
   };
 }
 
+function backendAuditMeta(context) {
+  return {
+    command: context.command,
+    operation_committed: true,
+    operation_status: "success",
+    correlation_id: null,
+    event_id: null,
+    audit_status: "recorded_by_backend",
+    audit_retryable: false,
+    warnings: [],
+  };
+}
+
 export async function executeAuditedEntityCommand(context, execute, audit) {
   try {
     const data = await execute();
     context.recordId = data?.id || context.recordId;
+    if (wasAuditedByBackend(data)) {
+      return { ...commandSuccess(data), meta: backendAuditMeta(context) };
+    }
 
     try {
       const event = await audit(data, context);

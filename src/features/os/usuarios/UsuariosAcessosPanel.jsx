@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Clipboard, Loader2, Mail, Pencil, Plus, RotateCcw, Search, ShieldBan, UserX } from "lucide-react";
+import { Check, Clipboard, Loader2, Mail, Pencil, Plus, RotateCcw, Search, ShieldBan, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { accessService } from "@/services/access/access.service";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const ROLE_LABELS = { admin: "Admin", producao: "Produção", comercial: "Comercial", leitura: "Leitura" };
 const MODULE_LABELS = {
@@ -89,6 +93,8 @@ export default function UsuariosAcessosPanel() {
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [confirmationText, setConfirmationText] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -124,10 +130,28 @@ export default function UsuariosAcessosPanel() {
   }, "Perfil atualizado.");
 
   const changeStatus = (operation, id, message) => run(() => accessService.changeStatus(operation, id), message);
+  const requestAction = (type, profile) => {
+    setConfirmationText("");
+    setPendingAction({ type, profile });
+  };
+  const confirmPendingAction = async () => {
+    if (!pendingAction) return;
+    const { type, profile } = pendingAction;
+    setPendingAction(null);
+    if (type === "remove_native") {
+      await run(() => accessService.removeNativeUser(profile.id, confirmationText), "Conta nativa removida.");
+      return;
+    }
+    const messages = { suspend: "Acesso suspenso.", revoke: "Acesso revogado." };
+    await run(() => accessService.changeStatus(type, profile.id), messages[type]);
+  };
   const invite = (profile) => run(async () => {
-    await accessService.inviteNativeUser(profile.email_normalizado);
-    await accessService.recordNativeInvite(profile.id);
+    await accessService.inviteNativeUser(profile.id);
   }, "Convite Base44 enviado.");
+
+  const removalConfirmation = pendingAction?.type === "remove_native"
+    ? `REMOVER ${pendingAction.profile.email_normalizado}`
+    : "";
 
   return (
     <div className="space-y-6">
@@ -138,8 +162,33 @@ export default function UsuariosAcessosPanel() {
 
       <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
         <p className="font-semibold">Convites e remoções Base44</p>
-        <p className="mt-1 text-xs text-amber-100/70">O SDK comprova convite, mas somente o admin nativo pode enviá-lo. Não há API comprovada para reenviar convite. Remoção nativa continua manual no Dashboard; revogar aqui bloqueia o Next OS imediatamente.</p>
+        <p className="mt-1 text-xs text-amber-100/70">Somente o admin nativo pode enviar convites ou remover contas. Não há API comprovada para reenviar convite. A remoção exige revogação prévia e confirmação reforçada.</p>
       </div>
+
+      <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pendingAction?.type === "remove_native" ? "Remover conta nativa" : pendingAction?.type === "revoke" ? "Revogar acesso" : "Suspender acesso"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingAction?.type === "remove_native"
+                ? "Esta opera\u00e7\u00e3o exclui a conta nativa Base44 e s\u00f3 \u00e9 permitida depois da revoga\u00e7\u00e3o no Next OS."
+                : `Confirme a altera\u00e7\u00e3o do acesso de ${pendingAction?.profile?.nome || "este usu\u00e1rio"}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {pendingAction?.type === "remove_native" ? (
+            <label className="text-sm">
+              <span className="mb-2 block text-muted-foreground">Digite <strong className="text-foreground">{removalConfirmation}</strong></span>
+              <input autoFocus value={confirmationText} onChange={(event) => setConfirmationText(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-2" />
+            </label>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction disabled={saving || (pendingAction?.type === "remove_native" && confirmationText !== removalConfirmation)} onClick={() => void confirmPendingAction()} className="bg-red-600 text-white hover:bg-red-700">
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {creating && policy ? <ProfileForm initial={emptyDraft("producao", policy)} policy={policy} includeEmail onCancel={() => setCreating(false)} onSave={create} saving={saving} /> : null}
 
@@ -158,11 +207,13 @@ export default function UsuariosAcessosPanel() {
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
                   {profile.status === "convidado" && nativeAdmin && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
                   {profile.status === "convidado" && profile.convite_nativo_enviado_em ? <span className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">Convite registrado</span> : null}
-                  {profile.status === "ativo" ? <button type="button" onClick={() => changeStatus("suspend", profile.id, "Acesso suspenso.")} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
+                  {profile.status === "ativo" ? <button type="button" onClick={() => requestAction("suspend", profile)} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
                   {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => changeStatus("reactivate", profile.id, "Acesso reativado.")} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
-                  {profile.status !== "revogado" ? <button type="button" onClick={() => changeStatus("revoke", profile.id, "Acesso revogado.")} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
+                  {profile.status !== "revogado" ? <button type="button" onClick={() => requestAction("revoke", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
+                  {profile.status === "revogado" && profile.nativeAccount && nativeAdmin && nativeCapabilities.removal ? <button type="button" onClick={() => requestAction("remove_native", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Remover conta nativa"><Trash2 className="h-4 w-4" /></button> : null}
                 </div>
               </div>
+              {profile.nativeAccount?.role === "admin" && ["suspenso", "revogado"].includes(profile.status) ? <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">{"A conta ainda \u00e9 administradora nativa da Base44, embora o acesso ao Next OS esteja "}{profile.status}.</p> : null}
               <p className="mt-3 text-xs text-muted-foreground">Módulos efetivos: {(profile.effectiveModules || []).map((item) => MODULE_LABELS[item] || item).join(", ") || "nenhum"}</p>
               <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>
             </div>

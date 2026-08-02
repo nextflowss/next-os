@@ -10,6 +10,7 @@ import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
+import { safeErrorLog } from "@/lib/safe-error";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
@@ -445,7 +446,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const [contracts, clients, products, allCycles] = await Promise.all([
@@ -462,12 +463,14 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   const existing = allCycles.find((item) => item.contrato_id === contractId && item.mes_referencia === monthRef);
   const cyclePayload = {
     nome_ciclo: `Ciclo ${monthRef} - ${client?.nome || contract.nome_contrato}`,
-    cliente_id: contract.cliente_id,
     contrato_id: contract.id,
-    produto_id: contract.produto_catalogo_id || "",
     mes_referencia: monthRef,
     prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
     observacoes_pendencias: contract.observacoes || "",
+    ...(!operationalOnly ? {
+      cliente_id: contract.cliente_id,
+      produto_id: contract.produto_catalogo_id || "",
+    } : {}),
   };
 
   let cycle = existing;
@@ -522,7 +525,10 @@ export async function seedCatalogDefaults() {
         unwrapCommandResult(await arquivarProdutoOferta(item.id, "Item removido da lista padrão do catálogo."));
         removed.push(item);
       } catch (error) {
-        console.warn("Não foi possível excluir item antigo do catálogo", item, error);
+        console.warn("Falha ao arquivar item antigo do catalogo", {
+          item_id: String(item?.id || ""),
+          ...safeErrorLog(error, "Arquivamento de item legado indisponivel."),
+        });
         unwrapCommandResult(await atualizarProdutoOferta(item.id, { status: "inativo", visivel_no_site: false }));
       }
     }

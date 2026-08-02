@@ -1,6 +1,12 @@
 import { base44 } from "@/api/base44Client";
 import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
+const backendAuditedRecords = new WeakSet();
+
+export function wasAuditedByBackend(record) {
+  return Boolean(record && typeof record === "object" && backendAuditedRecords.has(record));
+}
+
 async function invoke(functionName, payload) {
   try {
     return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
@@ -25,11 +31,11 @@ export const accessService = {
   changeStatus(operation, id) {
     return invoke("manageNextOSAccess", { operation, id });
   },
-  recordNativeInvite(id) {
-    return invoke("manageNextOSAccess", { operation: "record_native_invite", id });
+  inviteNativeUser(id) {
+    return invoke("manageNextOSAccess", { operation: "invite_native_user", id });
   },
-  inviteNativeUser(email) {
-    return base44.auth.inviteUser(String(email || "").trim().toLowerCase(), "user");
+  removeNativeUser(id, confirmation) {
+    return invoke("manageNextOSAccess", { operation: "remove_native_user", id, confirmation });
   },
 };
 
@@ -53,6 +59,8 @@ export const authorizedDataService = {
       ...(options.data ? { data: options.data } : {}),
       ...(options.reason ? { reason: options.reason } : {}),
     });
-    return result?.record;
+    const record = result?.record;
+    if (record && typeof record === "object" && result?.auditRecorded === true) backendAuditedRecords.add(record);
+    return record;
   },
 };

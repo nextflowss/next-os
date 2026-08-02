@@ -78,22 +78,18 @@
       "type": "string",
       "format": "date-time",
       "title": "PDF Salvo no Drive em"
-    }
+    },
+    "nextos_owner_user_id": { "type": "string", "title": "Proprietário Next OS (User ID)" },
+    "nextos_owner_email": { "type": "string", "title": "Proprietário Next OS (e-mail normalizado)" }
   },
   "required": [
     "titulo",
     "tipo"
   ],
   "rls": {
-    "create": {},
-    "read": {
-      "created_by": "{{user.email}}"
-    },
-    "update": {
-      "created_by": "{{user.email}}"
-    },
-    "delete": {
-      "created_by": "{{user.email}}"
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

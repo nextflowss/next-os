@@ -198,7 +198,7 @@
     "nome"
   ],
   "rls": {
-    "create": {},
+    "create": false,
     "read": { "user_condition": { "role": "admin" } },
     "update": { "user_condition": { "role": "admin" } },
     "delete": { "user_condition": { "role": "admin" } }

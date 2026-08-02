@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { createBase44ServiceError } from "@/services/core/service-error";
 
 async function executeMensagemIAWrite(operation, write) {
@@ -14,14 +14,15 @@ async function executeMensagemIAWrite(operation, write) {
 
 export const mensagemIAService = {
   getById(id) {
-    return base44.entities.MensagemIA.get(id);
+    return authorizedDataService.getRecord("MensagemIA", id);
   },
 
-  listByConversa(conversaId, limit = 300) {
-    return base44.entities.MensagemIA.filter({ conversa_id: conversaId }, "ordem", limit);
+  async listByConversa(conversaId, limit = 300) {
+    const records = await authorizedDataService.listResource("MensagemIA", "ordem");
+    return records.filter((record) => record.conversa_id === conversaId).slice(0, Math.min(limit, 500));
   },
 
   create(payload) {
-    return executeMensagemIAWrite("create", () => base44.entities.MensagemIA.create(payload));
+    return executeMensagemIAWrite("create", () => authorizedDataService.command("MensagemIA", "create", { data: payload }));
   },
 };

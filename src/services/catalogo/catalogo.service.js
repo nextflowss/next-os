@@ -1,7 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { createBase44ServiceError } from "@/services/core/service-error";
 import { authorizedDataService } from "@/services/access/access.service";
-import { assertCurrentPermission, hasNextOSAccessSession } from "@/security/access-session";
 
 async function executeCatalogoWrite(operation, write) {
   try {
@@ -15,16 +13,16 @@ async function executeCatalogoWrite(operation, write) {
 }
 
 export const catalogoService = {
-  getById(id) { return executeCatalogoWrite("get", () => hasNextOSAccessSession() ? authorizedDataService.getRecord("Catalogo", id) : base44.entities.Catalogo.get(id)); },
+  getById(id) { return executeCatalogoWrite("get", () => authorizedDataService.getRecord("Catalogo", id)); },
   create(payload) {
-    return executeCatalogoWrite("create", () => hasNextOSAccessSession() ? authorizedDataService.command("Catalogo", "create", { data: payload }) : base44.entities.Catalogo.create(payload));
+    return executeCatalogoWrite("create", () => authorizedDataService.command("Catalogo", "create", { data: payload }));
   },
 
   update(id, payload) {
-    return executeCatalogoWrite("update", () => hasNextOSAccessSession() ? authorizedDataService.command("Catalogo", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }) : base44.entities.Catalogo.update(id, payload));
+    return executeCatalogoWrite("update", () => authorizedDataService.command("Catalogo", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
   },
 
   hardDelete(id) {
-    return executeCatalogoWrite("delete", () => { if (hasNextOSAccessSession()) assertCurrentPermission("delete", "Catalogo"); return base44.entities.Catalogo.delete(id); });
+    return executeCatalogoWrite("delete", () => authorizedDataService.command("Catalogo", "delete", { id }));
   },
 };

@@ -34,7 +34,7 @@ export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
 
 const RESOURCE_MODULES: Record<string, string[]> = {
   Cliente: ["clientes", "propostas_ia", "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
-  Contrato: ["contratos"],
+  Contrato: ["contratos", "ciclos"],
   Catalogo: ["catalogo", "propostas_ia", "ciclos"],
   Trabalho: ["trabalhos", "propostas_ia"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
@@ -139,8 +139,17 @@ export function publicAccessProfile(profile: any) {
 }
 
 async function safeFilter(entity: any, filter: Record<string, unknown>) {
-  const rows = await entity.filter(filter, "-updated_date", 50).catch(() => []);
+  const rows = await entity.filter(filter, "-updated_date", 50);
   return Array.isArray(rows) ? rows : [];
+}
+
+async function matchingProfiles(entities: any, userId: string, email: string) {
+  const [byUserId, byEmail] = await Promise.all([
+    safeFilter(entities.UsuarioAcesso, { user_id: userId }),
+    safeFilter(entities.UsuarioAcesso, { email_normalizado: email }),
+  ]);
+  return [...new Map([...byUserId, ...byEmail].map((item: any) => [item.id, item])).values()]
+    .filter((item: any) => item?.arquivado !== true);
 }
 
 export async function resolveAccessProfile(
@@ -151,23 +160,35 @@ export async function resolveAccessProfile(
   if (!user?.id || !normalizeEmail(user?.email)) return { allowed: false, reason: "unauthenticated", profile: null };
   const now = options.now || (() => new Date());
   const email = normalizeEmail(user.email);
-  const byUserId = await safeFilter(entities.UsuarioAcesso, { user_id: String(user.id) });
-  const byEmail = await safeFilter(entities.UsuarioAcesso, { email_normalizado: email });
-  const matches = [...new Map([...byUserId, ...byEmail].map((item: any) => [item.id, item])).values()]
-    .filter((item: any) => item?.arquivado !== true);
+  const userId = String(user.id);
+  let matches = await matchingProfiles(entities, userId, email);
   if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
 
   let profile = matches[0] || null;
   const nativeAdmin = String(user.role || "").toLowerCase() === "admin";
   if (!profile && nativeAdmin && options.allowBootstrap !== false) {
+    matches = await matchingProfiles(entities, userId, email);
+    if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+    profile = matches[0] || null;
+  }
+  if (!profile && nativeAdmin && options.allowBootstrap !== false) {
     const timestamp = now().toISOString();
-    profile = await entities.UsuarioAcesso.create({
-      user_id: String(user.id), email_normalizado: email, nome: String(user.full_name || email),
-      status: "ativo", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
-      categorias_responsabilidade: [], criado_por: String(user.id), criado_em: timestamp,
-      ativado_em: timestamp, ultimo_acesso_em: timestamp, observacoes: "Bootstrap seguro por admin nativo autenticado.",
-      arquivado: false,
-    });
+    try {
+      profile = await entities.UsuarioAcesso.create({
+        user_id: userId, email_normalizado: email, nome: String(user.full_name || email),
+        status: "ativo", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
+        categorias_responsabilidade: [], criado_por: userId, criado_em: timestamp,
+        ativado_em: timestamp, ultimo_acesso_em: timestamp, observacoes: "Bootstrap seguro por admin nativo autenticado.",
+        arquivado: false,
+      });
+    } catch (createError) {
+      const recovered = await matchingProfiles(entities, userId, email);
+      if (recovered.length !== 1) throw createError;
+      profile = recovered[0];
+    }
+    const confirmed = await matchingProfiles(entities, userId, email);
+    if (confirmed.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+    if (confirmed.length === 1) profile = confirmed[0];
   }
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
 

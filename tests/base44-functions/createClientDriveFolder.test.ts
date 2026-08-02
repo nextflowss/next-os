@@ -2,6 +2,7 @@ import {
   handleRequest,
   type DriveStructureDependencies,
 } from "../../base44/functions/createClientDriveFolder/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -83,6 +84,7 @@ function setup(options: {
   connector?: "ok" | "missing";
   parentId?: string;
   drive?: ReturnType<typeof driveMock>;
+  accessRole?: "admin" | "producao" | "comercial" | "leitura";
 } = {}) {
   const cliente: Record<string, any> = {
     id: "cliente-1",
@@ -97,10 +99,12 @@ function setup(options: {
     ...(options.ciclo || {}),
   };
   const drive = options.drive || driveMock();
+  const user = options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user;
+  const accessRole = options.accessRole || (String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao");
   const client = {
-    auth: { me: async () => options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user },
+    auth: { me: async () => user },
     asServiceRole: {
-      entities: {
+      entities: withAccessEntities({
         Cliente: {
           get: async (id: string) => id === cliente.id ? cliente : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(cliente, patch),
@@ -109,7 +113,7 @@ function setup(options: {
           get: async (id: string) => id === ciclo.id ? ciclo : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(ciclo, patch),
         },
-      },
+      }, user, accessRole),
       connectors: {
         getConnection: async () => {
           if (options.connector === "missing") throw new Error("token-interno");
@@ -208,7 +212,7 @@ Deno.test("falha intermediária é recuperável sem recriar a parte já persisti
 });
 
 Deno.test("bloqueia usuário sem permissão antes de acessar o Drive", async () => {
-  const state = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" } });
+  const state = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" }, accessRole: "leitura" });
   const response = await result(await handleRequest(request(), state.dependencies));
 
   assertEquals(response.status, 403);

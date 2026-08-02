@@ -21,9 +21,17 @@ export function withAccessEntities(
   role: NextOSRole = "admin",
   overrides: Record<string, unknown> = {},
 ) {
-  let profile = accessProfile(user, role, overrides);
-  const emptyEntity = { list: async () => [], filter: async () => [], get: async () => null };
-  const resources = ["Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa", "PecaConteudo", "Financeiro", "RegistroIA"];
+  let profile: any = accessProfile(user, role, overrides);
+  const emptyEntity = {
+    list: async () => [], filter: async () => [], get: async () => null,
+    create: async (data: Record<string, unknown>) => ({ id: "created", ...data }),
+    update: async (id: string, data: Record<string, unknown>) => ({ id, ...data }),
+    delete: async (id: string) => ({ id }),
+  };
+  const resources = [
+    "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa",
+    "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA", "User",
+  ];
   const defaults = Object.fromEntries(resources.map((name) => [name, emptyEntity]));
   return {
     ...defaults,

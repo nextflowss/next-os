@@ -4,6 +4,7 @@
  */
 import { base44 } from "@/api/base44Client";
 import { IA_ACTIONS } from "./ia-security";
+import { safeErrorLog } from "./safe-error";
 
 /**
  * Cria um registro de ação de IA ou automação.
@@ -52,7 +53,7 @@ export async function registrarAcaoIA(opts) {
   try {
     return await base44.entities.RegistroIA.create(payload);
   } catch (err) {
-    console.error("[RegistroIA] Falha ao registrar ação:", err);
+    console.error("[RegistroIA] Falha ao registrar acao", safeErrorLog(err, "Registro de auditoria de IA indisponivel."));
     return null;
   }
 }
@@ -65,7 +66,7 @@ export async function registrarErroIA(tipo_acao, descricao, erro, extra = {}) {
     tipo_acao,
     status: "erro",
     descricao,
-    erro_detalhes: erro?.message || String(erro),
+    erro_detalhes: JSON.stringify(safeErrorLog(erro, "A acao de IA falhou.")),
     ...extra,
   });
 }

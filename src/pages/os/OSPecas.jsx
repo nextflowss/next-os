@@ -11,6 +11,7 @@ import { MetricGrid } from "@/components/os/MetricGrid";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
+import { safeErrorLog } from "@/lib/safe-error";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
@@ -76,7 +77,7 @@ export default function OSPecas() {
         const data = JSON.parse(peca.roteiros_ia);
         saveRoteiros(peca.id, data);
       } catch (e) {
-        console.error("Erro ao sincronizar roteiro da peça", e);
+        console.error("Erro ao sincronizar roteiro da peca", safeErrorLog(e, "Sincronizacao de roteiro indisponivel."));
       }
     }
     setSelectedPecaForRoteiro(peca);
@@ -272,7 +273,6 @@ export default function OSPecas() {
         peca={selectedPeca}
         ciclos={ciclos}
         clientes={clientes}
-        tarefas={tarefas}
       />
 
       {tarefasDialog && (
