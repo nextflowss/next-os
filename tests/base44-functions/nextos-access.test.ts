@@ -1,4 +1,12 @@
-import { resolveAccessProfile } from "../../base44/functions/_shared/nextos-access.ts";
+import {
+  canAccessModule,
+  canPerform,
+  canReadResource,
+  getEffectiveModules,
+  NEXTOS_MODULES,
+  resolveAccessProfile,
+  ROLE_MAX_MODULES,
+} from "../../base44/functions/_shared/nextos-access.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -35,6 +43,68 @@ function entities(seed: any[] = [], options: { filterError?: boolean; createMode
 }
 
 const user = { id: "admin-1", email: "Admin@Next.Test", full_name: "Admin", role: "admin" };
+
+function activeProfile(papel: "admin" | "producao" | "comercial" | "leitura", modules = ROLE_MAX_MODULES[papel]) {
+  return { status: "ativo", papel, modulos_habilitados: [...modules] };
+}
+
+Deno.test("matriz ADMIN acessa todos os modulos, administra usuarios e executa operacoes destrutivas autorizadas", () => {
+  const profile = activeProfile("admin");
+  assertEquals(getEffectiveModules(profile), [...NEXTOS_MODULES]);
+  assert(NEXTOS_MODULES.every((module) => canAccessModule(profile, module)));
+  assert(canPerform(profile, "manage_users", "UsuarioAcesso"));
+  assert(canPerform(profile, "delete", "Cliente"));
+  assert(canPerform(profile, "purge", "Cliente"));
+});
+
+Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas comerciais, sensiveis e configuracoes", () => {
+  const profile = activeProfile("producao");
+  assertEquals(getEffectiveModules(profile), [
+    "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao",
+  ]);
+  for (const module of ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"]) {
+    assert(canAccessModule(profile, module), `PRODUCAO deveria acessar ${module}`);
+  }
+  for (const module of ["clientes", "financeiro", "contratos", "configuracoes", "usuarios"]) {
+    assert(!canAccessModule(profile, module), `PRODUCAO nao deveria acessar ${module}`);
+  }
+  assert(!canReadResource(profile, "Financeiro"));
+  assert(!canPerform(profile, "manage_users", "UsuarioAcesso"));
+});
+
+Deno.test("matriz COMERCIAL permite Clientes e Propostas IA, limita Cliente a criar/editar e bloqueia producao, financeiro e configuracoes", () => {
+  const profile = activeProfile("comercial");
+  assertEquals(getEffectiveModules(profile), ["clientes", "propostas_ia", "central_ia_comercial"]);
+  assert(canAccessModule(profile, "clientes"));
+  assert(canAccessModule(profile, "propostas_ia"));
+  assert(canPerform(profile, "create", "Cliente"));
+  assert(canPerform(profile, "update", "Cliente"));
+  assert(!canPerform(profile, "delete", "Cliente"));
+  assert(!canPerform(profile, "archive", "Cliente"));
+  for (const module of ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro", "configuracoes"]) {
+    assert(!canAccessModule(profile, module), `COMERCIAL nao deveria acessar ${module}`);
+  }
+});
+
+Deno.test("matriz LEITURA le somente modulo habilitado e nega mutacoes e IA", () => {
+  const profile = activeProfile("leitura", ["clientes"]);
+  assert(canAccessModule(profile, "clientes"));
+  assert(canReadResource(profile, "Cliente"));
+  assert(!canAccessModule(profile, "tarefas"));
+  assert(!canReadResource(profile, "Tarefa"));
+  for (const action of ["create", "update", "archive", "restore", "delete", "purge", "approve", "publish"]) {
+    assert(!canPerform(profile, action, "Cliente"), `LEITURA nao deveria executar ${action}`);
+  }
+  assert(!canPerform(profile, "use_ai", "CentralIA"));
+  assert(!canPerform(profile, "use_ai", "PropostaIA"));
+});
+
+Deno.test("modulos efetivos sao sempre a intersecao entre limite do papel e modulos habilitados", () => {
+  assertEquals(getEffectiveModules(activeProfile("producao", ["hoje", "financeiro", "usuarios"])), ["hoje"]);
+  assertEquals(getEffectiveModules(activeProfile("comercial", ["clientes", "tarefas", "financeiro"])), ["clientes"]);
+  assert(!canAccessModule(activeProfile("producao", ["financeiro"]), "financeiro"));
+  assert(!canAccessModule(activeProfile("comercial", ["tarefas"]), "tarefas"));
+});
 
 Deno.test("bootstrap cria um unico perfil e vincula identidade nativa", async () => {
   const store = entities();

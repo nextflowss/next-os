@@ -1,0 +1,212 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import UsuariosAcessosPanel from "./UsuariosAcessosPanel";
+
+const mocks = vi.hoisted(() => ({
+  listProfiles: vi.fn(),
+  createProfile: vi.fn(),
+  updateProfile: vi.fn(),
+  changeStatus: vi.fn(),
+  inviteNativeUser: vi.fn(),
+  removeNativeUser: vi.fn(),
+  refreshAccess: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+  nativeAdmin: true,
+  nativeCapabilities: { invite: true, resend: false, removal: true },
+}));
+
+vi.mock("@/services/access/access.service", () => ({
+  accessService: {
+    listProfiles: mocks.listProfiles,
+    createProfile: mocks.createProfile,
+    updateProfile: mocks.updateProfile,
+    changeStatus: mocks.changeStatus,
+    inviteNativeUser: mocks.inviteNativeUser,
+    removeNativeUser: mocks.removeNativeUser,
+  },
+}));
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({
+    nativeAdmin: mocks.nativeAdmin,
+    nativeCapabilities: mocks.nativeCapabilities,
+    refreshAccess: mocks.refreshAccess,
+  }),
+}));
+vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
+
+const policy = {
+  roleMaxModules: {
+    admin: ["hoje", "clientes", "usuarios"],
+    producao: ["hoje", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
+    comercial: ["clientes", "propostas_ia", "central_ia_comercial"],
+    leitura: ["hoje", "clientes", "tarefas"],
+  },
+  categories: ["gravacao", "edicao", "trafego_pago"],
+};
+
+function profile(overrides = {}) {
+  return {
+    id: "access-2",
+    user_id: "user-2",
+    nome: "Pessoa Alvo",
+    email_normalizado: "alvo@next.test",
+    papel: "producao",
+    status: "ativo",
+    modulos_habilitados: [...policy.roleMaxModules.producao],
+    effectiveModules: [...policy.roleMaxModules.producao],
+    categorias_responsabilidade: [],
+    observacoes: "",
+    ...overrides,
+  };
+}
+
+function loaded(profiles = [profile()]) {
+  return { profiles, policy };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.nativeAdmin = true;
+  mocks.nativeCapabilities = { invite: true, resend: false, removal: true };
+  mocks.listProfiles.mockResolvedValue(loaded());
+  mocks.createProfile.mockResolvedValue({});
+  mocks.updateProfile.mockResolvedValue({});
+  mocks.changeStatus.mockResolvedValue({});
+  mocks.removeNativeUser.mockResolvedValue({});
+  mocks.refreshAccess.mockResolvedValue({});
+});
+
+afterEach(() => cleanup());
+
+async function renderLoaded(profiles) {
+  if (profiles) mocks.listProfiles.mockResolvedValue(loaded(profiles));
+  render(<UsuariosAcessosPanel />);
+  await screen.findByText("Pessoa Alvo");
+}
+
+async function confirmAction(title) {
+  fireEvent.click(screen.getByTitle(title));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+}
+
+describe("UsuariosAcessosPanel isolado da Base44", () => {
+  it("pesquisa por nome ou e-mail", async () => {
+    await renderLoaded([
+      profile(),
+      profile({ id: "access-3", nome: "Outra Pessoa", email_normalizado: "outra@next.test" }),
+    ]);
+    fireEvent.change(screen.getByPlaceholderText("Pesquisar nome ou e-mail"), { target: { value: "outra@" } });
+    expect(screen.getByText("Outra Pessoa")).toBeTruthy();
+    expect(screen.queryByText("Pessoa Alvo")).toBeNull();
+  });
+
+  it("cria autorizacao com papel, reducao de modulos e categorias", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /nova autoriza/i }));
+    fireEvent.change(screen.getByPlaceholderText("Nome"), { target: { value: "Nova Pessoa" } });
+    fireEvent.change(screen.getByPlaceholderText("E-mail"), { target: { value: "nova@next.test" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "comercial" } });
+    fireEvent.click(screen.getByText("Propostas IA"));
+    fireEvent.click(screen.getByText("Gravação"));
+    fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+    await waitFor(() => expect(mocks.createProfile).toHaveBeenCalledTimes(1));
+    expect(mocks.createProfile.mock.calls[0][0]).toMatchObject({
+      nome: "Nova Pessoa",
+      email: "nova@next.test",
+      papel: "comercial",
+      modulos_habilitados: ["clientes", "central_ia_comercial"],
+      categorias_responsabilidade: ["gravacao"],
+    });
+  });
+
+  it("altera papel, reduz modulos e atualiza categorias", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByTitle("Editar"));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "comercial" } });
+    fireEvent.click(screen.getByText("Propostas IA"));
+    fireEvent.click(screen.getByText("Edição"));
+    fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(1));
+    expect(mocks.updateProfile.mock.calls[0]).toEqual([
+      "access-2",
+      expect.objectContaining({
+        papel: "comercial",
+        modulos_habilitados: ["clientes", "central_ia_comercial"],
+        categorias_responsabilidade: ["edicao"],
+      }),
+    ]);
+  });
+
+  it("exige confirmacao antes de suspender", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByTitle("Suspender"));
+    expect(mocks.changeStatus).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Suspender acesso")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("suspend", "access-2"));
+  });
+
+  it("exige confirmacao antes de revogar", async () => {
+    await renderLoaded();
+    await confirmAction("Revogar");
+    await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("revoke", "access-2"));
+  });
+
+  it("reativa perfil suspenso", async () => {
+    await renderLoaded([profile({ status: "suspenso" })]);
+    fireEvent.click(screen.getByTitle("Reativar"));
+    await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("reactivate", "access-2"));
+  });
+
+  it("remocao nativa exige perfil revogado e frase reforcada exata", async () => {
+    await renderLoaded([profile({ status: "revogado", nativeAccount: { id: "user-2", role: "user" } })]);
+    fireEvent.click(screen.getByTitle("Remover conta nativa"));
+    const dialog = await screen.findByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", { name: "Confirmar" });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "REMOVER alvo@next.test" } });
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mocks.removeNativeUser).toHaveBeenCalledWith("access-2", "REMOVER alvo@next.test"));
+  });
+
+  it("mantem ultimo admin protegido quando o backend recusa a operacao", async () => {
+    mocks.changeStatus.mockRejectedValueOnce(new Error("O último admin ativo deve permanecer."));
+    await renderLoaded([profile({ papel: "admin" })]);
+    await confirmAction("Suspender");
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("O último admin ativo deve permanecer."));
+    expect(screen.getByText("Pessoa Alvo")).toBeTruthy();
+  });
+
+  it("mantem autoexclusao protegida quando o backend recusa a operacao", async () => {
+    mocks.changeStatus.mockRejectedValueOnce(new Error("Você não pode revogar o próprio acesso."));
+    await renderLoaded([profile({ id: "access-current", user_id: "user-current", papel: "admin" })]);
+    await confirmAction("Revogar");
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Você não pode revogar o próprio acesso."));
+    expect(screen.getByText("Pessoa Alvo")).toBeTruthy();
+  });
+
+  it("exibe loading enquanto carrega e informa erro seguro de listagem", async () => {
+    let rejectLoad;
+    mocks.listProfiles.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectLoad = reject; }));
+    render(<UsuariosAcessosPanel />);
+    expect(screen.getByText("Carregando acessos...")).toBeTruthy();
+    rejectLoad(new Error("Falha segura de listagem."));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Falha segura de listagem."));
+    expect(screen.queryByText("Carregando acessos...")).toBeNull();
+  });
+
+  it("mantem controles essenciais no viewport mobile basico", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+    window.dispatchEvent(new Event("resize"));
+    await renderLoaded();
+    expect(screen.getByRole("heading", { name: "Usuários e acessos" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /nova autoriza/i })).toBeTruthy();
+    expect(screen.getByPlaceholderText("Pesquisar nome ou e-mail")).toBeTruthy();
+  });
+});

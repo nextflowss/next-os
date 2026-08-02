@@ -19,7 +19,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], Cliente: [], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], EventoSistema: [],
+    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -82,6 +82,27 @@ Deno.test("campos desconhecidos sao rejeitados mesmo quando undefined no cliente
   const response = await result(await handleRequest(request({ operation: "command", resource: "PecaConteudo", action: "create", data: { nome_peca: "Peca", orcamento: null } }), state.deps));
   assertEquals(response.status, 400);
   assertEquals(response.body.code, "FIELD_NOT_ALLOWED");
+});
+
+Deno.test("COMERCIAL tem delete, archive, restore e purge de Cliente negados no backend", async () => {
+  const state = setup({ role: "comercial" });
+  const attempts = [
+    { action: "delete", expectedStatus: 400, expectedCode: "ACTION_NOT_ALLOWED" },
+    { action: "archive", expectedStatus: 403, expectedCode: "FORBIDDEN" },
+    { action: "restore", expectedStatus: 403, expectedCode: "FORBIDDEN" },
+    { action: "purge", expectedStatus: 400, expectedCode: "ACTION_NOT_ALLOWED" },
+  ];
+
+  for (const attempt of attempts) {
+    const response = await result(await handleRequest(request({
+      operation: "command", resource: "Cliente", action: attempt.action, id: "client-1", reason: "teste",
+    }), state.deps));
+    assertEquals(response.status, attempt.expectedStatus);
+    assertEquals(response.body.code, attempt.expectedCode);
+  }
+
+  assertEquals(state.updates, 0);
+  assertEquals(state.stores.Cliente[0].arquivado, false);
 });
 
 Deno.test("perfil suspenso e bloqueado antes de qualquer leitura de negocio", async () => {
