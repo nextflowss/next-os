@@ -1,0 +1,40 @@
+{
+  "name": "ContratoDocumento",
+  "type": "object",
+  "properties": {
+    "contrato_id": { "type": "string", "title": "Contrato ID" },
+    "cliente_id": { "type": "string", "title": "Cliente ID" },
+    "numero_contrato": { "type": "string", "title": "Número do Contrato" },
+    "nome_contrato": { "type": "string", "title": "Nome do Contrato" },
+    "document_version": { "type": "string", "title": "Versão do Documento" },
+    "template_version": { "type": "string", "title": "Versão do Template" },
+    "generated_at": { "type": "string", "format": "date-time", "title": "Gerado em" },
+    "generated_by": { "type": "string", "title": "Gerado por" },
+    "generated_by_name": { "type": "string", "title": "Responsável pela Emissão" },
+    "contratada_snapshot": { "type": "object", "title": "Snapshot da Contratada", "additionalProperties": true },
+    "contratante_snapshot": { "type": "object", "title": "Snapshot da Contratante", "additionalProperties": true },
+    "scope_snapshot": { "type": "object", "title": "Snapshot de Escopo", "additionalProperties": true },
+    "financial_snapshot": { "type": "object", "title": "Snapshot Financeiro", "additionalProperties": true },
+    "term_snapshot": { "type": "object", "title": "Snapshot de Vigência", "additionalProperties": true },
+    "clauses_options_snapshot": { "type": "object", "title": "Snapshot de Opções das Cláusulas", "additionalProperties": true },
+    "document_hash": { "type": "string", "title": "Hash Canônico do Documento" },
+    "status_documento": {
+      "type": "string",
+      "title": "Status do Documento",
+      "enum": ["rascunho", "emitido", "substituido", "cancelado"],
+      "default": "rascunho"
+    }
+  },
+  "required": [
+    "contrato_id", "cliente_id", "numero_contrato", "nome_contrato", "document_version",
+    "template_version", "generated_at", "generated_by", "contratada_snapshot",
+    "contratante_snapshot", "scope_snapshot", "financial_snapshot", "term_snapshot",
+    "clauses_options_snapshot", "document_hash", "status_documento"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

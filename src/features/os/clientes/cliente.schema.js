@@ -6,6 +6,7 @@ export const clienteFormSchema = z
     nome: z.string().trim().min(1, "Informe o nome."),
     razao_social: z.string().trim().optional().default(""),
     nome_fantasia: z.string().trim().optional().default(""),
+    representante_legal_nome: z.string().trim().optional().default(""),
     cpf: z.string().trim().optional().default(""),
     cnpj: z.string().trim().optional().default(""),
     cep: z.string().trim().optional().default(""),
@@ -33,6 +34,9 @@ export const clienteFormSchema = z
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cpf"], message: "Informe o CPF." });
     }
     if (values.tipo_pessoa === "pj") {
+        if (!values.razao_social?.trim()) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["razao_social"], message: "Informe a razão social." });
+        }
         if (!values.cnpj?.trim()) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cnpj"], message: "Informe o CNPJ." });
         }
@@ -49,6 +53,7 @@ export function getClienteDefaultValues(cliente) {
         nome: cliente?.nome ?? "",
         razao_social: cliente?.razao_social ?? "",
         nome_fantasia: cliente?.nome_fantasia ?? "",
+        representante_legal_nome: cliente?.representante_legal_nome ?? "",
         cpf: cliente?.cpf ?? "",
         cnpj: cliente?.cnpj ?? "",
         cep: cliente?.cep ?? "",

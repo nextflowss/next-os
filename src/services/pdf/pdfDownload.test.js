@@ -2,7 +2,7 @@ import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
   html2canvas: vi.fn(),
   pdf: {
     internal: { pageSize: { getWidth: vi.fn(() => 595), getHeight: vi.fn(() => 842) } },
@@ -321,6 +321,7 @@ describe("prévia PDF", () => {
     expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar.");
     expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
     expect(document.body.textContent).toContain("Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.");
+    expect(document.body.textContent).toContain("Imprimir PDF");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });

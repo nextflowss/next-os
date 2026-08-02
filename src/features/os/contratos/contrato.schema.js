@@ -20,27 +20,38 @@ export const contratoFormSchema = z.object({
     data_inicio: z.string().min(1, "Informe a data de início."),
     data_fim: z.string().optional().default(""),
     valor_mensal: z.coerce.number().positive("Informe um valor mensal maior que zero."),
+    tipo_valor: z.enum(["mensal", "total"], { message: "Defina se o valor é mensal ou total." }),
+    forma_pagamento: z.enum(["pix", "boleto", "cartao", "dinheiro", "transferencia", "outro"], { message: "Selecione a forma de pagamento." }),
+    condicoes_pagamento: z.string().trim().min(1, "Informe as condições de pagamento."),
+    dia_vencimento: z.coerce.number().int().min(0).max(31, "Informe um dia entre 1 e 31.").default(0),
+    numero_parcelas: z.coerce.number().int().min(0, "Informe uma quantidade válida.").default(0),
     verba_anuncio: z.coerce.number().min(0, "Informe um valor válido.").default(0),
-    renovacao: z.boolean().default(true),
-    duracao_minima_meses: z.coerce.number().min(0, "Informe um número válido.").default(6),
-    sla_aprovacao: z.string().trim().optional().default("SLA 24h"),
+    renovacao: z.boolean().default(false),
+    regra_renovacao: z.enum(["sem_renovacao", "mediante_novo_acordo", "automatica"], { message: "Selecione a regra de renovação." }),
+    duracao_minima_meses: z.coerce.number().min(0, "Informe um número válido.").default(0),
+    sla_aprovacao: z.string().trim().optional().default(""),
     link_pasta_cliente: z.string().trim().optional().default(""),
     observacoes: z.string().trim().optional().default(""),
-    // texto personalizado do contrato para impressão
+    // Campo legado preservado; o template jurídico não interpola texto livre como cláusula.
     contrato_texto_personalizado: z.string().trim().optional().default(""),
+    escopo_personalizado: z.string().trim().optional().default(""),
+    autorizacao_uso_portfolio: z.enum(["autorizado", "nao_autorizado", "personalizado"], { message: "Defina a autorização de portfólio." }),
+    texto_personalizado_uso_portfolio: z.string().trim().optional().default(""),
+    regra_propriedade_intelectual: z.enum(["licenca_uso", "cessao_apos_pagamento", "personalizado"], { message: "Defina a regra de propriedade intelectual." }),
+    texto_personalizado_propriedade_intelectual: z.string().trim().optional().default(""),
+}).superRefine((values, ctx) => {
+    if (values.autorizacao_uso_portfolio === "personalizado" && !values.texto_personalizado_uso_portfolio) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["texto_personalizado_uso_portfolio"], message: "Informe o texto personalizado de portfólio." });
+    }
+    if (values.regra_propriedade_intelectual === "personalizado" && !values.texto_personalizado_propriedade_intelectual) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["texto_personalizado_propriedade_intelectual"], message: "Informe a regra personalizada de propriedade intelectual." });
+    }
 });
-function addDaysLocal(dateIso, days) {
-    const d = new Date(`${dateIso}T12:00:00`);
-    d.setDate(d.getDate() + days);
-    return d.toISOString().slice(0, 10);
-}
-
 /** @returns {import("zod").input<typeof contratoFormSchema>} */
 export function getContratoDefaultValues(contrato) {
-    const today = new Date().toISOString().slice(0, 10);
-    const duracao = Number(contrato?.duracao_minima_meses ?? 6);
-    const dataInicio = contrato?.data_inicio ?? today;
-    const dataFim = contrato?.data_fim ?? addDaysLocal(dataInicio, duracao * 30);
+    const duracao = Number(contrato?.duracao_minima_meses ?? 0);
+    const dataInicio = contrato?.data_inicio ?? "";
+    const dataFim = contrato?.data_fim ?? "";
     return {
         id: contrato?.id,
         nome_contrato: contrato?.nome_contrato ?? "",
@@ -51,12 +62,23 @@ export function getContratoDefaultValues(contrato) {
         data_inicio: dataInicio,
         data_fim: dataFim,
         valor_mensal: Number(contrato?.valor_mensal ?? 0),
+        tipo_valor: contrato?.tipo_valor ?? "",
+        forma_pagamento: contrato?.forma_pagamento ?? "",
+        condicoes_pagamento: contrato?.condicoes_pagamento ?? "",
+        dia_vencimento: Number(contrato?.dia_vencimento ?? 0),
+        numero_parcelas: Number(contrato?.numero_parcelas ?? 0),
         verba_anuncio: Number(contrato?.verba_anuncio ?? 0),
-        renovacao: Boolean(contrato?.renovacao ?? true),
+        renovacao: Boolean(contrato?.renovacao ?? false),
+        regra_renovacao: contrato?.regra_renovacao ?? "",
         duracao_minima_meses: duracao,
-        sla_aprovacao: contrato?.sla_aprovacao ?? "SLA 24h",
+        sla_aprovacao: contrato?.sla_aprovacao ?? "",
         link_pasta_cliente: contrato?.link_pasta_cliente ?? "",
         observacoes: contrato?.observacoes ?? "",
         contrato_texto_personalizado: contrato?.contrato_texto_personalizado ?? "",
+        escopo_personalizado: contrato?.escopo_personalizado ?? "",
+        autorizacao_uso_portfolio: contrato?.autorizacao_uso_portfolio ?? "",
+        texto_personalizado_uso_portfolio: contrato?.texto_personalizado_uso_portfolio ?? "",
+        regra_propriedade_intelectual: contrato?.regra_propriedade_intelectual ?? "",
+        texto_personalizado_propriedade_intelectual: contrato?.texto_personalizado_propriedade_intelectual ?? "",
     };
 }

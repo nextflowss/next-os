@@ -98,6 +98,8 @@ export function formatContractCode(sequence) {
 
 // Normaliza código antigo "CONTRATO 0026" → "0026"
 export function normalizeContractCode(code = "") {
+  const current = String(code || "").trim().toUpperCase();
+  if (/^CTR-\d{4}-[A-Z0-9]{8}$/.test(current)) return current;
   const match = String(code).match(/(\d+)/);
   if (!match) return code;
   return String(Number(match[1])).padStart(4, "0");
@@ -108,10 +110,12 @@ export function extractContractSequence(code = "") {
   return match ? Number(match[1]) : 0;
 }
 
-export async function getNextContractCode(startAt = 26) {
-  const contracts = await authorizedDataService.listResource("Contrato", "-created_date");
-  const maxSequence = contracts.reduce((max, item) => Math.max(max, extractContractSequence(item.codigo_contrato)), 0);
-  return formatContractCode(Math.max(startAt, maxSequence + 1));
+export async function getNextContractCode() {
+  const year = new Date().getFullYear();
+  const source = globalThis.crypto?.randomUUID?.()
+    || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const token = source.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase().padEnd(8, "0");
+  return `CTR-${year}-${token}`;
 }
 
 export function inferClientStatusFromContracts(contracts = []) {

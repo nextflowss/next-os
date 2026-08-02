@@ -86,7 +86,12 @@ export function closePdfPreview() {
   disposePreview({ deferUnmount: true });
 }
 
-function downloadActivePdf(title) {
+function notifyPdfAction(callback) {
+  if (typeof callback !== "function") return;
+  Promise.resolve(callback()).catch(() => undefined);
+}
+
+function downloadActivePdf(title, callback) {
   if (!activeObjectUrl) return;
   const link = document.createElement("a");
   link.href = activeObjectUrl;
@@ -95,9 +100,28 @@ function downloadActivePdf(title) {
   try {
     link.click();
     toast.success("PDF baixado com sucesso.");
+    notifyPdfAction(callback);
   } finally {
     link.remove();
   }
+}
+
+function printActivePdf(callback) {
+  if (!activeObjectUrl) return;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;";
+  frame.addEventListener("load", () => {
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+      notifyPdfAction(callback);
+    } finally {
+      window.setTimeout(() => frame.remove(), 1_000);
+    }
+  }, { once: true });
+  frame.src = activeObjectUrl;
+  document.body.appendChild(frame);
 }
 
 async function createRenderFrame(html) {
@@ -500,7 +524,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
 }
 
 /**
- * @param {{ html?: string, title?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob>, driveSave?: unknown }} [options]
+ * @param {{ html?: string, title?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob>, driveSave?: unknown, onDownload?: () => unknown, onPrint?: () => unknown }} [options]
  */
 export async function previewPdfHtml(options = {}) {
   if (running) return false;
@@ -520,7 +544,8 @@ export async function previewPdfHtml(options = {}) {
       title,
       pdfBlob: blob,
       driveSave: options.driveSave,
-      onDownload: () => downloadActivePdf(title),
+      onDownload: () => downloadActivePdf(title, options.onDownload),
+      onPrint: () => printActivePdf(options.onPrint),
       onClose: closePdfPreview,
     });
     return true;

@@ -35,7 +35,9 @@ export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
 const RESOURCE_MODULES: Record<string, string[]> = {
   Cliente: ["clientes", "propostas_ia", "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
   Contrato: ["contratos", "ciclos"],
+  ContratoDocumento: ["contratos"],
   Catalogo: ["catalogo", "propostas_ia", "ciclos"],
+  AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos", "propostas_ia"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Tarefa: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "central_ia_producao"],

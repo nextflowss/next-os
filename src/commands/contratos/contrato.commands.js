@@ -13,7 +13,7 @@ export function criarContrato(payload, auditOptions = {}) {
 
 export function atualizarContrato(id, payload, auditOptions = {}) {
   let before;
-  return executeContratoCommand("AtualizarContrato", "update", id, auditOptions, async () => { before = await contratoService.getById(id); return contratoService.update(id, payload); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Contrato", action: "update", before, after: contratoService.getById(id), command: context.command, context: context.auditContext }));
+  return executeContratoCommand("AtualizarContrato", "update", id, auditOptions, async () => { before = await contratoService.getById(id); return contratoService.update(id, payload); }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Contrato", action: "update", before, after: await contratoService.getById(id), command: context.command, context: context.auditContext }));
 }
 
 export function arquivarContrato(id, motivo = "", auditOptions = {}) {

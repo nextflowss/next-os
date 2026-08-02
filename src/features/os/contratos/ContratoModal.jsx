@@ -8,8 +8,9 @@ import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
+import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
-import { addDays, createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+import { createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 
 const NOME_CONTRATO_OPTIONS = [
   "Serviços de Marketing",
@@ -55,18 +56,10 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         };
     }, [contrato, open, setValue]);
     const isEditing = Boolean(contrato?.id);
-    const dataInicio = watch("data_inicio");
-    const duracaoMeses = watch("duracao_minima_meses");
-
-    // Auto-calcula data_fim apenas no modo CREATE
-    useEffect(() => {
-        if (isEditing || !dataInicio || !duracaoMeses) return;
-        const endDate = addDays(dataInicio, Number(duracaoMeses) * 30);
-        setValue("data_fim", endDate, { shouldDirty: false });
-    }, [dataInicio, duracaoMeses, isEditing, setValue]);
-
     const selectedProductId = watch("produto_catalogo_id");
     const selectedClientId = watch("cliente_id");
+    const portfolioChoice = watch("autorizacao_uso_portfolio");
+    const intellectualPropertyChoice = watch("regra_propriedade_intelectual");
     const selectedProduct = useMemo(() => catalogo.find((item) => item.id === selectedProductId) ?? null, [catalogo, selectedProductId]);
     const selectedClient = useMemo(() => clientes.find((item) => item.id === selectedClientId) ?? null, [clientes, selectedClientId]);
     const selectedDriveClient = selectedClient ? { ...selectedClient, ...(driveOverrides[selectedClient.id] || {}) } : null;
@@ -80,10 +73,22 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const product = catalogo.find((item) => item.id === productId);
         const currentValues = getValues();
         setValue("valor_mensal", Number(currentValues.valor_mensal || 0) || Number(product?.preco || 0), { shouldDirty: true });
-        setValue("duracao_minima_meses", Number(currentValues.duracao_minima_meses || 0) || Number(product?.minimo_meses || 0) || 3, { shouldDirty: true });
-        setValue("sla_aprovacao", currentValues.sla_aprovacao || product?.aprovacao || "SLA 24h", {
+        setValue("duracao_minima_meses", Number(currentValues.duracao_minima_meses || 0) || Number(product?.minimo_meses || 0), { shouldDirty: true });
+        setValue("sla_aprovacao", currentValues.sla_aprovacao || product?.aprovacao || "", {
             shouldDirty: true,
         });
+        if (!currentValues.tipo_valor && product) {
+            setValue("tipo_valor", ["recorrencia", "assinatura"].includes(product.tipo_contrato) ? "mensal" : "total", { shouldDirty: true });
+        }
+        if (!currentValues.condicoes_pagamento && product?.regra_financeira) {
+            const registeredRules = {
+                assinatura_mensal: "Pagamento mensal conforme o vencimento cadastrado.",
+                "50_50": "50% no início e 50% na conclusão prevista.",
+                a_vista: "Pagamento integral no início.",
+            };
+            setValue("condicoes_pagamento", registeredRules[product.regra_financeira] || "", { shouldDirty: true });
+            setValue("numero_parcelas", product.regra_financeira === "50_50" ? 2 : product.regra_financeira === "a_vista" ? 1 : 0, { shouldDirty: true });
+        }
         if (!currentValues.nome_contrato && product) {
             setValue("nome_contrato", [selectedClient?.nome, product.nome_produto].filter(Boolean).join(" - "), {
                 shouldDirty: true,
@@ -92,7 +97,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     };
     const onSubmit = handleSubmit(async (values) => {
         const { id: _id, ...rawPayload } = values;
-        const payload = { ...rawPayload, link_pasta_cliente: selectedDriveUrl };
+        const payload = {
+            ...rawPayload,
+            renovacao: rawPayload.regra_renovacao === "automatica",
+            link_pasta_cliente: selectedDriveUrl,
+        };
         const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
         if (!isEditing && saved?.id) {
             const client = clientes.find((c) => c.id === values.cliente_id);
@@ -119,53 +128,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         onOpenChange(false);
     };
     const isBusy = saveContrato.isPending || deleteContrato.isPending;
-  // Função para imprimir o contrato em PDF (abre nova janela com os detalhes e texto personalizado)
-  const handlePrintContrato = () => {
-    // obtém valores atuais do formulário
-    const vals = getValues();
-    const clientName = selectedClient?.nome || "";
-    const productName = selectedProduct?.nome_produto || "";
-    // cria uma nova janela e escreve o conteúdo
-    const win = window.open("", "_blank", "width=800,height=600");
-    if (!win) return;
-    // Monta o corpo do contrato com detalhes básicos e texto personalizado
-    const contratoHtml = `
-      <html>
-      <head>
-        <meta charset="utf-8"/>
-        <title>Contrato ${vals.codigo_contrato || ""}</title>
-        <style>
-          body { font-family: sans-serif; line-height: 1.5; padding: 20px; }
-          h1 { font-size: 20px; margin-bottom: 10px; }
-          h2 { font-size: 16px; margin-top: 20px; margin-bottom: 5px; }
-          p { margin: 0 0 8px; }
-          .section { margin-bottom: 16px; }
-        </style>
-      </head>
-      <body>
-        <h1>Contrato ${vals.codigo_contrato || ""}</h1>
-        <div class="section">
-          <h2>Informações do Contrato</h2>
-          <p><strong>Nome do contrato:</strong> ${vals.nome_contrato || ""}</p>
-          <p><strong>Cliente:</strong> ${clientName}</p>
-          <p><strong>Produto:</strong> ${productName}</p>
-          <p><strong>Valor mensal:</strong> R$ ${vals.valor_mensal ? Number(vals.valor_mensal).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ""}</p>
-          <p><strong>Duração mínima:</strong> ${vals.duracao_minima_meses || ""} meses</p>
-          <p><strong>Início:</strong> ${vals.data_inicio || ""}</p>
-          ${vals.data_fim ? `<p><strong>Término:</strong> ${vals.data_fim}</p>` : ""}
-        </div>
-        <div class="section">
-          <h2>Texto do Contrato</h2>
-          <p>${(vals.contrato_texto_personalizado || "").replace(/\n/g, "<br/>")}</p>
-        </div>
-      </body>
-      </html>
-    `;
-    win.document.write(contratoHtml);
-    win.document.close();
-    win.focus();
-    win.print();
-  };
     const clienteBloqueado = Boolean(contrato?.id);
     const clienteOptions = clientes
         .slice()
@@ -186,7 +148,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     }));
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={contrato?.id ? "Editar contrato" : "Novo contrato"} description="Fluxo comercial → operacional do Next OS" className="max-w-3xl">
-        <form onSubmit={onSubmit} className="space-y-6" noValidate>
+        <form onSubmit={onSubmit} className="max-h-[75vh] space-y-6 overflow-y-auto pr-1" noValidate>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <FormField label="Código do contrato" required error={errors.codigo_contrato?.message}>
               <div className="relative">
@@ -237,6 +199,38 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <input id="valor_mensal" type="number" step="0.01" {...register("valor_mensal")} className={formControlClassName}/>
             </FormField>
 
+            <FormField label="Natureza do valor" required error={errors.tipo_valor?.message}>
+              <select {...register("tipo_valor")} className={formControlClassName}>
+                <option value="">Selecione...</option>
+                <option value="mensal">Valor mensal</option>
+                <option value="total">Valor total</option>
+              </select>
+            </FormField>
+
+            <FormField label="Forma de pagamento" required error={errors.forma_pagamento?.message}>
+              <select {...register("forma_pagamento")} className={formControlClassName}>
+                <option value="">Selecione...</option>
+                <option value="pix">PIX</option>
+                <option value="boleto">Boleto</option>
+                <option value="cartao">Cartão</option>
+                <option value="dinheiro">Dinheiro</option>
+                <option value="transferencia">Transferência</option>
+                <option value="outro">Outro</option>
+              </select>
+            </FormField>
+
+            <FormField label="Condições de pagamento" required error={errors.condicoes_pagamento?.message} className="md:col-span-2">
+              <textarea rows={2} {...register("condicoes_pagamento")} placeholder="Registre somente a condição efetivamente acordada." className={`${formControlClassName} resize-none`}/>
+            </FormField>
+
+            <FormField label="Dia de vencimento (quando aplicável)" error={errors.dia_vencimento?.message}>
+              <input type="number" min="0" max="31" {...register("dia_vencimento")} className={formControlClassName}/>
+            </FormField>
+
+            <FormField label="Número de parcelas (quando aplicável)" error={errors.numero_parcelas?.message}>
+              <input type="number" min="0" {...register("numero_parcelas")} className={formControlClassName}/>
+            </FormField>
+
             <FormField label="Verba de anúncio (R$)" error={errors.verba_anuncio?.message}>
               <input id="verba_anuncio" type="number" step="0.01" {...register("verba_anuncio")} className={formControlClassName}/>
             </FormField>
@@ -245,11 +239,13 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <input id="duracao_minima_meses" type="number" {...register("duracao_minima_meses")} className={formControlClassName}/>
             </FormField>
 
-            <FormField label="Renovação automática" error={errors.renovacao?.message}>
-              <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
-                <input type="checkbox" {...register("renovacao")} className="accent-pink-500"/>
-                Renovação habilitada
-              </label>
+            <FormField label="Regra de renovação" required error={errors.regra_renovacao?.message}>
+              <select {...register("regra_renovacao")} className={formControlClassName}>
+                <option value="">Selecione explicitamente...</option>
+                <option value="sem_renovacao">Sem renovação automática</option>
+                <option value="mediante_novo_acordo">Somente mediante novo acordo</option>
+                <option value="automatica">Renovação automática</option>
+              </select>
             </FormField>
           </div>
 
@@ -268,11 +264,50 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <textarea id="observacoes" rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
             </FormField>
 
-            {/* Campo para inserir texto personalizado do contrato */}
-            <FormField label="Texto do contrato personalizado" error={errors.contrato_texto_personalizado?.message}>
-              <textarea id="contrato_texto_personalizado" rows={5} {...register("contrato_texto_personalizado")} placeholder="Insira aqui os termos, cláusulas e outras informações adicionais do contrato..." className={`${formControlClassName} resize-none`} />
+            <FormField label="Escopo customizado" error={errors.escopo_personalizado?.message}>
+              <textarea rows={4} {...register("escopo_personalizado")} placeholder="Descreva somente entregáveis e limites realmente acordados que não estejam no Catálogo." className={`${formControlClassName} resize-none`} />
             </FormField>
+
+            <FormField label="Texto legado do contrato" error={errors.contrato_texto_personalizado?.message}>
+              <textarea id="contrato_texto_personalizado" rows={3} {...register("contrato_texto_personalizado")} placeholder="Mantido para compatibilidade. Não altera o template jurídico versionado." className={`${formControlClassName} resize-none`} />
+              <p className="mt-1 text-xs text-amber-400">Este campo legado não é usado como cláusula no PDF determinístico.</p>
+            </FormField>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <FormField label="Uso em portfólio" required error={errors.autorizacao_uso_portfolio?.message}>
+                <select {...register("autorizacao_uso_portfolio")} className={formControlClassName}>
+                  <option value="">Selecione explicitamente...</option>
+                  <option value="autorizado">Autorizado</option>
+                  <option value="nao_autorizado">Não autorizado</option>
+                  <option value="personalizado">Personalizado</option>
+                </select>
+              </FormField>
+              <FormField label="Propriedade intelectual" required error={errors.regra_propriedade_intelectual?.message}>
+                <select {...register("regra_propriedade_intelectual")} className={formControlClassName}>
+                  <option value="">Selecione explicitamente...</option>
+                  <option value="licenca_uso">Licença de uso após quitação</option>
+                  <option value="cessao_apos_pagamento">Cessão dos entregáveis finais após quitação</option>
+                  <option value="personalizado">Personalizado</option>
+                </select>
+              </FormField>
+            </div>
+
+            {portfolioChoice === "personalizado" ? (
+              <FormField label="Texto personalizado de portfólio" required error={errors.texto_personalizado_uso_portfolio?.message}>
+                <textarea rows={3} {...register("texto_personalizado_uso_portfolio")} className={`${formControlClassName} resize-none`}/>
+              </FormField>
+            ) : null}
+
+            {intellectualPropertyChoice === "personalizado" ? (
+              <FormField label="Texto personalizado de propriedade intelectual" required error={errors.texto_personalizado_propriedade_intelectual?.message}>
+                <textarea rows={3} {...register("texto_personalizado_propriedade_intelectual")} className={`${formControlClassName} resize-none`}/>
+              </FormField>
+            ) : null}
           </div>
+
+          {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} /> : (
+            <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
+          )}
 
           {selectedProduct ? (<div className="rounded-2xl border border-border bg-secondary p-4">
               <div className="mb-2 flex items-center gap-2 text-next-cyan">
@@ -301,15 +336,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 disabled={isBusy}
               >
                 Cancelar
-              </button>
-              {/* Botão para imprimir contrato como PDF */}
-              <button
-                type="button"
-                onClick={handlePrintContrato}
-                className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary/80"
-                disabled={isBusy}
-              >
-                Imprimir PDF
               </button>
               <button
                 type="submit"

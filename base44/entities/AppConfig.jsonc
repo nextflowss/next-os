@@ -1,7 +1,25 @@
 {
   "name": "AppConfig",
   "type": "object",
-  "properties": {},
+  "properties": {
+    "config_key": { "type": "string", "title": "Chave da Configuração" },
+    "razao_social": { "type": "string", "title": "Razão Social" },
+    "nome_fantasia": { "type": "string", "title": "Nome Fantasia" },
+    "cpf_cnpj": { "type": "string", "title": "CPF/CNPJ" },
+    "endereco": { "type": "string", "title": "Endereço" },
+    "numero": { "type": "string", "title": "Número" },
+    "complemento": { "type": "string", "title": "Complemento" },
+    "bairro": { "type": "string", "title": "Bairro" },
+    "cidade": { "type": "string", "title": "Cidade" },
+    "uf": { "type": "string", "title": "UF" },
+    "cep": { "type": "string", "title": "CEP" },
+    "email": { "type": "string", "title": "E-mail" },
+    "telefone": { "type": "string", "title": "Telefone" },
+    "representante_nome": { "type": "string", "title": "Representante" },
+    "foro_padrao": { "type": "string", "title": "Foro Padrão" },
+    "logo_url": { "type": "string", "title": "URL do Logo" }
+  },
+  "required": ["config_key"],
   "rls": {
     "create": false,
     "read": false,
