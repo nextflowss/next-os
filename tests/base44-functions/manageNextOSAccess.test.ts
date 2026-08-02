@@ -107,3 +107,18 @@ Deno.test("falha de consulta de perfil nao vira lista vazia permissiva", async (
   assertEquals(response.status, 500);
   assert(!JSON.stringify(response.body).includes("private-database-detail"));
 });
+
+Deno.test("diretório de responsáveis expõe somente identidade operacional mínima", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "editor@next.test", { user_id: "user-2", nome: "Editor", papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao, categorias_responsabilidade: ["edicao"] }),
+    profile("access-3", "suspended@next.test", { user_id: "user-3", nome: "Suspenso", papel: "producao", status: "suspenso", modulos_habilitados: ROLE_MAX_MODULES.producao }),
+  ] });
+  const response = await result(await handleRequest(request("list_responsible_directory", { resource: "Tarefa" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.profiles.map((item: any) => item.nome), ["admin@next.test", "Editor", "Suspenso"]);
+  const editor = response.body.profiles.find((item: any) => item.id === "access-2");
+  assert(editor.eligibleResources.includes("Tarefa"));
+  assert(!("email_normalizado" in editor));
+  assert(!("observacoes" in editor));
+});

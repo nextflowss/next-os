@@ -4,6 +4,7 @@ import {
   getTaskBlockers,
   isTaskOperationallyOpen,
 } from "@/services/producao/production-state";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 export const DASHBOARD_QUERY_LIMIT = 500;
 
@@ -53,6 +54,10 @@ function dateDistanceInDays(fromKey, toKey) {
 
 function ownerKey(value) {
   return String(value || "").trim().toLocaleLowerCase("pt-BR");
+}
+
+function recordOwnerKey(record) {
+  return ownerKey(record?.responsavel_id || record?.responsavel);
 }
 
 function isOpenPiece(piece) {
@@ -145,10 +150,10 @@ export function filterTodayQueue(queue, filters = {}, identityValues = []) {
   const identity = new Set(identityValues.map(ownerKey).filter(Boolean));
   return queue.filter((item) => {
     const task = item.task;
-    if (filters.focus === "mine" && (!identity.size || !identity.has(ownerKey(task.responsavel)))) return false;
+    if (filters.focus === "mine" && (!identity.size || !identity.has(recordOwnerKey(task)))) return false;
     if (filters.focus === "overdue" && !item.isOverdue) return false;
     if (filters.focus === "blocked" && !item.isBlocked) return false;
-    if (filters.owner && filters.owner !== "all" && ownerKey(task.responsavel) !== ownerKey(filters.owner)) return false;
+    if (filters.owner && filters.owner !== "all" && recordOwnerKey(task) !== ownerKey(filters.owner)) return false;
     if (filters.client && filters.client !== "all" && task.cliente_id !== filters.client) return false;
     return true;
   });
@@ -182,14 +187,16 @@ function buildWeeklyDeliveries(tarefas, pecas, today) {
   };
 }
 
-function buildWorkload(tarefas, pecas, today) {
+function buildWorkload(tarefas, pecas, today, responsibleDirectory = []) {
   const groups = new Map();
-  const ensure = (owner) => {
-    const key = ownerKey(owner) || "__unassigned__";
+  const ensure = (record) => {
+    const identity = responsibleIdentity(record, responsibleDirectory);
+    const key = recordOwnerKey(record) || "__unassigned__";
     if (!groups.has(key)) {
       groups.set(key, {
         key,
-        owner: String(owner || "").trim() || "Sem responsável",
+        owner: identity.name,
+        inactive: identity.inactive,
         openTasks: 0,
         dueToday: 0,
         overdue: 0,
@@ -202,7 +209,7 @@ function buildWorkload(tarefas, pecas, today) {
 
   for (const task of tarefas) {
     if (!isTaskOperationallyOpen(task)) continue;
-    const group = ensure(task.responsavel);
+    const group = ensure(task);
     group.openTasks += 1;
     if (task.prazo === today) group.dueToday += 1;
     if (task.prazo && task.prazo < today) group.overdue += 1;
@@ -210,7 +217,7 @@ function buildWorkload(tarefas, pecas, today) {
   }
   for (const piece of pecas) {
     if (!isOpenPiece(piece)) continue;
-    ensure(piece.responsavel).piecesInProgress += 1;
+    ensure(piece).piecesInProgress += 1;
   }
 
   return [...groups.values()].sort((a, b) => b.overdue - a.overdue || b.blocked - a.blocked || b.openTasks - a.openTasks || a.owner.localeCompare(b.owner, "pt-BR"));
@@ -229,7 +236,7 @@ function daysSince(dateValue, today) {
   return distance === null ? 0 : distance;
 }
 
-export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = [], pecas = [], today = localDateKey() }) {
+export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = [], pecas = [], responsibleDirectory = [], today = localDateKey() }) {
   const clientsById = new Map(clientes.map((client) => [client.id, client]));
   const tasksByCycle = new Map();
   const piecesByCycle = new Map();
@@ -246,7 +253,12 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
   const activeCycles = ciclos.filter((cycle) => cycle.arquivado !== true && ACTIVE_CYCLE_STATUSES.has(cycle.status_do_ciclo));
   const cycleHealth = activeCycles.map((cycle) => {
     const summary = buildCycleOperationalSummary(cycle, tasksByCycle.get(cycle.id) || [], piecesByCycle.get(cycle.id) || [], parseDateKey(today) || new Date());
-    return { cycle, client: clientsById.get(cycle.cliente_id) || null, ...summary };
+    return {
+      cycle,
+      client: clientsById.get(cycle.cliente_id) || null,
+      responsible: responsibleIdentity(cycle, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" }),
+      ...summary,
+    };
   }).sort((a, b) => (HEALTH_WEIGHT[a.health] ?? 99) - (HEALTH_WEIGHT[b.health] ?? 99)
     || b.overdue - a.overdue
     || b.blocked - a.blocked
@@ -259,7 +271,7 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
   const approvals = pecas.filter((piece) => piece.arquivado !== true && piece.status_da_peca === "aguardando_aprovacao");
   const stalledPieces = pecas.filter((piece) => isOpenPiece(piece) && daysSince(piece.updated_date, today) > 7);
   const uniqueBlockers = new Set(blockedTasks.flatMap((task) => getTaskBlockers(task, tarefas).map((blocker) => blocker.id)).filter(Boolean));
-  const ownerlessTasks = openTasks.filter((task) => !String(task.responsavel || "").trim()).length;
+  const ownerlessTasks = openTasks.filter((task) => !recordOwnerKey(task)).length;
 
   return {
     today,
@@ -272,7 +284,7 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
       pendingApprovals: approvals.length,
     },
     cycleHealth,
-    workload: buildWorkload(tarefas, pecas, today),
+    workload: buildWorkload(tarefas, pecas, today, responsibleDirectory),
     pipeline: buildPipeline(pecas),
     cancelledPieces: pecas.filter((piece) => piece.arquivado !== true && piece.status_da_peca === "cancelado").length,
     weeklyDeliveries: buildWeeklyDeliveries(tarefas, pecas, today),

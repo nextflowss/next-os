@@ -1,0 +1,119 @@
+import { useMemo, useState } from "react";
+import { AlertTriangle, Search, UserRound } from "lucide-react";
+
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import {
+  RESPONSIBILITY_CATEGORY_LABELS,
+  isSelectableResponsible,
+} from "@/lib/responsible-users";
+
+const ROLE_LABELS = {
+  admin: "Admin",
+  producao: "Produção",
+  comercial: "Comercial",
+  leitura: "Leitura",
+};
+
+export function ResponsibleUserSelect({
+  resource,
+  value = "",
+  onChange,
+  recommendedCategory = "",
+  required = false,
+  label = "Responsável",
+  disabled = false,
+}) {
+  const directoryQuery = useResponsibleDirectory(resource);
+  const [search, setSearch] = useState("");
+  const [showAll, setShowAll] = useState(!recommendedCategory);
+  const directory = directoryQuery.data || [];
+  const selected = directory.find((profile) => profile.id === value) || null;
+  const selectable = useMemo(() => directory.filter((profile) => isSelectableResponsible(profile, resource)), [directory, resource]);
+  const recommended = useMemo(() => recommendedCategory
+    ? selectable.filter((profile) => profile.categorias_responsabilidade?.includes(recommendedCategory))
+    : selectable, [selectable, recommendedCategory]);
+  const visible = (showAll ? selectable : recommended)
+    .filter((profile) => !search || profile.nome.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")))
+    .sort((a, b) => {
+      const aRecommended = recommendedCategory && a.categorias_responsabilidade?.includes(recommendedCategory) ? 0 : 1;
+      const bRecommended = recommendedCategory && b.categorias_responsabilidade?.includes(recommendedCategory) ? 0 : 1;
+      return aRecommended - bRecommended || a.nome.localeCompare(b.nome, "pt-BR");
+    });
+  const selectedInactive = selected && !isSelectableResponsible(selected, resource);
+  const selectedUnavailable = Boolean(value && !selected);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs uppercase tracking-widest text-muted-foreground">{label}{required ? " *" : ""}</span>
+        {recommendedCategory ? (
+          <button type="button" onClick={() => setShowAll((current) => !current)} disabled={disabled} className="text-xs font-semibold text-next-cyan disabled:opacity-50">
+            {showAll ? `Ver recomendados: ${RESPONSIBILITY_CATEGORY_LABELS[recommendedCategory]}` : "Todos elegíveis"}
+          </button>
+        ) : null}
+      </div>
+
+      {selectedInactive || selectedUnavailable ? (
+        <div className="flex items-start gap-2 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs text-orange-300">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{selected?.nome || "Responsável atual"}: responsável sem acesso ativo ou vínculo canônico indisponível. Selecione outra pessoa antes de salvar.</span>
+        </div>
+      ) : null}
+
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Buscar por nome..."
+          disabled={disabled || directoryQuery.isPending}
+          className="w-full rounded-xl border border-border bg-secondary py-2.5 pl-9 pr-3 text-sm text-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
+        />
+      </div>
+
+      <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-border bg-secondary/40 p-2">
+        {directoryQuery.isPending ? <p className="p-2 text-xs text-muted-foreground">Carregando responsáveis...</p> : null}
+        {directoryQuery.isError ? <p className="p-2 text-xs text-red-400">Não foi possível carregar os responsáveis autorizados.</p> : null}
+        {!directoryQuery.isPending && !directoryQuery.isError && visible.length === 0 ? (
+          <p className="p-2 text-xs text-muted-foreground">
+            {recommendedCategory && !showAll ? "Nenhum responsável ativo possui a categoria recomendada." : "Nenhum responsável elegível encontrado."}
+          </p>
+        ) : null}
+        {visible.map((profile) => {
+          const checked = profile.id === value;
+          return (
+            <button
+              key={profile.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange?.(profile.id, profile)}
+              className={`w-full rounded-lg border p-3 text-left transition disabled:opacity-50 ${checked ? "border-next-pink/40 bg-next-pink/10" : "border-border bg-card hover:border-next-cyan/30"}`}
+            >
+              <div className="flex items-start gap-2">
+                <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-next-cyan" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-foreground">{profile.nome}</p>
+                  <p className="text-[11px] text-muted-foreground">{ROLE_LABELS[profile.papel] || profile.papel}</p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {(profile.categorias_responsabilidade || []).map((category) => (
+                      <span key={category} className="rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        {RESPONSIBILITY_CATEGORY_LABELS[category] || category}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {value ? <button type="button" onClick={() => onChange?.("", null)} disabled={disabled} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">Limpar seleção</button> : null}
+    </div>
+  );
+}
+
+export function ResponsibleStatus({ identity, compact = false }) {
+  if (identity.unassigned) return <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-orange-400">⚠ Sem responsável</span>;
+  if (identity.inactive || identity.unresolved) return <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-orange-300">⚠ {compact ? identity.name : `${identity.name} · sem acesso ativo`}</span>;
+  return <span>{identity.name}{identity.legacy && !compact ? " · vínculo legado" : ""}</span>;
+}

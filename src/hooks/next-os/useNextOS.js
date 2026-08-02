@@ -14,7 +14,7 @@ import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, get
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
-import { authorizedDataService } from "@/services/access/access.service";
+import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { useAuth } from "@/lib/AuthContext";
 const entities = base44.entities;
 
@@ -22,7 +22,7 @@ const entities = base44.entities;
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
-/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean }} OpenContractCycleMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, taskAssignments?: Record<string, string> }} OpenContractCycleMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
 
@@ -54,6 +54,13 @@ export function usePecas() {
 }
 export function useTarefas() {
     return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
+}
+export function useResponsibleDirectory(resource) {
+    return useQuery({
+        queryKey: nextOsKeys.responsibleDirectory(resource),
+        queryFn: () => accessService.listResponsibleDirectory(resource),
+        staleTime: 0,
+    });
 }
 export function useConversasIA(tipo = "roteiro") {
     return useQuery({
@@ -136,12 +143,14 @@ export function useOpenContractCycleMutation() {
     return useMutation({
         mutationFn: async (
             /** @type {OpenContractCycleMutationVariables} */
-            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, }
+            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, responsavelId = "", taskAssignments = {}, }
         ) => createCycleFlowFromContract({
             contractId,
             monthRef,
             dueDate: dueDate ?? getLastDayOfMonth(monthRef),
             overwriteTasks,
+            responsavelId,
+            taskAssignments,
         }),
         onSuccess: async (result) => {
             await invalidate(queryClient, [
@@ -534,11 +543,13 @@ export function useDashboardPageData() {
     const ciclosQuery = useCiclosMensais();
     const tarefasQuery = useTarefas();
     const pecasQuery = usePecas();
+    const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
     const clientes = clientesQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const pecas = pecasQuery.data ?? [];
-    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery];
+    const responsibleDirectory = responsibleDirectoryQuery.data ?? [];
+    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, responsibleDirectoryQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
@@ -550,6 +561,7 @@ export function useDashboardPageData() {
         ciclos,
         tarefas,
         pecas,
+        responsibleDirectory,
         scope,
         isLoading: !hasLoadedData && queries.some((query) => query.isPending),
         isFetching: queries.some((query) => query.isFetching),

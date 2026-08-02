@@ -22,6 +22,10 @@
         "user_access_suspended",
         "user_access_reactivated",
         "user_access_revoked",
+        "responsible_assigned",
+        "responsible_changed",
+        "responsible_required",
+        "responsible_inactive_detected",
         "permission_denied",
         "user_invited",
         "native_user_removed"

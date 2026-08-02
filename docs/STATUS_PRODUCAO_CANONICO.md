@@ -10,6 +10,12 @@ Esta entrega introduz a projeÃ§Ã£o idempotente `Tarefa -> PecaConteudo -> Ci
 
 O enum legado ainda aceita `atrasado` para leitura de registros existentes, mas UI e command impedem novas transicoes para esse valor; atraso passa a ser exibido exclusivamente como saude derivada.
 
+## Responsável operacional canônico
+
+Novas atribuições usam `UsuarioAcesso.id` como relação canônica. `Tarefa` e `PecaConteudo` usam `responsavel_id`; `CicloMensal` preserva e normaliza o campo já existente `responsavel_id`; `Cliente` usa `responsavel_interno_id`. Os campos `responsavel` e `responsavel_interno` permanecem temporariamente como compatibilidade de leitura/exibição, enquanto `responsavel_nome_snapshot` e `responsavel_interno_nome_snapshot` preservam o nome histórico sem substituir o ID.
+
+O gateway autorizado exige perfil ativo, vinculado a um `user_id` nativo e elegível para a área. Categorias de responsabilidade são recomendações operacionais e não ampliam papel, módulo ou permissão. Registros legados não são migrados em massa: continuam visíveis e precisam receber uma relação canônica antes de uma nova alteração operacional. Leads criados por `capturePublicLead` continuam podendo nascer sem responsável; a conversão para cliente operacional exige atribuição.
+
 ## TransiÃ§Ãµes e gates
 
 - Tarefa iniciada recebe `data_inicio`; se estiver sem responsÃ¡vel, o command usa o e-mail autenticado.

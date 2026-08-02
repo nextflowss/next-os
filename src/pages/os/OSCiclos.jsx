@@ -16,8 +16,11 @@ import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog"
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
-import { useRecalculateCycleStatusMutation } from "@/hooks/next-os/useNextOS";
+import { useRecalculateCycleStatusMutation, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { buildCycleOperationalSummary } from "@/services/producao/production-state";
+import { CycleResponsibilityFields, hasRequiredGeneratedTaskAssignments } from "@/components/os/CycleResponsibilityFields";
+import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -52,6 +55,7 @@ const STATUS_LABELS = {
 
 export default function OSCiclos() {
   const { canAccessModule, papel } = useAuth();
+  const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
   const [ciclos, setCiclos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -71,6 +75,7 @@ export default function OSCiclos() {
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [saudeFilter, setSaudeFilter] = useState("todos");
+  const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const recalculateCycleStatus = useRecalculateCycleStatusMutation();
 
   const load = async () => {
@@ -117,12 +122,19 @@ export default function OSCiclos() {
   const filtered = useMemo(() => ciclos.filter((c) => {
     const matchArchive = cycleView === "archived" ? c.arquivado === true : c.arquivado !== true;
     const cliente = getCliente(c.cliente_id);
-    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(search.toLowerCase()) || cliente?.nome?.toLowerCase().includes(search.toLowerCase());
+    const responsible = responsibleIdentity(c, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
+    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(search.toLowerCase()) || cliente?.nome?.toLowerCase().includes(search.toLowerCase()) || responsible.name.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
     const matchStatus = statusFilter === "todos" || c.status_do_ciclo === statusFilter;
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
-    return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude;
-  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, clientes, getSummary]);
+    const matchResponsible = responsavelFilter === "todos" || String(c.responsavel_id || "") === responsavelFilter;
+    return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
+  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory]);
+
+  const cycleOwners = useMemo(() => [...new Map(ciclos.map((cycle) => {
+    const identity = responsibleIdentity(cycle, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
+    return [String(cycle.responsavel_id || ""), { value: String(cycle.responsavel_id || ""), label: identity.name }];
+  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [ciclos, responsibleDirectory]);
 
   const handleLifecycleSuccess = async (result) => {
     await load();
@@ -213,6 +225,11 @@ export default function OSCiclos() {
           <option value="bloqueado">Bloqueado</option>
           <option value="concluido">Concluído</option>
         </select>
+        <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className={selectClass}>
+          <option value="todos">Todos os responsáveis</option>
+          <option value="">Sem responsável</option>
+          {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+        </select>
         <div className="flex rounded-xl border border-border bg-card p-1" aria-label="VisualizaÃ§Ã£o dos ciclos">
           <button
             type="button"
@@ -250,6 +267,7 @@ export default function OSCiclos() {
             const isAtrasado = summary.health === "atrasado";
             const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
+            const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             return (
               <div
                 key={ciclo.id}
@@ -271,6 +289,7 @@ export default function OSCiclos() {
                       <p className="text-xs text-muted-foreground">·</p>
                       <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {ciclo.prazo_do_mes || "—"}</p>
                     </div>
+                    <div className="mt-1 text-xs text-muted-foreground">Responsável: <ResponsibleStatus identity={responsible} compact /></div>
                   </div>
                   <div className="text-right flex flex-col items-end gap-2">
                     <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{summary.health}</span>
@@ -449,6 +468,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           monthRef: modal.monthRef || getCurrentMonthRef(),
           dueDate: modal.dueDate || getLastDayOfMonth(modal.monthRef || getCurrentMonthRef()),
           overwriteTasks: false,
+          responsavelId: "",
+          taskAssignments: {},
         },
   );
   const [saving, setSaving] = useState(false);
@@ -481,6 +502,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           status_do_ciclo: form.status_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
           descricao: form.descricao,
+          responsavel_id: form.responsavel_id,
         };
         if (papel === "admin") {
           Object.assign(editableData, {
@@ -500,6 +522,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           dueDate: form.dueDate,
           overwriteTasks: form.overwriteTasks,
           operationalOnly: papel !== "admin",
+          responsavelId: form.responsavelId,
+          taskAssignments: form.taskAssignments,
         });
         cycleForDrive = result.cycle;
         setCreatedCycle(result.cycle);
@@ -626,6 +650,17 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           </div>
         )}
 
+        <div className="mt-4">
+          <CycleResponsibilityFields
+            responsibleId={modal.mode === "edit" ? form.responsavel_id : form.responsavelId}
+            onResponsibleChange={(responsibleId) => setForm((current) => modal.mode === "edit" ? { ...current, responsavel_id: responsibleId } : { ...current, responsavelId: responsibleId })}
+            taskAssignments={form.taskAssignments || {}}
+            onTaskAssignmentChange={(type, responsibleId) => setForm((current) => ({ ...current, taskAssignments: { ...(current.taskAssignments || {}), [type]: responsibleId } }))}
+            includeTaskAssignments={modal.mode !== "edit"}
+            disabled={saving}
+          />
+        </div>
+
         {driveWarning ? (
           <div className="mt-4 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-sm text-yellow-300">
             <p>{driveWarning}</p>
@@ -643,7 +678,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
         <div className="mt-6 flex items-center justify-end gap-3">
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
-            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode !== "edit" && !form.contractId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode === "edit" ? !form.responsavel_id : !form.contractId || !form.responsavelId || !hasRequiredGeneratedTaskAssignments(form.taskAssignments))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? "Salvando..." : createdCycle ? "Ciclo criado" : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo completo"}
             </button>
           </div>

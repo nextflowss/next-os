@@ -318,7 +318,7 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
   return results;
 }
 
-export async function createTasksForCycle({ cycle, product, client, overwrite = false }) {
+export async function createTasksForCycle({ cycle, product, overwrite = false, assignmentsByType = {} }) {
   const allTasks = await authorizedDataService.listResource("Tarefa", "ordem");
   const existing = allTasks.filter((task) => task.ciclo_mensal_id === cycle.id);
 
@@ -337,6 +337,8 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
   const tasks = [];
 
   for (const template of templates) {
+    const responsibleId = String(assignmentsByType[template.tipo] || cycle.responsavel_id || "").trim();
+    if (!responsibleId) throw new Error(`Selecione o responsável para tarefas do tipo ${template.tipo}.`);
     const task = unwrapCommandResult(await criarTarefa({
       titulo: template.titulo,
       ciclo_mensal_id: cycle.id,
@@ -346,7 +348,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
       prazo: cycle.prazo_do_mes || "",
       prioridade: template.ordem >= 7 ? "alta" : "normal",
       produto: product?.nome_produto || "",
-      responsavel: client?.responsavel_interno || "",
+      responsavel_id: responsibleId,
       status: "pendente",
       tipo: template.tipo,
       checklist: "",
@@ -358,7 +360,7 @@ export async function createTasksForCycle({ cycle, product, client, overwrite = 
   return tasks;
 }
 
-export async function createPiecesForCycle({ cycle, product, client, overwrite = false }) {
+export async function createPiecesForCycle({ cycle, product, overwrite = false }) {
   const allPieces = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
   const existing = allPieces.filter((piece) => piece.ciclo_mensal_id === cycle.id);
 
@@ -391,7 +393,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
     prazo: cycle.prazo_do_mes || "",
     produto: product?.nome_produto || "",
     publicado: false,
-    responsavel: client?.responsavel_interno || "",
+    responsavel_id: cycle.responsavel_id || "",
     status_da_peca: "briefing",
     tema_titulo: "",
   };
@@ -446,7 +448,7 @@ export async function createPiecesForCycle({ cycle, product, client, overwrite =
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", taskAssignments = {} }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const [contracts, clients, products, allCycles] = await Promise.all([
@@ -467,6 +469,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     mes_referencia: monthRef,
     prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
     observacoes_pendencias: contract.observacoes || "",
+    responsavel_id: responsavelId || existing?.responsavel_id || "",
     ...(!operationalOnly ? {
       cliente_id: contract.cliente_id,
       produto_id: contract.produto_catalogo_id || "",
@@ -487,8 +490,8 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     }, { deferProductionSync: true }));
   }
 
-  await createTasksForCycle({ cycle, product, client, overwrite: overwriteTasks });
-  await createPiecesForCycle({ cycle, product, client, overwrite: overwriteTasks });
+  await createTasksForCycle({ cycle, product, overwrite: overwriteTasks, assignmentsByType: taskAssignments });
+  await createPiecesForCycle({ cycle, product, overwrite: overwriteTasks });
   await upsertFinancialForCycle({ cycle, contract, client, product });
   cycle = await syncCycleMetrics(cycle.id);
   if (client?.id) await syncClientStatusById(client.id);

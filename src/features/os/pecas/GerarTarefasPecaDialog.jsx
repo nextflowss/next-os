@@ -1,19 +1,42 @@
 // @ts-nocheck
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, ListChecks, X } from "lucide-react";
 import { useGeneratePieceTasksMutation } from "@/hooks/next-os/useNextOS";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
+import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { isSelectableResponsible, recommendedCategoryForTaskType } from "@/lib/responsible-users";
+
+const EMPTY_DIRECTORY = [];
 
 export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onClose, onSuccess }) {
   const [step, setStep] = useState("preview");
   const [result, setResult] = useState(null);
+  const [assignmentsByType, setAssignmentsByType] = useState({});
   const generateMutation = useGeneratePieceTasksMutation();
   const generation = useMemo(() => getPieceTaskGenerationState(peca, tarefas), [peca, tarefas]);
+  const directory = useResponsibleDirectory("Tarefa").data || EMPTY_DIRECTORY;
+  const types = useMemo(() => [...new Set(generation.missingTemplates.map((template) => template.tipo))], [generation.missingTemplates]);
+
+  useEffect(() => {
+    setAssignmentsByType((current) => {
+      const next = { ...current };
+      for (const type of types) {
+        const category = recommendedCategoryForTaskType(type);
+        const candidates = directory.filter((profile) => isSelectableResponsible(profile, "Tarefa") && (!category || profile.categorias_responsabilidade?.includes(category)));
+        const existingPieceOwner = candidates.find((profile) => profile.id === peca.responsavel_id);
+        if (!next[type] || !directory.some((profile) => profile.id === next[type] && isSelectableResponsible(profile, "Tarefa"))) {
+          next[type] = existingPieceOwner?.id || (candidates.length === 1 ? candidates[0].id : "");
+        }
+      }
+      return next;
+    });
+  }, [directory, peca.responsavel_id, types]);
 
   const handleConfirm = async () => {
     setStep("saving");
     try {
-      const generated = await generateMutation.mutateAsync({ peca, ciclo, cliente });
+      const generated = await generateMutation.mutateAsync({ peca, ciclo, cliente, assignmentsByType });
       setResult(generated);
       setStep("success");
       onSuccess?.(generated);
@@ -75,6 +98,22 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
               ))}
             </div>
 
+            <div className="mt-4 space-y-4">
+              <p className="text-sm font-semibold text-foreground">Responsáveis por tipo</p>
+              {types.map((type) => (
+                <ResponsibleUserSelect
+                  key={type}
+                  resource="Tarefa"
+                  value={assignmentsByType[type] || ""}
+                  onChange={(responsibleId) => setAssignmentsByType((current) => ({ ...current, [type]: responsibleId }))}
+                  recommendedCategory={recommendedCategoryForTaskType(type)}
+                  required
+                  disabled={step === "saving"}
+                  label={type.replaceAll("_", " ")}
+                />
+              ))}
+            </div>
+
             <p className="mt-3 text-xs text-muted-foreground">
               A deduplicação usa peça, tipo e identificador estável do template.
             </p>
@@ -90,7 +129,7 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
               <button
                 type="button"
                 onClick={() => void handleConfirm()}
-                disabled={step === "saving" || missing.length === 0 || !peca.ciclo_mensal_id}
+                disabled={step === "saving" || missing.length === 0 || !peca.ciclo_mensal_id || types.some((type) => !assignmentsByType[type])}
                 className="flex-1 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {step === "saving" ? "Gerando..." : generation.status === "partial" ? "Completar tarefas" : "Confirmar e gerar"}

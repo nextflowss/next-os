@@ -15,6 +15,9 @@ import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
 import { useAuth } from "@/lib/AuthContext";
+import { ResponsibleStatus, ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -32,8 +35,14 @@ const PRIO_C = {
   urgente: "text-red-400",
 };
 
+function taskResponsibleKey(task) {
+  return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
+}
+
 export default function OSTarefas() {
   const { canPerform } = useAuth();
+  const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
+  const responsibleDirectory = responsibleDirectoryQuery.data || [];
   const [searchParams, setSearchParams] = useSearchParams();
   const [tarefas, setTarefas] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -84,17 +93,21 @@ export default function OSTarefas() {
     await load();
   };
 
-  const responsaveis = useMemo(() => [...new Set(tarefas.map((t) => t.responsavel).filter(Boolean))].sort(), [tarefas]);
+  const responsaveis = useMemo(() => [...new Map(tarefas.map((task) => {
+    const identity = responsibleIdentity(task, responsibleDirectory);
+    return [taskResponsibleKey(task), { value: taskResponsibleKey(task), label: identity.name }];
+  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
 
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
-    const matchSearch = !search || [tarefa.titulo, tarefa.produto, tarefa.responsavel].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
+    const identity = responsibleIdentity(tarefa, responsibleDirectory);
+    const matchSearch = !search || [tarefa.titulo, tarefa.produto, identity.name].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
     const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
     const matchStatus = statusFilter === "todos"
       || (statusFilter === "concluidas" ? isTaskComplete(tarefa) : statusFilter === "pendentes" ? !["concluida", "cancelada"].includes(tarefa.status) : getEffectiveTaskStatus(tarefa, tarefas) === statusFilter);
-    const matchResponsavel = responsavelFilter === "todos" || tarefa.responsavel === responsavelFilter;
+    const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKey(tarefa) === responsavelFilter;
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
     return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
-  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter, pieceFilter]);
+  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
@@ -158,7 +171,7 @@ export default function OSTarefas() {
         <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os responsáveis</option>
           <option value="">Sem responsável</option>
-          {responsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
+          {responsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
         {pieceFilter ? (
           <button
@@ -187,6 +200,7 @@ export default function OSTarefas() {
             const peca = getPeca(tarefa.peca_conteudo_id);
             const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
             const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
+            const responsible = responsibleIdentity(tarefa, responsibleDirectory);
             const blockers = getTaskBlockers(tarefa, tarefas);
             const completed = isTaskComplete(tarefa);
             const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
@@ -222,11 +236,7 @@ export default function OSTarefas() {
                       <span>{ciclo?.nome_ciclo || "Sem ciclo"}</span>
                       {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
                       {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
-                      {tarefa.responsavel ? (
-                        <span>Responsável: {tarefa.responsavel}</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-orange-400">⚠ Sem responsável</span>
-                      )}
+                      <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
                       {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {tarefa.prazo}{atrasada && " ⚠"}</span>}
                       {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
                     </div>
@@ -301,6 +311,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
       prioridade: "normal",
       concluida: false,
       tipo: "outro",
+      responsavel_id: "",
       descricao: "",
       orcamento: "",
       dependencias: [],
@@ -393,7 +404,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           <Field label="Título *">
             <input value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
           </Field>
-          <Field label="Ciclo mensal">
+          <Field label="Ciclo mensal *">
             <select value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, cliente_id: cycle?.cliente_id || current.cliente_id }));
@@ -408,12 +419,20 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
               {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
             </select>
           </Field>
-          <Field label="Responsável">
-            <input value={form.responsavel || ""} onChange={(event) => setForm((current) => ({ ...current, responsavel: event.target.value }))} className={inputClass} />
+          <Field label="Responsável operacional *">
+            <ResponsibleUserSelect
+              resource="Tarefa"
+              value={form.responsavel_id || ""}
+              onChange={(responsavel_id, profile) => setForm((current) => ({ ...current, responsavel_id, responsavel: profile?.nome || "" }))}
+              recommendedCategory={recommendedCategoryForTaskType(form.tipo)}
+              required
+              disabled={saving}
+              label="Responsável"
+            />
           </Field>
-          <Field label="Tipo">
+          <Field label="Tipo *">
             <select value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
-              {["onboarding", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+              {["onboarding", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
@@ -422,15 +441,15 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           <Field label="Ordem">
             <input type="number" value={form.ordem || 0} onChange={(event) => setForm((current) => ({ ...current, ordem: event.target.value }))} className={inputClass} />
           </Field>
-          <Field label="Prazo">
+          <Field label="Prazo *">
             <input type="date" value={form.prazo || ""} onChange={(event) => setForm((current) => ({ ...current, prazo: event.target.value }))} className={inputClass} />
           </Field>
-          <Field label="Prioridade">
+          <Field label="Prioridade *">
             <select value={form.prioridade || "normal"} onChange={(event) => setForm((current) => ({ ...current, prioridade: event.target.value }))} className={inputClass}>
               {["baixa", "normal", "alta", "urgente"].map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
           </Field>
-          <Field label="Status">
+          <Field label="Status *">
             <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={inputClass}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -485,7 +504,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
-            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
+            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo || !form.ciclo_mensal_id || !form.tipo || !form.status || !form.prioridade || !form.prazo || !form.responsavel_id} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
               {saving ? "Salvando..." : "Salvar tarefa"}
             </button> : null}
           </div>

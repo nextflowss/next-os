@@ -15,6 +15,8 @@ import {
 
 import { CompactEmpty, DashboardSection } from "@/features/os/dashboard/ProductionDashboardComponents";
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
+import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 const STATUS_STYLE = {
   pendente: "border-border bg-secondary text-muted-foreground",
@@ -83,7 +85,7 @@ export function TodayFilters({ filters, onChange, owners, clients, canFilterMine
         <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
           <option value="all">Todos os responsáveis</option>
           <option value="">Sem responsável</option>
-          {owners.map((owner) => <option key={owner} value={owner}>{owner}</option>)}
+          {owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
         <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
           <option value="all">Todos os clientes</option>
@@ -94,7 +96,7 @@ export function TodayFilters({ filters, onChange, owners, clients, canFilterMine
   );
 }
 
-export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onStart, onComplete, actionTaskId }) {
+export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onStart, onComplete, actionTaskId, responsibleDirectory = [] }) {
   return (
     <DashboardSection
       title="Prioridades de hoje"
@@ -109,6 +111,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
             const cycle = cyclesById.get(task.ciclo_mensal_id);
             const piece = piecesById.get(task.peca_conteudo_id);
             const busy = actionTaskId === task.id;
+            const responsible = responsibleIdentity(task, responsibleDirectory);
             return (
               <article key={task.id} className={`py-4 first:pt-0 last:pb-0 ${item.isOverdue ? "border-l-2 border-l-red-400 pl-3" : ""}`}>
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -123,7 +126,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                       <span>{client?.nome || "Sem cliente"}</span>
                       <span>{cycle?.nome_ciclo || "Sem ciclo"}</span>
                       {piece ? <span>Peça: {piece.nome_peca}</span> : null}
-                      <span className={task.responsavel ? "" : "font-semibold text-orange-400"}>{task.responsavel || "Sem responsável"}</span>
+                      <ResponsibleStatus identity={responsible} compact />
                       <span className={item.isOverdue ? "font-semibold text-red-400" : ""}>{item.isToday ? "Hoje" : formatDate(task.prazo)}</span>
                     </div>
                     {item.isBlocked ? (
@@ -161,15 +164,15 @@ function RouteButton({ to, label, compact = false }) {
   return <Link to={to} title={label} aria-label={label} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-2 text-xs text-muted-foreground transition hover:text-foreground">{compact ? <ExternalLink className="h-3.5 w-3.5" /> : <><ExternalLink className="h-3.5 w-3.5" /> {label}</>}</Link>;
 }
 
-export function TodayOperationalGrid({ operations, clientsById, cyclesById }) {
+export function TodayOperationalGrid({ operations, clientsById, cyclesById, responsibleDirectory = [] }) {
   const cards = [];
   if (operations.recordings.length) cards.push({
     key: "recordings", title: "Gravações de hoje", icon: Video, tone: "text-next-cyan",
-    content: operations.recordings.slice(0, 6).map(({ task }) => ({ id: task.id, title: task.titulo, detail: `${clientsById.get(task.cliente_id)?.nome || "Sem cliente"} · ${task.responsavel || "Sem responsável"}`, deadline: "Hoje", to: "/os/tarefas" })),
+    content: operations.recordings.slice(0, 6).map(({ task }) => ({ id: task.id, title: task.titulo, detail: `${clientsById.get(task.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(task, responsibleDirectory).name}`, deadline: "Hoje", to: "/os/tarefas" })),
   });
   if (operations.approvals.length) cards.push({
     key: "approvals", title: "Aprovações pendentes", icon: Check, tone: "text-next-purple",
-    content: operations.approvals.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${piece.responsavel || "Sem responsável"}`, deadline: formatDate(piece.prazo), to: "/os/pecas" })),
+    content: operations.approvals.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: formatDate(piece.prazo), to: "/os/pecas" })),
   });
   if (operations.deliveries.length) cards.push({
     key: "deliveries", title: "Entregas próximas", icon: CalendarClock, tone: "text-yellow-400",
@@ -177,7 +180,7 @@ export function TodayOperationalGrid({ operations, clientsById, cyclesById }) {
   });
   if (operations.blocked.length) cards.push({
     key: "blocked", title: "Bloqueios", icon: AlertTriangle, tone: "text-orange-400",
-    content: operations.blocked.slice(0, 6).map(({ task, blockers }) => ({ id: task.id, title: task.titulo, detail: blockers.length ? `${blockers.length} dependência(s) pendente(s)` : "Bloqueio registrado na tarefa", deadline: task.responsavel || "Sem responsável", to: "/os/tarefas" })),
+    content: operations.blocked.slice(0, 6).map(({ task, blockers }) => ({ id: task.id, title: task.titulo, detail: blockers.length ? `${blockers.length} dependência(s) pendente(s)` : "Bloqueio registrado na tarefa", deadline: responsibleIdentity(task, responsibleDirectory).name, to: "/os/tarefas" })),
   });
 
   if (!cards.length) return <CompactEmpty message="Sem gravações, aprovações, entregas próximas ou bloqueios para destacar." success />;

@@ -20,6 +20,7 @@ import {
 import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
 import { useAuth } from "@/lib/AuthContext";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -31,13 +32,14 @@ function useCurrentDateKey() {
 }
 
 export default function OSHoje() {
-  const { user, canPerform } = useAuth();
+  const { user, accessProfile, canPerform } = useAuth();
   const today = useCurrentDateKey();
   const {
     clientes,
     ciclos,
     tarefas,
     pecas,
+    responsibleDirectory = [],
     scope,
     isLoading,
     isFetching,
@@ -50,12 +52,16 @@ export default function OSHoje() {
   const [actionTaskId, setActionTaskId] = useState("");
 
   const operations = useMemo(() => buildTodayOperations({ tarefas, pecas, today }), [tarefas, pecas, today]);
-  const identityValues = useMemo(() => [user?.email, user?.full_name].filter(Boolean), [user?.email, user?.full_name]);
+  const identityValues = useMemo(() => [accessProfile?.id, user?.id, user?.email, user?.full_name].filter(Boolean), [accessProfile?.id, user?.id, user?.email, user?.full_name]);
   const filteredQueue = useMemo(() => filterTodayQueue(operations.queue, filters, identityValues), [operations.queue, filters, identityValues]);
   const clientsById = useMemo(() => new Map(clientes.map((client) => [client.id, client])), [clientes]);
   const cyclesById = useMemo(() => new Map(ciclos.map((cycle) => [cycle.id, cycle])), [ciclos]);
   const piecesById = useMemo(() => new Map(pecas.map((piece) => [piece.id, piece])), [pecas]);
-  const owners = useMemo(() => [...new Set(tarefas.map((task) => String(task.responsavel || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")), [tarefas]);
+  const owners = useMemo(() => [...new Map(tarefas.map((task) => {
+    const identity = responsibleIdentity(task, responsibleDirectory);
+    const value = String(task.responsavel_id || task.responsavel || "").trim();
+    return [value.toLocaleLowerCase("pt-BR"), { value, label: identity.name }];
+  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
   const firstName = String(user?.full_name || "").trim().split(/\s+/)[0];
   const partialTasks = scope.truncated.includes("tarefas");
   const partialPieces = scope.truncated.includes("pecas");
@@ -104,8 +110,9 @@ export default function OSHoje() {
             onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
             onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
             actionTaskId={actionTaskId}
+            responsibleDirectory={responsibleDirectory}
           />
-          <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} />
+          <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
         </>
       )}
     </div>

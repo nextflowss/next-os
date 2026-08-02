@@ -57,7 +57,15 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Respons\u00e1vel"
+      "title": "Respons\u00e1vel (legado / exibi\u00e7\u00e3o)"
+    },
+    "responsavel_id": {
+      "type": "string",
+      "title": "Respons\u00e1vel ID (UsuarioAcesso)"
+    },
+    "responsavel_nome_snapshot": {
+      "type": "string",
+      "title": "Nome do respons\u00e1vel no momento da atribui\u00e7\u00e3o"
     },
     "status": {
       "type": "string",
@@ -82,6 +90,9 @@
         "gravacao",
         "material_fotografico",
         "edicao",
+        "trafego_pago",
+        "programacao",
+        "estrategia_marketing",
         "producao",
         "revisao",
         "aprovacao",

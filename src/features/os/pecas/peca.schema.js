@@ -47,8 +47,8 @@ export const pecaFormSchema = z.object({
     id: z.string().optional(),
     nome_peca: z.string().trim().min(1, "Informe o nome da peça."),
     tema_titulo: z.string().trim().optional().default(""),
-    ciclo_mensal_id: z.string().trim().optional().default(""),
-    cliente_id: z.string().trim().optional().default(""),
+    ciclo_mensal_id: z.string().trim().min(1, "Selecione o ciclo."),
+    cliente_id: z.string().trim().min(1, "Selecione o cliente."),
     canal: z
         .enum(["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"])
         .default("Instagram"),
@@ -58,9 +58,9 @@ export const pecaFormSchema = z.object({
     status_da_peca: z
         .enum(PECA_STATUS_VALUES)
         .default("briefing"),
-    prazo: z.string().optional().default(""),
+    prazo: z.string().trim().min(1, "Informe o prazo."),
     ordem_da_peca: z.coerce.number().min(0, "Informe uma ordem válida.").default(0),
-    responsavel: z.string().trim().optional().default(""),
+    responsavel_id: z.string().trim().min(1, "Selecione o responsável."),
     produto: z.string().trim().optional().default(""),
     link_do_arquivo: z.string().trim().optional().default(""),
     legenda_pronta: z.string().trim().optional().default(""),
@@ -79,7 +79,7 @@ export function getPecaDefaultValues(peca) {
         status_da_peca: normalizePecaStatus(peca?.status_da_peca),
         prazo: peca?.prazo ?? "",
         ordem_da_peca: Number(peca?.ordem_da_peca ?? 0),
-        responsavel: peca?.responsavel ?? "",
+        responsavel_id: peca?.responsavel_id ?? "",
         produto: peca?.produto ?? "",
         link_do_arquivo: peca?.link_do_arquivo ?? "",
         legenda_pronta: peca?.legenda_pronta ?? "",

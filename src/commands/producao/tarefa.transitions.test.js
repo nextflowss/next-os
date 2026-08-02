@@ -31,6 +31,14 @@ vi.mock("@/services/producao/production-state.service", () => ({
 
 import { concluirTarefa, iniciarTarefa, reabrirTarefa } from "./tarefa.commands";
 
+function task(overrides = {}) {
+  return {
+    id: "task", titulo: "Tarefa", ciclo_mensal_id: "cycle-1", tipo: "outro",
+    status: "pendente", prioridade: "normal", prazo: "2027-04-30",
+    responsavel_id: "access-1", concluida: false, dependencias: [], ...overrides,
+  };
+}
+
 describe("transiÃ§Ãµes canÃ´nicas da tarefa", () => {
   beforeEach(() => {
     state.records.clear();
@@ -39,18 +47,18 @@ describe("transiÃ§Ãµes canÃ´nicas da tarefa", () => {
 
   it("impede conclusÃ£o quando existe dependÃªncia pendente", async () => {
     state.records.set("blocker", { id: "blocker", ciclo_mensal_id: "cycle-1", status: "pendente" });
-    state.records.set("task", { id: "task", ciclo_mensal_id: "cycle-1", status: "pendente", dependencias: ["blocker"] });
+    state.records.set("task", task({ dependencias: ["blocker"] }));
     const result = await concluirTarefa("task");
     expect(result.success).toBe(false);
     expect(result.error.code).toBe("TASK_BLOCKED_BY_DEPENDENCY");
     expect(state.records.get("task").status).toBe("pendente");
   });
 
-  it("inicia com responsÃ¡vel/data e conclui sincronizando legado", async () => {
-    state.records.set("task", { id: "task", ciclo_mensal_id: "cycle-1", status: "pendente", concluida: false, dependencias: [] });
+  it("inicia com responsável canônico/data e conclui sincronizando legado", async () => {
+    state.records.set("task", task());
     const started = await iniciarTarefa("task");
     expect(started.success).toBe(true);
-    expect(state.records.get("task").responsavel).toBe("owner@next.test");
+    expect(state.records.get("task").responsavel_id).toBe("access-1");
     expect(state.records.get("task").data_inicio).toBeTruthy();
     const completed = await concluirTarefa("task");
     expect(completed.success).toBe(true);
@@ -58,8 +66,16 @@ describe("transiÃ§Ãµes canÃ´nicas da tarefa", () => {
     expect(state.records.get("task").data_conclusao).toBeTruthy();
   });
 
+  it("não inicia silenciosamente uma tarefa legado sem responsável", async () => {
+    state.records.set("task", task({ responsavel_id: "" }));
+    const result = await iniciarTarefa("task");
+    expect(result.success).toBe(false);
+    expect(result.error.code).toBe("TASK_REQUIRED_FIELD");
+    expect(state.records.get("task").status).toBe("pendente");
+  });
+
   it("reabre limpando conclusÃ£o e preservando a data de inÃ­cio", async () => {
-    state.records.set("task", { id: "task", ciclo_mensal_id: "cycle-1", status: "concluida", concluida: true, data_inicio: "2027-04-01T10:00:00Z", data_conclusao: "2027-04-02", dependencias: [] });
+    state.records.set("task", task({ status: "concluida", concluida: true, data_inicio: "2027-04-01T10:00:00Z", data_conclusao: "2027-04-02" }));
     const result = await reabrirTarefa("task");
     expect(result.success).toBe(true);
     expect(state.records.get("task")).toMatchObject({ status: "pendente", concluida: false, data_inicio: "2027-04-01T10:00:00Z", data_conclusao: "" });

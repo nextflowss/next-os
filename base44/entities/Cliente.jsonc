@@ -99,7 +99,15 @@
     },
     "responsavel_interno": {
       "type": "string",
-      "title": "Respons\u00e1vel Interno"
+      "title": "Respons\u00e1vel Interno (legado / exibi\u00e7\u00e3o)"
+    },
+    "responsavel_interno_id": {
+      "type": "string",
+      "title": "Respons\u00e1vel Interno ID (UsuarioAcesso)"
+    },
+    "responsavel_interno_nome_snapshot": {
+      "type": "string",
+      "title": "Nome do respons\u00e1vel interno no momento da atribui\u00e7\u00e3o"
     },
     "status": {
       "type": "string",

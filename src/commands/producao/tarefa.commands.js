@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext, getAvailableUserEmail, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { ServiceError } from "@/services/core/service-error";
 import { loadPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
@@ -86,7 +86,17 @@ async function normalizeTaskPatch(before, payload) {
   }
   if (nextStatus === "em_andamento" && before?.status !== "em_andamento") {
     patch.data_inicio = before?.data_inicio || new Date().toISOString();
-    if (!patch.responsavel && !before?.responsavel) patch.responsavel = await getAvailableUserEmail();
+  }
+  const merged = { ...before, ...patch };
+  const required = [
+    ["titulo", "título"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
+    ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
+    ["responsavel_id", "responsável"],
+  ];
+  const missing = required.find(([field]) => !String(merged[field] || "").trim());
+  if (missing) throw taskError("TASK_REQUIRED_FIELD", `Informe ${missing[1]} da tarefa.`, before?.id ? "update" : "create");
+  if (merged.template_tarefa_id && !merged.peca_conteudo_id) {
+    throw taskError("PIECE_LINK_REQUIRED", "A peça vinculada é obrigatória para uma tarefa gerada da peça.", before?.id ? "update" : "create");
   }
   await validateDependencies(before?.id || "", { ...before, ...patch }, before);
   return patch;
@@ -159,7 +169,7 @@ export function cancelarTarefa(id, auditOptions = {}) {
   return atualizarTarefaAuditoria("CancelarTarefa", id, { status: "cancelada" }, auditOptions);
 }
 
-export async function gerarTarefasDaPeca({ peca, ciclo, cliente }, auditOptions = {}) {
+export async function gerarTarefasDaPeca({ peca, ciclo, assignmentsByType = {} }, auditOptions = {}) {
   if (!peca?.id) throw new Error("Selecione uma peÃ§a vÃ¡lida.");
   const initial = await loadPieceTaskGenerationState(peca);
   const created = [];
@@ -167,6 +177,8 @@ export async function gerarTarefasDaPeca({ peca, ciclo, cliente }, auditOptions 
   for (const template of initial.missingTemplates) {
     const current = await loadPieceTaskGenerationState(peca);
     if (!current.missingTemplates.some((item) => item.id === template.id && item.tipo === template.tipo)) continue;
+    const responsibleId = String(assignmentsByType[template.tipo] || "").trim();
+    if (!responsibleId) throw new Error(`Selecione o responsável para tarefas do tipo ${template.tipo}.`);
     const templateIndex = initial.templates.findIndex((item) => item.id === template.id && item.tipo === template.tipo);
     const result = await criarTarefa({
       titulo: template.titulo,
@@ -176,7 +188,7 @@ export async function gerarTarefasDaPeca({ peca, ciclo, cliente }, auditOptions 
       ciclo_mensal_id: peca.ciclo_mensal_id || "",
       cliente_id: peca.cliente_id || ciclo?.cliente_id || "",
       produto: peca.nome_peca,
-      responsavel: peca.responsavel || cliente?.responsavel_interno || "",
+      responsavel_id: responsibleId,
       prazo: peca.prazo || ciclo?.prazo_do_mes || "",
       status: "pendente",
       prioridade: "normal",

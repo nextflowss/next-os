@@ -127,7 +127,7 @@ export function CycleHealthList({ items }) {
                   {item.cycle.nome_ciclo} · {item.cycle.mes_referencia || "Sem competência"} · {CYCLE_STATUS_LABEL[item.cycle.status_do_ciclo] || item.cycle.status_do_ciclo}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Responsável: <span className={item.cycle.responsavel_id ? "text-foreground" : "font-semibold text-orange-400"}>{item.cycle.responsavel_id || "Sem responsável"}</span>
+                  Responsável: <span className={item.responsible?.unassigned || item.responsible?.inactive ? "font-semibold text-orange-400" : "text-foreground"}>{item.responsible?.name || "Sem responsável"}{item.responsible?.inactive ? " · sem acesso ativo" : ""}</span>
                 </p>
               </div>
               <span className={`rounded-full border px-2 py-1 text-xs font-medium ${HEALTH_STYLE[item.health] || "border-border text-muted-foreground"}`}>
@@ -168,8 +168,8 @@ export function WorkloadByOwner({ items }) {
       {items.map((item) => (
         <div key={item.key} className="rounded-xl border border-border bg-secondary/40 p-3">
           <div className="flex items-center gap-2">
-            <UserRound className={`h-4 w-4 ${item.key === "__unassigned__" ? "text-orange-400" : "text-next-cyan"}`} />
-            <p className={`text-sm font-semibold ${item.key === "__unassigned__" ? "text-orange-400" : "text-foreground"}`}>{item.owner}</p>
+            <UserRound className={`h-4 w-4 ${item.key === "__unassigned__" || item.inactive ? "text-orange-400" : "text-next-cyan"}`} />
+            <p className={`text-sm font-semibold ${item.key === "__unassigned__" || item.inactive ? "text-orange-400" : "text-foreground"}`}>{item.owner}{item.inactive ? " · sem acesso ativo" : ""}</p>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-5">
             <MiniMetric label="Abertas" value={item.openTasks} />

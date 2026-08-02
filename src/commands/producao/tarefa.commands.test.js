@@ -27,7 +27,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
 import { gerarTarefasDaPeca } from "./tarefa.commands";
 import { getTaskTemplatesForPiece } from "@/services/producao/peca-task.service";
 
-const peca = { id: "peca-1", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", tipo_de_peca: "stories", nome_peca: "Story" };
+const peca = { id: "peca-1", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", tipo_de_peca: "stories", nome_peca: "Story", prazo: "2027-04-30" };
 
 describe("gerarTarefasDaPeca", () => {
   beforeEach(() => {
@@ -42,8 +42,9 @@ describe("gerarTarefasDaPeca", () => {
   });
 
   it("grava peça e identificador estável e clique repetido não duplica", async () => {
-    const first = await gerarTarefasDaPeca({ peca, ciclo: { id: "ciclo-1" }, cliente: {} });
-    const second = await gerarTarefasDaPeca({ peca, ciclo: { id: "ciclo-1" }, cliente: {} });
+    const assignmentsByType = Object.fromEntries(getTaskTemplatesForPiece(peca).map((template) => [template.tipo, `owner-${template.tipo}`]));
+    const first = await gerarTarefasDaPeca({ peca, ciclo: { id: "ciclo-1" }, assignmentsByType });
+    const second = await gerarTarefasDaPeca({ peca, ciclo: { id: "ciclo-1" }, assignmentsByType });
 
     expect(first.created).toHaveLength(getTaskTemplatesForPiece(peca).length);
     expect(second.created).toHaveLength(0);
@@ -54,7 +55,8 @@ describe("gerarTarefasDaPeca", () => {
     const [existing] = getTaskTemplatesForPiece(peca);
     mocks.tasks.push({ id: "existing", peca_conteudo_id: peca.id, template_tarefa_id: existing.id, tipo: existing.tipo, titulo: existing.titulo });
 
-    const result = await gerarTarefasDaPeca({ peca, ciclo: {}, cliente: {} });
+    const assignmentsByType = Object.fromEntries(getTaskTemplatesForPiece(peca).map((template) => [template.tipo, `owner-${template.tipo}`]));
+    const result = await gerarTarefasDaPeca({ peca, ciclo: {}, assignmentsByType });
 
     expect(result.created).toHaveLength(getTaskTemplatesForPiece(peca).length - 1);
     expect(result.state.status).toBe("complete");

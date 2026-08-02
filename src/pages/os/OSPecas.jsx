@@ -6,17 +6,24 @@ import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
-import { usePecasPageData, useRecalculatePieceStatusMutation, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
+import { usePecasPageData, useRecalculatePieceStatusMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
 import { safeErrorLog } from "@/lib/safe-error";
+import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
+function pieceResponsibleKey(piece) {
+  return piece.responsavel_id || (piece.responsavel ? `legacy:${piece.responsavel}` : "");
+}
+
 export default function OSPecas() {
   const { canPerform } = useAuth();
+  const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
@@ -45,14 +52,17 @@ export default function OSPecas() {
     return clientes.filter((c) => ids.has(c.id));
   }, [pecas, clientes, getCicloById]);
 
-  const activeResponsaveis = useMemo(() => [...new Set(pecas.map((p) => p.responsavel).filter(Boolean))].sort(), [pecas]);
+  const activeResponsaveis = useMemo(() => [...new Map(pecas.map((piece) => {
+    const identity = responsibleIdentity(piece, responsibleDirectory);
+    return [pieceResponsibleKey(piece), { value: pieceResponsibleKey(piece), label: identity.name }];
+  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [pecas, responsibleDirectory]);
 
   const filteredPecas = useMemo(() => pecas.filter((p) => {
     const ciclo = getCicloById(p.ciclo_mensal_id);
     const clienteId = p.cliente_id || ciclo?.cliente_id;
     const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
-    const matchResponsavel = responsavelFilter === "todos" || p.responsavel === responsavelFilter;
+    const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
     return matchSearch && matchCliente && matchResponsavel;
   }), [pecas, search, clienteFilter, responsavelFilter, getCicloById]);
 
@@ -123,7 +133,8 @@ export default function OSPecas() {
         </select>
         <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
           <option value="todos">Todos os responsáveis</option>
-          {activeResponsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
+          <option value="">Sem responsável</option>
+          {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
         {(search || clienteFilter !== "todos" || responsavelFilter !== "todos") && (
           <button type="button" onClick={() => { setSearch(""); setClienteFilter("todos"); setResponsavelFilter("todos"); }} className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/60 hover:text-foreground">
@@ -152,15 +163,14 @@ export default function OSPecas() {
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
                   const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
                   const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
+                  const responsible = responsibleIdentity(peca, responsibleDirectory);
                   return (
                     <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="text-sm font-semibold text-foreground">{peca.nome_peca}</p>
                           <p className="mt-1 text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
-                          {!peca.responsavel && (
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[10px] text-orange-400">⚠ Sem responsável</span>
-                          )}
+                          <div className="mt-1 text-[10px]"><ResponsibleStatus identity={responsible} compact /></div>
                           {peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) && (
                             <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400">⚠ Prazo vencido</span>
                           )}
@@ -173,7 +183,7 @@ export default function OSPecas() {
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-foreground/40">
                         <span>{peca.tipo_de_peca || "—"}</span>
                         <span>{peca.canal || "—"}</span>
-                        {peca.responsavel ? <span>{peca.responsavel}</span> : null}
+                        {!responsible.unassigned ? <span>{responsible.name}</span> : null}
                       </div>
                       <div className="mt-2 text-[11px]">
                         {peca.status_override_ativo ? (

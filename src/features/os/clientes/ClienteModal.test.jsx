@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-hook-form", () => ({
+  Controller: ({ render }) => render({ field: { value: "", onChange: () => undefined } }),
   useForm: () => ({
+    control: {},
     register: (name) => ({ name }),
     handleSubmit: (callback) => (event) => { event?.preventDefault?.(); return callback({}); },
     reset: mocks.resetForm,
@@ -19,6 +21,7 @@ vi.mock("react-hook-form", () => ({
     formState: { errors: {} },
   }),
 }));
+vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: () => <div>Responsible select</div> }));
 vi.mock("@hookform/resolvers/zod", () => ({ zodResolver: () => undefined }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => true }) }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({

@@ -20,6 +20,8 @@ const DESTRUCTIVE_STATUSES = new Set([
   "cancelado", "cancelada", "encerrado", "encerrada", "arquivado", "arquivada",
   "excluido", "excluida", "inativo", "inativa", "revogado",
 ]);
+const RESPONSIBLE_FIELDS = new Set(["responsavel_id", "responsavel_interno_id"]);
+const RESPONSIBLE_ENTITIES = new Set(["Cliente", "CicloMensal", "Tarefa", "PecaConteudo"]);
 
 function normalizeState(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -33,6 +35,12 @@ export function isDestructiveAction(action) {
     (field.startsWith("status") || field === "situacao") && DESTRUCTIVE_STATUSES.has(normalizeState(value)));
 }
 
+export function requiresResponsibleConfirmation(action) {
+  if (!RESPONSIBLE_ENTITIES.has(String(action?.entity || ""))) return false;
+  if (String(action?.operation || "").toLowerCase() === "create") return true;
+  return Object.keys(action?.data || {}).some((field) => RESPONSIBLE_FIELDS.has(field));
+}
+
 function destructiveConfirmation(action) {
   const entity = String(action?.entity || "registro");
   const id = action?.id ? ` ${action.id}` : "";
@@ -42,9 +50,23 @@ function destructiveConfirmation(action) {
   };
 }
 
+function responsibleConfirmation(action) {
+  const entity = String(action?.entity || "registro");
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || `Confirme a atribuição ou troca de responsável em ${entity}.`,
+    actionLabel: action?.actionLabel || "Confirmar responsável",
+  };
+}
+
 export async function executeAction(action, { humanConfirmed = false } = {}) {
   if (isDestructiveAction(action) && !humanConfirmed) {
     throw Object.assign(new Error("ConfirmaÃ§Ã£o humana obrigatÃ³ria para esta operaÃ§Ã£o."), {
+      code: "HUMAN_CONFIRMATION_REQUIRED",
+    });
+  }
+  if (requiresResponsibleConfirmation(action) && !humanConfirmed) {
+    throw Object.assign(new Error("Confirmação humana obrigatória para atribuir ou trocar responsável."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
     });
   }
@@ -302,6 +324,7 @@ export function parseActionBlocks(text) {
     try {
       const parsed = JSON.parse(m[1]);
       if (isDestructiveAction(parsed)) confirms.push(destructiveConfirmation(parsed));
+      else if (requiresResponsibleConfirmation(parsed)) confirms.push(responsibleConfirmation(parsed));
       else actions.push(parsed);
     } catch { /* ignore malformed */ }
   }
