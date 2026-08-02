@@ -34,14 +34,14 @@ function getErrorMessage(error) {
 async function invalidate(queryClient, keys) {
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
-export function useClientes() {
-    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true) });
+export function useClientes(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
 export function useContratos(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: async () => (await authorizedDataService.listResource("Contrato", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
-export function useCiclosMensais() {
-    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await authorizedDataService.listResource("CicloMensal", "-created_date")).filter((item) => item.arquivado !== true) });
+export function useCiclosMensais(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await authorizedDataService.listResource("CicloMensal", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
 export function usePecas() {
     return useQuery({
@@ -69,11 +69,11 @@ export function useConversasIA(tipo = "roteiro") {
             .filter((item) => item.status !== "excluida"),
     });
 }
-export function useCatalogo() {
-    return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => authorizedDataService.listResource("Catalogo", "-created_date") });
+export function useCatalogo(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.catalogo(), queryFn: () => authorizedDataService.listResource("Catalogo", "-created_date"), enabled });
 }
-export function useFinanceiro() {
-    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: async () => (await authorizedDataService.listResource("Financeiro", "-created_date")).filter((item) => item.arquivado !== true) });
+export function useFinanceiro(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.financeiro(), queryFn: async () => (await authorizedDataService.listResource("Financeiro", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
 export function useTrabalhos() {
     return useQuery({
@@ -403,11 +403,12 @@ function getCommonState(queries) {
     };
 }
 export function useContratosPageData() {
+    const { canPerform } = useAuth();
     const contratosQuery = useContratos();
-    const clientesQuery = useClientes();
-    const catalogoQuery = useCatalogo();
-    const ciclosQuery = useCiclosMensais();
-    const financeiroQuery = useFinanceiro();
+    const clientesQuery = useClientes(canPerform("read", "Cliente"));
+    const catalogoQuery = useCatalogo(canPerform("read", "Catalogo"));
+    const ciclosQuery = useCiclosMensais(canPerform("read", "CicloMensal"));
+    const financeiroQuery = useFinanceiro(canPerform("read", "Financeiro"));
     const contratos = contratosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const catalogo = catalogoQuery.data ?? [];

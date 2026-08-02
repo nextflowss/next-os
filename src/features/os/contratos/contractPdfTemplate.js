@@ -1,0 +1,184 @@
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import {
+  ACTIVE_CONTRACT_TEMPLATE_VERSION,
+  CONTRACT_TEMPLATE_REGISTRY,
+} from "../../../../base44/functions/_shared/contract-template-registry";
+
+export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
+
+function escapeHtml(value = "") {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function formatDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(value || ""))) return escapeHtml(value || "");
+  const [year, month, day] = String(value).slice(0, 10).split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function formatDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function formatCurrency(value) {
+  return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function labelPaymentMethod(value) {
+  const labels = { pix: "PIX", boleto: "boleto", cartao: "cartão", dinheiro: "dinheiro", transferencia: "transferência bancária", outro: "outro meio cadastrado" };
+  return labels[value] || value;
+}
+
+function address(party) {
+  const line = [party.endereco, party.numero, party.complemento, party.bairro].filter(Boolean).join(", ");
+  const city = [party.cidade, party.uf].filter(Boolean).join("/");
+  return [line, city, party.cep ? `CEP ${party.cep}` : ""].filter(Boolean).join(" — ");
+}
+
+function partyDescription(party, contractor = false) {
+  const displayName = party.razao_social || party.nome_legal;
+  const fantasy = party.nome_fantasia ? `, nome fantasia ${party.nome_fantasia}` : "";
+  const representative = party.representante_nome || party.representante_legal_nome;
+  return `<strong>${escapeHtml(displayName)}</strong>${escapeHtml(fantasy)}, inscrita(o) no CPF/CNPJ sob nº <strong>${escapeHtml(party.cpf_cnpj)}</strong>, com endereço em ${escapeHtml(address(party))}${representative ? `, neste ato representada(o) por <strong>${escapeHtml(representative)}</strong>` : ""}, doravante denominada(o) ${contractor ? "CONTRATADA" : "CONTRATANTE"}.`;
+}
+
+function portfolioClause(options) {
+  if (options.autorizacao_uso_portfolio === "autorizado") {
+    return "A CONTRATANTE autoriza expressamente a CONTRATADA a exibir, em portfólio institucional e apresentações comerciais, peças finais produzidas no âmbito deste contrato, respeitados confidencialidade, dados pessoais e materiais de terceiros.";
+  }
+  if (options.autorizacao_uso_portfolio === "nao_autorizado") {
+    return "A CONTRATANTE não autoriza o uso dos materiais e resultados deste contrato no portfólio da CONTRATADA, salvo autorização posterior, específica e registrada por escrito.";
+  }
+  return options.texto_personalizado_uso_portfolio;
+}
+
+function intellectualPropertyClause(options) {
+  const common = "Materiais, marcas, dados e conteúdos fornecidos pela CONTRATANTE permanecem sob sua responsabilidade e titularidade. Ferramentas, métodos, bibliotecas, templates, componentes e código preexistentes da CONTRATADA não se transferem por este contrato. Licenças de terceiros permanecem sujeitas aos respectivos termos, e arquivos-fonte/editáveis somente integram a entrega quando estiverem expressamente incluídos no escopo.";
+  if (options.regra_propriedade_intelectual === "cessao_apos_pagamento") {
+    return `${common} Após a quitação integral, os direitos patrimoniais sobre os materiais criados especificamente e identificados como entregáveis finais são cedidos à CONTRATANTE, nos limites do escopo e sem abranger os elementos preexistentes ou de terceiros.`;
+  }
+  if (options.regra_propriedade_intelectual === "licenca_uso") {
+    return `${common} Após a quitação, a CONTRATADA concede à CONTRATANTE licença de uso dos entregáveis finais para as finalidades previstas no escopo, sem cessão automática de elementos preexistentes, fontes ou licenças de terceiros.`;
+  }
+  return `${common} ${options.texto_personalizado_propriedade_intelectual}`;
+}
+
+function renewalText(term) {
+  if (term.regra_renovacao === "automatica") return "Ao fim do prazo, haverá renovação automática conforme a regra expressamente cadastrada, admitida manifestação contrária por escrito nos termos acordados entre as partes.";
+  if (term.regra_renovacao === "mediante_novo_acordo") return "A continuidade após a vigência dependerá de novo acordo expresso entre as partes.";
+  return "Não há renovação automática; eventual continuidade dependerá de novo instrumento ou aditivo expresso.";
+}
+
+function renderScopeRows(scope) {
+  const deliverables = Array.isArray(scope.deliverables) ? scope.deliverables : [];
+  if (!deliverables.length) {
+    return `<tr><td>${escapeHtml(scope.servico_principal)}</td><td>${escapeHtml(scope.entrega_padrao || scope.objeto || scope.escopo_personalizado)}</td><td>Conforme escopo cadastrado</td></tr>`;
+  }
+  return deliverables.map((item) => {
+    const quantity = item.quantity ? `${item.quantity} ${item.unit || ""}`.trim() : "Conforme descrição cadastrada";
+    return `<tr><td>${escapeHtml(scope.servico_principal)}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(quantity)}</td></tr>`;
+  }).join("");
+}
+
+function section(number, title, content, attributes = "") {
+  return `<section class="clause" data-pdf-block ${attributes}><h2 data-pdf-block data-pdf-keep-with-next>${number}. ${escapeHtml(title)}</h2>${content}</section>`;
+}
+
+const CSS = `
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #1d1a22; font-family: Arial, Helvetica, sans-serif; font-size: 12.2px; line-height: 1.58; }
+  .brand-line { height: 6px; background: linear-gradient(90deg,#ff00c8,#7a2cff 52%,#00e5e5); }
+  .header { padding: 24px 42px 20px; border-bottom: 1px solid #e7e2ea; background: linear-gradient(135deg,#fff,#fbf7ff); }
+  .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .brand { font-size: 26px; font-weight: 900; letter-spacing: -1px; }
+  .brand span { color: #ff00c8; }
+  .meta { text-align: right; color: #6a6470; font-size: 10px; }
+  .header h1 { margin: 22px 0 6px; font-size: 25px; line-height: 1.15; letter-spacing: -.5px; }
+  .header .number { color: #7a2cff; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+  .content { padding: 22px 42px 38px; }
+  .intro { margin-bottom: 18px; padding: 14px 16px; border: 1px solid #e7e2ea; border-radius: 12px; background: #fcfaff; }
+  .clause { margin: 0 0 15px; }
+  h2 { margin: 0 0 7px; padding-left: 10px; border-left: 3px solid #ff00c8; color: #211b28; font-size: 13.5px; line-height: 1.3; text-transform: uppercase; }
+  p { margin: 5px 0; text-align: justify; }
+  ul { margin: 7px 0 8px 18px; padding: 0; }
+  li { margin: 3px 0; }
+  table { width: 100%; margin: 10px 0 8px; border-collapse: separate; border-spacing: 0; table-layout: fixed; border: 1px solid #e3dce8; border-radius: 10px; overflow: hidden; }
+  thead { background: #f2e8ff; }
+  th { padding: 8px; color: #30223b; font-size: 9.5px; text-align: left; text-transform: uppercase; letter-spacing: .45px; }
+  td { padding: 8px; border-top: 1px solid #eee8f2; vertical-align: top; overflow-wrap: anywhere; }
+  .note { margin-top: 8px; padding: 9px 11px; border-radius: 8px; background: #f6f4f8; color: #4f4955; font-size: 10.5px; }
+  .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 38px; padding-top: 10px; }
+  .signature { padding-top: 42px; border-top: 1px solid #242027; text-align: center; font-size: 10.5px; }
+  .signature strong { display: block; font-size: 11px; }
+  .signature span { display: block; }
+  .template-meta { margin-top: 28px; color: #77717d; font-size: 8.5px; text-align: center; }
+`;
+
+function renderNextContractV1(snapshot) {
+  const contractor = snapshot.contratada_snapshot || {};
+  const client = snapshot.contratante_snapshot || {};
+  const scope = snapshot.scope_snapshot || {};
+  const financial = snapshot.financial_snapshot || {};
+  const term = snapshot.term_snapshot || {};
+  const options = snapshot.clauses_options_snapshot || {};
+  const title = snapshot.nome_contrato || "Contrato de Prestação de Serviços";
+  const endText = term.data_fim ? ` até ${formatDate(term.data_fim)}` : "";
+  const durationText = term.duracao_minima_meses ? `, com duração mínima cadastrada de ${term.duracao_minima_meses} mês(es)` : "";
+  const revisions = options.revisoes
+    ? `As revisões observarão a regra cadastrada no escopo comercial: ${escapeHtml(options.revisoes)}.`
+    : "As revisões seguirão exclusivamente o escopo comercial contratado, sem quantidade presumida por este instrumento.";
+  const registeredWordmark = CONTRACT_TEMPLATE_REGISTRY.next_contract_v1.wordmark;
+  const wordmark = contractor.logo_asset_snapshot?.strategy === "wordmark_v1"
+    ? contractor.logo_asset_snapshot.label || registeredWordmark
+    : registeredWordmark;
+  const wordmarkStem = String(wordmark).endsWith(".") ? String(wordmark).slice(0, -1) : String(wordmark);
+  const logo = `<div class="brand">${escapeHtml(wordmarkStem)}<span>.</span></div>`;
+
+  const clauses = [
+    section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
+    section(2, "Objeto do contrato", `<p>A CONTRATADA prestará os serviços descritos neste instrumento e no escopo abaixo, limitados aos dados e entregáveis expressamente cadastrados para o contrato <strong>${escapeHtml(snapshot.numero_contrato)}</strong>.</p><p>${escapeHtml(scope.objeto || scope.entrega_padrao || scope.escopo_personalizado)}</p>`),
+    section(3, "Escopo e entregáveis", `<table data-pdf-block data-pdf-split><thead><tr><th>Serviço</th><th>Entregável</th><th>Quantidade/regra</th></tr></thead><tbody>${renderScopeRows(scope)}</tbody></table>${scope.escopo_personalizado ? `<div class="note"><strong>Escopo customizado cadastrado:</strong> ${escapeHtml(scope.escopo_personalizado)}</div>` : ""}${Array.isArray(scope.nao_inclui) && scope.nao_inclui.length ? `<p><strong>Não incluído:</strong></p><ul data-pdf-block data-pdf-split>${scope.nao_inclui.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}`),
+    section(4, "Prazo e vigência", `<p>A execução terá início em <strong>${formatDate(term.data_inicio)}</strong>${endText}${durationText}. ${escapeHtml(renewalText(term))}</p>`),
+    section(5, "Valor e condições de pagamento", `<p>O valor ${financial.tipo_valor === "mensal" ? "mensal" : "total"} contratado é de <strong>${formatCurrency(financial.valor)}</strong>, mediante ${escapeHtml(labelPaymentMethod(financial.forma_pagamento))}. ${escapeHtml(financial.condicoes_pagamento)}</p>${financial.numero_parcelas ? `<p>Número de parcelas cadastrado: <strong>${financial.numero_parcelas}</strong>.</p>` : ""}${financial.dia_vencimento ? `<p>Dia de vencimento cadastrado: <strong>${financial.dia_vencimento}</strong>.</p>` : ""}${Number(financial.verba_anuncio) > 0 ? `<p>Verba de anúncio cadastrada separadamente: <strong>${formatCurrency(financial.verba_anuncio)}</strong>.</p>` : ""}<p>Multas, juros ou penalidades somente serão aplicáveis quando previstos em regra ou instrumento específico aceito pelas partes; este template não cria percentual arbitrário.</p>`),
+    section(6, "Obrigações da contratada", `<p>Executar os serviços com diligência profissional, conforme o escopo e os prazos cadastrados; comunicar impedimentos relevantes; limitar acessos aos dados e materiais necessários; e disponibilizar os entregáveis nos formatos previstos no escopo.</p>${options.inclui_trafego_pago ? "<p>Quando houver gestão de tráfego pago, a CONTRATADA atuará sobre as contas, acessos e orçamento disponibilizados pela CONTRATANTE, observando o escopo registrado e sem garantir resultado financeiro específico.</p>" : ""}${options.inclui_audiovisual ? "<p>Quando houver produção audiovisual, a execução dependerá de agenda, local, pessoas, autorizações e materiais disponibilizados conforme o escopo cadastrado.</p>" : ""}`),
+    section(7, "Obrigações do contratante", "<p>Fornecer informações, acessos, materiais e aprovações necessários; assegurar que possui direitos sobre o conteúdo entregue à CONTRATADA; responder nos prazos operacionais acordados; e pagar os valores nas condições cadastradas.</p>"),
+    section(8, "Fluxo de aprovação, revisões e prazos", `<p>${revisions}</p>${options.sla_aprovacao ? `<p>Regra de aprovação cadastrada: ${escapeHtml(options.sla_aprovacao)}.</p>` : ""}<p>Atrasos de aprovação, material ou acesso imputáveis à CONTRATANTE podem deslocar os prazos dependentes, mediante comunicação e replanejamento.</p>`),
+    section(9, "Propriedade intelectual", `<p>${escapeHtml(intellectualPropertyClause(options))}</p>`),
+    section(10, "Autorização de uso de imagem e portfólio", `<p>${escapeHtml(portfolioClause(options))}</p>`),
+    section(11, "Confidencialidade", "<p>As partes tratarão como confidenciais as informações não públicas recebidas em razão deste contrato e limitarão seu uso à execução do objeto, ressalvadas divulgações exigidas por lei, ordem competente ou autorização expressa.</p>"),
+    section(12, "Proteção de dados pessoais — LGPD", "<p>As partes tratarão dados pessoais apenas para finalidades relacionadas à execução dos serviços, em extensão necessária e com acesso limitado. Cada parte responderá pelos papéis e decisões que efetivamente assumir em cada operação, sem presunção genérica de que a CONTRATADA seja sempre controladora ou sempre operadora. Compartilhamentos serão limitados ao necessário para execução, cumprimento legal ou exercício regular de direitos. Encerrada a finalidade, os dados serão eliminados, anonimizados ou conservados quando houver fundamento legal, observadas medidas técnicas e administrativas compatíveis com o contexto.</p>"),
+    section(13, "Rescisão e cancelamento", "<p>A rescisão deverá ser comunicada por escrito e observar as obrigações já executadas, os valores vencidos, os custos assumidos e eventual regra específica cadastrada ou acordada em aditivo. O cancelamento não elimina obrigações anteriores nem autoriza retenção indevida de dados ou materiais.</p>"),
+    section(14, "Inadimplemento e atrasos", "<p>O descumprimento deverá ser comunicado à parte responsável para regularização. Atrasos de pagamento podem suspender entregas futuras após aviso, respeitados os serviços já executados e sem criação, por este template, de multa ou juros não cadastrados.</p>"),
+    section(15, "Disposições gerais", "<p>Alterações de escopo, preço, prazo ou condição essencial exigem registro expresso entre as partes. A tolerância pontual não implica renúncia de direito. A invalidade de uma disposição não prejudica as demais, quando preservável o objeto do contrato.</p>"),
+    section(16, "Foro", `<p>Fica eleito o foro de <strong>${escapeHtml(options.foro)}</strong>, ressalvadas competências legais inderrogáveis, para dirimir controvérsias não resolvidas de forma consensual.</p>`),
+    section(17, "Assinaturas", `<p>As partes declaram que leram e compreenderam este instrumento e poderão assiná-lo manualmente ou por solução eletrônica posteriormente adotada.</p><div class="signatures" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous><div class="signature"><strong>${escapeHtml(contractor.razao_social)}</strong>${contractor.representante_nome ? `<span>${escapeHtml(contractor.representante_nome)}</span>` : ""}<span>CONTRATADA</span></div><div class="signature"><strong>${escapeHtml(client.nome_legal)}</strong>${client.representante_legal_nome ? `<span>${escapeHtml(client.representante_legal_nome)}</span>` : ""}<span>CONTRATANTE</span></div></div>`, "data-pdf-prefer-page"),
+  ].join("");
+
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}. Template operacional ${escapeHtml(snapshot.template_version)}.</div></main></body></html>`;
+}
+
+export const CONTRACT_RENDERERS = Object.freeze({
+  next_contract_v1: renderNextContractV1,
+});
+
+export function contractDocumentToHtml(snapshot) {
+  const renderer = snapshot && CONTRACT_RENDERERS[snapshot.template_version];
+  if (!renderer) throw new Error("Versão do template de contrato não suportada.");
+  return renderer(snapshot);
+}
+
+export function previewContractDocument(snapshot, callbacks = {}) {
+  return previewPdfHtml({
+    title: `Contrato-${snapshot.numero_contrato}-${snapshot.document_version}`,
+    html: contractDocumentToHtml(snapshot),
+    onDownload: callbacks.onDownload,
+    onPrint: callbacks.onPrint,
+  });
+}

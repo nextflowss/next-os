@@ -1,102 +1,8 @@
 // @ts-nocheck
 import { useState, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
-import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
-import { authorizedDataService } from "@/services/access/access.service";
 import { X, CheckCircle2, AlertTriangle, DollarSign } from "lucide-react";
-import { formatCurrencyBRL } from "@/lib/nextos";
-import { unwrapCommandResult } from "@/services/core/command-result";
-
-function addDays(dateIso, days) {
-  if (!dateIso) return "";
-  const d = new Date(`${dateIso}T12:00:00`);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function addMonths(dateIso, months) {
-  if (!dateIso) return "";
-  const d = new Date(`${dateIso}T12:00:00`);
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
-}
-
-function buildCobrancas(contrato, produto, cliente) {
-  const regra = produto?.regra_financeira || "a_vista";
-  const valorBase = Number(contrato.valor_mensal || produto?.preco || 0);
-  const verba = Number(contrato.verba_anuncio || 0);
-  const dataInicio = contrato.data_inicio || new Date().toISOString().slice(0, 10);
-  const dataFim = contrato.data_fim || addDays(dataInicio, 30);
-  const duracao = Number(contrato.duracao_minima_meses || produto?.minimo_meses || 1);
-  const nomeCliente = cliente?.nome || contrato.nome_contrato;
-  const plano = produto?.nome_produto || contrato.nome_contrato;
-
-  const base = {
-    contrato_id: contrato.id,
-    cliente_id: contrato.cliente_id,
-    plano,
-    status_pagamento: "pendente",
-    saude_financeira: "em_dia",
-    renovacao: Boolean(contrato.renovacao),
-    verba_anuncio: 0,
-  };
-
-  if (regra === "a_vista") {
-    return [{
-      ...base,
-      registro_financeiro: `Pagamento à vista — ${plano} — ${nomeCliente}`,
-      valor_mensal: valorBase,
-      verba_anuncio: verba,
-      total_previsto: valorBase + verba,
-      data_vencimento: dataInicio,
-      _tipo: "entrada",
-      _descricao: "Pagamento integral",
-    }];
-  }
-
-  if (regra === "50_50") {
-    const metade1 = Math.round(valorBase * 50) / 100;
-    const metade2 = valorBase - metade1;
-    return [
-      {
-        ...base,
-        registro_financeiro: `Entrada 50% — ${plano} — ${nomeCliente}`,
-        valor_mensal: metade1,
-        verba_anuncio: verba,
-        total_previsto: metade1 + verba,
-        data_vencimento: dataInicio,
-        _tipo: "entrada",
-        _descricao: "50% na contratação",
-      },
-      {
-        ...base,
-        registro_financeiro: `Saldo 50% — ${plano} — ${nomeCliente}`,
-        valor_mensal: metade2,
-        total_previsto: metade2,
-        data_vencimento: contrato.data_fim || addDays(dataInicio, 15),
-        _tipo: "saldo",
-        _descricao: `50% em ${contrato.data_fim ? "na data final" : "15 dias"}`,
-      },
-    ];
-  }
-
-  // assinatura_mensal — uma cobrança por mês
-  const parcelas = [];
-  for (let m = 0; m < duracao; m++) {
-    const venc = addMonths(dataInicio, m);
-    parcelas.push({
-      ...base,
-      registro_financeiro: `Mensalidade ${String(m + 1).padStart(2, "0")}/${duracao} — ${plano} — ${nomeCliente}`,
-      valor_mensal: valorBase,
-      verba_anuncio: m === 0 ? verba : 0,
-      total_previsto: valorBase + (m === 0 ? verba : 0),
-      data_vencimento: venc,
-      _tipo: "mensalidade",
-      _descricao: `Mês ${m + 1} de ${duracao}`,
-    });
-  }
-  return parcelas;
-}
+import { createFinancialScheduleForContract, formatCurrencyBRL } from "@/lib/nextos";
+import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 const TIPO_BADGE = {
   entrada: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -110,26 +16,17 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
   const [created, setCreated] = useState(0);
   const [skipped, setSkipped] = useState(0);
 
-  const cobrancas = useMemo(() => buildCobrancas(contrato, produto, cliente), [contrato, produto, cliente]);
+  const schedule = useMemo(() => buildContractFinancialSchedule({ contract: contrato, client: cliente }), [contrato, cliente]);
+  const cobrancas = schedule.installments;
   const totalPrevisto = cobrancas.reduce((sum, c) => sum + (c.total_previsto || 0), 0);
-  const regra = produto?.regra_financeira || "a_vista";
 
   const handleConfirm = async () => {
     setStep("saving");
     try {
-      const existing = (await authorizedDataService.listResource("Financeiro", "-created_date")).filter((item) => item.contrato_id === contrato.id);
-      const existingDescs = new Set(existing.map((r) => r.registro_financeiro));
-
-      const toCreate = cobrancas.filter((c) => !existingDescs.has(c.registro_financeiro));
-      const skippedCount = cobrancas.length - toCreate.length;
-
-      for (const cobranca of toCreate) {
-        const { _tipo, _descricao, ...payload } = cobranca;
-        unwrapCommandResult(await criarRegistroFinanceiro({ ...payload, observacoes: _descricao }));
-      }
-
-      setCreated(toCreate.length);
-      setSkipped(skippedCount);
+      const result = await createFinancialScheduleForContract({ contract: contrato, client: cliente, product: produto });
+      if (!result.automatic) throw new Error(result.reason);
+      setCreated(result.created);
+      setSkipped(result.updated);
       setStep("success");
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -184,16 +81,14 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
               <p className="text-xs text-muted-foreground">Cliente: {cliente?.nome || "—"}</p>
               <p className="text-xs text-muted-foreground">Plano: {produto?.nome_produto || "Sem plano"}</p>
               <p className="text-xs text-muted-foreground capitalize">
-                Regra: {regra === "assinatura_mensal" ? "Assinatura mensal" : regra === "50_50" ? "50% + 50%" : "À vista"}
-                {regra === "assinatura_mensal" && ` • ${Number(contrato.duracao_minima_meses || produto?.minimo_meses || 1)} meses`}
+                Fonte: condição financeira registrada no contrato
               </p>
             </div>
 
-            {/* Warning: no product */}
-            {!produto && (
+            {!schedule.automatic && (
               <div className="mb-4 flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-3 text-yellow-400">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                <p className="text-xs">Contrato sem produto vinculado. A regra financeira será "à vista".</p>
+                <p className="text-xs">{schedule.reason}</p>
               </div>
             )}
 
@@ -207,8 +102,8 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
                       <DollarSign className="h-4 w-4 shrink-0 text-green-400" />
                       <p className="text-sm font-medium text-foreground truncate">{c.registro_financeiro}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs capitalize ${TIPO_BADGE[c._tipo] || "border-border text-muted-foreground"}`}>
-                      {c._tipo}
+                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs capitalize ${TIPO_BADGE[contrato.tipo_valor === "mensal" ? "mensalidade" : "parcela"] || "border-border text-muted-foreground"}`}>
+                      {contrato.tipo_valor === "mensal" ? "mensalidade" : "parcela"}
                     </span>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">

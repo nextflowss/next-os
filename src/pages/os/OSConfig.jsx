@@ -6,9 +6,10 @@ import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
+import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
-  const { canAccessModule } = useAuth();
+  const { canAccessModule, isAdmin } = useAuth();
   const [diagnostics, setDiagnostics] = useState(null);
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -87,6 +88,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           <p>• Registros financeiros sem ciclo perdem contexto de renovação.</p>
         </div>
       </div>
+
+      {isAdmin ? <CompanyLegalSettingsPanel /> : null}
 
       {/* Status sanitizado da configuração OpenAI no backend. */}
       <div className="bg-card border border-border rounded-2xl p-6 mt-6">

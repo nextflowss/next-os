@@ -28,10 +28,12 @@ describe("fronteira do Secret OpenAI", () => {
   const backendFiles = projectFiles(join(projectRoot, "base44"), { includeTests: false, extensions: sourceExtensions });
   const integrationFiles = projectFiles(join(projectRoot, "mcp"), { includeTests: false, extensions: sourceExtensions });
 
-  it("mantém a entidade legada sem campos e inacessível", () => {
+  it("mantém AppConfig sem Secret OpenAI e inacessível por RLS", () => {
     const schema = JSON.parse(readFileSync(join(projectRoot, "base44/entities/AppConfig.jsonc"), "utf8"));
 
-    expect(schema.properties).toEqual({});
+    expect(schema.properties).not.toHaveProperty("openai_key");
+    expect(schema.properties).toHaveProperty("config_key");
+    expect(schema.properties).toHaveProperty("razao_social");
     expect(schema.rls).toEqual({ create: false, read: false, update: false, delete: false });
   });
 

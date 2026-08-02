@@ -128,7 +128,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                 </select>
               </FormField>
 
-              <FormField label={tipoPessoa === "pj" ? "Nome do responsável" : "Nome"} required error={errors.nome?.message} className="md:col-span-2">
+              <FormField label={tipoPessoa === "pj" ? "Nome de contato" : "Nome completo"} required error={errors.nome?.message} className="md:col-span-2">
                 <input {...register("nome")} className={formControlClassName}/>
               </FormField>
             </div>
@@ -143,7 +143,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                   </select>
                 </FormField>
               </div>) : (<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <FormField label="Razão social" error={errors.razao_social?.message}>
+                <FormField label="Razão social" required error={errors.razao_social?.message}>
                   <input {...register("razao_social")} className={formControlClassName}/>
                 </FormField>
                 <FormField label="Nome fantasia" required error={errors.nome_fantasia?.message}>
@@ -151,6 +151,9 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                 </FormField>
                 <FormField label="CNPJ" required error={errors.cnpj?.message}>
                   <input {...register("cnpj")} className={formControlClassName}/>
+                </FormField>
+                <FormField label="Representante legal (quando aplicável)" error={errors.representante_legal_nome?.message}>
+                  <input {...register("representante_legal_nome")} className={formControlClassName}/>
                 </FormField>
                 <FormField label="Status" error={errors.status?.message}>
                   <select {...register("status")} className={formControlClassName}>

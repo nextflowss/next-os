@@ -19,8 +19,8 @@ type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
 
 const WRITE_FIELDS: Record<string, string[]> = {
-  Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "responsavel_interno_id", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
-  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "verba_anuncio", "renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado"],
+  Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "representante_legal_nome", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "responsavel_interno_id", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
+  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual"],
   Catalogo: ["nome_produto", "slug", "linha", "tipo_contrato", "preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "link_aprovacao"],
@@ -136,6 +136,32 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
     throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
+  }
+}
+
+async function requireContractClientUnchanged(
+  entities: any,
+  current: Record<string, any>,
+  data: Record<string, unknown>,
+) {
+  if (!("cliente_id" in data)) return;
+  const currentClientId = String(current?.cliente_id || "").trim();
+  const nextClientId = String(data.cliente_id || "").trim();
+  if (!nextClientId || nextClientId === currentClientId) return;
+  const documents = await entities.ContratoDocumento.filter(
+    { contrato_id: String(current.id || "") },
+    "-generated_at",
+    100,
+  );
+  const hasIssuedDocument = (Array.isArray(documents) ? documents : []).some((document: any) => (
+    ["emitido", "substituido"].includes(String(document?.status_documento || ""))
+  ));
+  if (hasIssuedDocument) {
+    throw new SafeDataError(
+      409,
+      "Este contrato já possui documento emitido. Para alterar o cliente, crie um novo contrato.",
+      "CONTRACT_CLIENT_IMMUTABLE",
+    );
   }
 }
 
@@ -406,6 +432,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
+        if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
       }

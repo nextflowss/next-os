@@ -28,7 +28,14 @@
         "responsible_inactive_detected",
         "permission_denied",
         "user_invited",
-        "native_user_removed"
+        "native_user_removed",
+        "contract_preview_generated",
+        "contract_issued",
+        "contract_version_created",
+        "contract_pdf_downloaded",
+        "contract_pdf_saved_to_drive",
+        "contract_generation_blocked",
+        "contract_company_settings_updated"
       ]
     },
     "dados_anteriores": {

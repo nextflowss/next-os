@@ -23,6 +23,10 @@
       "type": "string",
       "title": "Nome Fantasia"
     },
+    "representante_legal_nome": {
+      "type": "string",
+      "title": "Representante Legal"
+    },
     "cpf": {
       "type": "string",
       "title": "CPF"

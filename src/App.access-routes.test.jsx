@@ -84,8 +84,14 @@ describe("protecoes de URL direta por papel", () => {
     const modules = ["clientes", "propostas_ia", "central_ia_comercial"];
     for (const path of [
       "/os/hoje", "/os/ciclos", "/os/tarefas", "/os/pecas", "/os/roteiros", "/os/financeiro",
-      "/os/config", "/os/config/usuarios",
+      "/os/contratos", "/os/config", "/os/config/usuarios",
     ]) await expectDenied(path, modules);
+  });
+
+  it("LEITURA com módulo contratos consegue abrir o histórico pela URL direta", async () => {
+    renderDirectUrl("/os/contratos", ["contratos"]);
+    expect(await screen.findByText("CONTRATOS")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /acesso negado/i })).toBeNull();
   });
 
   it("somente ADMIN consegue abrir diretamente Usuarios e Acessos", async () => {

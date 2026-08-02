@@ -30,7 +30,8 @@ export function withAccessEntities(
   };
   const resources = [
     "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa",
-    "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA", "User",
+    "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
+    "AppConfig", "ContratoDocumento", "User",
   ];
   const defaults = Object.fromEntries(resources.map((name) => [name, emptyEntity]));
   return {

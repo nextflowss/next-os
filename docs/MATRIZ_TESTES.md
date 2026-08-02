@@ -20,7 +20,10 @@ Use `powershell -ExecutionPolicy Bypass -File .codex/validate.ps1`. O resultado 
 
 ## Última execução desta consolidação
 
-- Typecheck principal, lint principal, typecheck/lint/testes do MCP e typecheck/lint/testes do agente: aprovados.
-- `git diff --check`: aprovado, com aviso não bloqueante de normalização LF/CRLF no `AGENTS.md`.
+- Typecheck e lint principais: aprovados.
+- Testes frontend: 218 aprovados; Functions: 136 aprovados.
+- Build principal: aprovado fora do sandbox; a primeira execução confinada falhou antes da compilação com `spawn EPERM` do esbuild.
+- Typecheck/lint/testes do MCP e do agente: aprovados (9 testes MCP e 14 sugestões determinísticas do agente).
+- `git diff --check`: aprovado; avisos de normalização LF/CRLF são não bloqueantes.
 - Busca de segredos: nenhum padrão encontrado.
-- Build principal: inconclusivo no sandbox; o Vite/esbuild falhou com `spawn EPERM` antes de compilar.
+- QA visual temporário: cinco PDFs sintéticos de 3, 3, 6, 4 e 4 páginas renderizados com Poppler e inspecionados; nenhum artefato temporário foi mantido.

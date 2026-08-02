@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Save, X } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Printer, Save, X } from "lucide-react";
 
 function DriveSaveControls({ blob, driveSave }) {
   const [selectorOpen, setSelectorOpen] = useState(false);
@@ -183,7 +183,7 @@ function DriveSaveControls({ blob, driveSave }) {
   );
 }
 
-export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onDownload, onClose }) {
+export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onDownload, onPrint, onClose }) {
   const preparing = status === "preparing";
 
   return (
@@ -235,6 +235,9 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
             <DriveSaveControls blob={pdfBlob} driveSave={driveSave} />
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground">Fechar</button>
+              <button type="button" onClick={onPrint} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary/80">
+                <Printer className="h-4 w-4" /> Imprimir PDF
+              </button>
               <button type="button" onClick={onDownload} className="flex items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
                 <Download className="h-4 w-4" /> Baixar PDF
               </button>
