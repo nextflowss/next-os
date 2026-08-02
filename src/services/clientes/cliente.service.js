@@ -1,5 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import { authorizedDataService } from "@/services/access/access.service";
 
 async function executeClienteWrite(operation, write) {
   try {
@@ -13,16 +13,16 @@ async function executeClienteWrite(operation, write) {
 }
 
 export const clienteService = {
-  getById(id) { return executeClienteWrite("get", () => base44.entities.Cliente.get(id)); },
+  getById(id) { return executeClienteWrite("get", () => authorizedDataService.getRecord("Cliente", id)); },
   create(payload) {
-    return executeClienteWrite("create", () => base44.entities.Cliente.create(payload));
+    return executeClienteWrite("create", () => authorizedDataService.command("Cliente", "create", { data: payload }));
   },
 
   update(id, payload) {
-    return executeClienteWrite("update", () => base44.entities.Cliente.update(id, payload));
+    return executeClienteWrite("update", () => authorizedDataService.command("Cliente", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
   },
 
   hardDelete(id) {
-    return executeClienteWrite("delete", () => base44.entities.Cliente.delete(id));
+    return executeClienteWrite("delete", () => authorizedDataService.command("Cliente", "delete", { id }));
   },
 };

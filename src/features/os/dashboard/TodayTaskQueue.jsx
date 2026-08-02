@@ -136,8 +136,8 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                     ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 lg:max-w-[260px] lg:justify-end">
-                    {task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
-                    {!item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
+                    {onStart && task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
+                    {onComplete && !item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
                     <RouteButton to="/os/tarefas" label="Abrir tarefa" />
                     {piece ? <RouteButton to="/os/pecas" label="Abrir peça" compact /> : null}
                     {cycle ? <RouteButton to="/os/ciclos" label="Abrir ciclo" compact /> : null}

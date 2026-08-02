@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
+import { authorizedDataService } from "@/services/access/access.service";
 import { X, CheckCircle2, AlertTriangle, DollarSign } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -116,7 +117,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
   const handleConfirm = async () => {
     setStep("saving");
     try {
-      const existing = await base44.entities.Financeiro.filter({ contrato_id: contrato.id });
+      const existing = (await authorizedDataService.listResource("Financeiro", "-created_date")).filter((item) => item.contrato_id === contrato.id);
       const existingDescs = new Set(existing.map((r) => r.registro_financeiro));
 
       const toCreate = cobrancas.filter((c) => !existingDescs.has(c.registro_financeiro));

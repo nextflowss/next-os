@@ -1,4 +1,5 @@
 import { handleRequest, type SyncProductionStateDependencies } from "../../base44/functions/syncProductionState/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -51,9 +52,11 @@ function setup(options: { user?: any; seed?: Record<string, any[]>; failures?: F
       },
     }];
   }));
+  const user = options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user;
+  const accessRole = String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao";
   const client = {
-    auth: { me: async () => options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user },
-    asServiceRole: { entities },
+    auth: { me: async () => user },
+    asServiceRole: { entities: withAccessEntities(entities, user, accessRole) },
     cleanup: () => undefined,
   };
   let uuid = 1;

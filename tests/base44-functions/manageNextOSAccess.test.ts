@@ -1,0 +1,109 @@
+import { handleRequest } from "../../base44/functions/manageNextOSAccess/entry.ts";
+import { ROLE_MAX_MODULES } from "../../base44/functions/_shared/nextos-access.ts";
+
+function assert(condition: unknown, message = "Assertion failed"): asserts condition { if (!condition) throw new Error(message); }
+function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`); }
+
+function profile(id: string, email: string, overrides: Record<string, unknown> = {}) {
+  return { id, user_id: id.replace("access", "user"), email_normalizado: email, nome: email, status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], categorias_responsabilidade: [], arquivado: false, ...overrides };
+}
+
+function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; filterError?: boolean } = {}) {
+  const currentUser = { id: "user-1", email: "admin@next.test", role: options.nativeRole || "admin", full_name: "Admin" };
+  const profiles = (options.profiles || [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] })]).map((item) => ({ ...item }));
+  const users = (options.users || [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "user-2", email: "target@next.test", role: "user" }]).map((item) => ({ ...item }));
+  const events: any[] = [];
+  const invitations: any[] = [];
+  const deletedUsers: string[] = [];
+  const usuarioEntity = {
+    list: async () => profiles,
+    filter: async (query: Record<string, unknown>) => {
+      if (options.filterError) throw new Error("private-database-detail");
+      return profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
+    },
+    get: async (id: string) => profiles.find((row) => row.id === id) || null,
+    create: async (data: Record<string, unknown>) => { const row = { id: `access-${profiles.length + 1}`, ...data }; profiles.push(row); return row; },
+    update: async (id: string, patch: Record<string, unknown>) => { const row = profiles.find((item) => item.id === id); Object.assign(row, patch); return row; },
+  };
+  const entities = {
+    UsuarioAcesso: usuarioEntity,
+    User: {
+      list: async () => users,
+      delete: async (id: string) => { deletedUsers.push(id); const index = users.findIndex((item) => item.id === id); if (index >= 0) users.splice(index, 1); return { id }; },
+    },
+    EventoSistema: { create: async (data: any) => { events.push(data); return data; } },
+  };
+  return {
+    profiles, users, events, invitations, deletedUsers,
+    deps: { createClient: () => ({ auth: { me: async () => currentUser, inviteUser: async (email: string, role: string) => { invitations.push({ email, role }); } }, asServiceRole: { entities }, cleanup: () => undefined }), now: () => new Date("2027-01-01T00:00:00Z") },
+  };
+}
+
+function request(operation: string, body: Record<string, unknown> = {}) {
+  return new Request("http://nextos.test/manageNextOSAccess", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation, ...body }) });
+}
+async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
+
+Deno.test("convite nativo exige admin Base44 e e idempotente", async () => {
+  const forbidden = setup({ nativeRole: "user" });
+  const denied = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), forbidden.deps));
+  assertEquals(denied.status, 403);
+
+  const state = setup({ users: [{ id: "user-1", email: "admin@next.test", role: "admin" }] });
+  const first = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), state.deps));
+  const second = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), state.deps));
+  assertEquals(first.status, 200);
+  assertEquals(second.body.alreadyCompleted, true);
+  assertEquals(state.invitations.length, 1);
+  assertEquals(state.events.filter((event) => event.acao === "user_invited").length, 1);
+});
+
+Deno.test("auto suspensao, auto revogacao e rebaixamento proprio sao bloqueados", async () => {
+  for (const [operation, body] of [
+    ["suspend", { id: "access-1" }], ["revoke", { id: "access-1" }],
+    ["update_access_profile", { id: "access-1", papel: "producao", nome: "Admin", modulos_habilitados: ROLE_MAX_MODULES.producao, categorias_responsabilidade: [] }],
+  ] as const) {
+    const state = setup();
+    const response = await result(await handleRequest(request(operation, body), state.deps));
+    assertEquals(response.status, 409);
+    assertEquals(response.body.code, "SELF_ACCESS_CHANGE_FORBIDDEN");
+  }
+});
+
+Deno.test("ultimo admin ativo permanece protegido", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao })] });
+  const response = await result(await handleRequest(request("update_access_profile", { id: "access-1", papel: "producao", nome: "Admin", modulos_habilitados: ROLE_MAX_MODULES.producao, categorias_responsabilidade: [] }), state.deps));
+  assertEquals(response.status, 409);
+});
+
+Deno.test("remocao nativa exige revogacao previa e frase exata", async () => {
+  const state = setup();
+  const beforeRevoke = await result(await handleRequest(request("remove_native_user", { id: "access-2", confirmation: "REMOVER target@next.test" }), state.deps));
+  assertEquals(beforeRevoke.status, 409);
+  state.profiles.find((item) => item.id === "access-2").status = "revogado";
+  const wrong = await result(await handleRequest(request("remove_native_user", { id: "access-2", confirmation: "REMOVER" }), state.deps));
+  const removed = await result(await handleRequest(request("remove_native_user", { id: "access-2", confirmation: "REMOVER target@next.test" }), state.deps));
+  assertEquals(wrong.status, 400);
+  assertEquals(removed.status, 200);
+  assert(state.events.some((event) => event.acao === "access_operation_failed"));
+  assertEquals(state.deletedUsers, ["user-2"]);
+  assertEquals(state.profiles.find((item) => item.id === "access-2").user_id, "");
+});
+
+Deno.test("ultimo administrador nativo nao pode ser removido", async () => {
+  const state = setup({
+    profiles: [profile("access-1", "operator@next.test", { user_id: "operator", papel: "admin" }), profile("access-2", "last@next.test", { user_id: "last", papel: "producao", status: "revogado", modulos_habilitados: ROLE_MAX_MODULES.producao })],
+    users: [{ id: "operator", email: "operator@next.test", role: "user" }, { id: "last", email: "last@next.test", role: "admin" }],
+  });
+  (state.deps as any).createClient = () => ({ auth: { me: async () => ({ id: "operator", email: "operator@next.test", role: "admin" }), inviteUser: async () => undefined }, asServiceRole: { entities: { UsuarioAcesso: { list: async () => state.profiles, filter: async (query: any) => state.profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)), get: async (id: string) => state.profiles.find((row) => row.id === id), update: async (id: string, patch: any) => { const row = state.profiles.find((item) => item.id === id); Object.assign(row, patch); return row; } }, User: { list: async () => state.users, delete: async () => undefined }, EventoSistema: { create: async () => undefined } } } });
+  const response = await result(await handleRequest(request("remove_native_user", { id: "access-2", confirmation: "REMOVER last@next.test" }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "LAST_NATIVE_ADMIN");
+});
+
+Deno.test("falha de consulta de perfil nao vira lista vazia permissiva", async () => {
+  const state = setup({ filterError: true });
+  const response = await result(await handleRequest(request("resolve_current_access"), state.deps));
+  assertEquals(response.status, 500);
+  assert(!JSON.stringify(response.body).includes("private-database-detail"));
+});

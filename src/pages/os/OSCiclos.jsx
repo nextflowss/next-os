@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
+import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -50,6 +51,7 @@ const STATUS_LABELS = {
 };
 
 export default function OSCiclos() {
+  const { canAccessModule, papel } = useAuth();
   const queryClient = useQueryClient();
   const [ciclos, setCiclos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -74,15 +76,16 @@ export default function OSCiclos() {
   const load = async () => {
     setLoading(true);
     try {
-      const [ciclosData, clientesData, contratosData, catalogoData, financeiroData, tarefasData, pecasData] = await Promise.all([
-        base44.entities.CicloMensal.list("-created_date", 500),
-        base44.entities.Cliente.list("-created_date", 500),
-        base44.entities.Contrato.list("-created_date", 500),
-        base44.entities.Catalogo.list("-created_date", 500),
-        base44.entities.Financeiro.list("-created_date", 500),
-        base44.entities.Tarefa.list("ordem", 500),
-        base44.entities.PecaConteudo.list("ordem_da_peca", 500),
-      ]);
+      const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo"];
+      if (canAccessModule("financeiro")) resources.push("Financeiro");
+      const data = await authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" });
+      const ciclosData = data.CicloMensal || [];
+      const clientesData = data.Cliente || [];
+      const contratosData = data.Contrato || [];
+      const catalogoData = data.Catalogo || [];
+      const financeiroData = data.Financeiro || [];
+      const tarefasData = data.Tarefa || [];
+      const pecasData = data.PecaConteudo || [];
       setCiclos(ciclosData);
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setContratos(contratosData.filter((item) => item.arquivado !== true));
@@ -410,7 +413,7 @@ export default function OSCiclos() {
         </div>
       )}
 
-      {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} onClose={() => setModal(null)} onSave={load} /> : null}
+      {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} papel={papel} onClose={() => setModal(null)} onSave={load} /> : null}
 
       {pecasDialog && (
         <GerarPecasDialog
@@ -437,7 +440,7 @@ export default function OSCiclos() {
 }
 
 /* ── Modal ───────────────────────────────────────────────── */
-function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
+function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSave }) {
   const [form, setForm] = useState(
     modal.mode === "edit"
       ? modal
@@ -471,18 +474,23 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
     try {
       let cycleForDrive;
       if (modal.mode === "edit") {
-        const commandResult = await atualizarCiclo(form.id, {
+        const editableData = {
           nome_ciclo: form.nome_ciclo,
-          cliente_id: form.cliente_id,
-          contrato_id: form.contrato_id,
-          produto_id: form.produto_id,
           mes_referencia: form.mes_referencia,
           prazo_do_mes: form.prazo_do_mes,
           status_do_ciclo: form.status_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
           descricao: form.descricao,
-          orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
-        });
+        };
+        if (papel === "admin") {
+          Object.assign(editableData, {
+            cliente_id: form.cliente_id,
+            contrato_id: form.contrato_id,
+            produto_id: form.produto_id,
+            orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
+          });
+        }
+        const commandResult = await atualizarCiclo(form.id, editableData);
         cycleForDrive = unwrapCommandResult(commandResult);
         for (const warning of commandResult.meta?.warnings || []) toast.warning(warning);
       } else {
@@ -491,6 +499,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, onClose, onSave }) {
           monthRef: form.monthRef,
           dueDate: form.dueDate,
           overwriteTasks: form.overwriteTasks,
+          operationalOnly: papel !== "admin",
         });
         cycleForDrive = result.cycle;
         setCreatedCycle(result.cycle);

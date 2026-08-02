@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../_shared/nextos-access.ts";
 
 const READ_LIMIT = 500;
 const CASCADE_ORIGIN = "CicloMensal";
@@ -73,13 +74,12 @@ type PreservedGraph = {
 };
 
 function isAdmin(user: any) {
-  return String(user?.role || "").toLowerCase() === "admin";
+  return normalizeRole(user?.nextos_profile?.papel) === "admin";
 }
 
 function canUpdateCycle(user: any, ciclo: any) {
-  if (isAdmin(user)) return true;
-  const email = String(user?.email || "").trim().toLowerCase();
-  return Boolean(email && String(ciclo?.created_by || "").trim().toLowerCase() === email);
+  void ciclo;
+  return canPerform(user?.nextos_profile, "update", "CicloMensal");
 }
 
 function userIdentifier(user: any) {
@@ -764,10 +764,14 @@ export async function handleRequest(
 
     const context: CascadeContext = {
       entities: base44.asServiceRole.entities,
-      user,
+      user: {
+        ...user,
+        nextos_profile: (await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false })).rawProfile,
+      },
       now,
       uuid,
     };
+    if (!context.user.nextos_profile) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
     let result;
     if (operation === "preview") result = await previewCycle(context, cycleId);
     else if (operation === "archive") result = await archiveCycle(context, cycleId, String(body?.reason || "").trim());

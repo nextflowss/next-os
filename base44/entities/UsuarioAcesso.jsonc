@@ -1,0 +1,64 @@
+{
+  "name": "UsuarioAcesso",
+  "type": "object",
+  "properties": {
+    "user_id": { "type": "string", "title": "User ID Base44" },
+    "email_normalizado": { "type": "string", "title": "E-mail normalizado" },
+    "nome": { "type": "string", "title": "Nome" },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": ["convidado", "ativo", "suspenso", "revogado"],
+      "default": "convidado"
+    },
+    "papel": {
+      "type": "string",
+      "title": "Papel",
+      "enum": ["admin", "producao", "comercial", "leitura"]
+    },
+    "modulos_habilitados": {
+      "type": "array",
+      "title": "Módulos habilitados",
+      "items": {
+        "type": "string",
+        "enum": [
+          "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
+          "clientes", "propostas_ia", "contratos", "financeiro",
+          "central_ia_producao", "central_ia_comercial", "catalogo", "trabalhos",
+          "registro_ia", "documentacao", "configuracoes", "usuarios"
+        ]
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "categorias_responsabilidade": {
+      "type": "array",
+      "title": "Categorias de responsabilidade",
+      "items": {
+        "type": "string",
+        "enum": [
+          "gravacao", "edicao", "trafego_pago", "investidor", "programacao",
+          "estrategia_marketing"
+        ]
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "criado_por": { "type": "string", "title": "Criado por" },
+    "criado_em": { "type": "string", "format": "date-time", "title": "Criado em" },
+    "ativado_em": { "type": "string", "format": "date-time", "title": "Ativado em" },
+    "suspenso_em": { "type": "string", "format": "date-time", "title": "Suspenso em" },
+    "revogado_em": { "type": "string", "format": "date-time", "title": "Revogado em" },
+    "ultimo_acesso_em": { "type": "string", "format": "date-time", "title": "Último acesso em" },
+    "convite_nativo_enviado_em": { "type": "string", "format": "date-time", "title": "Convite nativo enviado em" },
+    "observacoes": { "type": "string", "title": "Observações", "maxLength": 2000 },
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false }
+  },
+  "required": ["email_normalizado", "status", "papel", "modulos_habilitados", "categorias_responsabilidade", "criado_por", "criado_em", "arquivado"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

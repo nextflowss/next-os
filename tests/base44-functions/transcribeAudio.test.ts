@@ -2,6 +2,7 @@ import {
   handleRequest,
   type TranscribeAudioDependencies,
 } from "../../base44/functions/transcribeAudio/entry.ts";
+import { withAccessEntities } from "./access-fixtures.ts";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -16,8 +17,12 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 }
 
 function client(options: { user?: unknown; cleanup?: () => void } = {}) {
+  const user = options.user === undefined
+    ? { id: "user-1", email: "user@next.test", role: "admin" }
+    : options.user;
   return {
-    auth: { me: async () => options.user === undefined ? { id: "user-1" } : options.user },
+    auth: { me: async () => user },
+    asServiceRole: { entities: withAccessEntities({}, user) },
     cleanup: options.cleanup || (() => undefined),
   };
 }
@@ -253,7 +258,8 @@ Deno.test("não persiste áudio nem cria EventoSistema", async () => {
   let entityAccesses = 0;
   let cleanupCalls = 0;
   const base44 = {
-    auth: { me: async () => ({ id: "user-1" }) },
+    auth: { me: async () => ({ id: "user-1", email: "user@next.test", role: "admin" }) },
+    asServiceRole: { entities: withAccessEntities({}, { id: "user-1", email: "user@next.test", role: "admin" }) },
     entities: new Proxy({}, { get: () => {
       entityAccesses += 1;
       throw new Error("persistência não permitida");

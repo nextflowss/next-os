@@ -1,5 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import { authorizedDataService } from "@/services/access/access.service";
 
 async function executeFinanceiroWrite(operation, write) {
   try {
@@ -13,16 +13,16 @@ async function executeFinanceiroWrite(operation, write) {
 }
 
 export const financeiroService = {
-  getById(id) { return executeFinanceiroWrite("get", () => base44.entities.Financeiro.get(id)); },
+  getById(id) { return executeFinanceiroWrite("get", () => authorizedDataService.getRecord("Financeiro", id)); },
   create(payload) {
-    return executeFinanceiroWrite("create", () => base44.entities.Financeiro.create(payload));
+    return executeFinanceiroWrite("create", () => authorizedDataService.command("Financeiro", "create", { data: payload }));
   },
 
   update(id, payload) {
-    return executeFinanceiroWrite("update", () => base44.entities.Financeiro.update(id, payload));
+    return executeFinanceiroWrite("update", () => authorizedDataService.command("Financeiro", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
   },
 
   hardDelete(id) {
-    return executeFinanceiroWrite("delete", () => base44.entities.Financeiro.delete(id));
+    return executeFinanceiroWrite("delete", () => authorizedDataService.command("Financeiro", "delete", { id }));
   },
 };

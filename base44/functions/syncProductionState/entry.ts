@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canPerform, resolveAccessProfile } from "../_shared/nextos-access.ts";
 
 const READ_LIMIT = 500;
 const ENGINE_VERSION = "production-state-v1";
@@ -697,6 +698,11 @@ export async function handleRequest(request: Request, dependencies: SyncProducti
   try {
     const user = await base44.auth.me();
     if (!user) throw new SafeFunctionError(401, "Sua sessÃ£o expirou. Entre novamente.", "UNAUTHORIZED");
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "update", "Tarefa")) {
+      throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
+    }
+    user.nextos_profile = access.rawProfile;
     body = await request.json().catch(() => ({}));
     const operation = String(body.operation || "").trim();
     if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "OperaÃ§Ã£o de recÃ¡lculo invÃ¡lida.", "INVALID_OPERATION");

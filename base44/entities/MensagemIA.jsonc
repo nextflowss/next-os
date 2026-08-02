@@ -35,7 +35,9 @@
     "ordem": {
       "type": "number",
       "title": "Ordem"
-    }
+    },
+    "nextos_owner_user_id": { "type": "string", "title": "Proprietário Next OS (User ID)" },
+    "nextos_owner_email": { "type": "string", "title": "Proprietário Next OS (e-mail normalizado)" }
   },
   "required": [
     "conversa_id",
@@ -43,15 +45,9 @@
     "role"
   ],
   "rls": {
-    "create": {},
-    "read": {
-      "created_by": "{{user.email}}"
-    },
-    "update": {
-      "created_by": "{{user.email}}"
-    },
-    "delete": {
-      "created_by": "{{user.email}}"
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

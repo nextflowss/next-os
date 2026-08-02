@@ -1,5 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import { authorizedDataService } from "@/services/access/access.service";
 
 async function executeCatalogoWrite(operation, write) {
   try {
@@ -13,16 +13,16 @@ async function executeCatalogoWrite(operation, write) {
 }
 
 export const catalogoService = {
-  getById(id) { return executeCatalogoWrite("get", () => base44.entities.Catalogo.get(id)); },
+  getById(id) { return executeCatalogoWrite("get", () => authorizedDataService.getRecord("Catalogo", id)); },
   create(payload) {
-    return executeCatalogoWrite("create", () => base44.entities.Catalogo.create(payload));
+    return executeCatalogoWrite("create", () => authorizedDataService.command("Catalogo", "create", { data: payload }));
   },
 
   update(id, payload) {
-    return executeCatalogoWrite("update", () => base44.entities.Catalogo.update(id, payload));
+    return executeCatalogoWrite("update", () => authorizedDataService.command("Catalogo", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
   },
 
   hardDelete(id) {
-    return executeCatalogoWrite("delete", () => base44.entities.Catalogo.delete(id));
+    return executeCatalogoWrite("delete", () => authorizedDataService.command("Catalogo", "delete", { id }));
   },
 };

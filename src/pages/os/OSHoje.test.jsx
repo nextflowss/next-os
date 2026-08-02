@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/next-os/useNextOS", () => ({ useDashboardPageData: () => mocks.state }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { email: "ana@next.com", full_name: "Ana Next" } }) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { email: "ana@next.com", full_name: "Ana Next" }, canPerform: () => true }) }));
 vi.mock("@/commands/producao/tarefa.commands", () => ({
   iniciarTarefa: mocks.iniciarTarefa,
   concluirTarefa: mocks.concluirTarefa,

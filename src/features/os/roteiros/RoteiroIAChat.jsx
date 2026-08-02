@@ -14,6 +14,7 @@ import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePecas } from "@/hooks/next-os/useNextOS";
 import { driveService } from "@/services/drive/drive.service";
+import { safeErrorLog } from "@/lib/safe-error";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -162,7 +163,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
         onConversaChange?.(current.id, current);
       } catch (e) {
-        console.error("Erro ao inicializar conversa", e);
+        console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
         setError(e.message || "Não foi possível carregar a conversa.");
       } finally {
         setLoadingHistory(false);
@@ -358,7 +359,7 @@ Regras obrigatórias para a reescrita:
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
           } catch (e) {
-            console.error("Erro ao salvar roteiros no backend", e);
+            console.error("Erro ao salvar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
           }
           onRoteirosSalvos?.(data);
         }
@@ -440,7 +441,7 @@ Regras obrigatórias para a reescrita:
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData, conversaId));
           } catch (e) {
-            console.error("Erro ao atualizar roteiros no backend", e);
+            console.error("Erro ao atualizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
           }
         }
         setMessages((prev) => [

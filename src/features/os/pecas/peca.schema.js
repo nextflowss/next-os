@@ -65,10 +65,6 @@ export const pecaFormSchema = z.object({
     link_do_arquivo: z.string().trim().optional().default(""),
     legenda_pronta: z.string().trim().optional().default(""),
     publicado: z.boolean().default(false),
-    // campos adicionais para integração com a EAP
-    descricao: z.string().trim().optional().default(""),
-    orcamento: z.string().trim().optional().default(""),
-    tarefa_id: z.string().trim().optional().default(""),
 });
 /** @returns {import("zod").input<typeof pecaFormSchema>} */
 export function getPecaDefaultValues(peca) {
@@ -88,8 +84,5 @@ export function getPecaDefaultValues(peca) {
         link_do_arquivo: peca?.link_do_arquivo ?? "",
         legenda_pronta: peca?.legenda_pronta ?? "",
         publicado: normalizePecaStatus(peca?.status_da_peca) === "publicado",
-        descricao: peca?.descricao ?? "",
-        orcamento: peca?.orcamento ?? "",
-        tarefa_id: peca?.tarefa_id ?? "",
     };
 }

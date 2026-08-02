@@ -1,0 +1,221 @@
+export const NEXTOS_MODULES = [
+  "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
+  "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
+  "central_ia_comercial", "catalogo", "trabalhos", "registro_ia", "documentacao",
+  "configuracoes", "usuarios",
+] as const;
+
+export const NEXTOS_ACTIONS = [
+  "read", "create", "update", "archive", "restore", "delete", "purge",
+  "approve", "publish", "manage_users", "use_ai",
+] as const;
+
+export const RESPONSIBILITY_CATEGORIES = [
+  "gravacao", "edicao", "trafego_pago", "investidor", "programacao",
+  "estrategia_marketing",
+] as const;
+
+export type NextOSRole = "admin" | "producao" | "comercial" | "leitura";
+export type NextOSStatus = "convidado" | "ativo" | "suspenso" | "revogado";
+
+const ALL_MODULES = [...NEXTOS_MODULES];
+const PRODUCTION_MODULES = [
+  "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
+  "central_ia_producao",
+];
+const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "central_ia_comercial"];
+
+export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
+  admin: ALL_MODULES,
+  producao: PRODUCTION_MODULES,
+  comercial: COMMERCIAL_MODULES,
+  leitura: ALL_MODULES,
+};
+
+const RESOURCE_MODULES: Record<string, string[]> = {
+  Cliente: ["clientes", "propostas_ia", "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
+  Contrato: ["contratos", "ciclos"],
+  Catalogo: ["catalogo", "propostas_ia", "ciclos"],
+  Trabalho: ["trabalhos", "propostas_ia"],
+  CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
+  Tarefa: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "central_ia_producao"],
+  PecaConteudo: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
+  Financeiro: ["financeiro"],
+  RegistroIA: ["registro_ia"],
+  ConversaIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
+  MensagemIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
+};
+
+const MUTABLE_BY_PRODUCTION = new Set(["CicloMensal", "Tarefa", "PecaConteudo", "ConversaIA", "MensagemIA"]);
+const MUTABLE_BY_ADMIN = new Set(Object.keys(RESOURCE_MODULES));
+
+export function normalizeEmail(value: unknown) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export function normalizeRole(value: unknown): NextOSRole | null {
+  const role = String(value || "").trim().toLowerCase();
+  return (["admin", "producao", "comercial", "leitura"] as string[]).includes(role)
+    ? role as NextOSRole
+    : null;
+}
+
+export function normalizeStatus(value: unknown): NextOSStatus | null {
+  const status = String(value || "").trim().toLowerCase();
+  return (["convidado", "ativo", "suspenso", "revogado"] as string[]).includes(status)
+    ? status as NextOSStatus
+    : null;
+}
+
+export function normalizeStringList(values: unknown, allowed: readonly string[]) {
+  if (!Array.isArray(values)) return [];
+  const allow = new Set(allowed);
+  return [...new Set(values.map((value) => String(value || "").trim()).filter((value) => allow.has(value)))];
+}
+
+export function getEffectiveModules(profile: any) {
+  const role = normalizeRole(profile?.papel);
+  if (!role) return [];
+  const enabled = normalizeStringList(profile?.modulos_habilitados, NEXTOS_MODULES);
+  const maximum = new Set(ROLE_MAX_MODULES[role]);
+  return enabled.filter((module) => maximum.has(module));
+}
+
+export function canAccessModule(profile: any, module: string) {
+  return normalizeStatus(profile?.status) === "ativo" && getEffectiveModules(profile).includes(module);
+}
+
+export function canReadResource(profile: any, resource: string) {
+  if (normalizeStatus(profile?.status) !== "ativo") return false;
+  const modules = new Set(getEffectiveModules(profile));
+  return (RESOURCE_MODULES[resource] || []).some((module) => modules.has(module));
+}
+
+export function canPerform(profile: any, action: string, resource: string) {
+  const role = normalizeRole(profile?.papel);
+  if (!role || normalizeStatus(profile?.status) !== "ativo") return false;
+  if (action === "read") return canReadResource(profile, resource);
+  if (role === "leitura") return false;
+  if (action === "manage_users") return role === "admin" && canAccessModule(profile, "usuarios");
+  if (action === "purge" || action === "delete") return role === "admin";
+  if (action === "use_ai") {
+    if (resource === "PropostaIA") return canAccessModule(profile, "propostas_ia") || canAccessModule(profile, "central_ia_comercial");
+    if (resource === "CentralIA") return canAccessModule(profile, "central_ia_producao") || canAccessModule(profile, "central_ia_comercial");
+    return canAccessModule(profile, "roteiros_ia") || canAccessModule(profile, "tarefas") || canAccessModule(profile, "pecas");
+  }
+  if (role === "admin") return MUTABLE_BY_ADMIN.has(resource);
+  if (role === "producao") return MUTABLE_BY_PRODUCTION.has(resource) && ["create", "update", "archive", "restore", "approve", "publish"].includes(action);
+  if (role === "comercial") {
+    if (resource === "Cliente") return ["create", "update"].includes(action);
+    if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
+  }
+  return false;
+}
+
+export function buildPermissions(profile: any) {
+  const resources = [...Object.keys(RESOURCE_MODULES), "CentralIA", "PropostaIA", "UsuarioAcesso"];
+  return Object.fromEntries(resources.map((resource) => [
+    resource,
+    NEXTOS_ACTIONS.filter((action) => canPerform(profile, action, resource)),
+  ]));
+}
+
+export function publicAccessProfile(profile: any) {
+  return {
+    id: String(profile?.id || ""),
+    user_id: String(profile?.user_id || ""),
+    email_normalizado: normalizeEmail(profile?.email_normalizado),
+    nome: String(profile?.nome || ""),
+    status: normalizeStatus(profile?.status),
+    papel: normalizeRole(profile?.papel),
+    modulos_habilitados: normalizeStringList(profile?.modulos_habilitados, NEXTOS_MODULES),
+    effectiveModules: getEffectiveModules(profile),
+    categoriasResponsabilidade: normalizeStringList(profile?.categorias_responsabilidade, RESPONSIBILITY_CATEGORIES),
+    permissions: buildPermissions(profile),
+    ultimo_acesso_em: profile?.ultimo_acesso_em || "",
+    convite_nativo_enviado_em: profile?.convite_nativo_enviado_em || "",
+    isAdmin: normalizeRole(profile?.papel) === "admin",
+  };
+}
+
+async function safeFilter(entity: any, filter: Record<string, unknown>) {
+  const rows = await entity.filter(filter, "-updated_date", 50);
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function matchingProfiles(entities: any, userId: string, email: string) {
+  const [byUserId, byEmail] = await Promise.all([
+    safeFilter(entities.UsuarioAcesso, { user_id: userId }),
+    safeFilter(entities.UsuarioAcesso, { email_normalizado: email }),
+  ]);
+  return [...new Map([...byUserId, ...byEmail].map((item: any) => [item.id, item])).values()]
+    .filter((item: any) => item?.arquivado !== true);
+}
+
+export async function resolveAccessProfile(
+  user: any,
+  entities: any,
+  options: { now?: () => Date; allowBootstrap?: boolean; touchLastAccess?: boolean } = {},
+) {
+  if (!user?.id || !normalizeEmail(user?.email)) return { allowed: false, reason: "unauthenticated", profile: null };
+  const now = options.now || (() => new Date());
+  const email = normalizeEmail(user.email);
+  const userId = String(user.id);
+  let matches = await matchingProfiles(entities, userId, email);
+  if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+
+  let profile = matches[0] || null;
+  const nativeAdmin = String(user.role || "").toLowerCase() === "admin";
+  if (!profile && nativeAdmin && options.allowBootstrap !== false) {
+    matches = await matchingProfiles(entities, userId, email);
+    if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+    profile = matches[0] || null;
+  }
+  if (!profile && nativeAdmin && options.allowBootstrap !== false) {
+    const timestamp = now().toISOString();
+    try {
+      profile = await entities.UsuarioAcesso.create({
+        user_id: userId, email_normalizado: email, nome: String(user.full_name || email),
+        status: "ativo", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
+        categorias_responsabilidade: [], criado_por: userId, criado_em: timestamp,
+        ativado_em: timestamp, ultimo_acesso_em: timestamp, observacoes: "Bootstrap seguro por admin nativo autenticado.",
+        arquivado: false,
+      });
+    } catch (createError) {
+      const recovered = await matchingProfiles(entities, userId, email);
+      if (recovered.length !== 1) throw createError;
+      profile = recovered[0];
+    }
+    const confirmed = await matchingProfiles(entities, userId, email);
+    if (confirmed.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+    if (confirmed.length === 1) profile = confirmed[0];
+  }
+  if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
+
+  if (normalizeEmail(profile.email_normalizado) !== email) return { allowed: false, reason: "identity_mismatch", profile: null };
+  if (profile.user_id && String(profile.user_id) !== String(user.id)) return { allowed: false, reason: "identity_mismatch", profile: null };
+
+  const timestamp = now().toISOString();
+  if (profile.status === "convidado") {
+    profile = await entities.UsuarioAcesso.update(profile.id, {
+      user_id: String(user.id), status: "ativo", ativado_em: timestamp, ultimo_acesso_em: timestamp,
+    });
+  } else if (!profile.user_id && profile.status === "ativo") {
+    profile = await entities.UsuarioAcesso.update(profile.id, { user_id: String(user.id), ultimo_acesso_em: timestamp });
+  } else if (options.touchLastAccess !== false && profile.status === "ativo") {
+    const last = Date.parse(String(profile.ultimo_acesso_em || ""));
+    if (!Number.isFinite(last) || now().getTime() - last > 5 * 60 * 1000) {
+      profile = await entities.UsuarioAcesso.update(profile.id, { ultimo_acesso_em: timestamp });
+    }
+  }
+
+  if (profile.status !== "ativo") return { allowed: false, reason: profile.status, profile: publicAccessProfile(profile) };
+  return { allowed: true, reason: "active", profile: publicAccessProfile(profile), rawProfile: profile };
+}
+
+export function policyMetadata() {
+  return {
+    modules: [...NEXTOS_MODULES], actions: [...NEXTOS_ACTIONS], categories: [...RESPONSIBILITY_CATEGORIES],
+    roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, [...modules]])),
+  };
+}

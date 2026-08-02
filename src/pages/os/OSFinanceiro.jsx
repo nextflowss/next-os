@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarRegistroFinanceiro, atualizarRegistroFinanceiro, criarRegistroFinanceiro, marcarRegistroFinanceiroComoPago } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -62,12 +62,11 @@ export default function OSFinanceiro() {
   const load = async () => {
     setLoading(true);
     try {
-      const [financeiroData, clientesData, contratosData, ciclosData] = await Promise.all([
-        base44.entities.Financeiro.list("-created_date", 500),
-        base44.entities.Cliente.list("-created_date", 500),
-        base44.entities.Contrato.list("-created_date", 500),
-        base44.entities.CicloMensal.list("-created_date", 500),
-      ]);
+      const data = await authorizedDataService.listResources(["Financeiro", "Cliente", "Contrato", "CicloMensal"]);
+      const financeiroData = data.Financeiro || [];
+      const clientesData = data.Cliente || [];
+      const contratosData = data.Contrato || [];
+      const ciclosData = data.CicloMensal || [];
       setItems(sortFinancialItems(financeiroData));
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setContratos(contratosData.filter((item) => item.arquivado !== true));

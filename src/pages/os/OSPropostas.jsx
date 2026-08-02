@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
+import { authorizedDataService } from "@/services/access/access.service";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
@@ -17,6 +17,7 @@ import {
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportPropostaPDF, isProposalContent } from "@/features/os/propostas/exportPropostaPDF";
+import { safeErrorLog } from "@/lib/safe-error";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
@@ -24,16 +25,14 @@ function usePropostaContext() {
   return useQuery({
     queryKey: ["proposta-ia-context"],
     queryFn: async () => {
-      const [clientes, catalogo, contratos, trabalhos] = await Promise.all([
-        base44.entities.Cliente.list("-created_date", 500),
-        base44.entities.Catalogo.list("-created_date", 500),
-        base44.entities.Contrato.list("-created_date", 200),
-        base44.entities.Trabalho.list("-created_date", 100),
-      ]);
+      const data = await authorizedDataService.listResources(["Cliente", "Catalogo", "Trabalho"]);
+      const clientes = data.Cliente || [];
+      const catalogo = data.Catalogo || [];
+      const trabalhos = data.Trabalho || [];
       return {
         clientes,
         catalogo: catalogo.filter((item) => item.arquivado !== true),
-        contratos,
+        contratos: [],
         trabalhos: trabalhos.filter((item) => item.arquivado !== true),
       };
     },
@@ -273,7 +272,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           onConversaChange?.(conversa.id);
         }
       } catch (err) {
-        console.error("Erro ao inicializar Propostas IA", err);
+        console.error("Erro ao inicializar Propostas IA", safeErrorLog(err, "Inicializacao de Propostas IA indisponivel."));
       } finally {
         setLoadingHistory(false);
         setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);

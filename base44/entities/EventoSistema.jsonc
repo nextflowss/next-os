@@ -16,7 +16,15 @@
       "enum": [
         "create",
         "update",
-        "delete"
+        "delete",
+        "access_profile_created",
+        "access_profile_updated",
+        "user_access_suspended",
+        "user_access_reactivated",
+        "user_access_revoked",
+        "permission_denied",
+        "user_invited",
+        "native_user_removed"
       ]
     },
     "dados_anteriores": {

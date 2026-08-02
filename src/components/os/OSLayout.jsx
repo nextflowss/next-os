@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -26,15 +26,14 @@ import {
 } from "lucide-react";
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
-import { base44 } from "@/api/base44Client";
 
 export const PRODUCTION_NAV_ITEMS = [
-  { icon: Sun, label: "Hoje", to: "/os/hoje" },
-  { icon: LayoutDashboard, label: "Visão Geral", to: "/os" },
-  { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos", section: "Planejamento" },
-  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", section: "Execução" },
-  { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas", section: "Entregável" },
-  { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", section: "Entregável" },
+  { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
+  { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
+  { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos", section: "Planejamento", module: "ciclos" },
+  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", section: "Execução", module: "tarefas" },
+  { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas", section: "Entregável", module: "pecas" },
+  { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", section: "Entregável", module: "roteiros_ia" },
 ];
 
 const navGroups = [
@@ -46,31 +45,32 @@ const navGroups = [
   {
     label: "Comercial",
     items: [
-      { icon: Users, label: "Clientes e Leads", to: "/os/clientes" },
-      { icon: FileSignature, label: "Propostas IA", to: "/os/propostas" },
-      { icon: FileText, label: "Contratos", to: "/os/contratos" },
-      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro" },
+      { icon: Users, label: "Clientes e Leads", to: "/os/clientes", module: "clientes" },
+      { icon: FileSignature, label: "Propostas IA", to: "/os/propostas", module: "propostas_ia" },
+      { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
+      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro", module: "financeiro" },
     ],
   },
   {
     label: "Inteligência",
     items: [
-      { icon: Bot, label: "Central IA", to: "/os/central-ia" },
-      { icon: History, label: "Histórico IA", to: "/os/registro-ia" },
+      { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
+      { icon: History, label: "Histórico IA", to: "/os/registro-ia", module: "registro_ia" },
     ],
   },
   {
     label: "Produtos e Portfólio",
     items: [
-      { icon: BookOpen, label: "Catálogo", to: "/os/catalogo" },
-      { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos" },
+      { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
+      { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos", module: "trabalhos" },
     ],
   },
   {
     label: "Sistema",
     items: [
-      { icon: BookMarked, label: "Documentação", to: "/os/docs" },
-      { icon: Settings, label: "Configurações", to: "/os/config" },
+      { icon: BookMarked, label: "Documentação", to: "/os/docs", module: "documentacao" },
+      { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
+      { icon: Users, label: "Usuários e acessos", to: "/os/config/usuarios", module: "usuarios" },
     ],
   },
 ];
@@ -80,7 +80,32 @@ export default function OSLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const { pathname } = useLocation();
-  const { user } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
+  useEffect(() => {
+    void refreshAccess();
+  }, [pathname, refreshAccess]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshAccess();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const intervalId = window.setInterval(() => void refreshAccess(), 60_000);
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.clearInterval(intervalId);
+    };
+  }, [refreshAccess]);
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.module
+        ? canAccessModule(item.module)
+        : item.anyModule?.some((module) => canAccessModule(module))),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const isGroupActive = (group) =>
     group.items?.some((item) =>
@@ -110,7 +135,7 @@ export default function OSLayout() {
       </div>
 
       <nav aria-label={navigationLabel} className="flex-1 space-y-0.5 overflow-y-auto p-2">
-        {navGroups.map((group) => {
+        {visibleGroups.map((group) => {
           if (group.single) {
             const Icon = group.icon;
             const active = pathname === group.to || pathname.startsWith(group.to + "/");
@@ -187,12 +212,12 @@ export default function OSLayout() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-foreground">{user.full_name}</p>
-              <p className="text-[10px] capitalize text-foreground/40">{user.role}</p>
+              <p className="text-[10px] capitalize text-foreground/40">{papel}</p>
             </div>
           </div>
         ) : null}
         <button
-          onClick={() => base44.auth.logout("/")}
+          onClick={() => logout(true)}
           className={`flex items-center gap-2 text-xs text-foreground/45 transition-colors hover:text-foreground ${isCollapsed ? "justify-center" : ""}`}
         >
           <LogOut className="h-4 w-4" />

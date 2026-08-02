@@ -15,7 +15,39 @@ import { arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca
 import { arquivarTarefa, atualizarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
-export async function executeAction(action) {
+const DESTRUCTIVE_OPERATIONS = new Set(["delete", "archive", "purge"]);
+const DESTRUCTIVE_STATUSES = new Set([
+  "cancelado", "cancelada", "encerrado", "encerrada", "arquivado", "arquivada",
+  "excluido", "excluida", "inativo", "inativa", "revogado",
+]);
+
+function normalizeState(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+export function isDestructiveAction(action) {
+  if (DESTRUCTIVE_OPERATIONS.has(String(action?.operation || "").toLowerCase())) return true;
+  if (String(action?.operation || "").toLowerCase() !== "update") return false;
+  if (action?.data?.arquivado === true || action?.data?.deleted === true) return true;
+  return Object.entries(action?.data || {}).some(([field, value]) =>
+    (field.startsWith("status") || field === "situacao") && DESTRUCTIVE_STATUSES.has(normalizeState(value)));
+}
+
+function destructiveConfirmation(action) {
+  const entity = String(action?.entity || "registro");
+  const id = action?.id ? ` ${action.id}` : "";
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || `Confirme a operaÃ§Ã£o destrutiva em ${entity}${id}.`,
+  };
+}
+
+export async function executeAction(action, { humanConfirmed = false } = {}) {
+  if (isDestructiveAction(action) && !humanConfirmed) {
+    throw Object.assign(new Error("ConfirmaÃ§Ã£o humana obrigatÃ³ria para esta operaÃ§Ã£o."), {
+      code: "HUMAN_CONFIRMATION_REQUIRED",
+    });
+  }
   if (action.entity === "Cliente") return executeClienteAction(action);
   if (action.entity === "Contrato") return executeContratoAction(action);
   if (action.entity === "Catalogo") return executeCatalogoAction(action);
@@ -267,12 +299,16 @@ export function parseActionBlocks(text) {
   const actionRe = /%%ACTION%%\s*([\s\S]*?)\s*%%END_ACTION%%/g;
   let m;
   while ((m = actionRe.exec(text)) !== null) {
-    try { actions.push(JSON.parse(m[1])); } catch { /* ignore malformed */ }
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (isDestructiveAction(parsed)) confirms.push(destructiveConfirmation(parsed));
+      else actions.push(parsed);
+    } catch { /* ignore malformed */ }
   }
 
   const confirmRe = /%%CONFIRM%%\s*([\s\S]*?)\s*%%END_CONFIRM%%/g;
   while ((m = confirmRe.exec(text)) !== null) {
-    try { confirms.push(JSON.parse(m[1])); } catch { /* ignore malformed */ }
+    try { confirms.push(destructiveConfirmation(JSON.parse(m[1]))); } catch { /* ignore malformed */ }
   }
 
   const cleanText = text

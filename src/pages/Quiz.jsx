@@ -2,8 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowLeft, Check } from "lucide-react";
-import { criarCliente } from "@/commands/clientes/cliente.commands";
-import { unwrapCommandResult } from "@/services/core/command-result";
+import { publicLeadService } from "@/services/clientes/public-lead.service";
 import NextLogo from "../components/NextLogo";
 
 const questions = [
@@ -113,12 +112,8 @@ export default function Quiz() {
       site: answers.site || "",
       investe_em_marketing: answers.investe_em_marketing,
       faturamento_mensal: answers.faturamento_mensal,
-      status: "lead",
-      origem: "quiz_site_next",
-      origem_detalhada: "site_next_quero_saber_mais",
-      duplicidade_sinalizada: false
     };
-    unwrapCommandResult(await criarCliente(payload));
+    await publicLeadService.capture(payload);
     setDone(true);
     setSubmitting(false);
   };

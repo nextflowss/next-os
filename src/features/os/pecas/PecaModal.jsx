@@ -11,10 +11,14 @@ import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefing
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
+import { useAuth } from "@/lib/AuthContext";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
-export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas = [], contratos = [], catalogo = [] }) {
+export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contratos = [], catalogo = [] }) {
+    const { canPerform } = useAuth();
+    const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
+    const canArchive = canPerform("archive", "PecaConteudo");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [briefingModalOpen, setBriefingModalOpen] = useState(false);
@@ -65,16 +69,11 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, ...result.ciclo });
     };
     const onSubmit = handleSubmit(async (values) => {
-        // preparar payload converte orcamento para número quando informado
-        /** @type {Omit<typeof values, "orcamento"> & { orcamento?: string | number }} */
         const payload = {
             ...values,
             cliente_id: values.cliente_id || selectedCycle?.cliente_id || "",
             publicado: values.status_da_peca === "publicado" ? true : values.publicado,
         };
-        if (payload.orcamento !== undefined && payload.orcamento !== "") {
-            payload.orcamento = Number(payload.orcamento);
-        }
         const { id: _id, ...data } = payload;
         await savePeca.mutateAsync({ id: peca?.id, data });
         if (!isEditing) {
@@ -204,26 +203,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
             />
           </div>
 
-          {/* Campos adicionais para descrição, orçamento e tarefa relacionada */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <FormField label="Descrição" error={errors.descricao?.message} className="md:col-span-2">
-              <textarea rows={3} {...register("descricao")} className={`${formControlClassName} resize-none`} />
-            </FormField>
-            <FormField label="Orçamento" error={errors.orcamento?.message}>
-              <input type="number" {...register("orcamento")} className={formControlClassName} />
-            </FormField>
-            <FormField label="Tarefa relacionada" error={errors.tarefa_id?.message}>
-              <select {...register("tarefa_id")} className={formControlClassName}>
-                <option value="">Selecionar...</option>
-                {tarefas.map((tarefa) => (
-                  <option key={tarefa.id} value={tarefa.id}>
-                    {tarefa.titulo}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-          </div>
-
           <div className="space-y-3">
             <FormField label="Legenda pronta" error={errors.legenda_pronta?.message}>
               <textarea rows={4} {...register("legenda_pronta")} className={`${formControlClassName} resize-none`}/>
@@ -233,7 +212,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {peca?.id ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
+              {peca?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
                   Arquivar peça
                 </button>) : null}
             </div>
@@ -243,9 +222,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, tarefas 
                 Cancelar
               </button>
 
-              <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {canSave ? <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {savePeca.isPending ? "Salvando..." : "Salvar peça"}
-              </button>
+              </button> : null}
             </div>
           </div>
         </form>

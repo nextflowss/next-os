@@ -1,5 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import { authorizedDataService } from "@/services/access/access.service";
 
 async function executePecaWrite(operation, write) {
   try {
@@ -13,16 +13,16 @@ async function executePecaWrite(operation, write) {
 }
 
 export const pecaService = {
-  getById(id) { return executePecaWrite("get", () => base44.entities.PecaConteudo.get(id)); },
+  getById(id) { return executePecaWrite("get", () => authorizedDataService.getRecord("PecaConteudo", id)); },
   create(payload) {
-    return executePecaWrite("create", () => base44.entities.PecaConteudo.create(payload));
+    return executePecaWrite("create", () => authorizedDataService.command("PecaConteudo", "create", { data: payload }));
   },
 
   update(id, payload) {
-    return executePecaWrite("update", () => base44.entities.PecaConteudo.update(id, payload));
+    return executePecaWrite("update", () => authorizedDataService.command("PecaConteudo", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
   },
 
   hardDelete(id) {
-    return executePecaWrite("delete", () => base44.entities.PecaConteudo.delete(id));
+    return executePecaWrite("delete", () => authorizedDataService.command("PecaConteudo", "delete", { id }));
   },
 };
