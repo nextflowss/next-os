@@ -6,7 +6,7 @@ import {
   NEXTOS_MODULES,
   resolveAccessProfile,
   ROLE_MAX_MODULES,
-} from "../../base44/functions/_shared/nextos-access.ts";
+} from "../../base44/shared/nextos-access.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);

@@ -1,4 +1,4 @@
-import { NEXTOS_MODULES, ROLE_MAX_MODULES, type NextOSRole } from "../../base44/functions/_shared/nextos-access.ts";
+import { NEXTOS_MODULES, ROLE_MAX_MODULES, type NextOSRole } from "../../base44/shared/nextos-access.ts";
 
 export function accessProfile(user: any, role: NextOSRole = "admin", overrides: Record<string, unknown> = {}) {
   return {

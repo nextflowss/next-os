@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, normalizeRole, resolveAccessProfile } from "../_shared/nextos-access.ts";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
 const ROTEIRO_SYSTEM_PROMPT = `PROMPT MESTRE — AGENTE DE ROTEIROS IA V2
 

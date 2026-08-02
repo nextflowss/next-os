@@ -4,11 +4,11 @@ import {
   canPerform,
   normalizeRole,
   resolveAccessProfile,
-} from "../_shared/nextos-access.ts";
+} from "../../shared/nextos-access.ts";
 import {
   RESPONSIBLE_CONFIG,
   responsibilityCategoryForTask,
-} from "../_shared/responsible-users.ts";
+} from "../../shared/responsible-users.ts";
 
 const OPERATIONS = new Set(["list_resources", "get_record", "command"]);
 const RESOURCE_NAMES = [
