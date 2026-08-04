@@ -1,7 +1,7 @@
 import {
   handleRequest,
   type NextosAIDependencies,
-} from "../../base44/functions/nextosAI/entry.ts";
+} from "../../base44/functions/nextosAI/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {

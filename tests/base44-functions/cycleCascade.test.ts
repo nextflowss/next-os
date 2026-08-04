@@ -1,7 +1,7 @@
 import {
   handleRequest,
   type CycleCascadeDependencies,
-} from "../../base44/functions/cycleCascade/entry.ts";
+} from "../../base44/functions/cycleCascade/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {

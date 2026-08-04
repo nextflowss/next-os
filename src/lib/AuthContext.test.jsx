@@ -1,0 +1,162 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider, useAuth } from "@/lib/AuthContext";
+
+const mocks = vi.hoisted(() => ({
+  me: vi.fn(),
+  logout: vi.fn(),
+  redirectToLogin: vi.fn(),
+  resolveCurrentAccess: vi.fn(),
+  nativeProfileCreate: vi.fn(),
+}));
+
+vi.mock("@/api/base44Client", () => ({
+  base44: {
+    auth: {
+      me: (...args) => mocks.me(...args),
+      logout: (...args) => mocks.logout(...args),
+      redirectToLogin: (...args) => mocks.redirectToLogin(...args),
+    },
+    entities: { UsuarioAcesso: { create: (...args) => mocks.nativeProfileCreate(...args) } },
+  },
+}));
+vi.mock("@/lib/app-params", () => ({ appParams: { token: "session-token" } }));
+vi.mock("@/services/access/access.service", () => ({
+  accessService: { resolveCurrentAccess: (...args) => mocks.resolveCurrentAccess(...args) },
+}));
+
+const user = { id: "user-1", email: "admin@next.test", role: "admin" };
+const activeProfile = {
+  id: "access-1",
+  status: "ativo",
+  papel: "admin",
+  isAdmin: true,
+  effectiveModules: ["visao_geral"],
+  permissions: { Cliente: ["read"] },
+};
+
+function resolved(profile = activeProfile, overrides = {}) {
+  return {
+    allowed: profile?.status === "ativo",
+    reason: profile?.status === "ativo" ? "active" : profile?.status || "profile_missing",
+    accessProfile: profile,
+    nativeAdmin: true,
+    ...overrides,
+  };
+}
+
+function Harness() {
+  const auth = useAuth();
+  return (
+    <div>
+      <span data-testid="status">{auth.accessResolutionStatus}</span>
+      <span data-testid="authenticated">{String(auth.isAuthenticated)}</span>
+      <span data-testid="user">{auth.user?.email || ""}</span>
+      <span data-testid="profile">{auth.accessProfile?.status || ""}</span>
+      <span data-testid="module">{String(auth.canAccessModule("visao_geral"))}</span>
+      <span data-testid="auth-error">{auth.authError?.type || ""}</span>
+      <span data-testid="access-error">{auth.accessResolutionError?.type || ""}</span>
+      <button type="button" onClick={() => void auth.refreshAccess()}>retry</button>
+      <button type="button" onClick={() => auth.logout(true)}>logout</button>
+    </div>
+  );
+}
+
+function renderAuth() {
+  return render(<AuthProvider><Harness /></AuthProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("resolução de acesso após autenticação Base44", () => {
+  it("auth.me 200 e perfil ativo libera o Next OS", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("module").textContent).toBe("true");
+  });
+
+  it.each(["suspenso", "revogado"])("perfil %s permanece autenticado e negado", async (status) => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved({ ...activeProfile, status }, { allowed: false, reason: status }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("denied"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("profile").textContent).toBe(status);
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
+  it.each([404, 500])("erro %s da Function preserva a sessão e bloqueia módulos", async (status) => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("backend detail"), { status }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("user").textContent).toBe(user.email);
+    expect(screen.getByTestId("module").textContent).toBe("false");
+    expect(screen.getByTestId("access-error").textContent).toBe("backend_unavailable");
+  });
+
+  it("403 da Function preserva a sessão e nega o acesso", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("denied"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
+  it("auth.me 401 limpa a sessão e pede autenticação", async () => {
+    mocks.me.mockRejectedValue(Object.assign(new Error("expired"), { status: 401 }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("auth-error").textContent).toBe("auth_required"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    expect(screen.getByTestId("status").textContent).toBe("idle");
+  });
+
+  it("retry após backend_error libera o perfil quando o backend volta", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess
+      .mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 500 }))
+      .mockResolvedValueOnce(resolved());
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(mocks.me).toHaveBeenCalledTimes(1);
+    expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("logout em backend_error limpa a sessão corretamente", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("offline"), { status: 500 }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    fireEvent.click(screen.getByRole("button", { name: "logout" }));
+    expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    expect(screen.getByTestId("user").textContent).toBe("");
+    expect(mocks.logout).toHaveBeenCalledWith("/");
+  });
+
+  it("admin nativo sem perfil delega o bootstrap somente ao backend", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(1);
+    expect(mocks.nativeProfileCreate).not.toHaveBeenCalled();
+  });
+});
