@@ -21,24 +21,24 @@ beforeEach(() => {
 
 describe("dados autorizados pela ponte de compatibilidade", () => {
   it("entrega list_resources ao dashboard quando a Function nominal não está registrada", async () => {
-    mocks.invoke.mockRejectedValue(Object.assign(new Error("Function nextosAuthorizedData not found"), {
-      response: {
-        status: 404,
-        data: { error: "Function nextosAuthorizedData not found", code: "FUNCTION_NOT_FOUND" },
-      },
-    }));
-    mocks.fetch.mockResolvedValue(Response.json({
-      resources: { Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] },
-    }));
+    mocks.invoke
+      .mockRejectedValueOnce(Object.assign(new Error("Function nextosAuthorizedData not found"), {
+        response: {
+          status: 404,
+          data: { error: "Function nextosAuthorizedData not found", code: "FUNCTION_NOT_FOUND" },
+        },
+      }))
+      .mockResolvedValueOnce({
+        data: { resources: { Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] } },
+      });
 
     await expect(authorizedDataService.listResources(["Cliente"]))
       .resolves.toEqual({ Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] });
-    expect(mocks.fetch).toHaveBeenCalledWith(
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      2,
       "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ operation: "list_resources", resources: ["Cliente"], sort: {} }),
-      }),
+      { operation: "list_resources", resources: ["Cliente"], sort: {} },
     );
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

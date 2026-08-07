@@ -42,34 +42,39 @@ afterEach(() => {
 describe("login pela ponte de compatibilidade", () => {
   it("mantém auth.me 200 e libera o perfil quando a chamada nominal retorna 404 de registro", async () => {
     mocks.me.mockResolvedValue({ id: "user-1", email: "admin@next.test", role: "admin" });
-    mocks.invoke.mockRejectedValue(Object.assign(new Error("Function manageNextOSAccess not found"), {
-      response: {
-        status: 404,
-        data: { error: "Function manageNextOSAccess not found", code: "FUNCTION_NOT_FOUND" },
-      },
-    }));
-    mocks.fetch.mockResolvedValue(Response.json({
-      allowed: true,
-      reason: "active",
-      accessProfile: {
-        id: "access-1",
-        status: "ativo",
-        papel: "admin",
-        modulos_habilitados: ["visao_geral"],
-        effectiveModules: ["visao_geral"],
-        permissions: {},
-      },
-      nativeAdmin: true,
-    }));
+    mocks.invoke
+      .mockRejectedValueOnce(Object.assign(new Error("Function manageNextOSAccess not found"), {
+        response: {
+          status: 404,
+          data: { error: "Function manageNextOSAccess not found", code: "FUNCTION_NOT_FOUND" },
+        },
+      }))
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reason: "active",
+          accessProfile: {
+            id: "access-1",
+            status: "ativo",
+            papel: "admin",
+            modulos_habilitados: ["visao_geral"],
+            effectiveModules: ["visao_geral"],
+            permissions: {},
+          },
+          nativeAdmin: true,
+        },
+      });
 
     render(<AuthProvider><Harness /></AuthProvider>);
 
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("true");
-    expect(mocks.fetch).toHaveBeenCalledWith(
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      2,
       "createClientDriveFolder?__nextos_function=manageNextOSAccess",
-      expect.objectContaining({ method: "POST" }),
+      { operation: "resolve_current_access" },
     );
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

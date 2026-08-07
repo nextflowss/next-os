@@ -41,19 +41,18 @@ describe("gateway de Functions do Next OS", () => {
     "usa a ponte somente após 404 de registro para %s",
     async (functionName) => {
       const payload = { operation: "test_operation" };
-      mocks.invoke.mockRejectedValue(missingFunction(functionName));
-      mocks.fetch.mockResolvedValue(Response.json({ ok: true, functionName }));
+      mocks.invoke
+        .mockRejectedValueOnce(missingFunction(functionName))
+        .mockResolvedValueOnce({ data: { ok: true, functionName } });
 
       await expect(invokeNextOSBackendFunction(functionName, payload))
         .resolves.toEqual({ ok: true, functionName });
-      expect(mocks.fetch).toHaveBeenCalledWith(
+      expect(mocks.invoke).toHaveBeenNthCalledWith(
+        2,
         `createClientDriveFolder?__nextos_function=${functionName}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        },
+        payload,
       );
+      expect(mocks.fetch).not.toHaveBeenCalled();
     },
   );
 
@@ -84,11 +83,17 @@ describe("gateway de Functions do Next OS", () => {
   });
 
   it.each([403, 500])("propaga erro %s da ponte sem nova tentativa", async (status) => {
-    mocks.invoke.mockRejectedValue(missingFunction("manageNextOSAccess"));
-    mocks.fetch.mockResolvedValue(Response.json(
-      { error: status === 500 ? "detalhe-interno" : "Acesso negado.", code: status === 500 ? "INTERNAL" : "FORBIDDEN" },
-      { status },
-    ));
+    mocks.invoke
+      .mockRejectedValueOnce(missingFunction("manageNextOSAccess"))
+      .mockRejectedValueOnce(Object.assign(new Error("bridge failure"), {
+        response: {
+          status,
+          data: {
+            error: status === 500 ? "detalhe-interno" : "Acesso negado.",
+            code: status === 500 ? "INTERNAL" : "FORBIDDEN",
+          },
+        },
+      }));
 
     const promise = invokeNextOSBackendFunction("manageNextOSAccess", {});
     await expect(promise).rejects.toMatchObject({
@@ -96,7 +101,7 @@ describe("gateway de Functions do Next OS", () => {
       code: status === 500 ? "INTERNAL" : "FORBIDDEN",
       message: status === 500 ? "Não foi possível concluir a solicitação." : "Acesso negado.",
     });
-    expect(mocks.invoke).toHaveBeenCalledTimes(1);
-    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

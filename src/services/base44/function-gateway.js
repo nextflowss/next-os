@@ -34,46 +34,22 @@ function isMissingFunctionRegistration(error) {
   return /(?:function|função).{0,100}(?:not found|não encontrada|not registered|não registrada|not deployed|não implantada)|not found in (?:the )?sdk/i.test(evidence);
 }
 
-async function readBridgePayload(response) {
-  const raw = await response.text().catch(() => "");
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function bridgeError(response, payload) {
-  const status = Number(response?.status);
-  const serverFailure = status >= 500;
-  const message = !serverFailure && typeof payload?.error === "string"
-    ? payload.error
-    : !serverFailure && typeof payload?.message === "string"
-      ? payload.message
-      : "Não foi possível concluir a solicitação.";
-  const code = typeof payload?.code === "string" ? payload.code : "BASE44_FUNCTION_ERROR";
-  return new Base44FunctionError(message, { status, code });
-}
-
 async function invokeCompatibilityRoute(functionName, payload) {
-  let response;
   try {
-    response = await base44.functions.fetch(
+    return unwrapBase44FunctionResponse(await base44.functions.invoke(
       `${COMPATIBILITY_HOST_FUNCTION}?__nextos_function=${encodeURIComponent(functionName)}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
-  } catch {
-    throw new Base44FunctionError("Não foi possível concluir a solicitação.");
+      payload,
+    ));
+  } catch (error) {
+    const normalized = normalizeBase44FunctionError(error);
+    if (Number(normalized.status) >= 500) {
+      throw new Base44FunctionError("Não foi possível concluir a solicitação.", {
+        status: normalized.status,
+        code: normalized.code,
+      });
+    }
+    throw normalized;
   }
-
-  const data = await readBridgePayload(response);
-  if (!response.ok) throw bridgeError(response, data);
-  return unwrapBase44FunctionResponse(data);
 }
 
 export async function invokeNextOSBackendFunction(functionName, payload = {}) {
