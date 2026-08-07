@@ -1,0 +1,133 @@
+const FUNCTIONS_ROOT = new URL("../../base44/functions/", import.meta.url);
+const SHARED_ROOT = new URL("../../base44/shared/", import.meta.url);
+const EXPECTED_FUNCTIONS = [
+  "capturePublicLead",
+  "createClientDriveFolder",
+  "cycleCascade",
+  "manageContractDocument",
+  "manageNextOSAccess",
+  "nextosAI",
+  "nextosAuthorizedData",
+  "saveRoteiroPdfToDrive",
+  "syncProductionState",
+  "transcribeAudio",
+];
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+async function functionDirectories() {
+  const names: string[] = [];
+  for await (const item of Deno.readDir(FUNCTIONS_ROOT)) {
+    assert(item.isDirectory, `Loose utility in base44/functions: ${item.name}`);
+    names.push(item.name);
+  }
+  return names.sort();
+}
+
+async function exists(url: URL) {
+  try {
+    await Deno.stat(url);
+    return true;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
+async function typescriptSources(
+  directory: URL,
+  prefix = "",
+): Promise<Array<{ path: string; source: string; url: URL }>> {
+  const sources: Array<{ path: string; source: string; url: URL }> = [];
+  for await (const item of Deno.readDir(directory)) {
+    const path = `${prefix}${item.name}`;
+    const url = new URL(`./${item.name}${item.isDirectory ? "/" : ""}`, directory);
+    if (item.isDirectory) sources.push(...await typescriptSources(url, `${path}/`));
+    else if (item.isFile && item.name.endsWith(".ts")) {
+      sources.push({ path, source: await Deno.readTextFile(url), url });
+    }
+  }
+  return sources;
+}
+
+Deno.test("Functions have deployable structure and default entrypoints", async () => {
+  const names = await functionDirectories();
+  assert(
+    JSON.stringify(names) === JSON.stringify(EXPECTED_FUNCTIONS),
+    `Unexpected Function set: ${names.join(", ")}`,
+  );
+
+  for (const name of names) {
+    const directory = new URL(`./${name}/`, FUNCTIONS_ROOT);
+    const entryUrl = new URL("./entry.ts", directory);
+    const handlerUrl = new URL("./handler.ts", directory);
+    const configUrl = new URL("./function.jsonc", directory);
+    assert(await exists(entryUrl), `${name} has no entry.ts`);
+    assert(await exists(handlerUrl), `${name} has no testable handler.ts`);
+    assert(await exists(configUrl), `${name} has no function.jsonc`);
+
+    const entry = await Deno.readTextFile(entryUrl);
+    const handler = await Deno.readTextFile(handlerUrl);
+    const config = JSON.parse(await Deno.readTextFile(configUrl));
+    assert(config.name === name, `${name}/function.jsonc declares name=${String(config.name)}`);
+    assert(config.entry === "entry.ts", `${name}/function.jsonc does not point to entry.ts`);
+    assert(
+      /export\s+default\s+async\s+function\b/.test(entry),
+      `${name}/entry.ts does not export an async default handler`,
+    );
+    assert(/\bcreateClientFromRequest\b/.test(handler), `${name}/handler.ts does not use createClientFromRequest`);
+
+    const forbiddenPatterns: Array<[RegExp, string]> = [
+      [/\bprocess\s*[.[]/, "process"],
+      [/\bBuffer\s*[.(]/, "Buffer"],
+      [/\bwindow\s*[.[]/, "window"],
+      [/\bdocument\s*\.\s*(?:body|cookie|createElement|getElementById|querySelector|title)\b/, "document"],
+      [/\blocalStorage\b/, "localStorage"],
+      [/["']node:/, "node:"],
+      [/from\s+["'](?:fs|path)["']/, "fs/path"],
+      [/(?:src\/|\.\.\/functions\/)/, "external dependency"],
+      [/\b(?:sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{20,})\b|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/, "literal credential"],
+    ];
+
+    for (const file of await typescriptSources(directory)) {
+      const imports = [...file.source.matchAll(/(?:from\s+|import\s*)["']([^"']+)["']/g)]
+        .map((match) => match[1]);
+      for (const specifier of imports) {
+        if (/^(?:npm:|jsr:|base44:)/.test(specifier)) continue;
+        assert(specifier.startsWith("."), `${name}/${file.path} has unsupported import: ${specifier}`);
+        const resolved = new URL(specifier, file.url);
+        const withinFunction = resolved.pathname.startsWith(directory.pathname);
+        const withinShared = resolved.pathname.startsWith(SHARED_ROOT.pathname);
+        assert(
+          withinFunction || withinShared,
+          `${name}/${file.path} imports outside its Function or base44/shared: ${specifier}`,
+        );
+        assert(await exists(resolved), `${name}/${file.path} imports missing file: ${specifier}`);
+      }
+      for (const [pattern, label] of forbiddenPatterns) {
+        assert(!pattern.test(file.source), `${name}/${file.path} uses forbidden API/import: ${label}`);
+      }
+    }
+  }
+});
+
+Deno.test("shared helpers remain canonical in base44/shared", async () => {
+  for (const helper of ["nextos-access.ts", "responsible-users.ts", "contract-template-registry.ts"]) {
+    assert(await exists(new URL(`./${helper}`, SHARED_ROOT)), `base44/shared/${helper} does not exist`);
+  }
+  for (const name of EXPECTED_FUNCTIONS) {
+    const sources = await typescriptSources(new URL(`./${name}/`, FUNCTIONS_ROOT));
+    for (const file of sources) {
+      assert(
+        !/(?:^|\/)(?:nextos-access|responsible-users|contract-template-registry)\.ts$/.test(file.path),
+        `${name}/${file.path} duplicates a canonical shared helper`,
+      );
+    }
+  }
+});
+
+Deno.test("temporary root probe does not exist", async () => {
+  assert(!await exists(new URL("../../functions/runtimeProbe.ts", import.meta.url)), "functions/runtimeProbe.ts still exists");
+});

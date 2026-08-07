@@ -1,4 +1,4 @@
-import { handleRequest, type SyncProductionStateDependencies } from "../../base44/functions/syncProductionState/entry.ts";
+import { handleRequest, type SyncProductionStateDependencies } from "../../base44/functions/syncProductionState/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {

@@ -1,4 +1,4 @@
-import { handleRequest } from "../../base44/functions/manageContractDocument/entry.ts";
+import { handleRequest } from "../../base44/functions/manageContractDocument/handler.ts";
 import { ROLE_MAX_MODULES } from "../../base44/shared/nextos-access.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {

@@ -1,7 +1,7 @@
 import {
   handleRequest,
   type SaveRoteiroPdfDependencies,
-} from "../../base44/functions/saveRoteiroPdfToDrive/entry.ts";
+} from "../../base44/functions/saveRoteiroPdfToDrive/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024;

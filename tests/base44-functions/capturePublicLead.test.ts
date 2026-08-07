@@ -1,4 +1,4 @@
-import { handleRequest } from "../../base44/functions/capturePublicLead/entry.ts";
+import { handleRequest } from "../../base44/functions/capturePublicLead/handler.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition { if (!condition) throw new Error(message); }
 function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`); }

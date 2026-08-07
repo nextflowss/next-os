@@ -33,12 +33,12 @@ import OSPropostas from "./pages/os/OSPropostas";
 import OSRegistroIA from "./pages/os/OSRegistroIA";
 import OSDocs from "./pages/os/OSDocs";
 import OSConfig from "./pages/os/OSConfig";
-import { AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
+import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
 
 function PrivateRoute({ children }) {
-  const { isLoadingAuth, authChecked, authError, isAuthenticated, accessProfile } = useAuth();
+  const { isLoadingAuth, authChecked, authError, isAuthenticated, accessProfile, accessResolutionStatus } = useAuth();
 
-  if (isLoadingAuth || !authChecked) {
+  if (isLoadingAuth || !authChecked || accessResolutionStatus === "loading") {
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-background text-foreground">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-primary" />
@@ -52,15 +52,17 @@ function PrivateRoute({ children }) {
   }
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (accessProfile?.status !== "ativo") return <AccessNotReleased />;
+  if (accessResolutionStatus === "backend_error") return <AccessBackendUnavailable />;
+  if (accessResolutionStatus === "denied" || accessProfile?.status !== "ativo") return <AccessNotReleased />;
+  if (accessResolutionStatus !== "allowed") return <AccessBackendUnavailable />;
 
   return children;
 }
 
 function ModuleRoute({ module, anyOf, children }) {
-  const { canAccessModule } = useAuth();
+  const { accessResolutionStatus, canAccessModule } = useAuth();
   const modules = anyOf || [module];
-  return modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
+  return accessResolutionStatus === "allowed" && modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
 }
 
 function OSHome() {

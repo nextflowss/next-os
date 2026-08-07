@@ -1,7 +1,7 @@
 import {
   handleRequest,
   type TranscribeAudioDependencies,
-} from "../../base44/functions/transcribeAudio/entry.ts";
+} from "../../base44/functions/transcribeAudio/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 const MAX_BYTES = 12 * 1024 * 1024;

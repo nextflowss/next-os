@@ -1,8 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
-const authState = vi.hoisted(() => ({ allowedModules: new Set() }));
+const authState = vi.hoisted(() => ({
+  allowedModules: new Set(),
+  accessResolutionStatus: "allowed",
+  accessProfile: { status: "ativo" },
+  refreshAccess: vi.fn(),
+  logout: vi.fn(),
+}));
 
 vi.mock("@/lib/AuthContext", () => ({
   AuthProvider: ({ children }) => children,
@@ -11,7 +17,10 @@ vi.mock("@/lib/AuthContext", () => ({
     authChecked: true,
     authError: null,
     isAuthenticated: true,
-    accessProfile: { status: "ativo" },
+    accessProfile: authState.accessProfile,
+    accessResolutionStatus: authState.accessResolutionStatus,
+    refreshAccess: authState.refreshAccess,
+    logout: authState.logout,
     canAccessModule: (module) => authState.allowedModules.has(module),
   }),
 }));
@@ -57,6 +66,10 @@ vi.mock("./pages/os/OSConfig", () => ({ default: ({ initialSection }) => <div>CO
 afterEach(() => {
   cleanup();
   authState.allowedModules = new Set();
+  authState.accessResolutionStatus = "allowed";
+  authState.accessProfile = { status: "ativo" };
+  authState.refreshAccess.mockClear();
+  authState.logout.mockClear();
 });
 
 function renderDirectUrl(path, modules) {
@@ -98,5 +111,35 @@ describe("protecoes de URL direta por papel", () => {
     renderDirectUrl("/os/config/usuarios", ["usuarios"]);
     expect(await screen.findByText("CONFIG_usuarios")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /acesso negado/i })).toBeNull();
+  });
+});
+
+describe("estados de resolução de acesso", () => {
+  it("perfil permitido entra em /os", async () => {
+    renderDirectUrl("/os", ["visao_geral"]);
+    expect(await screen.findByText("VISAO_GERAL")).toBeTruthy();
+  });
+
+  it("backend indisponível não redireciona para login e oferece retry e logout", async () => {
+    authState.accessResolutionStatus = "backend_error";
+    authState.accessProfile = null;
+    renderDirectUrl("/os", []);
+
+    expect(await screen.findByRole("heading", { name: /não foi possível validar seu acesso/i })).toBeTruthy();
+    expect(window.location.pathname).toBe("/os");
+    fireEvent.click(screen.getByRole("button", { name: /tentar novamente/i }));
+    fireEvent.click(screen.getByRole("button", { name: /sair/i }));
+    expect(authState.refreshAccess).toHaveBeenCalledTimes(1);
+    expect(authState.logout).toHaveBeenCalledWith(true);
+  });
+
+  it("perfil suspenso permanece em /os sem liberar módulos", async () => {
+    authState.accessResolutionStatus = "denied";
+    authState.accessProfile = { status: "suspenso" };
+    renderDirectUrl("/os", ["visao_geral"]);
+
+    expect(await screen.findByRole("heading", { name: /acesso ao next os não está liberado/i })).toBeTruthy();
+    expect(window.location.pathname).toBe("/os");
+    expect(screen.queryByText("VISAO_GERAL")).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import {
   handleRequest,
   type DriveStructureDependencies,
-} from "../../base44/functions/createClientDriveFolder/entry.ts";
+} from "../../base44/functions/createClientDriveFolder/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {

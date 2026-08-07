@@ -14,6 +14,22 @@ function classifyAuthError(error) {
   return { type: "unknown", message: error?.message || "Não foi possível validar a sessão." };
 }
 
+function backendAccessError(error) {
+  const status = Number(error?.status);
+  if (status === 403) {
+    return { status: "denied", reason: "forbidden", error: { type: "access_denied", message: "Seu acesso ao Next OS não está liberado." } };
+  }
+  return {
+    status: "backend_error",
+    reason: "access_check_failed",
+    error: {
+      type: "backend_unavailable",
+      message: "Não foi possível validar seu acesso ao Next OS.",
+      status: Number.isFinite(status) ? status : undefined,
+    },
+  };
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [accessProfile, setAccessProfile] = useState(null);
@@ -25,45 +41,75 @@ export const AuthProvider = ({ children }) => {
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [accessResolutionStatus, setAccessResolutionStatus] = useState("idle");
+  const [accessResolutionError, setAccessResolutionError] = useState(null);
+
+  const applyAccessResolution = useCallback((resolved) => {
+    const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
+    const allowed = resolved?.allowed === true && normalized?.status === "ativo";
+    setAccessProfile(normalized);
+    setCurrentAccessProfile(allowed ? normalized : null);
+    setAccessReason(String(resolved?.reason || "profile_missing"));
+    setPolicy(resolved?.policy || null);
+    setNativeAdmin(resolved?.nativeAdmin === true);
+    setNativeCapabilities({
+      invite: resolved?.nativeInviteSupported === true,
+      resend: resolved?.nativeResendSupported === true,
+      removal: resolved?.nativeRemovalSupported === true,
+    });
+    setAccessResolutionStatus(allowed ? "allowed" : "denied");
+    setAccessResolutionError(null);
+    return allowed ? normalized : null;
+  }, []);
+
+  const applyAccessFailure = useCallback((error) => {
+    const failure = backendAccessError(error);
+    setAccessProfile(null);
+    setCurrentAccessProfile(null);
+    setAccessReason(failure.reason);
+    setPolicy(null);
+    setNativeAdmin(false);
+    setNativeCapabilities({ invite: false, resend: false, removal: false });
+    setAccessResolutionStatus(failure.status);
+    setAccessResolutionError(failure.error);
+  }, []);
 
   const checkUserAuth = useCallback(async () => {
     setIsLoadingAuth(true);
     setAuthError(null);
+    setAccessResolutionStatus("loading");
+    setAccessResolutionError(null);
     try {
       const currentUser = await base44.auth.me();
       if (!currentUser) throw Object.assign(new Error("Sessão ausente."), { status: 401 });
       setUser(currentUser);
       setIsAuthenticated(true);
-      const resolved = await accessService.resolveCurrentAccess();
-      const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
-      setAccessProfile(normalized);
-      setCurrentAccessProfile(normalized);
-      setAccessReason(String(resolved?.reason || "profile_missing"));
-      setPolicy(resolved?.policy || null);
-      setNativeAdmin(resolved?.nativeAdmin === true);
-      setNativeCapabilities({
-        invite: resolved?.nativeInviteSupported === true,
-        resend: resolved?.nativeResendSupported === true,
-        removal: resolved?.nativeRemovalSupported === true,
-      });
+      try {
+        applyAccessResolution(await accessService.resolveCurrentAccess());
+      } catch (error) {
+        applyAccessFailure(error);
+      }
     } catch (error) {
       setUser(null);
       setAccessProfile(null);
       setCurrentAccessProfile(null);
       setIsAuthenticated(false);
       setAccessReason("unauthenticated");
+      setAccessResolutionStatus("idle");
+      setAccessResolutionError(null);
       setAuthError(classifyAuthError(error));
     } finally {
       setAuthChecked(true);
       setIsLoadingAuth(false);
     }
-  }, []);
+  }, [applyAccessFailure, applyAccessResolution]);
 
   useEffect(() => {
     if (appParams.token) void checkUserAuth();
     else {
       setAuthChecked(true);
       setIsLoadingAuth(false);
+      setAccessResolutionStatus("idle");
     }
   }, [checkUserAuth]);
 
@@ -73,28 +119,27 @@ export const AuthProvider = ({ children }) => {
     setCurrentAccessProfile(null);
     setIsAuthenticated(false);
     setAccessReason("unauthenticated");
+    setPolicy(null);
+    setNativeAdmin(false);
+    setNativeCapabilities({ invite: false, resend: false, removal: false });
+    setAccessResolutionStatus("idle");
+    setAccessResolutionError(null);
+    setAuthError(null);
     base44.auth.logout(shouldRedirect ? "/" : undefined);
   }, []);
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
     if (!isAuthenticated) return null;
+    setAccessResolutionStatus("loading");
+    setAccessResolutionError(null);
     try {
-      const resolved = await accessService.resolveCurrentAccess();
-      const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
-      setAccessProfile(normalized);
-      setCurrentAccessProfile(normalized);
-      setAccessReason(String(resolved?.reason || "profile_missing"));
-      setPolicy(resolved?.policy || null);
-      return normalized;
-    } catch {
-      setAccessProfile(null);
-      setCurrentAccessProfile(null);
-      setAccessReason("access_check_failed");
-      setPolicy(null);
+      return applyAccessResolution(await accessService.resolveCurrentAccess());
+    } catch (error) {
+      applyAccessFailure(error);
       return null;
     }
-  }, [isAuthenticated]);
+  }, [applyAccessFailure, applyAccessResolution, isAuthenticated]);
 
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
@@ -103,10 +148,11 @@ export const AuthProvider = ({ children }) => {
     categoriasResponsabilidade: accessProfile?.categoriasResponsabilidade || [],
     isAdmin: accessProfile?.isAdmin === true,
     isAuthenticated, isLoadingAuth, isLoadingPublicSettings: false, authChecked, authError,
+    accessResolutionStatus, accessResolutionError,
     logout, navigateToLogin, checkUserAuth, checkAppState: checkUserAuth, refreshAccess,
     canAccessModule: (module) => profileCanAccessModule(accessProfile, module),
     canPerform: (action, resource) => profileCanPerform(accessProfile, action, resource),
-  }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, isAuthenticated, isLoadingAuth, authChecked, authError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
+  }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, isAuthenticated, isLoadingAuth, authChecked, authError, accessResolutionStatus, accessResolutionError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
