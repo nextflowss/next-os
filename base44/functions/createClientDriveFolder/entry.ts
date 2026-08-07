@@ -21,11 +21,24 @@ export async function routeRequest(
   handlers: CompatibilityRouteHandlers = defaultHandlers,
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (!url.searchParams.has("__nextos_function")) {
+  const urlFunction = url.searchParams.get("__nextos_function");
+  const body = await request.clone().json().catch(() => null);
+  const bodyFunction = typeof body?.__nextos_function === "string"
+    ? body.__nextos_function
+    : null;
+
+  if (urlFunction && bodyFunction && urlFunction !== bodyFunction) {
+    return Response.json(
+      { error: "Rota de compatibilidade inválida.", code: "INVALID_COMPATIBILITY_ROUTE" },
+      { status: 400 },
+    );
+  }
+
+  const logicalFunction = urlFunction || bodyFunction;
+  if (!logicalFunction) {
     return handlers.createClientDriveFolder(request);
   }
 
-  const logicalFunction = url.searchParams.get("__nextos_function");
   if (logicalFunction === "manageNextOSAccess") {
     return handlers.manageNextOSAccess(request);
   }

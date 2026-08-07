@@ -49,8 +49,8 @@ describe("gateway de Functions do Next OS", () => {
         .resolves.toEqual({ ok: true, functionName });
       expect(mocks.invoke).toHaveBeenNthCalledWith(
         2,
-        `createClientDriveFolder?__nextos_function=${functionName}`,
-        payload,
+        "createClientDriveFolder",
+        { ...payload, __nextos_function: functionName },
       );
       expect(mocks.fetch).not.toHaveBeenCalled();
     },

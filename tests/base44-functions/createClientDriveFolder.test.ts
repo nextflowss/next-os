@@ -185,6 +185,53 @@ Deno.test("entry encaminha somente as duas rotas lógicas permitidas", async () 
   }
 });
 
+Deno.test("entry aceita a rota lógica no body quando o runtime remove a query", async () => {
+  const calls: Array<{ name: string; body: Record<string, unknown> }> = [];
+  const responseFor = (name: string) => async (routedRequest: Request) => {
+    calls.push({ name, body: await routedRequest.json() });
+    return Response.json({ routedTo: name });
+  };
+  const handlers: CompatibilityRouteHandlers = {
+    createClientDriveFolder: responseFor("createClientDriveFolder"),
+    manageNextOSAccess: responseFor("manageNextOSAccess"),
+    nextosAuthorizedData: responseFor("nextosAuthorizedData"),
+  };
+  const routedRequest = request({
+    __nextos_function: "manageNextOSAccess",
+    operation: "resolve_current_access",
+  });
+
+  const response = await result(await routeRequest(routedRequest, handlers));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.routedTo, "manageNextOSAccess");
+  assertEquals(calls, [{
+    name: "manageNextOSAccess",
+    body: {
+      __nextos_function: "manageNextOSAccess",
+      operation: "resolve_current_access",
+    },
+  }]);
+});
+
+Deno.test("entry rejeita seletores divergentes entre URL e body", async () => {
+  const calls: string[] = [];
+  const routedRequest = new Request(
+    "http://nextos.test/createClientDriveFolder?__nextos_function=manageNextOSAccess",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ __nextos_function: "nextosAuthorizedData" }),
+    },
+  );
+
+  const response = await result(await routeRequest(routedRequest, routeHandlers(calls)));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "INVALID_COMPATIBILITY_ROUTE");
+  assertEquals(calls, []);
+});
+
 Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handlers", async () => {
   const calls: string[] = [];
   const routedRequest = new Request("http://nextos.test/createClientDriveFolder?__nextos_function=nextosAI", {

@@ -36,8 +36,13 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
       .resolves.toEqual({ Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] });
     expect(mocks.invoke).toHaveBeenNthCalledWith(
       2,
-      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
-      { operation: "list_resources", resources: ["Cliente"], sort: {} },
+      "createClientDriveFolder",
+      {
+        operation: "list_resources",
+        resources: ["Cliente"],
+        sort: {},
+        __nextos_function: "nextosAuthorizedData",
+      },
     );
     expect(mocks.fetch).not.toHaveBeenCalled();
   });

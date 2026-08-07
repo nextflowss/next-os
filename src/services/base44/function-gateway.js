@@ -37,8 +37,8 @@ function isMissingFunctionRegistration(error) {
 async function invokeCompatibilityRoute(functionName, payload) {
   try {
     return unwrapBase44FunctionResponse(await base44.functions.invoke(
-      `${COMPATIBILITY_HOST_FUNCTION}?__nextos_function=${encodeURIComponent(functionName)}`,
-      payload,
+      COMPATIBILITY_HOST_FUNCTION,
+      { ...payload, __nextos_function: functionName },
     ));
   } catch (error) {
     const normalized = normalizeBase44FunctionError(error);

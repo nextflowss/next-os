@@ -72,8 +72,11 @@ describe("login pela ponte de compatibilidade", () => {
     expect(screen.getByTestId("module").textContent).toBe("true");
     expect(mocks.invoke).toHaveBeenNthCalledWith(
       2,
-      "createClientDriveFolder?__nextos_function=manageNextOSAccess",
-      { operation: "resolve_current_access" },
+      "createClientDriveFolder",
+      {
+        operation: "resolve_current_access",
+        __nextos_function: "manageNextOSAccess",
+      },
     );
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
