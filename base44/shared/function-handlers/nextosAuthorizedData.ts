@@ -10,13 +10,24 @@ import {
   responsibilityCategoryForTask,
 } from "../responsible-users.ts";
 
-const OPERATIONS = new Set(["list_resources", "get_record", "command"]);
+const OPERATIONS = new Set([
+  "list_resources", "list_related_records", "get_proposal_company_identity",
+  "get_record", "command",
+]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa",
   "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
+const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
+const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
+  Contrato: ["cliente_id"],
+  CicloMensal: ["contrato_id"],
+  Tarefa: ["ciclo_mensal_id"],
+  PecaConteudo: ["ciclo_mensal_id"],
+  Financeiro: ["contrato_id", "ciclo_mensal_id"],
+};
 
 const WRITE_FIELDS: Record<string, string[]> = {
   Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "representante_legal_nome", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "responsavel_interno", "responsavel_interno_id", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
@@ -346,6 +357,22 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
 
+    if (operation === "get_proposal_company_identity") {
+      if (!canPerform(profile, "use_ai", "PropostaIA")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY }, "-updated_date", 10);
+      const settings = Array.isArray(rows) ? rows : [];
+      if (settings.length > 1) {
+        throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
+      }
+      return Response.json({
+        companyIdentity: settings[0]
+          ? pick(settings[0], ["razao_social", "nome_fantasia", "cpf_cnpj"])
+          : {},
+      });
+    }
+
     if (operation === "list_resources") {
       if (!Array.isArray(body?.resources) || body.resources.length === 0 || body.resources.length > 10) {
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
@@ -361,6 +388,29 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         result[resource] = (Array.isArray(rows) ? rows : []).map((record: any) => projectRecord(resource, record, profile));
       }
       return Response.json({ resources: result });
+    }
+
+    if (operation === "list_related_records") {
+      const resource = requireResource(body?.resource);
+      requestedResource = resource;
+      requireRead(profile, resource);
+      const field = String(body?.field || "").trim();
+      if (!(RELATED_FILTERS[resource] || []).includes(field)) {
+        throw new SafeDataError(400, "Filtro relacionado não permitido.", "RELATED_FILTER_NOT_ALLOWED");
+      }
+      const value = String(body?.value || "").trim();
+      if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
+      const sort = String(body?.sort || "-created_date");
+      const rows = await entities[resource].filter({ [field]: value }, sort, 500);
+      const records = Array.isArray(rows) ? rows : [];
+      if (records.length >= 500) {
+        throw new SafeDataError(
+          409,
+          "A operação foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
+          "RELATED_SCOPE_LIMIT",
+        );
+      }
+      return Response.json({ records: records.map((record: any) => projectRecord(resource, record, profile)) });
     }
 
     const resource = requireResource(body?.resource);

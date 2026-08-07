@@ -75,7 +75,10 @@ Entrega em quatro semanas.
 Conforme condições comerciais.
 `;
 
-    await exportPropostaPDF(proposal, "Proposta Teste");
+    await exportPropostaPDF(proposal, "Proposta Teste", {
+      nome_fantasia: "Next Teste",
+      cpf_cnpj: "00.000.000/0001-00",
+    });
 
     expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(1);
     expect(adapterMocks.previewPdfHtml).toHaveBeenCalledWith(expect.objectContaining({

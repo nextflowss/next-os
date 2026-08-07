@@ -16,15 +16,7 @@ export const tarefaService = {
   getById(id) { return executeTarefaWrite("get", () => authorizedDataService.getRecord("Tarefa", id)); },
   listByCycle(cicloId) {
     return executeTarefaWrite("list", async () => {
-      const records = (await authorizedDataService.listResource("Tarefa", "ordem"))
-        .filter((item) => item.ciclo_mensal_id === cicloId);
-      if (records.length >= 500) {
-        throw createBase44ServiceError(new Error("O conjunto de tarefas atingiu o limite seguro de leitura."), {
-          entity: "Tarefa",
-          operation: "list",
-        });
-      }
-      return records;
+      return authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", cicloId, "ordem");
     });
   },
   async getMany(ids = []) {

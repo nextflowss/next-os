@@ -129,13 +129,11 @@ export function inferClientStatusFromContracts(contracts = []) {
 
 export async function syncClientStatusById(clientId) {
   if (!clientId) return null;
-  const [clients, contracts] = await Promise.all([
-    authorizedDataService.listResource("Cliente", "-created_date"),
-    authorizedDataService.listResource("Contrato", "-created_date"),
+  const [client, relatedContracts] = await Promise.all([
+    authorizedDataService.getRecord("Cliente", clientId),
+    authorizedDataService.listRelatedRecords("Contrato", "cliente_id", clientId, "-created_date"),
   ]);
-  const client = clients.find((item) => item.id === clientId);
   if (!client) return null;
-  const relatedContracts = contracts.filter((item) => item.cliente_id === clientId);
   const inferredStatus = inferClientStatusFromContracts(relatedContracts);
   if (client.status === inferredStatus) return client;
   return unwrapCommandResult(await atualizarCliente(clientId, { status: inferredStatus }));
@@ -162,8 +160,7 @@ export function buildFinancialInstallments({ contract, client }) {
 
 export async function syncFinancialRecord(recordId) {
   if (!recordId) return null;
-  const records = await authorizedDataService.listResource("Financeiro", "-created_date");
-  const record = records.find((item) => item.id === recordId);
+  const record = await authorizedDataService.getRecord("Financeiro", recordId);
   if (!record) return null;
   const daysToDue = daysBetween(record.data_vencimento);
   const status =
@@ -188,8 +185,7 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
   const { installments } = schedule;
 
-  const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
-  const existing = allRecords.filter((record) => record.contrato_id === contract.id);
+  const existing = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
   const existingByName = new Map(existing.map((record) => [record.registro_financeiro, record]));
   let created = 0;
   let updated = 0;
@@ -212,7 +208,7 @@ export async function createFinancialScheduleForContract({ contract, client, pro
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
   if (!schedule.automatic) return [];
-  const allRecords = await authorizedDataService.listResource("Financeiro", "-created_date");
+  const allRecords = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
   const monthRef = cycle.mes_referencia || getCurrentMonthRef();
   const installments = schedule.installments.filter((item) => item.data_vencimento?.slice(0, 7) === monthRef);
   const results = [];
@@ -235,8 +231,7 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
 }
 
 export async function createTasksForCycle({ cycle, product, overwrite = false, assignmentsByType = {} }) {
-  const allTasks = await authorizedDataService.listResource("Tarefa", "ordem");
-  const existing = allTasks.filter((task) => task.ciclo_mensal_id === cycle.id);
+  const existing = await authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", cycle.id, "ordem");
 
   if (existing.length > 0 && !overwrite) {
     await syncCycleMetrics(cycle.id);
@@ -277,8 +272,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
 }
 
 export async function createPiecesForCycle({ cycle, product, overwrite = false }) {
-  const allPieces = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
-  const existing = allPieces.filter((piece) => piece.ciclo_mensal_id === cycle.id);
+  const existing = await authorizedDataService.listRelatedRecords("PecaConteudo", "ciclo_mensal_id", cycle.id, "ordem_da_peca");
 
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
@@ -367,18 +361,16 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
 export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", taskAssignments = {} }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
-  const [contracts, clients, products, allCycles] = await Promise.all([
-    authorizedDataService.listResource("Contrato", "-created_date"),
-    authorizedDataService.listResource("Cliente", "-created_date"),
-    authorizedDataService.listResource("Catalogo", "-created_date"),
-    authorizedDataService.listResource("CicloMensal", "-created_date"),
-  ]);
-
-  const contract = contracts.find((item) => item.id === contractId);
+  const contract = await authorizedDataService.getRecord("Contrato", contractId);
   if (!contract) throw new Error("Contrato não encontrado.");
-  const client = clients.find((item) => item.id === contract.cliente_id);
-  const product = products.find((item) => item.id === contract.produto_catalogo_id);
-  const existing = allCycles.find((item) => item.contrato_id === contractId && item.mes_referencia === monthRef);
+  const [client, product, contractCycles] = await Promise.all([
+    authorizedDataService.getRecord("Cliente", contract.cliente_id),
+    contract.produto_catalogo_id
+      ? authorizedDataService.getRecord("Catalogo", contract.produto_catalogo_id)
+      : Promise.resolve(null),
+    authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contractId, "-created_date"),
+  ]);
+  const existing = contractCycles.find((item) => item.mes_referencia === monthRef);
   const cyclePayload = {
     nome_ciclo: `Ciclo ${monthRef} - ${client?.nome || contract.nome_contrato}`,
     contrato_id: contract.id,
@@ -408,9 +400,9 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
 
   await createTasksForCycle({ cycle, product, overwrite: overwriteTasks, assignmentsByType: taskAssignments });
   await createPiecesForCycle({ cycle, product, overwrite: overwriteTasks });
-  await upsertFinancialForCycle({ cycle, contract, client, product });
+  if (!operationalOnly) await upsertFinancialForCycle({ cycle, contract, client, product });
   cycle = await syncCycleMetrics(cycle.id);
-  if (client?.id) await syncClientStatusById(client.id);
+  if (!operationalOnly && client?.id) await syncClientStatusById(client.id);
 
   let driveResult = null;
   let driveWarning = null;

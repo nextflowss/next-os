@@ -40,4 +40,43 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
       }),
     );
   });
+
+  it("encaminha leituras relacionadas e identidade juridica pelo mesmo host", async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(Response.json({ records: [{ id: "task-1" }] }))
+      .mockResolvedValueOnce(Response.json({
+        companyIdentity: { nome_fantasia: "Next Teste", cpf_cnpj: "00.000.000/0001-00" },
+      }));
+
+    await expect(authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", "cycle-1"))
+      .resolves.toEqual([{ id: "task-1" }]);
+    await expect(authorizedDataService.getProposalCompanyIdentity())
+      .resolves.toEqual({ nome_fantasia: "Next Teste", cpf_cnpj: "00.000.000/0001-00" });
+
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.fetch).toHaveBeenNthCalledWith(
+      1,
+      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
+      expect.objectContaining({
+        body: JSON.stringify({
+          operation: "list_related_records",
+          resource: "Tarefa",
+          field: "ciclo_mensal_id",
+          value: "cycle-1",
+          sort: "-created_date",
+          __nextos_function: "nextosAuthorizedData",
+        }),
+      }),
+    );
+    expect(mocks.fetch).toHaveBeenNthCalledWith(
+      2,
+      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
+      expect.objectContaining({
+        body: JSON.stringify({
+          operation: "get_proposal_company_identity",
+          __nextos_function: "nextosAuthorizedData",
+        }),
+      }),
+    );
+  });
 });

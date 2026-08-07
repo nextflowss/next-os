@@ -7,7 +7,25 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
  */
 
 const NEXT_LOGO_URL = "https://media.base44.com/images/public/69caf8088ce80d700995055d/1569c4154_15.png";
-const NEXT_CNPJ = "51.057.096/0001-65";
+
+export function normalizeProposalCompanyIdentity(identity = {}) {
+  return {
+    razao_social: String(identity.razao_social || "").trim(),
+    nome_fantasia: String(identity.nome_fantasia || "").trim(),
+    cpf_cnpj: String(identity.cpf_cnpj || "").trim(),
+  };
+}
+
+export function hasCompleteProposalCompanyIdentity(identity = {}) {
+  const normalized = normalizeProposalCompanyIdentity(identity);
+  return Boolean((normalized.nome_fantasia || normalized.razao_social) && normalized.cpf_cnpj);
+}
+
+export function formatProposalCompanyLabel(identity = {}) {
+  const normalized = normalizeProposalCompanyIdentity(identity);
+  const name = normalized.nome_fantasia || normalized.razao_social;
+  return name && normalized.cpf_cnpj ? `${name} | CNPJ ${normalized.cpf_cnpj}` : "";
+}
 
 function escapeHTML(str = "") {
   return String(str)
@@ -193,10 +211,17 @@ const CSS = `
   }
 `;
 
-export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next") {
+export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next", companyIdentity = {}) {
   const cleanContent = normalizeProposalMarkdown(content);
   if (!isProposalContent(cleanContent)) {
     alert("Essa mensagem ainda não parece uma proposta comercial final. Peça para a IA gerar a proposta final antes de exportar.");
+    return;
+  }
+
+  const company = normalizeProposalCompanyIdentity(companyIdentity);
+  const companyLabel = formatProposalCompanyLabel(company);
+  if (!companyLabel) {
+    alert("Cadastre a identificação jurídica da empresa antes de exportar a proposta.");
     return;
   }
 
@@ -220,7 +245,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
           <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next Agência" /></div>
           <div>
             <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
-            <div class="company">Next Agência · CNPJ ${NEXT_CNPJ}</div>
+            <div class="company">${escapeHTML(companyLabel)}</div>
           </div>
         </div>
         <div class="date-card">Gerado em<br><strong>${today}</strong></div>
@@ -237,11 +262,11 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
       ${htmlContent}
       <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous>
         <p><strong>NEXT.</strong> Agência de Marketing, Desenvolvimento, IA, Design e Impressos.</p>
-        <p class="small">CNPJ ${NEXT_CNPJ} · Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
+        <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)} | Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
       <div class="footer" data-pdf-footer>
         <div><b>NEXT.</b> Proposta Comercial</div>
-        <div>CNPJ ${NEXT_CNPJ} · ${today}</div>
+        <div>CNPJ ${escapeHTML(company.cpf_cnpj)} | ${today}</div>
       </div>
     </main>
   </div>

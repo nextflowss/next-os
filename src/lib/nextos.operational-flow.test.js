@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getRecord: vi.fn(),
+  listRelatedRecords: vi.fn(),
+  atualizarCiclo: vi.fn(),
+  criarCiclo: vi.fn(),
+  atualizarCliente: vi.fn(),
+  atualizarRegistroFinanceiro: vi.fn(),
+  criarRegistroFinanceiro: vi.fn(),
+  recalculateCycleGraph: vi.fn(),
+  ensureClientStructure: vi.fn(),
+}));
+
+vi.mock("@/services/access/access.service", () => ({
+  authorizedDataService: {
+    getRecord: (...args) => mocks.getRecord(...args),
+    listRelatedRecords: (...args) => mocks.listRelatedRecords(...args),
+  },
+}));
+vi.mock("@/commands/catalogo/catalogo.commands", () => ({
+  arquivarProdutoOferta: vi.fn(), atualizarProdutoOferta: vi.fn(), criarProdutoOferta: vi.fn(),
+}));
+vi.mock("@/commands/ciclos/ciclo.commands", () => ({
+  atualizarCiclo: (...args) => mocks.atualizarCiclo(...args),
+  criarCiclo: (...args) => mocks.criarCiclo(...args),
+}));
+vi.mock("@/commands/clientes/cliente.commands", () => ({
+  atualizarCliente: (...args) => mocks.atualizarCliente(...args),
+}));
+vi.mock("@/commands/financeiro/financeiro.commands", () => ({
+  atualizarRegistroFinanceiro: (...args) => mocks.atualizarRegistroFinanceiro(...args),
+  criarRegistroFinanceiro: (...args) => mocks.criarRegistroFinanceiro(...args),
+}));
+vi.mock("@/commands/producao/peca.commands", () => ({ arquivarPeca: vi.fn(), criarPeca: vi.fn() }));
+vi.mock("@/commands/producao/tarefa.commands", () => ({ arquivarTarefa: vi.fn(), criarTarefa: vi.fn() }));
+vi.mock("@/services/drive/drive.service", () => ({
+  driveService: { ensureClientStructure: (...args) => mocks.ensureClientStructure(...args) },
+}));
+vi.mock("@/services/producao/production-state.service", () => ({
+  productionStateService: { recalculateCycleGraph: (...args) => mocks.recalculateCycleGraph(...args) },
+}));
+
+import { createCycleFlowFromContract } from "./nextos";
+
+describe("abertura operacional de ciclo", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const contract = {
+      id: "contract-1",
+      cliente_id: "client-1",
+      produto_catalogo_id: "product-1",
+      nome_contrato: "Contrato",
+    };
+    const client = { id: "client-1", nome: "Cliente" };
+    const product = { id: "product-1", nome_produto: "Plano", qtd_videos: 4 };
+    const cycle = {
+      id: "cycle-1",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      produto_id: "product-1",
+      mes_referencia: "2027-01",
+      responsavel_id: "access-1",
+    };
+    mocks.getRecord.mockImplementation(async (resource) => ({
+      Contrato: contract,
+      Cliente: client,
+      Catalogo: product,
+      CicloMensal: cycle,
+    })[resource] || null);
+    mocks.listRelatedRecords.mockImplementation(async (resource) => ({
+      CicloMensal: [cycle],
+      Tarefa: [{ id: "task-1", ciclo_mensal_id: cycle.id }],
+      PecaConteudo: [{ id: "piece-1", ciclo_mensal_id: cycle.id }],
+    })[resource] || []);
+    mocks.atualizarCiclo.mockImplementation(async (_id, patch) => ({
+      success: true,
+      data: { ...cycle, ...patch },
+    }));
+    mocks.recalculateCycleGraph.mockResolvedValue({ ok: true });
+    mocks.ensureClientStructure.mockResolvedValue({ ciclo: cycle });
+  });
+
+  it("nao toca Financeiro nem status do Cliente para perfil de producao", async () => {
+    await expect(createCycleFlowFromContract({
+      contractId: "contract-1",
+      monthRef: "2027-01",
+      operationalOnly: true,
+      responsavelId: "access-1",
+    })).resolves.toMatchObject({ cycle: { id: "cycle-1" }, existed: true });
+
+    expect(mocks.listRelatedRecords).not.toHaveBeenCalledWith(
+      "Financeiro", expect.any(String), expect.any(String), expect.any(String),
+    );
+    expect(mocks.atualizarRegistroFinanceiro).not.toHaveBeenCalled();
+    expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
+    expect(mocks.atualizarCliente).not.toHaveBeenCalled();
+    expect(mocks.recalculateCycleGraph).toHaveBeenCalledWith("cycle-1", expect.any(Object));
+  });
+});

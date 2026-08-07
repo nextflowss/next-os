@@ -27,7 +27,7 @@ O singleton `AppConfig.config_key = next_legal_contracting_party` armazena:
 - e-mail, telefone e representante;
 - foro padrão e URL opcional de logo para evolução futura.
 
-O schema permanece sem RLS direta. Somente `manageContractDocument`, com ADMIN ativo e módulo `configuracoes`, pode consultar ou alterar esses dados. Nenhum dado legal é hardcoded no frontend.
+O schema permanece sem RLS direta. `manageContractDocument`, com ADMIN ativo e módulo `configuracoes`, é a única fronteira que consulta ou altera o cadastro completo. `nextosAuthorizedData`, com permissão `use_ai` para `PropostaIA`, projeta somente razão social, nome fantasia e CPF/CNPJ para gerar propostas. Nenhum dado legal é hardcoded no frontend.
 
 ### Contratante
 

@@ -16,7 +16,12 @@ import {
   createNewConversa, downloadConversationText, getOrCreateConversa,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
-import { exportPropostaPDF, isProposalContent } from "@/features/os/propostas/exportPropostaPDF";
+import {
+  exportPropostaPDF,
+  formatProposalCompanyLabel,
+  hasCompleteProposalCompanyIdentity,
+  isProposalContent,
+} from "@/features/os/propostas/exportPropostaPDF";
 import { safeErrorLog } from "@/lib/safe-error";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
@@ -25,7 +30,10 @@ function usePropostaContext() {
   return useQuery({
     queryKey: ["proposta-ia-context"],
     queryFn: async () => {
-      const data = await authorizedDataService.listResources(["Cliente", "Catalogo", "Trabalho"]);
+      const [data, companyIdentity] = await Promise.all([
+        authorizedDataService.listResources(["Cliente", "Catalogo", "Trabalho"]),
+        authorizedDataService.getProposalCompanyIdentity(),
+      ]);
       const clientes = data.Cliente || [];
       const catalogo = data.Catalogo || [];
       const trabalhos = data.Trabalho || [];
@@ -34,6 +42,7 @@ function usePropostaContext() {
         catalogo: catalogo.filter((item) => item.arquivado !== true),
         contratos: [],
         trabalhos: trabalhos.filter((item) => item.arquivado !== true),
+        companyIdentity,
       };
     },
     staleTime: 120_000,
@@ -106,15 +115,15 @@ ${(ctx.catalogo || []).map((p) =>
 
 function buildPropostaPrompt(ctx, searchContext) {
   const catalogCtx = buildCatalogContext(ctx);
+  const companyLabel = formatProposalCompanyLabel(ctx?.companyIdentity);
   const searchSection = searchContext
     ? `\n\n${searchContext}`
     : "";
 
   return `Você é o Assistente de Propostas IA da Next Agência. Atue como consultor comercial, estrategista de marketing e copywriter especialista em propostas.
 
-DADOS FIXOS DA NEXT:
-- Razão comercial: Next Agência
-- CNPJ: 51.057.096/0001-65
+IDENTIFICAÇÃO JURÍDICA DA NEXT:
+- ${companyLabel}
 
 FLUXO OBRIGATÓRIO — SIGA EXATAMENTE:
 1. Sua PRIMEIRA pergunta deve ser APENAS: "Qual é o nome do cliente ou lead para quem vamos criar a proposta?"
@@ -142,7 +151,7 @@ REGRAS:
 - Não crie tabela quando uma resposta curta ou uma lista simples for mais clara.
 - Quando o usuário pedir a proposta final, gere SOMENTE a proposta final em Markdown. Não coloque frases antes como "Perfeito, vou gerar agora" e não coloque frases depois como "proposta gerada com sucesso" ou "deseja ajustar?".
 - A proposta final deve ser limpa, comercial, pronta para PDF e sem conversa adicional.
-- Inclua o CNPJ da Next (51.057.096/0001-65) nas condições/rodapé quando fizer sentido.
+- Inclua a identificação jurídica acima nas condições/rodapé quando fizer sentido.
 - Quando o usuário pedir a proposta final, gere em Markdown completo com a estrutura abaixo.
 
 FORMATO DA PROPOSTA FINAL:
@@ -163,7 +172,7 @@ FORMATO DA PROPOSTA FINAL:
 ## 11. Encerramento
 
 RODAPÉ OBRIGATÓRIO DA PROPOSTA:
-Next Agência | CNPJ 51.057.096/0001-65 | Proposta válida por 15 dias, salvo negociação diferente.
+${companyLabel} | Proposta válida por 15 dias, salvo negociação diferente.
 ${searchSection}
 
 ${catalogCtx}`;
@@ -240,6 +249,8 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   // Persists the DB search result for the whole conversation session
   const searchCtxRef = useRef({ done: false, text: "" });
   const bottomRef = useRef(null);
+  const companyIdentityReady = hasCompleteProposalCompanyIdentity(ctx?.companyIdentity);
+  const interactionDisabled = ctxLoading || !companyIdentityReady;
 
   useEffect(() => {
     async function init() {
@@ -282,6 +293,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   }, []);
 
   const sendMessage = async (text) => {
+    if (!companyIdentityReady) return;
     const userText = text || input.trim();
     if (!userText || loading) return;
     setInput("");
@@ -386,7 +398,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next")}
+            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next", ctx?.companyIdentity)}
           />
         ))}
         {loading && (
@@ -419,8 +431,8 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
               "Criar proposta de agente de IA para WhatsApp",
               "Criar proposta de identidade visual + impressos",
             ].map((s) => (
-              <button key={s} type="button" onClick={() => void sendMessage(s)}
-                className="flex items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs text-foreground hover:border-next-pink/30 hover:bg-next-pink/5 hover:text-next-pink">
+              <button key={s} type="button" onClick={() => void sendMessage(s)} disabled={interactionDisabled}
+                className="flex items-center gap-1 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs text-foreground hover:border-next-pink/30 hover:bg-next-pink/5 hover:text-next-pink disabled:opacity-40">
                 <ChevronRight className="h-3 w-3" />{s}
               </button>
             ))}
@@ -430,6 +442,11 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
       {/* Input */}
       <div className="border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+        {!ctxLoading && !companyIdentityReady && (
+          <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            Cadastre a identificação jurídica da empresa em AppConfig antes de gerar ou exportar propostas.
+          </div>
+        )}
         {messages.length > 1 && (
           <div className="mb-3 flex justify-end">
             <button type="button" onClick={handleDownloadConversation}
@@ -445,12 +462,12 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             onKeyDown={handleKey}
             placeholder="Digite o nome do cliente ou sua mensagem... (Enter para enviar)"
             rows={2}
-            disabled={loading || ctxLoading}
+            disabled={loading || interactionDisabled}
             className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
           />
-          <AudioTranscriptionButton disabled={loading || ctxLoading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+          <AudioTranscriptionButton disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()}
-            disabled={loading || ctxLoading || !input.trim()}
+            disabled={loading || interactionDisabled || !input.trim()}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>

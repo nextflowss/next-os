@@ -52,6 +52,16 @@ export const authorizedDataService = {
     const result = await this.listResources([resource], { [resource]: sort });
     return result[resource] || [];
   },
+  async listRelatedRecords(resource, field, value, sort = "-created_date") {
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_related_records", resource, field, value, sort,
+    });
+    return result?.records || [];
+  },
+  async getProposalCompanyIdentity() {
+    const result = await invoke("nextosAuthorizedData", { operation: "get_proposal_company_identity" });
+    return result?.companyIdentity || {};
+  },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });
     return result?.record;
