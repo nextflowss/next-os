@@ -65,7 +65,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
   const handleConfirm = async () => {
     setStep("saving");
     try {
-      const existing = (await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca")).filter((item) => item.ciclo_mensal_id === ciclo.id);
+      const existing = await authorizedDataService.listRelatedRecords("PecaConteudo", "ciclo_mensal_id", ciclo.id, "ordem_da_peca");
       const existingNames = new Set(existing.map((p) => p.nome_peca));
 
       const toCreate = pecasPreview.filter((p) => !existingNames.has(p.nome_peca));

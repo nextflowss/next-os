@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, restaurarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
 import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
@@ -15,8 +14,8 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
+import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { useAuth } from "@/lib/AuthContext";
-const entities = base44.entities;
 
 /** @typedef {Record<string, unknown>} EntityPayload */
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
@@ -65,7 +64,7 @@ export function useResponsibleDirectory(resource) {
 export function useConversasIA(tipo = "roteiro") {
     return useQuery({
         queryKey: nextOsKeys.conversas(tipo),
-        queryFn: async () => (await entities.ConversaIA.filter({ tipo }, "-data_ultima_interacao", 500))
+        queryFn: async () => (await conversaIAService.filter({ tipo }, "-data_ultima_interacao", 500))
             .filter((item) => item.status !== "excluida"),
     });
 }

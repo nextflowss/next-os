@@ -19,7 +19,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -48,6 +48,70 @@ Deno.test("producao le somente projecao operacional de contrato", async () => {
   assertEquals(response.status, 200);
   assertEquals(response.body.resources.Contrato[0].nome_contrato, "Contrato operacional");
   assert(!("valor_mensal" in response.body.resources.Contrato[0]));
+});
+
+Deno.test("COMERCIAL le somente a identidade juridica projetada para propostas", async () => {
+  const state = setup({ role: "comercial" });
+  state.stores.AppConfig.push({
+    id: "config-1",
+    config_key: "next_legal_contracting_party",
+    razao_social: "Next Teste Ltda",
+    nome_fantasia: "Next Teste",
+    cpf_cnpj: "00.000.000/0001-00",
+    endereco_completo: "campo que nao pode sair",
+  });
+  const response = await result(await handleRequest(request({ operation: "get_proposal_company_identity" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.companyIdentity, {
+    razao_social: "Next Teste Ltda",
+    nome_fantasia: "Next Teste",
+    cpf_cnpj: "00.000.000/0001-00",
+  });
+});
+
+Deno.test("identidade juridica de propostas falha fechada por permissao e duplicidade", async () => {
+  const productionState = setup({ role: "producao" });
+  const forbidden = await result(await handleRequest(request({ operation: "get_proposal_company_identity" }), productionState.deps));
+  assertEquals(forbidden.status, 403);
+
+  const commercialState = setup({ role: "comercial" });
+  commercialState.stores.AppConfig.push(
+    { id: "config-1", config_key: "next_legal_contracting_party" },
+    { id: "config-2", config_key: "next_legal_contracting_party" },
+  );
+  const duplicate = await result(await handleRequest(request({ operation: "get_proposal_company_identity" }), commercialState.deps));
+  assertEquals(duplicate.status, 409);
+  assertEquals(duplicate.body.code, "DUPLICATE_COMPANY_SETTINGS");
+});
+
+Deno.test("leitura relacionada filtra no backend e bloqueia campo ou conjunto inseguros", async () => {
+  const state = setup();
+  state.stores.Tarefa.push(
+    { id: "task-related", titulo: "Relacionada", ciclo_mensal_id: "cycle-1" },
+    { id: "task-other", titulo: "Outra", ciclo_mensal_id: "cycle-2" },
+  );
+  const related = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "Tarefa", field: "ciclo_mensal_id", value: "cycle-1",
+  }), state.deps));
+  assertEquals(related.status, 200);
+  assertEquals(related.body.records.map((item: any) => item.id), ["task-related"]);
+
+  const invalidField = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "Tarefa", field: "cliente_id", value: "client-1",
+  }), state.deps));
+  assertEquals(invalidField.status, 400);
+  assertEquals(invalidField.body.code, "RELATED_FILTER_NOT_ALLOWED");
+
+  state.stores.Tarefa.splice(0, state.stores.Tarefa.length, ...Array.from({ length: 500 }, (_, index) => ({
+    id: `task-${index}`,
+    titulo: `Tarefa ${index}`,
+    ciclo_mensal_id: "cycle-1",
+  })));
+  const limited = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "Tarefa", field: "ciclo_mensal_id", value: "cycle-1",
+  }), state.deps));
+  assertEquals(limited.status, 409);
+  assertEquals(limited.body.code, "RELATED_SCOPE_LIMIT");
 });
 
 Deno.test("ADMIN não troca cliente de contrato com documento emitido", async () => {
