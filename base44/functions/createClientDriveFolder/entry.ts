@@ -52,6 +52,10 @@ export async function routeRequest(
   );
 }
 
+if (import.meta.main) {
+  Deno.serve((request: Request) => routeRequest(request));
+}
+
 export default async function (request: Request): Promise<Response> {
   return routeRequest(request);
 }

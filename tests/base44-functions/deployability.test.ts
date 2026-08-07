@@ -141,6 +141,20 @@ Deno.test("shared helpers remain canonical in base44/shared", async () => {
   }
 });
 
+Deno.test("registered legacy host keeps the dual Base44 entrypoint", async () => {
+  const entry = await Deno.readTextFile(
+    new URL("../../base44/functions/createClientDriveFolder/entry.ts", import.meta.url),
+  );
+  assert(
+    /if\s*\(\s*import\.meta\.main\s*\)\s*\{\s*Deno\.serve\(/s.test(entry),
+    "createClientDriveFolder must preserve its legacy Deno.serve bootstrap",
+  );
+  assert(
+    /export\s+default\s+async\s+function\b/.test(entry),
+    "createClientDriveFolder must preserve the current default export",
+  );
+});
+
 Deno.test("temporary root probe does not exist", async () => {
   assert(!await exists(new URL("../../functions/runtimeProbe.ts", import.meta.url)), "functions/runtimeProbe.ts still exists");
 });
