@@ -70,6 +70,10 @@ Deno.test("Functions have deployable structure and default entrypoints", async (
 
     const entry = await Deno.readTextFile(entryUrl);
     const handler = await Deno.readTextFile(handlerUrl);
+    const canonicalHandlerUrl = new URL(`./function-handlers/${name}.ts`, SHARED_ROOT);
+    const handlerImplementation = await exists(canonicalHandlerUrl)
+      ? await Deno.readTextFile(canonicalHandlerUrl)
+      : handler;
     const config = JSON.parse(await Deno.readTextFile(configUrl));
     assert(config.name === name, `${name}/function.jsonc declares name=${String(config.name)}`);
     assert(config.entry === "entry.ts", `${name}/function.jsonc does not point to entry.ts`);
@@ -77,7 +81,10 @@ Deno.test("Functions have deployable structure and default entrypoints", async (
       /export\s+default\s+async\s+function\b/.test(entry),
       `${name}/entry.ts does not export an async default handler`,
     );
-    assert(/\bcreateClientFromRequest\b/.test(handler), `${name}/handler.ts does not use createClientFromRequest`);
+    assert(
+      /\bcreateClientFromRequest\b/.test(handlerImplementation),
+      `${name} canonical handler does not use createClientFromRequest`,
+    );
 
     const forbiddenPatterns: Array<[RegExp, string]> = [
       [/\bprocess\s*[.[]/, "process"],
@@ -116,6 +123,12 @@ Deno.test("Functions have deployable structure and default entrypoints", async (
 Deno.test("shared helpers remain canonical in base44/shared", async () => {
   for (const helper of ["nextos-access.ts", "responsible-users.ts", "contract-template-registry.ts"]) {
     assert(await exists(new URL(`./${helper}`, SHARED_ROOT)), `base44/shared/${helper} does not exist`);
+  }
+  for (const handler of ["manageNextOSAccess.ts", "nextosAuthorizedData.ts"]) {
+    assert(
+      await exists(new URL(`./function-handlers/${handler}`, SHARED_ROOT)),
+      `base44/shared/function-handlers/${handler} does not exist`,
+    );
   }
   for (const name of EXPECTED_FUNCTIONS) {
     const sources = await typescriptSources(new URL(`./${name}/`, FUNCTIONS_ROOT));

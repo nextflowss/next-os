@@ -2,6 +2,10 @@ import {
   handleRequest,
   type DriveStructureDependencies,
 } from "../../base44/functions/createClientDriveFolder/handler.ts";
+import {
+  routeRequest,
+  type CompatibilityRouteHandlers,
+} from "../../base44/functions/createClientDriveFolder/entry.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
@@ -144,6 +148,55 @@ function request(body: Record<string, unknown> = { clienteId: "cliente-1", ciclo
 async function result(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
+
+function routeHandlers(calls: string[]): CompatibilityRouteHandlers {
+  const response = (name: string) => async () => {
+    calls.push(name);
+    return Response.json({ routedTo: name });
+  };
+  return {
+    createClientDriveFolder: response("createClientDriveFolder"),
+    manageNextOSAccess: response("manageNextOSAccess"),
+    nextosAuthorizedData: response("nextosAuthorizedData"),
+  };
+}
+
+Deno.test("entry preserva o handler original de Drive sem rota de compatibilidade", async () => {
+  const calls: string[] = [];
+  const response = await result(await routeRequest(request(), routeHandlers(calls)));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.routedTo, "createClientDriveFolder");
+  assertEquals(calls, ["createClientDriveFolder"]);
+});
+
+Deno.test("entry encaminha somente as duas rotas lógicas permitidas", async () => {
+  for (const name of ["manageNextOSAccess", "nextosAuthorizedData"] as const) {
+    const calls: string[] = [];
+    const routedRequest = new Request(`http://nextos.test/createClientDriveFolder?__nextos_function=${name}`, {
+      method: "POST",
+      body: "{}",
+    });
+    const response = await result(await routeRequest(routedRequest, routeHandlers(calls)));
+
+    assertEquals(response.status, 200);
+    assertEquals(response.body.routedTo, name);
+    assertEquals(calls, [name]);
+  }
+});
+
+Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handlers", async () => {
+  const calls: string[] = [];
+  const routedRequest = new Request("http://nextos.test/createClientDriveFolder?__nextos_function=nextosAI", {
+    method: "POST",
+    body: "{}",
+  });
+  const response = await result(await routeRequest(routedRequest, routeHandlers(calls)));
+
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "INVALID_COMPATIBILITY_ROUTE");
+  assertEquals(calls, []);
+});
 
 Deno.test("cria a estrutura v2 oficial usando o mês e ano do CicloMensal", async () => {
   const state = setup();

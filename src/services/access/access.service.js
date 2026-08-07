@@ -1,5 +1,5 @@
-import { base44 } from "@/api/base44Client";
 import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const backendAuditedRecords = new WeakSet();
 
@@ -9,7 +9,7 @@ export function wasAuditedByBackend(record) {
 
 async function invoke(functionName, payload) {
   try {
-    return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
+    return unwrapBase44FunctionResponse(await invokeNextOSBackendFunction(functionName, payload));
   } catch (error) {
     throw normalizeBase44FunctionError(error);
   }
