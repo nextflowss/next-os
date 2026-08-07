@@ -29,48 +29,69 @@ beforeEach(() => {
 });
 
 describe("gateway de Functions do Next OS", () => {
-  it("mantém a invocação nominal quando ela funciona", async () => {
-    mocks.invoke.mockResolvedValue({ data: { allowed: true } });
+  it("mantém a invocação nominal para Functions fora da ponte", async () => {
+    mocks.invoke.mockResolvedValue({ data: { ok: true } });
 
-    await expect(invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access" }))
-      .resolves.toEqual({ allowed: true });
+    await expect(invokeNextOSBackendFunction("nextosAI", { prompt: "teste" }))
+      .resolves.toEqual({ ok: true });
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAI", { prompt: "teste" });
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it.each(["manageNextOSAccess", "nextosAuthorizedData"])(
-    "usa a ponte somente após 404 de registro para %s",
+    "usa diretamente o host registrado para %s",
     async (functionName) => {
       const payload = { operation: "test_operation" };
-      mocks.invoke
-        .mockRejectedValueOnce(missingFunction(functionName))
-        .mockResolvedValueOnce({ data: { ok: true, functionName } });
+      mocks.fetch.mockResolvedValueOnce(Response.json({ ok: true, functionName }));
 
       await expect(invokeNextOSBackendFunction(functionName, payload))
         .resolves.toEqual({ ok: true, functionName });
-      expect(mocks.invoke).toHaveBeenNthCalledWith(
-        2,
-        "createClientDriveFolder",
-        { ...payload, __nextos_function: functionName },
+      expect(mocks.invoke).not.toHaveBeenCalled();
+      expect(mocks.fetch).toHaveBeenCalledWith(
+        `createClientDriveFolder?__nextos_function=${functionName}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...payload, __nextos_function: functionName }),
+        },
       );
-      expect(mocks.fetch).not.toHaveBeenCalled();
     },
   );
 
-  it.each([403, 500])("não usa a ponte após erro HTTP %s", async (status) => {
+  it("coalesce validações simultâneas do acesso atual", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({ allowed: true }));
+
+    const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access" });
+    const second = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access" });
+
+    expect(first).toBe(second);
+    await expect(Promise.all([first, second])).resolves.toEqual([{ allowed: true }, { allowed: true }]);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializa chamadas concorrentes ao host de compatibilidade", async () => {
+    let releaseFirst;
+    const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
+    mocks.fetch
+      .mockImplementationOnce(() => firstResponse)
+      .mockResolvedValueOnce(Response.json({ second: true }));
+
+    const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "list_access_profiles" });
+    const second = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" });
+
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
+    releaseFirst(Response.json({ first: true }));
+    await expect(first).resolves.toEqual({ first: true });
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    await expect(second).resolves.toEqual({ second: true });
+  });
+
+  it.each([403, 500])("não usa a ponte para erro HTTP %s de Function arbitrária", async (status) => {
     const error = Object.assign(new Error("backend failure"), { status });
     mocks.invoke.mockRejectedValue(error);
 
-    await expect(invokeNextOSBackendFunction("manageNextOSAccess", {})).rejects.toBe(error);
-    expect(mocks.fetch).not.toHaveBeenCalled();
-  });
-
-  it("não confunde um 404 de regra de negócio com Function não registrada", async () => {
-    const error = Object.assign(new Error("Perfil não encontrado."), {
-      response: { status: 404, data: { error: "Perfil não encontrado.", code: "PROFILE_NOT_FOUND" } },
-    });
-    mocks.invoke.mockRejectedValue(error);
-
-    await expect(invokeNextOSBackendFunction("manageNextOSAccess", {})).rejects.toBe(error);
+    await expect(invokeNextOSBackendFunction("nextosAI", {})).rejects.toBe(error);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -83,17 +104,10 @@ describe("gateway de Functions do Next OS", () => {
   });
 
   it.each([403, 500])("propaga erro %s da ponte sem nova tentativa", async (status) => {
-    mocks.invoke
-      .mockRejectedValueOnce(missingFunction("manageNextOSAccess"))
-      .mockRejectedValueOnce(Object.assign(new Error("bridge failure"), {
-        response: {
-          status,
-          data: {
-            error: status === 500 ? "detalhe-interno" : "Acesso negado.",
-            code: status === 500 ? "INTERNAL" : "FORBIDDEN",
-          },
-        },
-      }));
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      error: status === 500 ? "detalhe-interno" : "Acesso negado.",
+      code: status === 500 ? "INTERNAL" : "FORBIDDEN",
+    }, { status }));
 
     const promise = invokeNextOSBackendFunction("manageNextOSAccess", {});
     await expect(promise).rejects.toMatchObject({
@@ -101,7 +115,7 @@ describe("gateway de Functions do Next OS", () => {
       code: status === 500 ? "INTERNAL" : "FORBIDDEN",
       message: status === 500 ? "Não foi possível concluir a solicitação." : "Acesso negado.",
     });
-    expect(mocks.invoke).toHaveBeenCalledTimes(2);
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 });

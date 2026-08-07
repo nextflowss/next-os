@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { canPerform, resolveAccessProfile } from "./lib/nextos-access.ts";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";

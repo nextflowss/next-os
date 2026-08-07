@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 
@@ -136,6 +136,24 @@ describe("resolução de acesso após autenticação Base44", () => {
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(mocks.me).toHaveBeenCalledTimes(1);
     expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("revalida um perfil ativo sem recolocar as rotas no estado de loading", async () => {
+    let finishRefresh;
+    const pendingRefresh = new Promise((resolve) => { finishRefresh = resolve; });
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess
+      .mockResolvedValueOnce(resolved())
+      .mockReturnValueOnce(pendingRefresh);
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+
+    expect(screen.getByTestId("status").textContent).toBe("allowed");
+    await act(async () => finishRefresh(resolved()));
+    await waitFor(() => expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("status").textContent).toBe("allowed");
   });
 
   it("logout em backend_error limpa a sessão corretamente", async () => {

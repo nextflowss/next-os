@@ -40,44 +40,36 @@ afterEach(() => {
 });
 
 describe("login pela ponte de compatibilidade", () => {
-  it("mantém auth.me 200 e libera o perfil quando a chamada nominal retorna 404 de registro", async () => {
+  it("mantém auth.me 200 e libera o perfil pelo host registrado", async () => {
     mocks.me.mockResolvedValue({ id: "user-1", email: "admin@next.test", role: "admin" });
-    mocks.invoke
-      .mockRejectedValueOnce(Object.assign(new Error("Function manageNextOSAccess not found"), {
-        response: {
-          status: 404,
-          data: { error: "Function manageNextOSAccess not found", code: "FUNCTION_NOT_FOUND" },
-        },
-      }))
-      .mockResolvedValueOnce({
-        data: {
-          allowed: true,
-          reason: "active",
-          accessProfile: {
-            id: "access-1",
-            status: "ativo",
-            papel: "admin",
-            modulos_habilitados: ["visao_geral"],
-            effectiveModules: ["visao_geral"],
-            permissions: {},
-          },
-          nativeAdmin: true,
-        },
-      });
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      allowed: true,
+      reason: "active",
+      accessProfile: {
+        id: "access-1",
+        status: "ativo",
+        papel: "admin",
+        modulos_habilitados: ["visao_geral"],
+        effectiveModules: ["visao_geral"],
+        permissions: {},
+      },
+      nativeAdmin: true,
+    }));
 
     render(<AuthProvider><Harness /></AuthProvider>);
 
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("true");
-    expect(mocks.invoke).toHaveBeenNthCalledWith(
-      2,
-      "createClientDriveFolder",
-      {
-        operation: "resolve_current_access",
-        __nextos_function: "manageNextOSAccess",
-      },
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "createClientDriveFolder?__nextos_function=manageNextOSAccess",
+      expect.objectContaining({
+        body: JSON.stringify({
+          operation: "resolve_current_access",
+          __nextos_function: "manageNextOSAccess",
+        }),
+      }),
     );
-    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

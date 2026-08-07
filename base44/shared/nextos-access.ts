@@ -140,17 +140,26 @@ export function publicAccessProfile(profile: any) {
   };
 }
 
-async function safeFilter(entity: any, filter: Record<string, unknown>) {
-  const rows = await entity.filter(filter, "-updated_date", 50);
-  return Array.isArray(rows) ? rows : [];
+async function safeList(entity: any) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const rows = await entity.list("-updated_date", 500);
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      const status = Number((error as any)?.status ?? (error as any)?.response?.status);
+      if (status !== 429 || attempt === 2) throw error;
+      const delay = 250 * (attempt + 1) + Math.floor(Math.random() * 120);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return [];
 }
 
 async function matchingProfiles(entities: any, userId: string, email: string) {
-  const [byUserId, byEmail] = await Promise.all([
-    safeFilter(entities.UsuarioAcesso, { user_id: userId }),
-    safeFilter(entities.UsuarioAcesso, { email_normalizado: email }),
-  ]);
-  return [...new Map([...byUserId, ...byEmail].map((item: any) => [item.id, item])).values()]
+  const rows = await safeList(entities.UsuarioAcesso);
+  if (rows.length >= 500) throw new Error("Access profile scan limit reached");
+  return rows
+    .filter((item: any) => String(item?.user_id || "") === userId || normalizeEmail(item?.email_normalizado) === email)
     .filter((item: any) => item?.arquivado !== true);
 }
 
@@ -207,7 +216,11 @@ export async function resolveAccessProfile(
   } else if (options.touchLastAccess !== false && profile.status === "ativo") {
     const last = Date.parse(String(profile.ultimo_acesso_em || ""));
     if (!Number.isFinite(last) || now().getTime() - last > 5 * 60 * 1000) {
-      profile = await entities.UsuarioAcesso.update(profile.id, { ultimo_acesso_em: timestamp });
+      try {
+        profile = await entities.UsuarioAcesso.update(profile.id, { ultimo_acesso_em: timestamp });
+      } catch {
+        // O touch é telemetria auxiliar; a identidade e o perfil já foram validados acima.
+      }
     }
   }
 

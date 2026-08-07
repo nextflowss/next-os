@@ -120,7 +120,7 @@ Deno.test("Functions have deployable structure and default entrypoints", async (
   }
 });
 
-Deno.test("shared helpers remain canonical in base44/shared", async () => {
+Deno.test("shared helpers remain canonical and the registered host copies stay synchronized", async () => {
   for (const helper of ["nextos-access.ts", "responsible-users.ts", "contract-template-registry.ts"]) {
     assert(await exists(new URL(`./${helper}`, SHARED_ROOT)), `base44/shared/${helper} does not exist`);
   }
@@ -133,10 +133,47 @@ Deno.test("shared helpers remain canonical in base44/shared", async () => {
   for (const name of EXPECTED_FUNCTIONS) {
     const sources = await typescriptSources(new URL(`./${name}/`, FUNCTIONS_ROOT));
     for (const file of sources) {
+      if (
+        name === "createClientDriveFolder" &&
+        ["lib/nextos-access.ts", "lib/responsible-users.ts"].includes(file.path)
+      ) continue;
       assert(
         !/(?:^|\/)(?:nextos-access|responsible-users|contract-template-registry)\.ts$/.test(file.path),
         `${name}/${file.path} duplicates a canonical shared helper`,
       );
+    }
+  }
+
+  const hostRoot = new URL("./createClientDriveFolder/", FUNCTIONS_ROOT);
+  const synchronizedCopies = [
+    ["lib/nextos-access.ts", "nextos-access.ts"],
+    ["lib/responsible-users.ts", "responsible-users.ts"],
+    ["compat/manageNextOSAccess.ts", "function-handlers/manageNextOSAccess.ts"],
+    ["compat/nextosAuthorizedData.ts", "function-handlers/nextosAuthorizedData.ts"],
+  ] as const;
+  for (const [localPath, canonicalPath] of synchronizedCopies) {
+    const local = (await Deno.readTextFile(new URL(localPath, hostRoot)))
+      .replaceAll("../lib/nextos-access.ts", "../nextos-access.ts")
+      .replaceAll("../lib/responsible-users.ts", "../responsible-users.ts");
+    const canonical = await Deno.readTextFile(new URL(canonicalPath, SHARED_ROOT));
+    assert(local === canonical, `createClientDriveFolder/${localPath} diverged from base44/shared/${canonicalPath}`);
+  }
+});
+
+Deno.test("registered legacy host is closed under the Base44 CLI bundle boundary", async () => {
+  const directory = new URL("./createClientDriveFolder/", FUNCTIONS_ROOT);
+  for (const file of await typescriptSources(directory)) {
+    const imports = [...file.source.matchAll(/(?:from\s+|import\s*)["']([^"']+)["']/g)]
+      .map((match) => match[1]);
+    for (const specifier of imports) {
+      if (/^(?:npm:|jsr:|base44:)/.test(specifier)) continue;
+      assert(specifier.startsWith("."), `createClientDriveFolder/${file.path} has unsupported import: ${specifier}`);
+      const resolved = new URL(specifier, file.url);
+      assert(
+        resolved.pathname.startsWith(directory.pathname),
+        `createClientDriveFolder/${file.path} escapes its deploy bundle: ${specifier}`,
+      );
+      assert(await exists(resolved), `createClientDriveFolder/${file.path} imports missing file: ${specifier}`);
     }
   }
 });

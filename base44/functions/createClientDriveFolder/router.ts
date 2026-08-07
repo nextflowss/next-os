@@ -1,6 +1,6 @@
 import handleDriveRequest from "./handler.ts";
-import handleManageNextOSAccessRequest from "../../shared/function-handlers/manageNextOSAccess.ts";
-import handleNextOSAuthorizedDataRequest from "../../shared/function-handlers/nextosAuthorizedData.ts";
+import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
+import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
 
 type RequestHandler = (request: Request) => Promise<Response>;
 

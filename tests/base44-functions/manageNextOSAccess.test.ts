@@ -8,7 +8,7 @@ function profile(id: string, email: string, overrides: Record<string, unknown> =
   return { id, user_id: id.replace("access", "user"), email_normalizado: email, nome: email, status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], categorias_responsabilidade: [], arquivado: false, ...overrides };
 }
 
-function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; filterError?: boolean } = {}) {
+function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; listError?: boolean } = {}) {
   const currentUser = { id: "user-1", email: "admin@next.test", role: options.nativeRole || "admin", full_name: "Admin" };
   const profiles = (options.profiles || [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] })]).map((item) => ({ ...item }));
   const users = (options.users || [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "user-2", email: "target@next.test", role: "user" }]).map((item) => ({ ...item }));
@@ -16,9 +16,11 @@ function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; 
   const invitations: any[] = [];
   const deletedUsers: string[] = [];
   const usuarioEntity = {
-    list: async () => profiles,
+    list: async () => {
+      if (options.listError) throw new Error("private-database-detail");
+      return profiles;
+    },
     filter: async (query: Record<string, unknown>) => {
-      if (options.filterError) throw new Error("private-database-detail");
       return profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
     },
     get: async (id: string) => profiles.find((row) => row.id === id) || null,
@@ -102,7 +104,7 @@ Deno.test("ultimo administrador nativo nao pode ser removido", async () => {
 });
 
 Deno.test("falha de consulta de perfil nao vira lista vazia permissiva", async () => {
-  const state = setup({ filterError: true });
+  const state = setup({ listError: true });
   const response = await result(await handleRequest(request("resolve_current_access"), state.deps));
   assertEquals(response.status, 500);
   assert(!JSON.stringify(response.body).includes("private-database-detail"));

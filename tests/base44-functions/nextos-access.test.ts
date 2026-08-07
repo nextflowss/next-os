@@ -15,16 +15,29 @@ function assertEquals(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
 }
 
-function entities(seed: any[] = [], options: { filterError?: boolean; createMode?: "normal" | "recover" } = {}) {
+function entities(seed: any[] = [], options: {
+  listError?: boolean;
+  createMode?: "normal" | "recover";
+  updateError?: boolean;
+  list429Failures?: number;
+} = {}) {
   const rows = seed.map((row) => ({ ...row }));
   let creates = 0;
+  let listAttempts = 0;
+  let remaining429Failures = options.list429Failures || 0;
   return {
     rows,
     get creates() { return creates; },
+    get listAttempts() { return listAttempts; },
     UsuarioAcesso: {
-      filter: async (query: Record<string, unknown>) => {
-        if (options.filterError) throw new Error("database-private-detail");
-        return rows.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
+      list: async () => {
+        listAttempts += 1;
+        if (remaining429Failures > 0) {
+          remaining429Failures -= 1;
+          throw Object.assign(new Error("rate limit private detail"), { status: 429 });
+        }
+        if (options.listError) throw new Error("database-private-detail");
+        return rows;
       },
       create: async (data: Record<string, unknown>) => {
         creates += 1;
@@ -34,6 +47,7 @@ function entities(seed: any[] = [], options: { filterError?: boolean; createMode
         return created;
       },
       update: async (id: string, patch: Record<string, unknown>) => {
+        if (options.updateError) throw new Error("update conflict private detail");
         const row = rows.find((item) => item.id === id);
         Object.assign(row, patch);
         return row;
@@ -149,7 +163,50 @@ Deno.test("suspensao e revogacao nunca concedem acesso", async () => {
 });
 
 Deno.test("erro de leitura de acesso e propagado sem bootstrap permissivo", async () => {
-  const store = entities([], { filterError: true });
+  const store = entities([], { listError: true });
+  let failed = false;
+  try { await resolveAccessProfile(user, store); } catch { failed = true; }
+  assert(failed);
+  assertEquals(store.creates, 0);
+});
+
+Deno.test("falha concorrente no touch de ultimo acesso nao bloqueia perfil ja validado", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: ["usuarios"], ultimo_acesso_em: "2026-01-01T00:00:00Z",
+    arquivado: false,
+  }], { updateError: true });
+
+  const result = await resolveAccessProfile(user, store, { now: () => new Date("2027-01-01T00:00:00Z") });
+  assertEquals(result.allowed, true);
+  assertEquals(result.reason, "active");
+});
+
+Deno.test("falha ao vincular identidade nativa continua falhando fechada", async () => {
+  const store = entities([{
+    id: "a", user_id: "", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: ["usuarios"], arquivado: false,
+  }], { updateError: true });
+
+  let failed = false;
+  try { await resolveAccessProfile(user, store); } catch { failed = true; }
+  assert(failed);
+});
+
+Deno.test("consulta de perfil recupera 429 transitório sem liberar por fallback", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: ["usuarios"], ultimo_acesso_em: "2027-01-01T00:00:00Z",
+    arquivado: false,
+  }], { list429Failures: 2 });
+
+  const result = await resolveAccessProfile(user, store, { now: () => new Date("2027-01-01T00:01:00Z") });
+  assertEquals(result.allowed, true);
+  assertEquals(store.listAttempts, 3);
+});
+
+Deno.test("consulta de perfil falha fechada quando 429 persiste", async () => {
+  const store = entities([], { list429Failures: 3 });
   let failed = false;
   try { await resolveAccessProfile(user, store); } catch { failed = true; }
   assert(failed);

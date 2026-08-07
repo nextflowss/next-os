@@ -25,7 +25,10 @@ export type ManageAccessDependencies = {
   log?: (event: Record<string, unknown>) => void;
 };
 
-const defaultDependencies: ManageAccessDependencies = { createClient: createClientFromRequest };
+const defaultDependencies: ManageAccessDependencies = {
+  createClient: createClientFromRequest,
+  log: (event) => console.error(JSON.stringify(event)),
+};
 
 class SafeAccessError extends Error {
   constructor(public status: number, message: string, public code: string) {
@@ -35,6 +38,28 @@ class SafeAccessError extends Error {
 
 function responseError(error: SafeAccessError) {
   return Response.json({ error: error.message, code: error.code }, { status: error.status });
+}
+
+function safeCauseMetadata(caught: unknown) {
+  const error = caught as any;
+  let dataText = "";
+  try {
+    dataText = JSON.stringify(error?.data || "");
+  } catch {
+    dataText = "";
+  }
+  const evidence = `${String(error?.message || "")} ${String(error?.code || "")} ${dataText}`.toLowerCase();
+  const headers = error?.originalError?.response?.headers ?? error?.response?.headers;
+  const retryAfterRaw = headers?.get?.("retry-after") ?? headers?.["retry-after"];
+  const retryAfter = Number(retryAfterRaw);
+  return {
+    causeCategory: /credit|quota|billing/.test(evidence)
+      ? "quota"
+      : /rate.?limit|too many requests/.test(evidence)
+        ? "rate_limit"
+        : undefined,
+    causeRetryAfter: Number.isFinite(retryAfter) ? retryAfter : undefined,
+  };
 }
 
 function safeName(value: unknown) {
@@ -202,14 +227,18 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
   let user: any = null;
   let body: any = null;
   let operation = "";
+  let stage = "authenticate";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeAccessError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
+    stage = "parse_request";
     body = await req.json().catch(() => null);
     operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
+    stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true });
+    stage = "dispatch_operation";
 
     if (operation === "resolve_current_access") {
       return Response.json({
@@ -348,7 +377,23 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         command: operation || "manageNextOSAccess", result: "falha", code: error.code,
       }, now).catch(() => undefined);
     }
-    if (deps.log) deps.log({ function: "manageNextOSAccess", status: error.status, code: error.code });
+    if (deps.log) {
+      deps.log({
+        function: "manageNextOSAccess",
+        operation: OPERATIONS.has(operation) ? operation : "unknown",
+        status: error.status,
+        code: error.code,
+        stage,
+        cause: caught instanceof Error ? caught.name : typeof caught,
+        causeStatus: Number.isFinite(Number((caught as any)?.status))
+          ? Number((caught as any).status)
+          : undefined,
+        causeCode: typeof (caught as any)?.code === "string"
+          ? String((caught as any).code).slice(0, 80)
+          : undefined,
+        ...safeCauseMetadata(caught),
+      });
+    }
     return responseError(error);
   } finally {
     base44.cleanup?.();

@@ -131,7 +131,9 @@ export const AuthProvider = ({ children }) => {
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
     if (!isAuthenticated) return null;
-    setAccessResolutionStatus("loading");
+    // Preserve a confirmed profile during background revalidation. Otherwise the
+    // protected layout unmounts, remounts and starts the same refresh in a loop.
+    if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
       return applyAccessResolution(await accessService.resolveCurrentAccess());
@@ -139,7 +141,7 @@ export const AuthProvider = ({ children }) => {
       applyAccessFailure(error);
       return null;
     }
-  }, [applyAccessFailure, applyAccessResolution, isAuthenticated]);
+  }, [accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
 
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
