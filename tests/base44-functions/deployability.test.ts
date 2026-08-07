@@ -146,9 +146,10 @@ Deno.test("registered legacy host keeps the dual Base44 entrypoint", async () =>
     new URL("../../base44/functions/createClientDriveFolder/entry.ts", import.meta.url),
   );
   assert(
-    /if\s*\(\s*import\.meta\.main\s*\)\s*\{\s*Deno\.serve\(/s.test(entry),
-    "createClientDriveFolder must preserve its legacy Deno.serve bootstrap",
+    /^\s*Deno\.serve\(/m.test(entry),
+    "createClientDriveFolder must preserve its unconditional legacy Deno.serve bootstrap",
   );
+  assert(!/import\.meta\.main/.test(entry), "legacy host bootstrap cannot depend on import.meta.main");
   assert(
     /export\s+default\s+async\s+function\b/.test(entry),
     "createClientDriveFolder must preserve the current default export",
