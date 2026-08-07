@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, normalizeRole, resolveAccessProfile } from "./lib/nextos-access.ts";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
 const READ_LIMIT = 500;
 const CASCADE_ORIGIN = "CicloMensal";

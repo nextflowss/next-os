@@ -4,12 +4,12 @@ import {
   canPerform,
   normalizeRole,
   resolveAccessProfile,
-} from "./lib/nextos-access.ts";
+} from "../../shared/nextos-access.ts";
 import {
   ACTIVE_CONTRACT_TEMPLATE_VERSION,
   CONTRACT_TEMPLATE_REGISTRY,
   isSupportedContractTemplateVersion,
-} from "./lib/contract-template-registry.ts";
+} from "../../shared/contract-template-registry.ts";
 
 export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 export const COMPANY_CONFIG_KEY = "next_legal_contracting_party";

@@ -56,8 +56,8 @@ describe("fronteira do Secret OpenAI", () => {
 
   it("restringe a leitura do Secret às duas Functions autorizadas", () => {
     expect(occurrences(backendFiles, /OPENAI_API_KEY/).sort()).toEqual([
-      "base44/functions/nextosAI/entry.ts",
-      "base44/functions/transcribeAudio/entry.ts",
+      "base44/functions/nextosAI/handler.ts",
+      "base44/functions/transcribeAudio/handler.ts",
     ]);
   });
 
