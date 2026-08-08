@@ -2,10 +2,78 @@
   "name": "AppConfig",
   "type": "object",
   "properties": {
-    "openai_key": {
+    "config_key": {
       "type": "string",
-      "title": "OpenAI API Key"
+      "title": "Chave da configura\u00e7\u00e3o"
+    },
+    "razao_social": {
+      "type": "string",
+      "title": "Raz\u00e3o social"
+    },
+    "nome_fantasia": {
+      "type": "string",
+      "title": "Nome fantasia"
+    },
+    "cpf_cnpj": {
+      "type": "string",
+      "title": "CPF/CNPJ"
+    },
+    "endereco": {
+      "type": "string",
+      "title": "Endere\u00e7o"
+    },
+    "numero": {
+      "type": "string",
+      "title": "N\u00famero"
+    },
+    "complemento": {
+      "type": "string",
+      "title": "Complemento"
+    },
+    "bairro": {
+      "type": "string",
+      "title": "Bairro"
+    },
+    "cidade": {
+      "type": "string",
+      "title": "Cidade"
+    },
+    "uf": {
+      "type": "string",
+      "title": "UF"
+    },
+    "cep": {
+      "type": "string",
+      "title": "CEP"
+    },
+    "email": {
+      "type": "string",
+      "title": "E-mail"
+    },
+    "telefone": {
+      "type": "string",
+      "title": "Telefone"
+    },
+    "representante_nome": {
+      "type": "string",
+      "title": "Representante"
+    },
+    "foro_padrao": {
+      "type": "string",
+      "title": "Foro padr\u00e3o"
+    },
+    "logo_url": {
+      "type": "string",
+      "title": "URL do logo"
     }
   },
-  "required": []
+  "required": [
+    "config_key"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
