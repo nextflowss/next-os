@@ -653,7 +653,7 @@ export async function handleRequest(
     if (!access.allowed || !access.rawProfile) return error(403, "Seu acesso ao Next OS não está liberado.", "NEXTOS_ACCESS_DENIED");
     const profile = access.rawProfile;
     if (operation === "health") {
-      if (!canPerform(profile, "read", "RegistroIA")) return error(403, "Acesso negado.", "FORBIDDEN");
+      if (!canPerform(profile, "use_ai", "PecaConteudo")) return error(403, "Acesso negado.", "FORBIDDEN");
       return Response.json({ openai_configured: Boolean(envGet("OPENAI_API_KEY")) });
     }
     if (!BASE44_OPS.has(operation) && !OPENAI_OPS.has(operation)) return error(400, "Operação não permitida.");
