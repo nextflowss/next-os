@@ -64,6 +64,14 @@
       "type": "boolean",
       "title": "Possui Relat\u00f3rio",
       "default": false
+    },
+    "nextos_owner_user_id": {
+      "type": "string",
+      "title": "Next OS Owner User ID"
+    },
+    "nextos_owner_email": {
+      "type": "string",
+      "title": "Next OS Owner Email"
     }
   },
   "required": [
