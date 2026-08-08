@@ -122,6 +122,7 @@ async function viaCompatibilityBridge(state: ReturnType<typeof setup>, body: Rec
     manageContractDocument: (request) => handleRequest(request, state.deps),
     manageNextOSAccess: async () => Response.json({ unexpected: "access" }, { status: 500 }),
     nextosAuthorizedData: async () => Response.json({ unexpected: "data" }, { status: 500 }),
+    nextosAI: async () => Response.json({ unexpected: "ai" }, { status: 500 }),
   });
 }
 
