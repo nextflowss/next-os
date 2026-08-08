@@ -2,6 +2,7 @@ import handleDriveRequest from "./handler.ts";
 import handleManageContractDocumentRequest from "./compat/manageContractDocument.ts";
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
+import handleNextosAIRequest from "./compat/nextosAI.ts";
 
 type RequestHandler = (request: Request) => Promise<Response>;
 
@@ -10,6 +11,7 @@ export type CompatibilityRouteHandlers = {
   manageContractDocument: RequestHandler;
   manageNextOSAccess: RequestHandler;
   nextosAuthorizedData: RequestHandler;
+  nextosAI: RequestHandler;
 };
 
 const defaultHandlers: CompatibilityRouteHandlers = {
@@ -17,6 +19,7 @@ const defaultHandlers: CompatibilityRouteHandlers = {
   manageContractDocument: handleManageContractDocumentRequest,
   manageNextOSAccess: handleManageNextOSAccessRequest,
   nextosAuthorizedData: handleNextOSAuthorizedDataRequest,
+  nextosAI: handleNextosAIRequest,
 };
 
 export async function routeRequest(
@@ -50,6 +53,9 @@ export async function routeRequest(
   }
   if (logicalFunction === "nextosAuthorizedData") {
     return handlers.nextosAuthorizedData(request);
+  }
+  if (logicalFunction === "nextosAI") {
+    return handlers.nextosAI(request);
   }
 
   return Response.json(
