@@ -32,7 +32,7 @@ describe("Manual de Operação do Next OS", () => {
     renderDocs();
     expect(screen.getByRole("heading", { name: "Manual de Operação do Next OS" })).toBeTruthy();
     expect(screen.getByText("Comece nesta ordem")).toBeTruthy();
-    expect(screen.getByText("Passo a passo")).toBeTruthy();
+    expect(screen.getAllByText("Passo a passo").length).toBeGreaterThan(1);
     expect(screen.queryByText("Mapa do fluxo")).toBeNull();
     expect(OPERATION_GUIDES.some((guide) => guide.id === "pecas" && guide.steps.some((step) => step.includes("Publicação prevista")))).toBe(true);
     expect(OPERATION_GUIDES.some((guide) => guide.id === "usuarios")).toBe(true);
