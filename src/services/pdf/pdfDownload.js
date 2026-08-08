@@ -199,6 +199,7 @@ function elementMetric(element, root) {
   const height = Number(element.offsetHeight) || 0;
   const width = Number(element.offsetWidth) || Number(root.clientWidth) || SOURCE_WIDTH_PX;
   let keepWithNextHeight;
+  const pageBreakGutter = Math.max(0, Number.parseFloat(element.getAttribute("data-pdf-break-gutter") || "") || 0);
   if (element.hasAttribute("data-pdf-keep-with-next") && element.nextElementSibling) {
     const nextElement = element.nextElementSibling;
     const nextTop = positionWithinRoot(nextElement, root).top;
@@ -208,7 +209,7 @@ function elementMetric(element, root) {
     const minimumNextFragment = Math.min(nextHeight, Math.max(64, nextLineHeight * requestedLines));
     keepWithNextHeight = Math.max(height, (nextTop - top) + minimumNextFragment);
   }
-  return { element, top, left, width, height, keepWithNextHeight };
+  return { element, top, left, width, height, keepWithNextHeight, pageBreakGutter };
 }
 
 function isStructuralElement(element) {
