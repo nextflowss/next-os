@@ -42,6 +42,9 @@ export function useContratos(enabled = true) {
 export function useCiclosMensais(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await authorizedDataService.listResource("CicloMensal", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
+export function useProjetos(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.projetos(), queryFn: async () => (await authorizedDataService.listResource("Projeto", "-created_date")).filter((item) => item.arquivado !== true), enabled });
+}
 export function usePecas() {
     return useQuery({
         queryKey: nextOsKeys.pecas(),
@@ -448,14 +451,17 @@ export function useContratosPageData() {
 export function usePecasPageData() {
     const pecasQuery = usePecas();
     const ciclosQuery = useCiclosMensais();
+    const projetosQuery = useProjetos();
     const clientesQuery = useClientes();
     const conversasQuery = useConversasIA("roteiro");
     const pecas = pecasQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
+    const projetos = projetosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const conversas = conversasQuery.data ?? [];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
+    const projetosById = useMemo(() => new Map(projetos.map((projeto) => [projeto.id, projeto])), [projetos]);
     const conversasById = useMemo(() => new Map(conversas.map((conversa) => [conversa.id, conversa])), [conversas]);
     const conversasByPecaId = useMemo(() => {
         const map = new Map();
@@ -477,12 +483,14 @@ export function usePecasPageData() {
     return {
         pecas,
         ciclos,
+        projetos,
         clientes,
         conversas,
         stats,
-        ...getCommonState([pecasQuery, ciclosQuery, clientesQuery, conversasQuery]),
+        ...getCommonState([pecasQuery, ciclosQuery, projetosQuery, clientesQuery, conversasQuery]),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
+        getProjetoById: (id) => (id ? projetosById.get(id) ?? null : null),
         getConversaById: (id) => (id ? conversasById.get(id) ?? null : null),
         getConversaByPecaId: (id) => (id ? conversasByPecaId.get(id) ?? null : null),
     };
