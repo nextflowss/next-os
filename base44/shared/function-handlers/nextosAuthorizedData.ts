@@ -236,6 +236,37 @@ function responsibleCategory(resource: string, record: any) {
   return resource === "Tarefa" ? responsibilityCategoryForTask(record?.tipo) : "";
 }
 
+async function productionCanManageRecord(entities: any, profile: any, resource: string, record: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return true;
+  const profileId = String(profile?.id || "").trim();
+  if (!profileId) return false;
+  if (["Projeto", "CicloMensal"].includes(resource)) {
+    return String(record?.responsavel_id || "").trim() === profileId;
+  }
+  if (["Tarefa", "PecaConteudo"].includes(resource)) {
+    if (String(record?.responsavel_id || "").trim() === profileId) return true;
+    const cycleId = String(record?.ciclo_mensal_id || "").trim();
+    if (cycleId) {
+      const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+      if (String(cycle?.responsavel_id || "").trim() === profileId) return true;
+    }
+    const projectId = String(record?.projeto_id || "").trim();
+    if (projectId) {
+      const project = await entities.Projeto.get(projectId).catch(() => null);
+      if (String(project?.responsavel_id || "").trim() === profileId) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+async function requireProductionManageScope(entities: any, profile: any, resource: string, record: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return;
+  if (!await productionCanManageRecord(entities, profile, resource, record)) {
+    throw new SafeDataError(403, "Você só pode alterar itens atribuídos a você ou a um projeto/ciclo sob sua responsabilidade.", "RESPONSIBILITY_SCOPE_FORBIDDEN");
+  }
+}
+
 function ownsRecord(user: any, record: any) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
@@ -396,7 +427,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
           ? await listOwned(entities[resource], user, sort)
           : await entities[resource].list(sort, 500);
-        result[resource] = (Array.isArray(rows) ? rows : []).map((record: any) => projectRecord(resource, record, profile));
+        let visibleRows = Array.isArray(rows) ? rows : [];
+        if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal", "Tarefa", "PecaConteudo"].includes(resource)) {
+          const checks = await Promise.all(visibleRows.map(async (record: any) => [record, await productionCanManageRecord(entities, profile, resource, record)] as const));
+          visibleRows = checks.filter(([, allowed]) => allowed).map(([record]) => record);
+        }
+        result[resource] = visibleRows.map((record: any) => projectRecord(resource, record, profile));
       }
       return Response.json({ resources: result });
     }
@@ -435,6 +471,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
+      await requireProductionManageScope(entities, profile, resource, record);
       return Response.json({ record: projectRecord(resource, record, profile) });
     }
 
@@ -448,6 +485,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let previousRecord: any = null;
     if (action === "create") {
       let data = normalizePayload(resource, body?.data, profile, action);
+      if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal"].includes(resource)) {
+        throw new SafeDataError(403, "A abertura de projetos e ciclos é feita pelo Admin. A Produção atua após a atribuição.", "PRODUCTION_HANDOFF_REQUIRED");
+      }
       if (resource === "CicloMensal" && normalizeRole(profile?.papel) === "producao") {
         const contractId = String(data.contrato_id || "").trim();
         if (!contractId) throw new SafeDataError(400, "A referência operacional do contrato é obrigatória.", "OPERATIONAL_CONTRACT_REQUIRED");
@@ -476,6 +516,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
       if (!current) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
