@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ListChecks, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, Columns3, ListChecks, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
@@ -13,6 +13,7 @@ import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
 import { safeErrorLog } from "@/lib/safe-error";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
+import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
@@ -32,6 +33,7 @@ export default function OSPecas() {
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
   const [tarefasDialog, setTarefasDialog] = useState(null);
+  const [viewMode, setViewMode] = useState("board");
 
   const {
     pecas, ciclos, clientes, stats, isLoading, isFetching, error, refetchAll,
@@ -77,6 +79,7 @@ export default function OSPecas() {
   }, [filteredPecas]);
 
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
+  const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
   const handleEdit = (peca) => { setSelectedPeca(peca); setModalOpen(true); };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedPeca(null); };
   const handleTogglePublished = async (peca) => { await togglePublishedMutation.mutateAsync(peca); };
@@ -143,8 +146,27 @@ export default function OSPecas() {
         )}
       </div>
 
+      <div className="mb-5 flex w-full rounded-xl border border-border bg-card p-1 sm:w-fit" aria-label="Visualização das peças">
+        <button type="button" onClick={() => setViewMode("board")} aria-pressed={viewMode === "board"} className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors sm:flex-none ${viewMode === "board" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}>
+          <Columns3 className="h-4 w-4" /> Board
+        </button>
+        <button type="button" onClick={() => setViewMode("calendar")} aria-pressed={viewMode === "calendar"} className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors sm:flex-none ${viewMode === "calendar" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}>
+          <CalendarDays className="h-4 w-4" /> Calendário
+        </button>
+      </div>
+
       {isLoading ? <LoadingBlock /> : error ? (
         <ErrorBlock message="Não foi possível carregar as peças." onRetry={() => void refetchAll()} />
+      ) : viewMode === "calendar" ? (
+        <EditorialCalendar
+          pecas={filteredPecas}
+          getClienteById={getClienteById}
+          getCicloById={getCicloById}
+          responsibleDirectory={responsibleDirectory}
+          onEdit={handleEdit}
+          onCreateAtDate={handleCreateAtDate}
+          canCreate={canPerform("create", "PecaConteudo")}
+        />
       ) : pecas.length === 0 ? <EmptyBlock message="Nenhuma peça cadastrada ainda." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => (
