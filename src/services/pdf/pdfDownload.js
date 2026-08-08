@@ -274,6 +274,7 @@ function collectOversizedChildren(element, root, pageHeight, explicitSet, blocks
         ...metric,
         kind: metric.height <= pageHeight ? "atomic" : "divisible-text",
         lineHeight: lineHeightFor(child),
+        safeBreaks: metric.height > pageHeight ? textSafeBreaksFor(child, root) : [],
       });
       continue;
     }
@@ -293,6 +294,7 @@ function collectTableLayout(table, root, pageHeight, tableIndex, blocks) {
       bottom: metric.top + metric.height,
       kind: metric.height <= pageHeight ? "atomic" : "divisible-text",
       lineHeight: lineHeightFor(row),
+      safeBreaks: metric.height > pageHeight ? textSafeBreaksFor(row, root) : [],
     };
     blocks.push(rowBlock);
     return rowBlock;
