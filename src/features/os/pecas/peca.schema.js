@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 export const PECA_STATUS_OPTIONS = [
-    { value: "briefing", label: "Briefing" },
+    { value: "briefing", label: "Pauta / Briefing" },
     { value: "roteiro", label: "Roteiro" },
-    { value: "producao", label: "Produção" },
-    { value: "revisao_interna", label: "Revisão interna" },
-    { value: "aguardando_aprovacao", label: "Aguardando aprovação" },
-    { value: "aprovado", label: "Aprovado" },
+    { value: "producao", label: "Edição" },
+    { value: "revisao_interna", label: "Aprovação interna" },
+    { value: "aguardando_aprovacao", label: "Aprovação do cliente" },
+    { value: "aprovado", label: "Aprovado pelo cliente" },
     { value: "publicado", label: "Publicado" },
     { value: "cancelado", label: "Cancelado" },
 ];
