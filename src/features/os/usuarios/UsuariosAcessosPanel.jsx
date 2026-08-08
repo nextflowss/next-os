@@ -20,13 +20,6 @@ const CATEGORY_LABELS = {
   gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
   programacao: "Programação", estrategia_marketing: "Estratégia de Marketing",
 };
-/** @type {Array<[string, string[]]>} */
-const SUGGESTIONS = [
-  ["Julio Eduardo", ["gravacao", "edicao"]], ["João", ["gravacao", "edicao"]],
-  ["Douglas Angel", ["gravacao", "edicao"]], ["Barros Neto", ["trafego_pago", "investidor"]],
-  ["Jacob CEO", ["programacao", "estrategia_marketing"]],
-];
-
 function emptyDraft(role = "producao", policy) {
   return {
     nome: "", email: "", papel: role,
@@ -145,9 +138,25 @@ export default function UsuariosAcessosPanel() {
     const messages = { suspend: "Acesso suspenso.", revoke: "Acesso revogado." };
     await run(() => accessService.changeStatus(type, profile.id), messages[type]);
   };
-  const invite = (profile) => run(async () => {
-    await accessService.inviteNativeUser(profile.id);
-  }, "Convite Base44 enviado.");
+  const invite = async (profile) => {
+    setSaving(true);
+    try {
+      const result = await accessService.inviteNativeUser(profile.id);
+      if (result?.invited) {
+        toast.success("Convite Base44 enviado por e-mail.");
+      } else if (result?.nativeAccountExists) {
+        toast.success("A conta Base44 já existe. O acesso do Next OS foi vinculado ao usuário.");
+      } else {
+        toast.success("O convite Base44 já estava registrado.");
+      }
+      await load();
+      await refreshAccess();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível enviar o convite Base44.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const removalConfirmation = pendingAction?.type === "remove_native"
     ? `REMOVER ${pendingAction.profile.email_normalizado}`
@@ -221,7 +230,6 @@ export default function UsuariosAcessosPanel() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-border bg-card p-4"><p className="font-semibold">Sugestões de cadastro (sem e-mails e sem convites)</p><div className="mt-3 grid gap-2 md:grid-cols-2">{SUGGESTIONS.map(([name, categories]) => <p key={name} className="text-xs text-muted-foreground"><strong className="text-foreground">{name}:</strong> {categories.map((item) => CATEGORY_LABELS[item]).join(", ")}</p>)}</div></div>
     </div>
   );
 }
