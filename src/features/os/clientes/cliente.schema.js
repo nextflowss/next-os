@@ -20,7 +20,7 @@ export const clienteFormSchema = z
     telefone_whatsapp: z.string().trim().optional().default(""),
     instagram: z.string().trim().optional().default(""),
     site: z.string().trim().optional().default(""),
-    responsavel_interno_id: z.string().trim().min(1, "Selecione o responsável interno."),
+    responsavel_interno_id: z.string().trim().optional().default(""),
     origem_detalhada: z.string().trim().optional().default(""),
     origem: z.string().trim().optional().default("cadastro_manual"),
     faturamento_mensal: z.string().trim().optional().default(""),
