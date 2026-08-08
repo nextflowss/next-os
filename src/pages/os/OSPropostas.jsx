@@ -59,6 +59,27 @@ function normalizeStr(str) {
     .trim();
 }
 
+function editDistance(a = "", b = "") {
+  const left = normalizeStr(a);
+  const right = normalizeStr(b);
+  if (left === right) return 0;
+  if (!left.length) return right.length;
+  if (!right.length) return left.length;
+  const previous = Array.from({ length: right.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= left.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= right.length; j += 1) {
+      current[j] = Math.min(
+        current[j - 1] + 1,
+        previous[j] + 1,
+        previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1),
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[right.length];
+}
+
 function scoreCliente(c, queryWords) {
   const nome = normalizeStr(c.nome);
   const nomeWords = nome.split(/\s+/).filter(Boolean);
@@ -74,6 +95,7 @@ function scoreCliente(c, queryWords) {
     if (nomeWords[0] === w) score += 14;
     if (nomeWords.includes(w)) score += 10;
     if (nome.startsWith(`${w} `)) score += 8;
+    if (w.length >= 5 && nomeWords.some((part) => editDistance(part, w) <= 1)) score += 7;
     if (searchableFields.some((field) => field.includes(w))) score += 2;
   }
   return score;
