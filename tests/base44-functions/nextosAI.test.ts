@@ -342,6 +342,8 @@ Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
   assertEquals(endpoint, "https://api.openai.com/v1/chat/completions");
   assert(Array.isArray(received?.messages));
   assertEquals((received?.messages as Array<Record<string, unknown>>)[0].role, "system");
+  assertEquals(received?.max_completion_tokens, 16_000);
+  assert(!Object.prototype.hasOwnProperty.call(received || {}, "max_tokens"));
 });
 
 Deno.test("Reescrever roteiro usa OpenAI mockada", async () => {
