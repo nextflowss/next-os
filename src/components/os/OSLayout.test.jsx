@@ -64,6 +64,7 @@ describe("navegação principal do OSLayout", () => {
     expect(flowLinks.find((link) => link.getAttribute("href") === "/os/clientes")?.getAttribute("aria-current")).toBeNull();
     expect(links[2].className).toContain("hover:bg-foreground/5");
     expect(links[1].className).toContain("focus-visible:ring-2");
+    fireEvent.click(within(desktopSidebar).getByRole("button", { name: "Inteligência" }));
     expect(within(desktopSidebar).getByRole("link", { name: "Roteiros IA" }).getAttribute("href")).toBe("/os/roteiros");
   });
 
