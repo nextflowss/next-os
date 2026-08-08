@@ -176,11 +176,10 @@ async function requireContractClientUnchanged(
   }
 }
 
-function responsibilityRequired(resource: ResourceName, action: string, merged: Record<string, any>) {
-  if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente", "Contrato"].includes(resource)) return false;
-  if (resource === "Contrato") return action === "create";
-  if (resource === "Cliente") return action === "create" || String(merged.status || "lead") !== "lead";
-  return true;
+function responsibilityRequired(resource: ResourceName, _action: string, _merged: Record<string, any>) {
+  // A responsabilidade individual começa no handoff operacional do Ciclo.
+  // Cliente e Contrato pertencem ao fluxo Comercial e não exigem owner individual.
+  return ["Tarefa", "PecaConteudo", "CicloMensal"].includes(resource);
 }
 
 async function normalizeResponsible(
