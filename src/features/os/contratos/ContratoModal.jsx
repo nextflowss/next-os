@@ -155,16 +155,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         };
         const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
         if (!isEditing && saved?.id) {
-            const client = clientes.find((c) => c.id === values.cliente_id);
-            const product = catalogo.find((p) => p.id === values.produto_catalogo_id);
-            const financialResult = await createFinancialScheduleForContract({
-                contract: { ...payload, id: saved.id },
-                client,
-                product,
-            });
-            if (!financialResult.automatic) {
-                toast.warning(`Contrato salvo sem cobranças automáticas. ${financialResult.reason}`);
-            }
+            toast.success("Contrato salvo. Gere a cobrança e o ciclo manualmente quando cada etapa estiver pronta.");
             reset(getContratoDefaultValues(undefined));
         }
         onOpenChange(false);
@@ -231,19 +222,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               </datalist>
               <p className="mt-1 text-xs text-muted-foreground">O título é editável e não altera o plano nem o escopo contratado.</p>
             </FormField>
-
-            <div className="md:col-span-2 rounded-2xl border border-border bg-secondary/40 p-4">
-              <ResponsibleUserSelect
-                resource="Contrato"
-                value={responsibleId}
-                onChange={(value) => setValue("responsavel_id", value, { shouldDirty: true, shouldValidate: true })}
-                required
-                disabled={!canSave || isBusy}
-                label="Responsável pelo contrato"
-              />
-              {errors.responsavel_id?.message ? <p className="mt-1 text-xs text-red-400">{errors.responsavel_id.message}</p> : null}
-              <p className="mt-2 text-xs text-muted-foreground">Por padrão, o contrato fica com quem o cadastra. Um administrador pode repassar a responsabilidade depois.</p>
-            </div>
 
             <SectionHeading number="2" title="Vigência e valor" description="Período contratado e valor comercial acordado."/>
 
