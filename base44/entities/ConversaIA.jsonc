@@ -13,7 +13,6 @@
         "roteiro",
         "briefing",
         "central_ia",
-        "proposta",
         "suporte",
         "outro"
       ],
@@ -65,31 +64,22 @@
       "type": "boolean",
       "title": "Possui Relat\u00f3rio",
       "default": false
-    },
-    "drive_pdf_file_id": {
-      "type": "string",
-      "title": "PDF no Drive ID"
-    },
-    "drive_pdf_url": {
-      "type": "string",
-      "title": "URL do PDF no Drive"
-    },
-    "drive_pdf_saved_at": {
-      "type": "string",
-      "format": "date-time",
-      "title": "PDF Salvo no Drive em"
-    },
-    "nextos_owner_user_id": { "type": "string", "title": "Proprietário Next OS (User ID)" },
-    "nextos_owner_email": { "type": "string", "title": "Proprietário Next OS (e-mail normalizado)" }
+    }
   },
   "required": [
     "titulo",
     "tipo"
   ],
   "rls": {
-    "create": false,
-    "read": false,
-    "update": false,
-    "delete": false
+    "create": {},
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
   }
 }

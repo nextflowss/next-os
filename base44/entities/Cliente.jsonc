@@ -23,10 +23,6 @@
       "type": "string",
       "title": "Nome Fantasia"
     },
-    "representante_legal_nome": {
-      "type": "string",
-      "title": "Representante Legal"
-    },
     "cpf": {
       "type": "string",
       "title": "CPF"
@@ -103,15 +99,7 @@
     },
     "responsavel_interno": {
       "type": "string",
-      "title": "Respons\u00e1vel Interno (legado / exibi\u00e7\u00e3o)"
-    },
-    "responsavel_interno_id": {
-      "type": "string",
-      "title": "Respons\u00e1vel Interno ID (UsuarioAcesso)"
-    },
-    "responsavel_interno_nome_snapshot": {
-      "type": "string",
-      "title": "Nome do respons\u00e1vel interno no momento da atribui\u00e7\u00e3o"
+      "title": "Respons\u00e1vel Interno"
     },
     "status": {
       "type": "string",
@@ -142,10 +130,6 @@
       "title": "Duplicidade Sinalizada",
       "default": false
     },
-    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
-    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
-    "arquivado_por": { "type": "string", "title": "Arquivado por" },
-    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
     "driveFolderId": {
       "type": "string",
       "title": "Drive Folder ID"
@@ -158,24 +142,6 @@
       "type": "string",
       "format": "date-time",
       "title": "Drive Folder Criado em"
-    },
-    "driveAtivosFixosFolderId": {
-      "type": "string",
-      "title": "Drive Ativos Fixos Folder ID"
-    },
-    "driveStructureVersion": {
-      "type": "number",
-      "title": "Versão da Estrutura do Drive"
-    },
-    "driveStructureStatus": {
-      "type": "string",
-      "title": "Status da Estrutura do Drive",
-      "enum": ["pending", "syncing", "ready", "error"]
-    },
-    "driveStructureSyncedAt": {
-      "type": "string",
-      "format": "date-time",
-      "title": "Estrutura do Drive Sincronizada em"
     },
     "drivePropostasFolderId": {
       "type": "string",
@@ -210,9 +176,31 @@
     "nome"
   ],
   "rls": {
-    "create": false,
-    "read": { "user_condition": { "role": "admin" } },
-    "update": { "user_condition": { "role": "admin" } },
-    "delete": { "user_condition": { "role": "admin" } }
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "data.responsavel_interno": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.responsavel_interno": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
   }
 }

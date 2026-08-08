@@ -36,32 +36,10 @@
         "revisao",
         "aprovacao",
         "concluido",
-        "atrasado",
-        "cancelado"
+        "atrasado"
       ],
       "default": "planejamento"
     },
-    "status_source": {
-      "type": "string",
-      "title": "Origem do status",
-      "enum": ["automatico", "manual"],
-      "default": "automatico"
-    },
-    "status_override_ativo": {
-      "type": "boolean",
-      "title": "Override manual ativo",
-      "default": false
-    },
-    "status_override_por": { "type": "string", "title": "Override definido por" },
-    "status_override_em": { "type": "string", "format": "date-time", "title": "Override definido em" },
-    "status_automatico_calculado": {
-      "type": "string",
-      "title": "Status automÃ¡tico calculado",
-      "enum": ["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado", "cancelado"]
-    },
-    "status_recalculado_em": { "type": "string", "format": "date-time", "title": "Status recalculado em" },
-    "status_recalculo_motivo": { "type": "string", "title": "Motivo do recÃ¡lculo" },
-    "status_recalculo_hash": { "type": "string", "title": "Hash idempotente do recÃ¡lculo" },
     "saude_do_ciclo": {
       "type": "string",
       "title": "Sa\u00fade",
@@ -92,52 +70,6 @@
       "type": "string",
       "title": "Link Pasta Drive"
     },
-    "driveFolderId": {
-      "type": "string",
-      "title": "Drive Pasta Mensal ID"
-    },
-    "driveYearFolderId": {
-      "type": "string",
-      "title": "Drive Pasta do Ano ID"
-    },
-    "driveRoteirosFolderId": {
-      "type": "string",
-      "title": "Drive Roteiros Folder ID"
-    },
-    "driveBrutosFolderId": {
-      "type": "string",
-      "title": "Drive Brutos Folder ID"
-    },
-    "driveVideoFolderId": {
-      "type": "string",
-      "title": "Drive Vídeo Folder ID"
-    },
-    "driveFotosFolderId": {
-      "type": "string",
-      "title": "Drive Fotos Folder ID"
-    },
-    "driveProjetosFolderId": {
-      "type": "string",
-      "title": "Drive Projetos Folder ID"
-    },
-    "driveEntregaveisFolderId": {
-      "type": "string",
-      "title": "Drive Entregáveis Folder ID"
-    },
-    "driveStructureVersion": {
-      "type": "number",
-      "title": "Versão da Estrutura do Drive"
-    },
-    "driveStructureStatus": {
-      "type": "string",
-      "title": "Status da Estrutura do Drive",
-      "enum": ["pending", "syncing", "ready", "error"]
-    },
-    "driveStructureSyncedAt": {
-      "type": "string",
-      "format": "date-time",
-      "title": "Estrutura do Drive Sincronizada em"
-    },
     "observacoes_pendencias": {
       "type": "string",
       "title": "Observa\u00e7\u00f5es / Pend\u00eancias"
@@ -152,49 +84,43 @@
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Respons\u00e1vel ID (UsuarioAcesso)"
-    },
-    "responsavel_nome_snapshot": {
-      "type": "string",
-      "title": "Nome do respons\u00e1vel no momento da atribui\u00e7\u00e3o"
+      "title": "Respons\u00e1vel ID (usu\u00e1rio)"
     },
     "link_aprovacao": {
       "type": "string",
       "title": "Link de Aprova\u00e7\u00e3o"
-    },
-    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
-    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
-    "arquivado_por": { "type": "string", "title": "Arquivado por" },
-    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
-    "cascade_batch_id": { "type": "string", "title": "Lote da cascata" },
-    "cascade_sequence": { "type": "number", "title": "SequÃªncia da cascata", "default": 0 },
-    "cascade_operation": {
-      "type": "string",
-      "title": "OperaÃ§Ã£o da cascata",
-      "enum": ["archive", "restore", "purge"]
-    },
-    "cascade_status": {
-      "type": "string",
-      "title": "Status da cascata",
-      "enum": ["in_progress", "completed", "failed"]
-    },
-    "cascade_stage": { "type": "string", "title": "Etapa concluÃ­da da cascata" },
-    "cascade_error_code": { "type": "string", "title": "CÃ³digo sanitizado da falha da cascata" },
-    "cascade_updated_at": { "type": "string", "format": "date-time", "title": "Cascata atualizada em" },
-    "cascade_preview_token": { "type": "string", "title": "Token da prÃ©via de purge" },
-    "cascade_preview_at": { "type": "string", "format": "date-time", "title": "PrÃ©via de purge criada em" },
-    "cascade_preview_tarefas": { "type": "number", "title": "Tarefas na prÃ©via de purge" },
-    "cascade_preview_pecas": { "type": "number", "title": "PeÃ§as na prÃ©via de purge" },
-    "cascade_preview_preservados": { "type": "number", "title": "ReferÃªncias preservadas na prÃ©via" }
+    }
   },
   "required": [
     "nome_ciclo",
     "cliente_id"
   ],
   "rls": {
-    "create": { "user_condition": { "role": "admin" } },
-    "read": { "user_condition": { "role": "admin" } },
-    "update": { "user_condition": { "role": "admin" } },
-    "delete": { "user_condition": { "role": "admin" } }
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
   }
 }

@@ -57,15 +57,7 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Respons\u00e1vel (legado / exibi\u00e7\u00e3o)"
-    },
-    "responsavel_id": {
-      "type": "string",
-      "title": "Respons\u00e1vel ID (UsuarioAcesso)"
-    },
-    "responsavel_nome_snapshot": {
-      "type": "string",
-      "title": "Nome do respons\u00e1vel no momento da atribui\u00e7\u00e3o"
+      "title": "Respons\u00e1vel"
     },
     "status_da_peca": {
       "type": "string",
@@ -82,36 +74,6 @@
       ],
       "default": "briefing"
     },
-    "status_source": {
-      "type": "string",
-      "title": "Origem do status",
-      "enum": ["automatico", "manual"],
-      "default": "automatico"
-    },
-    "status_override_ativo": {
-      "type": "boolean",
-      "title": "Override manual ativo",
-      "default": false
-    },
-    "status_override_por": { "type": "string", "title": "Override definido por" },
-    "status_override_em": { "type": "string", "format": "date-time", "title": "Override definido em" },
-    "status_automatico_calculado": {
-      "type": "string",
-      "title": "Status automÃ¡tico calculado",
-      "enum": [
-        "briefing",
-        "roteiro",
-        "producao",
-        "revisao_interna",
-        "aguardando_aprovacao",
-        "aprovado",
-        "publicado",
-        "cancelado"
-      ]
-    },
-    "status_recalculado_em": { "type": "string", "format": "date-time", "title": "Status recalculado em" },
-    "status_recalculo_motivo": { "type": "string", "title": "Motivo do recÃ¡lculo" },
-    "status_recalculo_hash": { "type": "string", "title": "Hash idempotente do recÃ¡lculo" },
     "tema_titulo": {
       "type": "string",
       "title": "Tema / T\u00edtulo"
@@ -139,31 +101,6 @@
       "type": "string",
       "title": "Roteiro ID"
     },
-    "roteiro_conversa_id": {
-      "type": "string",
-      "title": "Conversa que Originou o Roteiro ID"
-    },
-    "roteiros_ia": {
-      "type": "string",
-      "title": "Roteiros Gerados pela IA"
-    },
-    "status_roteiro": {
-      "type": "string",
-      "title": "Status do Roteiro"
-    },
-    "roteiro_drive_file_id": {
-      "type": "string",
-      "title": "Arquivo do Roteiro no Drive ID"
-    },
-    "roteiro_drive_url": {
-      "type": "string",
-      "title": "URL do Roteiro no Drive"
-    },
-    "roteiro_drive_saved_at": {
-      "type": "string",
-      "format": "date-time",
-      "title": "Roteiro Salvo no Drive em"
-    },
     "comentario_cliente": {
       "type": "string",
       "title": "Coment\u00e1rio do Cliente"
@@ -171,23 +108,40 @@
     "prompt_ia": {
       "type": "string",
       "title": "Prompt Usado pela IA"
-    },
-    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
-    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
-    "arquivado_por": { "type": "string", "title": "Arquivado por" },
-    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" },
-    "cascade_batch_id": { "type": "string", "title": "Lote da cascata" },
-    "cascade_origin": { "type": "string", "title": "Origem da cascata" },
-    "cascade_cycle_id": { "type": "string", "title": "Ciclo que originou a cascata" },
-    "cascade_archived_at": { "type": "string", "format": "date-time", "title": "Arquivada pela cascata em" }
+    }
   },
   "required": [
     "nome_peca"
   ],
   "rls": {
-    "create": { "user_condition": { "role": "admin" } },
-    "read": { "user_condition": { "role": "admin" } },
-    "update": { "user_condition": { "role": "admin" } },
-    "delete": { "user_condition": { "role": "admin" } }
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "data.responsavel": "{{user.email}}"
+        },
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
   }
 }

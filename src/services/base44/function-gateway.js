@@ -74,7 +74,7 @@ async function invokeCompatibilityRoute(functionName, payload) {
   let response;
   try {
     response = await base44.functions.fetch(
-      `${COMPATIBILITY_HOST_FUNCTION}?__nextos_function=${encodeURIComponent(functionName)}`,
+      COMPATIBILITY_HOST_FUNCTION,
       {
         method: "POST",
         headers: { "content-type": "application/json" },

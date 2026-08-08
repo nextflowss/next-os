@@ -12,30 +12,11 @@
     },
     "acao": {
       "type": "string",
-      "title": "Ação",
+      "title": "A\u00e7\u00e3o",
       "enum": [
         "create",
         "update",
-        "delete",
-        "access_profile_created",
-        "access_profile_updated",
-        "user_access_suspended",
-        "user_access_reactivated",
-        "user_access_revoked",
-        "responsible_assigned",
-        "responsible_changed",
-        "responsible_required",
-        "responsible_inactive_detected",
-        "permission_denied",
-        "user_invited",
-        "native_user_removed",
-        "contract_preview_generated",
-        "contract_issued",
-        "contract_version_created",
-        "contract_pdf_downloaded",
-        "contract_pdf_saved_to_drive",
-        "contract_generation_blocked",
-        "contract_company_settings_updated"
+        "delete"
       ]
     },
     "dados_anteriores": {
@@ -48,7 +29,7 @@
     },
     "usuario_id": {
       "type": "string",
-      "title": "Identificador do Usuário"
+      "title": "Identificador do Usu\u00e1rio"
     },
     "origem": {
       "type": "string",
@@ -67,7 +48,7 @@
     },
     "correlation_id": {
       "type": "string",
-      "title": "ID de Correlação"
+      "title": "ID de Correla\u00e7\u00e3o"
     },
     "causation_id": {
       "type": "string",
