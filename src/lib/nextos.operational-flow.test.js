@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   atualizarCliente: vi.fn(),
   atualizarRegistroFinanceiro: vi.fn(),
   criarRegistroFinanceiro: vi.fn(),
+  criarTarefa: vi.fn(),
+  criarPeca: vi.fn(),
   recalculateCycleGraph: vi.fn(),
   ensureClientStructure: vi.fn(),
 }));
@@ -32,8 +34,8 @@ vi.mock("@/commands/financeiro/financeiro.commands", () => ({
   atualizarRegistroFinanceiro: (...args) => mocks.atualizarRegistroFinanceiro(...args),
   criarRegistroFinanceiro: (...args) => mocks.criarRegistroFinanceiro(...args),
 }));
-vi.mock("@/commands/producao/peca.commands", () => ({ arquivarPeca: vi.fn(), criarPeca: vi.fn() }));
-vi.mock("@/commands/producao/tarefa.commands", () => ({ arquivarTarefa: vi.fn(), criarTarefa: vi.fn() }));
+vi.mock("@/commands/producao/peca.commands", () => ({ arquivarPeca: vi.fn(), criarPeca: (...args) => mocks.criarPeca(...args) }));
+vi.mock("@/commands/producao/tarefa.commands", () => ({ arquivarTarefa: vi.fn(), criarTarefa: (...args) => mocks.criarTarefa(...args) }));
 vi.mock("@/services/drive/drive.service", () => ({
   driveService: { ensureClientStructure: (...args) => mocks.ensureClientStructure(...args) },
 }));
@@ -96,5 +98,19 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.atualizarCliente).not.toHaveBeenCalled();
     expect(mocks.recalculateCycleGraph).toHaveBeenCalledWith("cycle-1", expect.any(Object));
+  });
+
+  it("criar ou atualizar ciclo não gera tarefas, peças ou cobrança automaticamente", async () => {
+    await expect(createCycleFlowFromContract({
+      contractId: "contract-1",
+      monthRef: "2027-01",
+      operationalOnly: false,
+      responsavelId: "access-1",
+    })).resolves.toMatchObject({ cycle: { id: "cycle-1" }, existed: true });
+
+    expect(mocks.criarTarefa).not.toHaveBeenCalled();
+    expect(mocks.criarPeca).not.toHaveBeenCalled();
+    expect(mocks.atualizarRegistroFinanceiro).not.toHaveBeenCalled();
+    expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
   });
 });
