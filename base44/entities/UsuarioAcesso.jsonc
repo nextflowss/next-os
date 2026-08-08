@@ -32,12 +32,12 @@
         "admin",
         "producao",
         "comercial",
-        "leitura"
+        "financeiro"
       ]
     },
     "modulos_habilitados": {
       "type": "array",
-      "title": "M\u00f3dulos habilitados",
+      "title": "Módulos habilitados",
       "items": {
         "type": "string",
         "enum": [
@@ -55,7 +55,7 @@
           "central_ia_comercial",
           "catalogo",
           "trabalhos",
-          "registro_ia",
+          "projetos",
           "documentacao",
           "configuracoes",
           "usuarios"
@@ -108,7 +108,7 @@
     "ultimo_acesso_em": {
       "type": "string",
       "format": "date-time",
-      "title": "\u00daltimo acesso em"
+      "title": "Último acesso em"
     },
     "convite_nativo_enviado_em": {
       "type": "string",
@@ -117,7 +117,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es",
+      "title": "Observações",
       "maxLength": 2000
     },
     "arquivado": {

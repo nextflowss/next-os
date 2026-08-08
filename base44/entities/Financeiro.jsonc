@@ -6,6 +6,53 @@
       "type": "string",
       "title": "Registro"
     },
+    "tipo_movimento": {
+      "type": "string",
+      "title": "Movimento",
+      "enum": [
+        "entrada",
+        "saida"
+      ],
+      "default": "entrada"
+    },
+    "natureza": {
+      "type": "string",
+      "title": "Natureza",
+      "enum": [
+        "conta_receber",
+        "conta_pagar",
+        "entrada_avulsa",
+        "saida_avulsa"
+      ],
+      "default": "conta_receber"
+    },
+    "origem_lancamento": {
+      "type": "string",
+      "title": "Origem",
+      "enum": [
+        "contrato",
+        "projeto",
+        "servico_avulso",
+        "manual"
+      ],
+      "default": "manual"
+    },
+    "projeto_id": {
+      "type": "string",
+      "title": "Projeto ID"
+    },
+    "categoria": {
+      "type": "string",
+      "title": "Categoria"
+    },
+    "favorecido": {
+      "type": "string",
+      "title": "Cliente / Fornecedor / Favorecido"
+    },
+    "descricao": {
+      "type": "string",
+      "title": "Descrição"
+    },
     "ciclo_mensal_id": {
       "type": "string",
       "title": "Ciclo Mensal ID"
@@ -34,7 +81,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es"
+      "title": "Observações"
     },
     "plano": {
       "type": "string",
@@ -42,12 +89,12 @@
     },
     "renovacao": {
       "type": "boolean",
-      "title": "Renova\u00e7\u00e3o",
+      "title": "Renovação",
       "default": false
     },
     "saude_financeira": {
       "type": "string",
-      "title": "Sa\u00fade Financeira",
+      "title": "Saúde Financeira",
       "enum": [
         "em_dia",
         "atencao",
@@ -69,15 +116,15 @@
     },
     "total_previsto": {
       "type": "number",
-      "title": "Total Previsto (R$)"
+      "title": "Valor (R$)"
     },
     "valor_mensal": {
       "type": "number",
-      "title": "Valor Mensal (R$)"
+      "title": "Valor Base (R$)"
     },
     "verba_anuncio": {
       "type": "number",
-      "title": "Verba de An\u00fancio (R$)"
+      "title": "Verba de Anúncio (R$)"
     },
     "link_boleto": {
       "type": "string",
@@ -85,7 +132,7 @@
     },
     "metodo_pagamento": {
       "type": "string",
-      "title": "M\u00e9todo de Pagamento",
+      "title": "Método de Pagamento",
       "enum": [
         "pix",
         "boleto",
@@ -101,8 +148,7 @@
     }
   },
   "required": [
-    "registro_financeiro",
-    "cliente_id"
+    "registro_financeiro"
   ],
   "rls": {
     "create": {
