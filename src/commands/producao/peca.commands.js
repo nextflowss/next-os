@@ -42,12 +42,15 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
   }
   const merged = { ...before, ...patch };
   const required = [
-    ["nome_peca", "título/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
+    ["nome_peca", "título/tema"], ["cliente_id", "cliente"],
     ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
     ["responsavel_id", "responsável"],
   ];
   const missing = required.find(([field]) => !String(merged[field] || "").trim());
   if (missing) throw pieceError("PIECE_REQUIRED_FIELD", `Informe ${missing[1]} da peça.`);
+  if (!String(merged.ciclo_mensal_id || "").trim() && !String(merged.projeto_id || "").trim()) {
+    throw pieceError("PIECE_CONTEXT_REQUIRED", "Vincule o entregável a um ciclo ou projeto.");
+  }
   return patch;
 }
 
@@ -63,14 +66,14 @@ async function atualizarPecaAuditoria(command, id, payload, auditOptions = {}, o
       : context.command;
     return auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after, command: auditCommand, context: context.auditContext });
   });
-  if (auditOptions.deferProductionSync === true) return result;
+  if (auditOptions.deferProductionSync === true || (before?.projeto_id && !before?.ciclo_mensal_id)) return result;
   return attachProductionRecalculation(result, { pieceId: id, reason: options.reason || "piece_updated" });
 }
 
 export async function criarPeca(payload, auditOptions = {}) {
   const normalized = await normalizePiecePatch({}, payload, auditOptions, { creating: true });
   const result = await executePecaCommand("CriarPeca", "create", "", auditOptions, () => pecaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "create", before: null, after: await pecaService.getById(created.id), command: context.command, context: context.auditContext }));
-  if (auditOptions.deferProductionSync === true) return result;
+  if (auditOptions.deferProductionSync === true || (normalized.projeto_id && !normalized.ciclo_mensal_id)) return result;
   return attachProductionRecalculation(result, { pieceId: result?.data?.id, reason: "piece_created" });
 }
 
@@ -84,6 +87,7 @@ export async function arquivarPeca(id, motivo = "", auditOptions = {}) {
     before = await pecaService.getById(id);
     return pecaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: await pecaService.getById(id), command: context.command, context: context.auditContext }));
+  if (before?.projeto_id && !before?.ciclo_mensal_id) return result;
   return attachProductionRecalculation(result, { pieceId: id, reason: "piece_archived" });
 }
 
@@ -93,6 +97,7 @@ export async function restaurarPeca(id, auditOptions = {}) {
     before = await pecaService.getById(id);
     return pecaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "PecaConteudo", action: "update", before, after: await pecaService.getById(id), command: context.command, context: context.auditContext }));
+  if (before?.projeto_id && !before?.ciclo_mensal_id) return result;
   return attachProductionRecalculation(result, { pieceId: id, reason: "piece_restored" });
 }
 
