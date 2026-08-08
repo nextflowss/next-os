@@ -38,6 +38,9 @@ export const accessService = {
   inviteNativeUser(id) {
     return invoke("manageNextOSAccess", { operation: "invite_native_user", id });
   },
+  retryNativeInvite(id) {
+    return invoke("manageNextOSAccess", { operation: "retry_native_invite", id });
+  },
   removeNativeUser(id, confirmation) {
     return invoke("manageNextOSAccess", { operation: "remove_native_user", id, confirmation });
   },
