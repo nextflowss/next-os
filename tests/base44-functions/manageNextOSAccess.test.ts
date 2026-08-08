@@ -67,6 +67,22 @@ Deno.test("convite nativo exige admin Base44 e e idempotente", async () => {
   assertEquals(state.events.filter((event) => event.acao === "user_invited").length, 1);
 });
 
+Deno.test("nova tentativa reutiliza convite oficial sem afirmar entrega", async () => {
+  const state = setup({
+    profiles: [
+      profile("access-1", "admin@next.test", { user_id: "user-1" }),
+      profile("access-2", "target@next.test", { user_id: "", status: "convidado", convite_nativo_enviado_em: "2026-12-31T00:00:00Z", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    ],
+    users: [{ id: "user-1", email: "admin@next.test", role: "admin" }],
+  });
+  const response = await result(await handleRequest(request("retry_native_invite", { id: "access-2" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.invited, true);
+  assertEquals(response.body.retry, true);
+  assertEquals(state.invitations.length, 1);
+  assertEquals(state.events.filter((event) => event.acao === "user_invite_retried").length, 1);
+});
+
 Deno.test("conta nativa existente e vinculada sem falso positivo de convite", async () => {
   const state = setup({
     profiles: [
@@ -91,6 +107,35 @@ Deno.test("falha do provedor de convite nao grava timestamp nem evento de sucess
   assertEquals(response.body.code, "NATIVE_INVITE_FAILED");
   assertEquals(state.profiles.find((item) => item.id === "access-2").convite_nativo_enviado_em, undefined);
   assertEquals(state.events.filter((event) => event.acao === "user_invited").length, 0);
+});
+
+Deno.test("reativacao sem conta nativa volta para convidado", async () => {
+  const state = setup({
+    profiles: [
+      profile("access-1", "admin@next.test", { user_id: "user-1" }),
+      profile("access-2", "target@next.test", { user_id: "", status: "revogado", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    ],
+    users: [{ id: "user-1", email: "admin@next.test", role: "admin" }],
+  });
+  const response = await result(await handleRequest(request("reactivate", { id: "access-2" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.profile.status, "convidado");
+  assertEquals(state.profiles.find((item) => item.id === "access-2").user_id, "");
+  assertEquals(state.events.filter((event) => event.acao === "user_access_reactivation_pending_invite").length, 1);
+});
+
+Deno.test("reativacao com conta nativa restaura ativo e vinculo", async () => {
+  const state = setup({
+    profiles: [
+      profile("access-1", "admin@next.test", { user_id: "user-1" }),
+      profile("access-2", "target@next.test", { user_id: "", status: "suspenso", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    ],
+    users: [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "native-target", email: "target@next.test", role: "user" }],
+  });
+  const response = await result(await handleRequest(request("reactivate", { id: "access-2" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.profile.status, "ativo");
+  assertEquals(state.profiles.find((item) => item.id === "access-2").user_id, "native-target");
 });
 
 Deno.test("auto suspensao, auto revogacao e rebaixamento proprio sao bloqueados", async () => {
