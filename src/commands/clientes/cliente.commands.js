@@ -9,22 +9,13 @@ function executeClienteCommand(command, operation, id, auditOptions, execute, au
 }
 
 export function criarCliente(payload, auditOptions = {}) {
-  return executeClienteCommand("CriarCliente", "create", "", auditOptions, async () => {
-    if (!String(payload?.responsavel_interno_id || "").trim()) {
-      throw new ServiceError({ code: "RESPONSIBLE_REQUIRED", message: "Selecione o responsável interno.", entity: "Cliente", operation: "create", cause: undefined });
-    }
-    return clienteService.create(payload);
-  }, async (created, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "create", before: null, after: await clienteService.getById(created.id), command: context.command, context: context.auditContext }));
+  return executeClienteCommand("CriarCliente", "create", "", auditOptions, () => clienteService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "create", before: null, after: await clienteService.getById(created.id), command: context.command, context: context.auditContext }));
 }
 
 export function atualizarCliente(id, payload, auditOptions = {}) {
   let before;
   return executeClienteCommand("AtualizarCliente", "update", id, auditOptions, async () => {
     before = await clienteService.getById(id);
-    const merged = { ...before, ...payload };
-    if (merged.status !== "lead" && !String(merged.responsavel_interno_id || "").trim()) {
-      throw new ServiceError({ code: "RESPONSIBLE_REQUIRED", message: "Selecione o responsável interno antes de converter o lead.", entity: "Cliente", operation: "update", cause: undefined });
-    }
     return clienteService.update(id, payload);
   }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }
