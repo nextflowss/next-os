@@ -124,7 +124,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
   for (const helper of ["nextos-access.ts", "responsible-users.ts", "contract-template-registry.ts"]) {
     assert(await exists(new URL(`./${helper}`, SHARED_ROOT)), `base44/shared/${helper} does not exist`);
   }
-  for (const handler of ["manageNextOSAccess.ts", "nextosAuthorizedData.ts", "manageContractDocument.ts"]) {
+  for (const handler of ["manageNextOSAccess.ts", "nextosAuthorizedData.ts", "manageContractDocument.ts", "nextosAI.ts"]) {
     assert(
       await exists(new URL(`./function-handlers/${handler}`, SHARED_ROOT)),
       `base44/shared/function-handlers/${handler} does not exist`,
@@ -152,6 +152,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
     ["compat/manageContractDocument.ts", "function-handlers/manageContractDocument.ts"],
     ["compat/manageNextOSAccess.ts", "function-handlers/manageNextOSAccess.ts"],
     ["compat/nextosAuthorizedData.ts", "function-handlers/nextosAuthorizedData.ts"],
+    ["compat/nextosAI.ts", "function-handlers/nextosAI.ts"],
   ] as const;
   for (const [localPath, canonicalPath] of synchronizedCopies) {
     const local = (await Deno.readTextFile(new URL(localPath, hostRoot)))
