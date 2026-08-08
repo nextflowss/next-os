@@ -10,9 +10,9 @@ import {
 
 const ROLE_LABELS = { admin: "Admin", producao: "Produção", comercial: "Comercial", leitura: "Leitura" };
 const MODULE_LABELS = {
-  hoje: "Hoje", visao_geral: "Visão Geral", ciclos: "Ciclos Mensais", tarefas: "Tarefas",
-  pecas: "Peças", roteiros_ia: "Roteiros IA", clientes: "Clientes/Leads", propostas_ia: "Propostas IA",
-  contratos: "Contratos", financeiro: "Financeiro", central_ia_producao: "Central IA · Produção",
+  hoje: "Hoje", visao_geral: "Visão Geral", ciclos: "Ciclos", tarefas: "Tarefas",
+  pecas: "Entregáveis", roteiros_ia: "Roteiros IA", clientes: "CRM", propostas_ia: "Propostas",
+  contratos: "Contratos", financeiro: "Cobranças", central_ia_producao: "Central IA · Produção",
   central_ia_comercial: "Central IA · Comercial", catalogo: "Catálogo", trabalhos: "Trabalhos",
   registro_ia: "Histórico IA", documentacao: "Documentação", configuracoes: "Configurações", usuarios: "Usuários",
 };
