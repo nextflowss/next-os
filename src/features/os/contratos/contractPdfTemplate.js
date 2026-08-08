@@ -88,7 +88,7 @@ function renderScopeRows(scope) {
 }
 
 function section(number, title, content, attributes = "") {
-  return `<section class="clause" data-pdf-block ${attributes}><h2 data-pdf-block data-pdf-keep-with-next>${number}. ${escapeHtml(title)}</h2>${content}</section>`;
+  return `<section class="clause" data-pdf-block ${attributes}><h2 data-pdf-block data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${content}</section>`;
 }
 
 const CSS = `
