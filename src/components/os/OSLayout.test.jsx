@@ -58,7 +58,9 @@ describe("navegação principal do OSLayout", () => {
     const links = productionLinks(desktopSidebar);
     const flowLinks = primaryFlowLinks(desktopSidebar);
 
-    expect(flowLinks.map((link) => link.textContent.trim())).toEqual(primaryFlowLabels);
+    expect(flowLinks.map((link) => link.textContent.trim())).toEqual(renderedFlowLabels);
+    expect(within(desktopSidebar).getByRole("button", { name: "Dashboard" })).toBeTruthy();
+    expect(within(desktopSidebar).queryByText("Histórico IA")).toBeNull();
     expect(links.map((link) => link.textContent.trim())).toEqual(productionLabels);
     expect(links).toHaveLength(productionRoutes.length);
     expect(links.find((link) => link.getAttribute("href") === "/os/tarefas")?.getAttribute("aria-current")).toBe("page");
