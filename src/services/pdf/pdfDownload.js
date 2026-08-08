@@ -348,8 +348,12 @@ function collectPdfLayout(root, pageHeight) {
 
     const divisible = element.hasAttribute("data-pdf-split") || ["OL", "UL"].includes(element.tagName);
     if (!divisible) {
+      const headingPageGuard = element.hasAttribute("data-pdf-keep-with-next")
+        ? Math.max(metric.height, pageHeight * 0.2)
+        : 0;
       blocks.push({
         ...metric,
+        keepWithNextHeight: Math.max(Number(metric.keepWithNextHeight) || 0, headingPageGuard),
         kind: element.hasAttribute("data-pdf-prefer-page") ? "prefer-page" : "atomic",
       });
     }
