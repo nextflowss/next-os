@@ -11,7 +11,6 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
-  DollarSign,
   Film,
   FileText,
   FileSignature,
