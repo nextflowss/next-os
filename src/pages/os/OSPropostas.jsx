@@ -13,7 +13,7 @@ import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import {
-  createNewConversa, downloadConversationText, getOrCreateConversa,
+  createNewConversa, downloadConversationText, ensureProposalCode, getConversaById, getOrCreateConversa,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import {
@@ -244,6 +244,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [conversaId, setConversaId] = useState(null);
+  const [proposalCode, setProposalCode] = useState("");
   const [msgOrder, setMsgOrder] = useState(0);
   const [copied, setCopied] = useState(null);
   // Persists the DB search result for the whole conversation session
@@ -256,11 +257,14 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     async function init() {
       setLoadingHistory(true);
       setMessages([WELCOME_MSG]);
+      setProposalCode("");
       setMsgOrder(0);
       searchCtxRef.current = { done: false, text: "" };
       try {
         if (activeConversaId) {
+          const conversa = await ensureProposalCode(await getConversaById(activeConversaId));
           setConversaId(activeConversaId);
+          setProposalCode(conversa?.codigo_proposta || "");
           const msgs = await loadMessages(activeConversaId);
           if (msgs.length) {
             setMessages(msgs.map((m) => ({
@@ -272,6 +276,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         } else {
           const conversa = await getOrCreateConversa(null, "proposta");
           setConversaId(conversa.id);
+          setProposalCode(conversa.codigo_proposta || "");
           const msgs = await loadMessages(conversa.id);
           if (msgs.length) {
             setMessages(msgs.map((m) => ({
@@ -385,6 +390,12 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
+      {proposalCode && (
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-2 text-[11px] text-muted-foreground">
+          <span>Identificação desta proposta</span>
+          <span className="font-mono font-semibold text-foreground">Proposta nº {proposalCode}</span>
+        </div>
+      )}
       {/* Messages */}
       <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
         {loadingHistory && (
@@ -398,7 +409,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next", ctx?.companyIdentity)}
+            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next", ctx?.companyIdentity, proposalCode)}
           />
         ))}
         {loading && (
