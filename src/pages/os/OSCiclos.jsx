@@ -11,14 +11,14 @@ import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from "lucide-react";
-import { GerarPecasDialog } from "@/features/os/ciclos/GerarPecasDialog";
+import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
 import { useRecalculateCycleStatusMutation, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { buildCycleOperationalSummary } from "@/services/producao/production-state";
-import { CycleResponsibilityFields, hasRequiredGeneratedTaskAssignments } from "@/components/os/CycleResponsibilityFields";
+import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
 
@@ -68,7 +68,7 @@ export default function OSCiclos() {
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
   const [driveSyncingId, setDriveSyncingId] = useState("");
-  const [pecasDialog, setPecasDialog] = useState(null);
+  const [tarefasDialog, setTarefasDialog] = useState(null);
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [cycleView, setCycleView] = useState("active");
   const [search, setSearch] = useState("");
@@ -396,10 +396,10 @@ export default function OSCiclos() {
                     ) : (
                       <>
                         <button
-                          onClick={() => setPecasDialog({ ciclo, contrato, produto, cliente })}
+                          onClick={() => setTarefasDialog({ ciclo, produto })}
                           className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-xs font-semibold text-next-purple hover:bg-next-purple/20"
                         >
-                          <Layers className="h-3.5 w-3.5" /> Gerar peças
+                          <CheckSquare className="h-3.5 w-3.5" /> Gerar tarefas
                         </button>
                         <button
                           onClick={() => setModal({ ...ciclo, mode: "edit" })}
@@ -434,13 +434,11 @@ export default function OSCiclos() {
 
       {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} papel={papel} onClose={() => setModal(null)} onSave={load} /> : null}
 
-      {pecasDialog && (
-        <GerarPecasDialog
-          ciclo={pecasDialog.ciclo}
-          contrato={pecasDialog.contrato}
-          produto={pecasDialog.produto}
-          cliente={pecasDialog.cliente}
-          onClose={() => setPecasDialog(null)}
+      {tarefasDialog && (
+        <GerarTarefasCicloDialog
+          ciclo={tarefasDialog.ciclo}
+          produto={tarefasDialog.produto}
+          onClose={() => setTarefasDialog(null)}
           onSuccess={load}
         />
       )}
@@ -467,9 +465,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           contractId: "",
           monthRef: modal.monthRef || getCurrentMonthRef(),
           dueDate: modal.dueDate || getLastDayOfMonth(modal.monthRef || getCurrentMonthRef()),
-          overwriteTasks: false,
           responsavelId: "",
-          taskAssignments: {},
         },
   );
   const [saving, setSaving] = useState(false);
@@ -520,10 +516,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           contractId: form.contractId,
           monthRef: form.monthRef,
           dueDate: form.dueDate,
-          overwriteTasks: form.overwriteTasks,
           operationalOnly: papel !== "admin",
           responsavelId: form.responsavelId,
-          taskAssignments: form.taskAssignments,
         });
         cycleForDrive = result.cycle;
         setCreatedCycle(result.cycle);
@@ -637,10 +631,6 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
               </Field>
             </div>
-            <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70">
-              <input type="checkbox" checked={!!form.overwriteTasks} onChange={(event) => setForm((current) => ({ ...current, overwriteTasks: event.target.checked }))} className="accent-pink-500" />
-              Regenerar tarefas e peças se o ciclo já existir
-            </label>
             <div className="rounded-2xl border border-border bg-secondary p-4">
               <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
               <p className="mt-1 text-sm text-muted-foreground">Cliente: <strong className="text-foreground">{selectedClient?.nome || "—"}</strong></p>
@@ -654,9 +644,6 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           <CycleResponsibilityFields
             responsibleId={modal.mode === "edit" ? form.responsavel_id : form.responsavelId}
             onResponsibleChange={(responsibleId) => setForm((current) => modal.mode === "edit" ? { ...current, responsavel_id: responsibleId } : { ...current, responsavelId: responsibleId })}
-            taskAssignments={form.taskAssignments || {}}
-            onTaskAssignmentChange={(type, responsibleId) => setForm((current) => ({ ...current, taskAssignments: { ...(current.taskAssignments || {}), [type]: responsibleId } }))}
-            includeTaskAssignments={modal.mode !== "edit"}
             disabled={saving}
           />
         </div>
@@ -678,8 +665,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
         <div className="mt-6 flex items-center justify-end gap-3">
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
-            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode === "edit" ? !form.responsavel_id : !form.contractId || !form.responsavelId || !hasRequiredGeneratedTaskAssignments(form.taskAssignments))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-              {saving ? "Salvando..." : createdCycle ? "Ciclo criado" : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo completo"}
+            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode === "edit" ? !form.responsavel_id : !form.contractId || !form.responsavelId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              {saving ? "Salvando..." : createdCycle ? "Ciclo criado" : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo"}
             </button>
           </div>
         </div>
