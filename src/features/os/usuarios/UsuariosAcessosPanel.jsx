@@ -138,21 +138,43 @@ export default function UsuariosAcessosPanel() {
     const messages = { suspend: "Acesso suspenso.", revoke: "Acesso revogado." };
     await run(() => accessService.changeStatus(type, profile.id), messages[type]);
   };
-  const invite = async (profile) => {
+  const invite = async (profile, retry = false) => {
     setSaving(true);
     try {
-      const result = await accessService.inviteNativeUser(profile.id);
-      if (result?.invited) {
-        toast.success("Convite Base44 enviado por e-mail.");
-      } else if (result?.nativeAccountExists) {
+      const result = retry
+        ? await accessService.retryNativeInvite(profile.id)
+        : await accessService.inviteNativeUser(profile.id);
+      if (result?.nativeAccountExists) {
         toast.success("A conta Base44 já existe. O acesso do Next OS foi vinculado ao usuário.");
+      } else if (result?.invited && retry) {
+        toast.success("Nova solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
+      } else if (result?.invited) {
+        toast.success("Solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
       } else {
-        toast.success("O convite Base44 já estava registrado.");
+        toast.success("Já existe uma solicitação de convite registrada para este usuário.");
       }
       await load();
       await refreshAccess();
     } catch (error) {
-      toast.error(error?.message || "Não foi possível enviar o convite Base44.");
+      toast.error(error?.message || "Não foi possível solicitar o convite Base44.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reactivate = async (profile) => {
+    setSaving(true);
+    try {
+      const result = await accessService.changeStatus("reactivate", profile.id);
+      if (result?.profile?.status === "convidado") {
+        toast.success("Perfil voltou para convidado porque ainda não há conta Base44 vinculada.");
+      } else {
+        toast.success("Acesso reativado.");
+      }
+      await load();
+      await refreshAccess();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível reativar o acesso.");
     } finally {
       setSaving(false);
     }
