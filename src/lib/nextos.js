@@ -195,11 +195,15 @@ export async function syncFinancialRecord(recordId) {
         ? "atrasado"
         : record.status_pagamento || "pendente";
   const saude = deriveFinancialHealth({ status, daysToDue });
+  const contractDerived = record.origem_lancamento === "contrato" || Boolean(record.contrato_id && (Number(record.valor_mensal || 0) > 0 || Number(record.verba_anuncio || 0) > 0));
+  const total = contractDerived
+    ? Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0)
+    : Number(record.total_previsto || 0);
   return unwrapCommandResult(await atualizarRegistroFinanceiro(recordId, {
     dias_para_vencer: daysToDue,
     status_pagamento: status,
     saude_financeira: saude,
-    total_previsto: Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0),
+    total_previsto: total,
   }));
 }
 
