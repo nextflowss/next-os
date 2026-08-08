@@ -59,7 +59,7 @@ vi.mock("./pages/os/OSRoteiros", () => ({ default: () => <div>ROTEIROS</div> }))
 vi.mock("./pages/os/OSTrabalhos", () => ({ default: () => <div>TRABALHOS</div> }));
 vi.mock("./pages/os/OSCentralIA", () => ({ default: () => <div>CENTRAL_IA</div> }));
 vi.mock("./pages/os/OSPropostas", () => ({ default: () => <div>PROPOSTAS</div> }));
-vi.mock("./pages/os/OSRegistroIA", () => ({ default: () => <div>REGISTRO_IA</div> }));
+vi.mock("./pages/os/OSProjetos", () => ({ default: () => <div>PROJETOS</div> }));
 vi.mock("./pages/os/OSDocs", () => ({ default: () => <div>DOCUMENTACAO</div> }));
 vi.mock("./pages/os/OSConfig", () => ({ default: ({ initialSection }) => <div>CONFIG_{initialSection || "GERAL"}</div> }));
 
@@ -86,11 +86,14 @@ async function expectDenied(path, modules) {
 
 describe("protecoes de URL direta por papel", () => {
   it("PRODUCAO recebe Acesso negado em financeiro, configuracoes e todos os demais modulos fora do papel", async () => {
-    const modules = ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"];
+    const modules = ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"];
     for (const path of [
       "/os/financeiro", "/os/config", "/os/config/usuarios", "/os/clientes", "/os/contratos",
-      "/os/catalogo", "/os/trabalhos", "/os/propostas", "/os/registro-ia", "/os/docs",
+      "/os/catalogo", "/os/trabalhos", "/os/propostas", "/os/docs",
     ]) await expectDenied(path, modules);
+    renderDirectUrl("/os/projetos", modules);
+    expect(await screen.findByText("PROJETOS")).toBeTruthy();
+    cleanup();
   });
 
   it("COMERCIAL recebe Acesso negado nas URLs diretas de producao, financeiro e configuracoes", async () => {
@@ -101,10 +104,14 @@ describe("protecoes de URL direta por papel", () => {
     ]) await expectDenied(path, modules);
   });
 
-  it("LEITURA com módulo contratos consegue abrir o histórico pela URL direta", async () => {
-    renderDirectUrl("/os/contratos", ["contratos"]);
-    expect(await screen.findByText("CONTRATOS")).toBeTruthy();
+  it("FINANCEIRO abre somente o módulo financeiro no recorte principal", async () => {
+    renderDirectUrl("/os/financeiro", ["financeiro"]);
+    expect(await screen.findByText("FINANCEIRO")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /acesso negado/i })).toBeNull();
+    cleanup();
+    for (const path of ["/os/clientes", "/os/propostas", "/os/contratos", "/os/projetos", "/os/ciclos", "/os/tarefas", "/os/pecas"]) {
+      await expectDenied(path, ["financeiro"]);
+    }
   });
 
   it("somente ADMIN consegue abrir diretamente Usuarios e Acessos", async () => {
