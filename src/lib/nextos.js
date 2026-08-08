@@ -427,7 +427,6 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   // manualmente no próprio ciclo; peças nascem quando a edição começa; cobrança
   // é gerada separadamente a partir do contrato.
   cycle = await syncCycleMetrics(cycle.id);
-  if (!operationalOnly && client?.id) await syncClientStatusById(client.id);
 
   let driveResult = null;
   let driveWarning = null;
