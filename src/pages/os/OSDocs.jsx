@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   BookOpenCheck,
-  Bot,
   BriefcaseBusiness,
   CalendarDays,
   CheckCircle2,
