@@ -107,36 +107,36 @@ Conforme condições comerciais.
 
   it("Videomaker omite take inexistente e mantém o último take real junto do CTA", () => {
     const roteiroDoisTakes = `
-+## Vídeo 1
-+**Título do vídeo:** Oferta rápida
-+**Objetivo:** Conversão
-+**Gancho:** Promoção por tempo limitado
-+**Take 1:**
-+- **Imagem:** Produto na vitrine
-+- **Fala:** Olha essa condição
-+- **Tempo:** 4 segundos
-+**Take 2:**
-+- **Imagem:** Produto na mão
-+- **Fala:** Consulte os modelos disponíveis
-+- **Tempo:** 8 segundos
-+**CTA final:**
-+- **Imagem:** Vendedor com o celular
-+- **Fala:** Chama no WhatsApp
-+- **CTA:** Enviar mensagem
-+`;
-+
-+    exportPDFVideomaker(roteiroDoisTakes, "Cliente", "Instagram");
-+
-+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
-+    expect(html).toContain("Take 1");
-+    expect(html).toContain("Take 2");
-+    expect(html).not.toContain("Take 3");
-+    expect(html).not.toContain("Não necessário");
-+    expect(html).toMatch(/class="take-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Take 2/);
-+    expect(html.indexOf("Take 2")).toBeLessThan(html.indexOf("CTA Final"));
-+  });
-+
-+  it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
+## Vídeo 1
+**Título do vídeo:** Oferta rápida
+**Objetivo:** Conversão
+**Gancho:** Promoção por tempo limitado
+**Take 1:**
+- **Imagem:** Produto na vitrine
+- **Fala:** Olha essa condição
+- **Tempo:** 4 segundos
+**Take 2:**
+- **Imagem:** Produto na mão
+- **Fala:** Consulte os modelos disponíveis
+- **Tempo:** 8 segundos
+**CTA final:**
+- **Imagem:** Vendedor com o celular
+- **Fala:** Chama no WhatsApp
+- **CTA:** Enviar mensagem
+`;
+
+    exportPDFVideomaker(roteiroDoisTakes, "Cliente", "Instagram");
+
+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    expect(html).toContain("Take 1");
+    expect(html).toContain("Take 2");
+    expect(html).not.toContain("Take 3");
+    expect(html).not.toContain("Não necessário");
+    expect(html).toMatch(/class="take-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Take 2/);
+    expect(html.indexOf("Take 2")).toBeLessThan(html.indexOf("CTA Final"));
+  });
+
+  it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
     const ideias = [{
       titulo: "Campanha",
       objetivo: "Conversão",
