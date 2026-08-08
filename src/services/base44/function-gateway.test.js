@@ -116,7 +116,7 @@ describe("gateway de Functions do Next OS", () => {
     const payload = { operation: "gerar_roteiro", messages: [{ role: "user", content: "Olá" }] };
     mocks.fetch.mockResolvedValueOnce(Response.json({ content: "Resposta atual" }));
 
-    await expect(invokeNextOSCompatibilityFunction("nextosAI", payload)).resolves.toEqual({ content: "Resposta atual" });
+    await expect(invokeNextOSCompatibilityFunction("nextosAI", payload)).resolves.toBe("Resposta atual");
     expect(mocks.invoke).not.toHaveBeenCalled();
     expect(mocks.fetch).toHaveBeenCalledWith(
       "createClientDriveFolder",
