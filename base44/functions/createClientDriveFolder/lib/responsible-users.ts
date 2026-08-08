@@ -1,4 +1,4 @@
-import { canPerform } from "./nextos-access.ts";
+import { canAccessModule, canPerform } from "./nextos-access.ts";
 
 export const TASK_TYPE_RESPONSIBILITY_CATEGORY: Record<string, string> = {
   gravacao: "gravacao",
@@ -17,6 +17,7 @@ export const RESPONSIBLE_CONFIG: Record<string, {
   PecaConteudo: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "responsavel" },
   CicloMensal: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
   Cliente: { idField: "responsavel_interno_id", snapshotField: "responsavel_interno_nome_snapshot", legacyField: "responsavel_interno" },
+  Contrato: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
 };
 
 export function publicResponsibleProfile(profile: any) {
@@ -30,11 +31,14 @@ export function publicResponsibleProfile(profile: any) {
       ? profile.categorias_responsabilidade.map(String)
       : [],
     arquivado: profile?.arquivado === true,
-    eligibleResources: ["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"]
-      .filter((resource) => canPerform(profile, "update", resource)),
+    eligibleResources: ["Tarefa", "PecaConteudo", "CicloMensal", "Cliente", "Contrato"]
+      .filter((resource) => resource === "Contrato"
+        ? canAccessModule(profile, "contratos")
+        : canPerform(profile, "update", resource)),
   };
 }
 
 export function responsibilityCategoryForTask(type: unknown) {
   return TASK_TYPE_RESPONSIBILITY_CATEGORY[String(type || "")] || "";
 }
+
