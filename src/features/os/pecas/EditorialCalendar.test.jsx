@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorialCalendar } from "./EditorialCalendar";
+import { getPecaDefaultValues, pecaFormSchema } from "./peca.schema";
 
 const clientes = [{ id: "client-1", nome: "Cliente Um" }];
 const ciclos = [{ id: "cycle-1", cliente_id: "client-1", nome_ciclo: "Agosto" }];
@@ -36,6 +37,18 @@ function renderCalendar(pecas, props = {}) {
 afterEach(() => cleanup());
 
 describe("EditorialCalendar", () => {
+  it("preserva publicação prevista no contrato do formulário sem confundir com prazo", () => {
+    const defaults = getPecaDefaultValues(piece({ prazo: "2026-08-10" }));
+    expect(defaults.prazo).toBe("2026-08-10");
+    expect(defaults.data_publicacao_prevista).toBe("2026-08-12");
+    expect(pecaFormSchema.parse({
+      ...defaults,
+      canal: "Instagram",
+      tipo_de_peca: "reels",
+      responsavel_id: "responsavel-1",
+    }).data_publicacao_prevista).toBe("2026-08-12");
+  });
+
   it("separa publicação prevista do prazo operacional e lista peças sem data", () => {
     renderCalendar([
       piece(),
