@@ -49,6 +49,9 @@ function ensurePreviewRoot() {
   if (previewRoot && previewContainer) return;
   previewContainer = document.createElement("div");
   previewContainer.dataset.pdfPreviewHost = "true";
+  previewContainer.style.pointerEvents = "auto";
+  previewContainer.style.position = "relative";
+  previewContainer.style.zIndex = "2147483000";
   document.body.appendChild(previewContainer);
   previewRoot = createRoot(previewContainer);
 }
@@ -343,11 +346,22 @@ function repeatedTableHeader(start, tables) {
 function snapDivisibleTextEnd(start, idealEnd, blocks) {
   const containing = blocks.find((block) => (
     block.kind === "divisible-text"
-    && block.lineHeight > 0
     && block.top < idealEnd - PAGE_TOLERANCE_PX
     && block.top + block.height > idealEnd + PAGE_TOLERANCE_PX
   ));
   if (!containing) return idealEnd;
+
+  const safeBreaks = Array.isArray(containing.safeBreaks)
+    ? containing.safeBreaks
+      .map((value) => Number(value))
+      .filter((value) => Number.isFinite(value)
+        && value >= start + MIN_PAGE_FRAGMENT_PX
+        && value <= idealEnd - PAGE_TOLERANCE_PX)
+      .sort((a, b) => a - b)
+    : [];
+  if (safeBreaks.length) return safeBreaks[safeBreaks.length - 1];
+
+  if (!(containing.lineHeight > 0)) return idealEnd;
   const lineCount = Math.floor((idealEnd - containing.top) / containing.lineHeight);
   const snapped = containing.top + (lineCount * containing.lineHeight);
   return snapped >= start + MIN_PAGE_FRAGMENT_PX ? snapped : idealEnd;
