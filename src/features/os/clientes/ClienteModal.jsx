@@ -32,7 +32,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     const ensureDriveStructure = useEnsureDriveStructureMutation();
 
     // useForm deve vir antes de qualquer uso de watch/setValue/etc.
-    const { control, register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
+    const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({
         resolver: zodResolver(clienteFormSchema),
         defaultValues: getClienteDefaultValues(cliente),
     });
