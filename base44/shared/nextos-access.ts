@@ -105,6 +105,7 @@ export function canPerform(profile: any, action: string, resource: string) {
     if (resource === "CentralIA") return canAccessModule(profile, "central_ia_producao") || canAccessModule(profile, "central_ia_comercial");
     return canAccessModule(profile, "roteiros_ia") || canAccessModule(profile, "tarefas") || canAccessModule(profile, "pecas");
   }
+  if (RESOURCE_MODULES[resource] && !canReadResource(profile, resource)) return false;
   if (role === "admin") return MUTABLE_BY_ADMIN.has(resource);
   if (role === "producao") return MUTABLE_BY_PRODUCTION.has(resource) && ["create", "update", "archive", "restore", "approve", "publish"].includes(action);
   if (role === "comercial") {
