@@ -579,9 +579,9 @@ export default function OSPropostas() {
             <FileText className="h-5 w-5 text-next-pink" />
           </div>
           <div>
-            <h1 className="text-2xl font-black text-foreground">Propostas IA</h1>
+            <h1 className="text-2xl font-black text-foreground">Propostas</h1>
             <p className="text-xs text-muted-foreground">
-              Busca inteligente de leads · propostas personalizadas · PDF com logo e paleta Next
+              Assistente IA · busca inteligente no CRM · propostas personalizadas · exportação em PDF
             </p>
           </div>
         </div>
