@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildContractFinancialSchedule,
   equalInstallmentsCondition,
+  FORTNIGHT_PAYMENT_CONDITION,
   MONTHLY_PAYMENT_CONDITION,
   UPFRONT_PAYMENT_CONDITION,
 } from "@/services/contratos/contract-financial-schedule";
@@ -42,6 +43,37 @@ describe("buildContractFinancialSchedule", () => {
     expect(result.automatic).toBe(true);
     expect(result.installments).toHaveLength(1);
     expect(result.installments[0].valor_mensal).toBe(2500);
+  });
+
+  it("divide cada mensalidade em 50% no ato e 50% após 15 dias", () => {
+    const result = buildContractFinancialSchedule({ contract: contract({
+      valor_mensal: 391,
+      condicoes_pagamento: FORTNIGHT_PAYMENT_CONDITION,
+      dia_vencimento: 0,
+      numero_parcelas: 2,
+      duracao_minima_meses: 2,
+      verba_anuncio: 0,
+    }) });
+    expect(result.automatic).toBe(true);
+    expect(result.installments).toHaveLength(4);
+    expect(result.installments.map((item) => item.data_vencimento)).toEqual([
+      "2027-01-20", "2027-02-04", "2027-02-20", "2027-03-07",
+    ]);
+    expect(result.installments.map((item) => item.valor_mensal)).toEqual([195.5, 195.5, 195.5, 195.5]);
+  });
+
+  it("divide o valor total em duas entradas concluídas dentro de 15 dias", () => {
+    const result = buildContractFinancialSchedule({ contract: contract({
+      tipo_valor: "total",
+      valor_mensal: 101,
+      condicoes_pagamento: FORTNIGHT_PAYMENT_CONDITION,
+      dia_vencimento: 0,
+      numero_parcelas: 2,
+      verba_anuncio: 0,
+    }) });
+    expect(result.automatic).toBe(true);
+    expect(result.installments.map((item) => item.data_vencimento)).toEqual(["2027-01-20", "2027-02-04"]);
+    expect(result.installments.map((item) => item.valor_mensal)).toEqual([50.5, 50.5]);
   });
 
   it("divide o total em centavos sem perder valor", () => {
