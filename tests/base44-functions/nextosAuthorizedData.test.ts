@@ -136,34 +136,24 @@ Deno.test("ADMIN pode corrigir cliente antes de qualquer documento emitido", asy
   assertEquals(state.stores.Contrato[0].cliente_id, "client-2");
 });
 
-Deno.test("ADMIN criador vira responsável padrão do contrato", async () => {
+Deno.test("Contrato comercial é criado sem responsável individual", async () => {
   const state = setup({ role: "admin" });
   const response = await result(await handleRequest(request({
     operation: "command", resource: "Contrato", action: "create",
     data: { nome_contrato: "Contrato de Marketing", cliente_id: "client-1" },
   }), state.deps));
   assertEquals(response.status, 200);
-  assertEquals(response.body.record.responsavel_id, "access-1");
-  assertEquals(response.body.record.responsavel_nome_snapshot, "");
-  assert(state.stores.EventoSistema.some((event) => event.acao === "responsible_assigned"));
+  assertEquals(response.body.record.responsavel_id, undefined);
 });
 
-Deno.test("ADMIN repassa contrato para perfil ativo com módulo de contratos", async () => {
-  const target = {
-    id: "access-2", user_id: "user-2", email_normalizado: "target@next.test", nome: "Responsável Dois",
-    status: "ativo", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao],
-    categorias_responsabilidade: [], arquivado: false,
-  };
-  const state = setup({ role: "admin", extraProfiles: [target] });
-  state.stores.Contrato[0].responsavel_id = "access-1";
-  state.stores.Contrato[0].responsavel_nome_snapshot = "Responsável Um";
+Deno.test("Contrato não aceita nova atribuição individual antes do ciclo", async () => {
+  const state = setup({ role: "admin" });
   const response = await result(await handleRequest(request({
     operation: "command", resource: "Contrato", action: "update", id: "contract-1",
-    data: { responsavel_id: "access-2" },
+    data: { responsavel_id: "access-1" },
   }), state.deps));
-  assertEquals(response.status, 200);
-  assertEquals(response.body.record.responsavel_nome_snapshot, "Responsável Dois");
-  assert(state.stores.EventoSistema.some((event) => event.acao === "responsible_changed"));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "FIELD_NOT_ALLOWED");
 });
 
 Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", async () => {
