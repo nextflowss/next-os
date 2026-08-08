@@ -52,7 +52,11 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getHealth.mockResolvedValue({ openai_configured: true });
     mocks.loadMessages.mockResolvedValue([]);
     mocks.getConversaById.mockResolvedValue({ id: "conversa-avulsa", cliente_id: "", ciclo_mensal_id: "", peca_conteudo_id: "" });
-    mocks.getOrCreateConversa.mockResolvedValue({ id: "conversa-peca", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1" });
+    mocks.getOrCreateConversa.mockImplementation(async (context = {}) => (
+      context?.pecaId
+        ? { id: "conversa-peca", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1" }
+        : { id: "conversa-avulsa", cliente_id: "", ciclo_mensal_id: "", peca_conteudo_id: "" }
+    ));
     mocks.associateConversaContext.mockImplementation(async (id, context) => ({
       id,
       cliente_id: context.clienteId,
@@ -68,6 +72,15 @@ describe("RoteiroIAChat com contexto opcional", () => {
     const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
     expect(input.disabled).toBe(false);
     expect(screen.getByText(/Cliente e ciclo serão solicitados apenas/i)).toBeTruthy();
+  });
+
+  it("abre a tela já com conversa avulsa ativa sem exigir clique em Novo chat", async () => {
+    render(<RoteiroIAChat showHeader={false} onConversaChange={mocks.onConversaChange} />);
+
+    await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({}));
+    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    expect(input.disabled).toBe(false);
+    expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-avulsa", expect.objectContaining({ id: "conversa-avulsa" }));
   });
 
   it("associa silenciosamente o contexto conhecido recebido da peça", async () => {
