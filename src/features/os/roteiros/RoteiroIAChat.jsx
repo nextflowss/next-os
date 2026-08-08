@@ -139,8 +139,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           setConversaId(activeConversaId);
           current = await getConversaById(activeConversaId);
         } else if (clienteId || cicloId || pecaId) {
-          // Busca ou cria conversa ativa
+          // Busca ou cria conversa ativa para o contexto conhecido.
           current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+          setConversaId(current.id);
+        } else {
+          // A tela de Roteiros IA já nasce pronta para uso: reutiliza a conversa
+          // avulsa ativa mais recente ou cria uma nova quando ainda não existir.
+          current = await getOrCreateConversa({});
           setConversaId(current.id);
         }
 
