@@ -9,6 +9,7 @@ const COMPATIBLE_FUNCTIONS = new Set([
   "manageNextOSAccess",
   "nextosAuthorizedData",
   "manageContractDocument",
+  "nextosAI",
 ]);
 let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
@@ -108,6 +109,16 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
     }
     throw error;
   }
+}
+
+export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
+  if (!COMPATIBLE_FUNCTIONS.has(functionName)) {
+    return Promise.reject(new Base44FunctionError(
+      "Rota de compatibilidade não permitida.",
+      { status: 400, code: "INVALID_COMPATIBILITY_ROUTE" },
+    ));
+  }
+  return enqueueCompatibilityRoute(functionName, payload);
 }
 
 export function invokeNextOSBackendFunction(functionName, payload = {}) {
