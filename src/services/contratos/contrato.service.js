@@ -12,14 +12,44 @@ async function executeContratoWrite(operation, write) {
   }
 }
 
+const PERSISTENCE_FIELDS = [
+  "tipo_valor",
+  "forma_pagamento",
+  "condicoes_pagamento",
+  "numero_parcelas",
+  "regra_renovacao",
+  "autorizacao_uso_portfolio",
+  "regra_propriedade_intelectual",
+];
+
+function comparable(value) {
+  return String(value ?? "").trim();
+}
+
+export function verifyPersistedContractFields(saved, payload) {
+  const rejectedFields = PERSISTENCE_FIELDS.filter((field) => (
+    payload?.[field] !== undefined && comparable(saved?.[field]) !== comparable(payload[field])
+  ));
+  if (rejectedFields.length) {
+    throw new Error(`A Base44 não confirmou todos os dados do contrato. Campos não persistidos: ${rejectedFields.join(", ")}.`);
+  }
+  return saved;
+}
+
 export const contratoService = {
   getById(id) { return executeContratoWrite("get", () => authorizedDataService.getRecord("Contrato", id)); },
   create(payload) {
-    return executeContratoWrite("create", () => authorizedDataService.command("Contrato", "create", { data: payload }));
+    return executeContratoWrite("create", async () => verifyPersistedContractFields(
+      await authorizedDataService.command("Contrato", "create", { data: payload }),
+      payload,
+    ));
   },
 
   update(id, payload) {
-    return executeContratoWrite("update", () => authorizedDataService.command("Contrato", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
+    return executeContratoWrite("update", async () => verifyPersistedContractFields(
+      await authorizedDataService.command("Contrato", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }),
+      payload,
+    ));
   },
 
   hardDelete(id) {
