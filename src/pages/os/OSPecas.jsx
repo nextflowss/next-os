@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { CalendarDays, Columns3, ListChecks, Plus, RefreshCw, Sparkles } from "lucide-react";
-import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
+import { CalendarDays, Columns3, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -8,7 +7,6 @@ import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
 import { usePecasPageData, useRecalculatePieceStatusMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
-import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
 import { safeErrorLog } from "@/lib/safe-error";
@@ -32,7 +30,6 @@ export default function OSPecas() {
   const [modalOpen, setModalOpen] = useState(false);
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
-  const [tarefasDialog, setTarefasDialog] = useState(null);
   const [viewMode, setViewMode] = useState("board");
 
   const {
@@ -43,9 +40,8 @@ export default function OSPecas() {
   const recalculateStatus = useRecalculatePieceStatusMutation();
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
-  // load tasks to allow linking pieces to tasks
-  const tarefasQuery = useTarefas();
-  const tarefas = tarefasQuery.data || [];
+  // Tarefas continuam disponíveis para contexto operacional, mas Entregáveis não geram tarefas.
+  useTarefas();
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -179,7 +175,6 @@ export default function OSPecas() {
                 {(grouped[column.key] || []).map((peca) => {
                   const ciclo = getCicloById(peca.ciclo_mensal_id);
                   const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id);
-                  const taskGeneration = getPieceTaskGenerationState(peca, tarefas);
                   const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
                   const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
@@ -253,26 +248,6 @@ export default function OSPecas() {
                           </button>
                         ) : null}
                       </div>
-                      {/* Geração idempotente de tarefas vinculadas à peça */}
-                      <div className="mt-2 pt-2 border-t border-border/50">
-                        {taskGeneration.status === "complete" ? (
-                          <a
-                            href={`/os/tarefas?peca=${encodeURIComponent(peca.id)}`}
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2 py-1.5 text-xs font-semibold text-green-400"
-                          >
-                            <ListChecks className="h-3 w-3" /> Tarefas geradas · Ver tarefas
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setTarefasDialog({ peca, ciclo, cliente })}
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:border-next-cyan/30 hover:bg-next-cyan/5 hover:text-next-cyan transition-colors"
-                          >
-                            <ListChecks className="h-3 w-3" />
-                            {taskGeneration.status === "partial" ? "Completar tarefas" : "Gerar tarefas da peça"}
-                          </button>
-                        )}
-                      </div>
                       {/* O backend determina se deve gerar ou abrir o roteiro existente. */}
                       {(peca.status_da_peca === "roteiro" || hasRoteiro) && (
                         <div className="mt-2 pt-2 border-t border-border/50">
@@ -306,17 +281,6 @@ export default function OSPecas() {
         ciclos={ciclos}
         clientes={clientes}
       />
-
-      {tarefasDialog && (
-        <GerarTarefasPecaDialog
-          peca={tarefasDialog.peca}
-          ciclo={tarefasDialog.ciclo}
-          cliente={tarefasDialog.cliente}
-          tarefas={tarefas}
-          onClose={() => setTarefasDialog(null)}
-          onSuccess={() => { void tarefasQuery.refetch(); }}
-        />
-      )}
 
       <RoteiroIAModal
         open={roteiroModalOpen}
