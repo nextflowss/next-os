@@ -28,9 +28,9 @@ export const PRODUCTION_SHORTCUTS = [
 
 const QUICK_START = [
   { number: "01", title: "Cadastre o cliente", text: "Centralize os dados do cliente antes de abrir contrato ou produção.", to: "/os/clientes" },
-  { number: "02", title: "Formalize o contrato", text: "Defina escopo, vigência, pagamento e gere o documento.", to: "/os/contratos" },
-  { number: "03", title: "Abra o ciclo do mês", text: "Transforme o contrato em operação mensal com responsáveis e prazos.", to: "/os/ciclos" },
-  { number: "04", title: "Execute e publique", text: "Use Tarefas, Peças, Calendário e Roteiros IA durante a produção.", to: "/os/pecas" },
+  { number: "02", title: "Formalize o contrato", text: "Defina escopo, vigência e pagamento; depois gere a cobrança manualmente quando necessário.", to: "/os/contratos" },
+  { number: "03", title: "Faça o handoff no ciclo", text: "Abra o ciclo do mês e só então defina o responsável operacional.", to: "/os/ciclos" },
+  { number: "04", title: "Tarefas → edição → peças", text: "Gere as tarefas manualmente; ao iniciar a edição, as peças do produto são abertas para aprovação e publicação.", to: "/os/pecas" },
 ];
 
 export const OPERATION_GUIDES = [
@@ -60,7 +60,7 @@ export const OPERATION_GUIDES = [
     steps: [
       "Abra Clientes e Leads e clique para criar um novo cliente.",
       "Preencha os dados de identificação, contato e endereço disponíveis para o tipo de pessoa.",
-      "Defina o responsável interno quando o fluxo exigir acompanhamento operacional/comercial.",
+      "O cadastro comercial não exige responsável individual: a equipe Comercial coordena Lead → Proposta → Fechamento → Contrato.",
       "Salve o cadastro e revise o status antes de seguir para contrato.",
       "Quando necessário, use a estrutura de Drive vinculada ao cliente em vez de criar pastas manuais paralelas.",
     ],
@@ -80,6 +80,7 @@ export const OPERATION_GUIDES = [
       "Preencha as regras de portfólio e propriedade intelectual aplicáveis ao acordo.",
       "Use a prévia do documento para conferir dados da contratada, contratante, escopo e cláusulas.",
       "Depois da conferência, emita a versão e use o histórico do documento para consultar versões já geradas.",
+      "A cobrança e o ciclo são ações manuais e separadas após o contrato; salvar o contrato não dispara operação automaticamente.",
     ],
     checks: ["Dados jurídicos completos.", "Cliente correto.", "Prévia revisada antes da emissão."],
     note: "A emissão técnica do PDF não substitui revisão jurídica do texto utilizado pela empresa.",
@@ -94,8 +95,9 @@ export const OPERATION_GUIDES = [
     summary: "Organize cada competência do cliente como uma unidade de planejamento e acompanhamento.",
     steps: [
       "Abra Ciclos Mensais e selecione o contrato/cliente que entrará na competência.",
-      "Defina mês de referência, prazo do mês e responsável autorizado.",
-      "Revise tarefas e peças relacionadas ao ciclo antes de iniciar a execução.",
+      "Defina mês de referência, prazo do mês e responsável operacional autorizado — este é o primeiro ponto em que há owner individual.",
+      "Depois de abrir o ciclo, gere manualmente as tarefas de pauta/briefing, planejamento, roteiro, gravação e início de edição.",
+      "As peças não nascem na abertura do ciclo: são geradas automaticamente quando a tarefa de edição entra em andamento.",
       "Acompanhe status, saúde, percentual e pendências do ciclo durante o mês.",
       "Não conclua o ciclo apenas para limpar a tela: feche quando a operação daquele mês estiver efetivamente encerrada.",
     ],
@@ -113,7 +115,7 @@ export const OPERATION_GUIDES = [
       "Abra Tarefas para visualizar a fila operacional.",
       "Confira cliente, ciclo, tipo, prioridade, prazo e responsável antes de começar.",
       "Atualize o status conforme o trabalho realmente avança: pendente, em andamento, revisão ou concluída.",
-      "Use vínculos com peça quando a tarefa existir para produzir um entregável específico.",
+      "A tarefa de edição funciona como handoff: ao entrar em andamento, o sistema abre as peças previstas no produto sem duplicar as já existentes.",
       "Conclua somente depois que a etapa correspondente tiver sido executada.",
     ],
     checks: ["Prazo atualizado.", "Responsável correto.", "Bloqueios/dependências resolvidos antes da conclusão."],
@@ -127,7 +129,7 @@ export const OPERATION_GUIDES = [
     title: "Gerenciar peças e calendário editorial",
     summary: "Acompanhe o entregável do briefing à publicação sem misturar prazo de produção com data editorial.",
     steps: [
-      "Abra Peças de Conteúdo e use Board para acompanhar o status de cada entregável.",
+      "Abra Peças de Conteúdo e use o Board para acompanhar Edição → Aprovação interna → Aprovação do cliente → Publicado.",
       "Ao editar uma peça, informe o Prazo operacional: a data limite para ela ficar pronta.",
       "Informe Publicação prevista quando o dia editorial estiver definido.",
       "Troque para Calendário para visualizar o mês; peças sem data permanecem em Sem data de publicação.",
