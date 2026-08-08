@@ -11,9 +11,9 @@ export const DASHBOARD_QUERY_LIMIT = 500;
 export const PIECE_PIPELINE_STAGES = [
   { value: "briefing", label: "Briefing" },
   { value: "roteiro", label: "Roteiro" },
-  { value: "producao", label: "Em produção" },
-  { value: "revisao_interna", label: "Revisão" },
-  { value: "aguardando_aprovacao", label: "Aguardando aprovação" },
+  { value: "producao", label: "Em edição" },
+  { value: "revisao_interna", label: "Aprovação interna" },
+  { value: "aguardando_aprovacao", label: "Aprovação do cliente" },
   { value: "aprovado", label: "Aprovadas" },
   { value: "publicado", label: "Publicadas" },
 ];
