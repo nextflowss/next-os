@@ -20,10 +20,10 @@ export type NextOSStatus = "convidado" | "ativo" | "suspenso" | "revogado";
 
 const ALL_MODULES = [...NEXTOS_MODULES];
 const PRODUCTION_MODULES = [
-  "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
+  "hoje", "visao_geral", "contratos", "ciclos", "tarefas", "pecas", "roteiros_ia",
   "central_ia_producao",
 ];
-const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "central_ia_comercial"];
+const COMMERCIAL_MODULES = ["clientes", "contratos", "propostas_ia", "central_ia_comercial"];
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
   admin: ALL_MODULES,
@@ -219,7 +219,7 @@ export async function resolveAccessProfile(
       try {
         profile = await entities.UsuarioAcesso.update(profile.id, { ultimo_acesso_em: timestamp });
       } catch {
-        // O touch é telemetria auxiliar; a identidade e o perfil já foram validados acima.
+        // O touch ? telemetria auxiliar; a identidade e o perfil j? foram validados acima.
       }
     }
   }
@@ -234,3 +234,4 @@ export function policyMetadata() {
     roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, [...modules]])),
   };
 }
+
