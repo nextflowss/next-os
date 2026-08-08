@@ -16,6 +16,24 @@ function missingFieldsFrom(error) {
   return Array.isArray(fields) ? fields.map(String) : [];
 }
 
+function friendlyContractError(error, fallback) {
+  const status = Number(error?.status);
+  const code = String(error?.code || "");
+  if (status === 401 || status === 403 || ["UNAUTHENTICATED", "FORBIDDEN"].includes(code)) {
+    return "Acesso negado.";
+  }
+  if (
+    status >= 500
+    || [
+      "FUNCTION_NOT_FOUND", "FUNCTION_NOT_DEPLOYED", "FUNCTION_NOT_REGISTERED",
+      "BASE44_FUNCTION_NOT_FOUND", "FUNCTION_UNAVAILABLE",
+    ].includes(code)
+  ) {
+    return "A geração do contrato está temporariamente indisponível. Tente novamente em instantes.";
+  }
+  return error?.message || fallback;
+}
+
 export function ContractDocumentPanel({ contractId }) {
   const { canPerform, isAdmin } = useAuth();
   const canRead = canPerform("read", "ContratoDocumento");
@@ -33,7 +51,7 @@ export function ContractDocumentPanel({ contractId }) {
     try {
       setDocuments(await contractDocumentService.listVersions(contractId));
     } catch (error) {
-      toast.error(error.message || "Não foi possível carregar as versões do contrato.");
+      toast.error(friendlyContractError(error, "Não foi possível carregar as versões do contrato."));
     } finally {
       setLoading(false);
     }
@@ -48,7 +66,9 @@ export function ContractDocumentPanel({ contractId }) {
   const showBlocked = (error) => {
     const fields = missingFieldsFrom(error);
     setMissingFields(fields);
-    toast.error(error.message || "Não é possível gerar o contrato ainda.");
+    toast.error(fields.length > 0
+      ? "Não é possível gerar o contrato ainda."
+      : friendlyContractError(error, "Não foi possível gerar o contrato."));
   };
 
   const openSnapshot = async (snapshot, documentId = "") => {
@@ -112,7 +132,7 @@ export function ContractDocumentPanel({ contractId }) {
       const snapshot = await contractDocumentService.getVersion(contractId, document.id);
       await openSnapshot(snapshot, document.id);
     } catch (error) {
-      toast.error(error.message || "Não foi possível visualizar esta versão.");
+      toast.error(friendlyContractError(error, "Não foi possível visualizar esta versão."));
     } finally {
       setAction("");
     }

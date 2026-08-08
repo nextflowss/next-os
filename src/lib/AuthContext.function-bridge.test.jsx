@@ -42,6 +42,10 @@ afterEach(() => {
 describe("login pela ponte de compatibilidade", () => {
   it("mantém auth.me 200 e libera o perfil pelo host registrado", async () => {
     mocks.me.mockResolvedValue({ id: "user-1", email: "admin@next.test", role: "admin" });
+    mocks.invoke.mockRejectedValueOnce(Object.assign(
+      new Error("Function manageNextOSAccess not found in SDK. Make sure the function is deployed."),
+      { response: { status: 404, data: { code: "FUNCTION_NOT_FOUND" } } },
+    ));
     mocks.fetch.mockResolvedValueOnce(Response.json({
       allowed: true,
       reason: "active",
@@ -61,7 +65,7 @@ describe("login pela ponte de compatibilidade", () => {
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("true");
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledWith("manageNextOSAccess", { operation: "resolve_current_access" });
     expect(mocks.fetch).toHaveBeenCalledWith(
       "createClientDriveFolder?__nextos_function=manageNextOSAccess",
       expect.objectContaining({

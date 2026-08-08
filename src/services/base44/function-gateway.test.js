@@ -39,14 +39,15 @@ describe("gateway de Functions do Next OS", () => {
   });
 
   it.each(["manageNextOSAccess", "nextosAuthorizedData"])(
-    "usa diretamente o host registrado para %s",
+    "tenta %s nominalmente e usa o host somente quando a Function não está registrada",
     async (functionName) => {
       const payload = { operation: "test_operation" };
+      mocks.invoke.mockRejectedValueOnce(missingFunction(functionName));
       mocks.fetch.mockResolvedValueOnce(Response.json({ ok: true, functionName }));
 
       await expect(invokeNextOSBackendFunction(functionName, payload))
         .resolves.toEqual({ ok: true, functionName });
-      expect(mocks.invoke).not.toHaveBeenCalled();
+      expect(mocks.invoke).toHaveBeenCalledWith(functionName, payload);
       expect(mocks.fetch).toHaveBeenCalledWith(
         `createClientDriveFolder?__nextos_function=${functionName}`,
         {
@@ -59,6 +60,7 @@ describe("gateway de Functions do Next OS", () => {
   );
 
   it("coalesce validações simultâneas do acesso atual", async () => {
+    mocks.invoke.mockRejectedValueOnce(missingFunction("manageNextOSAccess"));
     mocks.fetch.mockResolvedValueOnce(Response.json({ allowed: true }));
 
     const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access" });
@@ -66,7 +68,7 @@ describe("gateway de Functions do Next OS", () => {
 
     expect(first).toBe(second);
     await expect(Promise.all([first, second])).resolves.toEqual([{ allowed: true }, { allowed: true }]);
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -76,6 +78,9 @@ describe("gateway de Functions do Next OS", () => {
     mocks.fetch
       .mockImplementationOnce(() => firstResponse)
       .mockResolvedValueOnce(Response.json({ second: true }));
+    mocks.invoke
+      .mockRejectedValueOnce(missingFunction("manageNextOSAccess"))
+      .mockRejectedValueOnce(missingFunction("nextosAuthorizedData"));
 
     const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "list_access_profiles" });
     const second = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" });
@@ -104,9 +109,11 @@ describe("gateway de Functions do Next OS", () => {
   });
 
   it.each([403, 500])("propaga erro %s da ponte sem nova tentativa", async (status) => {
+    mocks.invoke.mockRejectedValueOnce(missingFunction("manageNextOSAccess"));
     mocks.fetch.mockResolvedValueOnce(Response.json({
       error: status === 500 ? "detalhe-interno" : "Acesso negado.",
       code: status === 500 ? "INTERNAL" : "FORBIDDEN",
+      details: status === 500 ? { private: "stack-interna" } : undefined,
     }, { status }));
 
     const promise = invokeNextOSBackendFunction("manageNextOSAccess", {});
@@ -114,8 +121,69 @@ describe("gateway de Functions do Next OS", () => {
       status,
       code: status === 500 ? "INTERNAL" : "FORBIDDEN",
       message: status === 500 ? "Não foi possível concluir a solicitação." : "Acesso negado.",
+      details: undefined,
     });
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("mantém manageContractDocument nominal quando a Function responde 200", async () => {
+    const payload = { operation: "preview", contractId: "contract-1" };
+    mocks.invoke.mockResolvedValueOnce({ data: { snapshot: { document_hash: "hash-nominal" } } });
+
+    await expect(invokeNextOSBackendFunction("manageContractDocument", payload))
+      .resolves.toEqual({ snapshot: { document_hash: "hash-nominal" } });
+    expect(mocks.invoke).toHaveBeenCalledWith("manageContractDocument", payload);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("usa a bridge para manageContractDocument somente após 404 comprovado de registry", async () => {
+    const payload = { operation: "preview", contractId: "contract-1" };
+    mocks.invoke.mockRejectedValueOnce(missingFunction("manageContractDocument"));
+    mocks.fetch.mockResolvedValueOnce(Response.json({ snapshot: { document_hash: "hash-bridge" } }));
+
+    await expect(invokeNextOSBackendFunction("manageContractDocument", payload))
+      .resolves.toEqual({ snapshot: { document_hash: "hash-bridge" } });
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "createClientDriveFolder?__nextos_function=manageContractDocument",
+      expect.objectContaining({
+        body: JSON.stringify({ ...payload, __nextos_function: "manageContractDocument" }),
+      }),
+    );
+  });
+
+  it.each([403, 500])("não usa a bridge para manageContractDocument nominal em HTTP %s", async (status) => {
+    const error = Object.assign(new Error("contract backend failure"), { status });
+    mocks.invoke.mockRejectedValueOnce(error);
+
+    await expect(invokeNextOSBackendFunction("manageContractDocument", {})).rejects.toBe(error);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("não confunde 404 de contrato inexistente com falha de registry", async () => {
+    const error = Object.assign(new Error("Contrato não encontrado."), {
+      response: { status: 404, data: { error: "Contrato não encontrado.", code: "CONTRACT_NOT_FOUND" } },
+    });
+    mocks.invoke.mockRejectedValueOnce(error);
+
+    await expect(invokeNextOSBackendFunction("manageContractDocument", {
+      operation: "preview", contractId: "missing-contract",
+    })).rejects.toBe(error);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("preserva validações estruturadas devolvidas pela bridge", async () => {
+    mocks.invoke.mockRejectedValueOnce(missingFunction("manageContractDocument"));
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      error: "Não é possível gerar o contrato ainda.",
+      code: "CONTRACT_DATA_INCOMPLETE",
+      details: { missingFields: ["Contrato: forma de pagamento não definida"] },
+    }, { status: 422 }));
+
+    await expect(invokeNextOSBackendFunction("manageContractDocument", {})).rejects.toMatchObject({
+      status: 422,
+      code: "CONTRACT_DATA_INCOMPLETE",
+      details: { missingFields: ["Contrato: forma de pagamento não definida"] },
+    });
   });
 });

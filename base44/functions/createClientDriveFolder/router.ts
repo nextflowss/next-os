@@ -1,4 +1,5 @@
 import handleDriveRequest from "./handler.ts";
+import handleManageContractDocumentRequest from "./compat/manageContractDocument.ts";
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
 
@@ -6,12 +7,14 @@ type RequestHandler = (request: Request) => Promise<Response>;
 
 export type CompatibilityRouteHandlers = {
   createClientDriveFolder: RequestHandler;
+  manageContractDocument: RequestHandler;
   manageNextOSAccess: RequestHandler;
   nextosAuthorizedData: RequestHandler;
 };
 
 const defaultHandlers: CompatibilityRouteHandlers = {
   createClientDriveFolder: handleDriveRequest,
+  manageContractDocument: handleManageContractDocumentRequest,
   manageNextOSAccess: handleManageNextOSAccessRequest,
   nextosAuthorizedData: handleNextOSAuthorizedDataRequest,
 };
@@ -41,6 +44,9 @@ export async function routeRequest(
 
   if (logicalFunction === "manageNextOSAccess") {
     return handlers.manageNextOSAccess(request);
+  }
+  if (logicalFunction === "manageContractDocument") {
+    return handlers.manageContractDocument(request);
   }
   if (logicalFunction === "nextosAuthorizedData") {
     return handlers.nextosAuthorizedData(request);

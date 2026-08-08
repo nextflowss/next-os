@@ -156,6 +156,7 @@ function routeHandlers(calls: string[]): CompatibilityRouteHandlers {
   };
   return {
     createClientDriveFolder: response("createClientDriveFolder"),
+    manageContractDocument: response("manageContractDocument"),
     manageNextOSAccess: response("manageNextOSAccess"),
     nextosAuthorizedData: response("nextosAuthorizedData"),
   };
@@ -170,8 +171,8 @@ Deno.test("entry preserva o handler original de Drive sem rota de compatibilidad
   assertEquals(calls, ["createClientDriveFolder"]);
 });
 
-Deno.test("entry encaminha somente as duas rotas lógicas permitidas", async () => {
-  for (const name of ["manageNextOSAccess", "nextosAuthorizedData"] as const) {
+Deno.test("entry encaminha somente as três rotas lógicas permitidas", async () => {
+  for (const name of ["manageNextOSAccess", "nextosAuthorizedData", "manageContractDocument"] as const) {
     const calls: string[] = [];
     const routedRequest = new Request(`http://nextos.test/createClientDriveFolder?__nextos_function=${name}`, {
       method: "POST",
@@ -193,6 +194,7 @@ Deno.test("entry aceita a rota lógica no body quando o runtime remove a query",
   };
   const handlers: CompatibilityRouteHandlers = {
     createClientDriveFolder: responseFor("createClientDriveFolder"),
+    manageContractDocument: responseFor("manageContractDocument"),
     manageNextOSAccess: responseFor("manageNextOSAccess"),
     nextosAuthorizedData: responseFor("nextosAuthorizedData"),
   };

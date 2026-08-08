@@ -5,7 +5,11 @@ import {
 } from "@/services/ai/aiResponse";
 
 const COMPATIBILITY_HOST_FUNCTION = "createClientDriveFolder";
-const COMPATIBLE_FUNCTIONS = new Set(["manageNextOSAccess", "nextosAuthorizedData"]);
+const COMPATIBLE_FUNCTIONS = new Set([
+  "manageNextOSAccess",
+  "nextosAuthorizedData",
+  "manageContractDocument",
+]);
 let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
 
@@ -28,7 +32,42 @@ function bridgeError(response, payload) {
       ? payload.message
       : "Não foi possível concluir a solicitação.";
   const code = typeof payload?.code === "string" ? payload.code : "BASE44_FUNCTION_ERROR";
-  return new Base44FunctionError(message, { status, code });
+  return new Base44FunctionError(message, {
+    status,
+    code,
+    details: serverFailure ? undefined : payload?.details,
+  });
+}
+
+const MISSING_FUNCTION_CODES = new Set([
+  "FUNCTION_NOT_FOUND",
+  "FUNCTION_NOT_DEPLOYED",
+  "FUNCTION_NOT_REGISTERED",
+  "BASE44_FUNCTION_NOT_FOUND",
+]);
+
+function missingFunctionEvidence(error) {
+  const payload = error?.response?.data ?? error?.data;
+  const code = String(payload?.code ?? error?.code ?? "").toUpperCase();
+  const evidence = [
+    error?.message,
+    payload?.error,
+    payload?.message,
+  ].filter(Boolean).join(" ");
+  return { code, evidence };
+}
+
+function isMissingRegisteredFunction(error, functionName) {
+  const status = Number(error?.response?.status ?? error?.status ?? error?.data?.status);
+  if (status !== 404) return false;
+
+  const { code, evidence } = missingFunctionEvidence(error);
+  if (MISSING_FUNCTION_CODES.has(code)) return true;
+
+  const namesFunction = evidence.toLowerCase().includes(functionName.toLowerCase());
+  const describesRegistryFailure = /\b(?:backend\s+)?function\b[\s\S]{0,180}\b(?:not\s+found|not\s+deployed|not\s+registered)\b/i
+    .test(evidence);
+  return namesFunction && describesRegistryFailure;
 }
 
 async function invokeCompatibilityRoute(functionName, payload) {
@@ -43,7 +82,10 @@ async function invokeCompatibilityRoute(functionName, payload) {
       },
     );
   } catch {
-    throw new Base44FunctionError("Não foi possível concluir a solicitação.");
+    throw new Base44FunctionError(
+      "A Function solicitada está temporariamente indisponível.",
+      { code: "FUNCTION_UNAVAILABLE" },
+    );
   }
 
   const data = await readBridgePayload(response);
@@ -58,10 +100,14 @@ function enqueueCompatibilityRoute(functionName, payload) {
 }
 
 async function invokeNextOSBackendFunctionNow(functionName, payload) {
-  if (COMPATIBLE_FUNCTIONS.has(functionName)) {
-    return enqueueCompatibilityRoute(functionName, payload);
+  try {
+    return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
+  } catch (error) {
+    if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
+      return enqueueCompatibilityRoute(functionName, payload);
+    }
+    throw error;
   }
-  return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
 }
 
 export function invokeNextOSBackendFunction(functionName, payload = {}) {

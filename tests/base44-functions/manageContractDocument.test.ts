@@ -1,4 +1,5 @@
 import { handleRequest } from "../../base44/functions/manageContractDocument/handler.ts";
+import { routeRequest } from "../../base44/functions/createClientDriveFolder/router.ts";
 import { ROLE_MAX_MODULES } from "../../base44/shared/nextos-access.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
@@ -105,6 +106,23 @@ function request(body: Record<string, unknown>) {
 
 async function result(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, any> };
+}
+
+async function viaCompatibilityBridge(state: ReturnType<typeof setup>, body: Record<string, unknown>) {
+  const routedRequest = new Request(
+    "http://nextos.test/createClientDriveFolder?__nextos_function=manageContractDocument",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...body, __nextos_function: "manageContractDocument" }),
+    },
+  );
+  return routeRequest(routedRequest, {
+    createClientDriveFolder: async () => Response.json({ unexpected: "drive" }, { status: 500 }),
+    manageContractDocument: (request) => handleRequest(request, state.deps),
+    manageNextOSAccess: async () => Response.json({ unexpected: "access" }, { status: 500 }),
+    nextosAuthorizedData: async () => Response.json({ unexpected: "data" }, { status: 500 }),
+  });
 }
 
 Deno.test("prévia PF usa somente dados estruturados e registra template versionado", async () => {
@@ -349,4 +367,126 @@ Deno.test("falha de auditoria após emissão é sinalizada sem negar snapshot j�
   assert(response.body.warnings.length > 0);
   assertEquals(state.stores.ContratoDocumento.length, 1);
   assertEquals(state.stores.ContratoDocumento[0].status_documento, "rascunho");
+});
+
+Deno.test("bridge preserva preview, emissão, histórico, versão, download, nova versão e hash nominais", async () => {
+  const nominal = setup();
+  const bridged = setup();
+  const previewBody = { operation: "preview", contractId: "contract-1" };
+  const nominalPreview = await result(await handleRequest(request(previewBody), nominal.deps));
+  const bridgePreview = await result(await viaCompatibilityBridge(bridged, previewBody));
+  assertEquals(bridgePreview.status, 200);
+  assertEquals(bridgePreview.body.snapshot, nominalPreview.body.snapshot);
+
+  const issueBody = {
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-bridge-equivalence",
+  };
+  const nominalIssue = await result(await handleRequest(request(issueBody), nominal.deps));
+  const bridgeIssue = await result(await viaCompatibilityBridge(bridged, issueBody));
+  assertEquals(bridgeIssue.status, 200);
+  assertEquals(bridgeIssue.body.document, nominalIssue.body.document);
+  assertEquals(bridgeIssue.body.document.document_hash.length, 64);
+
+  const documentId = bridgeIssue.body.document.id;
+  const listed = await result(await viaCompatibilityBridge(bridged, {
+    operation: "list_versions", contractId: "contract-1",
+  }));
+  assertEquals(listed.status, 200);
+  assertEquals(listed.body.documents[0].document_hash, bridgeIssue.body.document.document_hash);
+
+  const obtained = await result(await viaCompatibilityBridge(bridged, {
+    operation: "get_version", contractId: "contract-1", documentId,
+  }));
+  assertEquals(obtained.status, 200);
+  assertEquals(obtained.body.document, bridgeIssue.body.document);
+
+  const downloaded = await result(await viaCompatibilityBridge(bridged, {
+    operation: "record_download", contractId: "contract-1", documentId,
+  }));
+  assertEquals(downloaded.status, 200);
+  assert(bridged.stores.EventoSistema.some((event: any) => event.acao === "contract_pdf_downloaded"));
+
+  bridged.deps.now = () => new Date("2027-02-10T12:00:00Z");
+  const newVersion = await result(await viaCompatibilityBridge(bridged, {
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-bridge-new-version",
+  }));
+  assertEquals(newVersion.status, 200);
+  assertEquals(bridged.stores.ContratoDocumento.length, 2);
+  assertEquals(bridged.stores.ContratoDocumento.find((item: any) => item.id === documentId).status_documento, "substituido");
+});
+
+Deno.test("bridge preserva operações de configuração e não expõe valores na auditoria", async () => {
+  const state = setup();
+  const current = await result(await viaCompatibilityBridge(state, { operation: "get_company_settings" }));
+  assertEquals(current.status, 200);
+  assertEquals(current.body.settings.razao_social, completeCompany.razao_social);
+
+  const updated = await result(await viaCompatibilityBridge(state, {
+    operation: "update_company_settings",
+    data: {
+      razao_social: "Empresa Compatível Teste", nome_fantasia: completeCompany.nome_fantasia,
+      cpf_cnpj: completeCompany.cpf_cnpj, endereco: completeCompany.endereco, numero: completeCompany.numero,
+      cidade: completeCompany.cidade, uf: completeCompany.uf, cep: completeCompany.cep,
+      foro_padrao: completeCompany.foro_padrao, representante_nome: completeCompany.representante_nome,
+    },
+  }));
+  assertEquals(updated.status, 200);
+  assertEquals(updated.body.settings.razao_social, "Empresa Compatível Teste");
+  const audit = state.stores.EventoSistema.find((event: any) => event.acao === "contract_company_settings_updated");
+  assert(audit);
+  assert(!audit.dados_posteriores.includes("Empresa Compatível Teste"));
+});
+
+Deno.test("bridge falha fechada para IDs arbitrários, PRODUCAO, LEITURA mutante e acesso inativo", async () => {
+  const missingContract = setup();
+  const missing = await result(await viaCompatibilityBridge(missingContract, {
+    operation: "preview", contractId: "contract-arbitrario",
+  }));
+  assertEquals(missing.status, 404);
+  assertEquals(missing.body.code, "CONTRACT_NOT_FOUND");
+
+  const foreignDocument = setup();
+  foreignDocument.stores.ContratoDocumento.push({
+    id: "document-arbitrario", contrato_id: "outro-contrato", status_documento: "emitido",
+  });
+  const deniedDocument = await result(await viaCompatibilityBridge(foreignDocument, {
+    operation: "get_version", contractId: "contract-1", documentId: "document-arbitrario",
+  }));
+  assertEquals(deniedDocument.status, 403);
+  assertEquals(deniedDocument.body.code, "INVALID_DOCUMENT_RELATIONSHIP");
+
+  const production = setup({ role: "producao" });
+  assertEquals((await result(await viaCompatibilityBridge(production, {
+    operation: "list_versions", contractId: "contract-1",
+  }))).status, 403);
+
+  const reading = setup({ role: "leitura" });
+  assertEquals((await result(await viaCompatibilityBridge(reading, {
+    operation: "list_versions", contractId: "contract-1",
+  }))).status, 200);
+  assertEquals((await result(await viaCompatibilityBridge(reading, {
+    operation: "preview", contractId: "contract-1",
+  }))).status, 403);
+
+  for (const status of ["suspenso", "revogado"]) {
+    const inactive = setup({ status });
+    assertEquals((await result(await viaCompatibilityBridge(inactive, {
+      operation: "preview", contractId: "contract-1",
+    }))).status, 403);
+  }
+});
+
+Deno.test("bridge mantém validação amigável de contrato e pagamento incompletos", async () => {
+  const state = setup({ contract: {
+    tipo_valor: "", forma_pagamento: "", condicoes_pagamento: "", numero_parcelas: 0,
+  } });
+  const response = await result(await viaCompatibilityBridge(state, {
+    operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-bridge-incomplete",
+  }));
+  assertEquals(response.status, 422);
+  assertEquals(response.body.error, "Não é possível gerar o contrato ainda.");
+  assert(response.body.details.missingFields.includes("Contrato: natureza do valor não definida"));
+  assert(response.body.details.missingFields.includes("Contrato: forma de pagamento não definida"));
+  assert(response.body.details.missingFields.includes("Contrato: condições de pagamento não definidas"));
+  assertEquals(state.stores.ContratoDocumento.length, 0);
 });

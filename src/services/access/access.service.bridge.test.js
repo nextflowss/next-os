@@ -15,8 +15,15 @@ vi.mock("@/api/base44Client", () => ({
   },
 }));
 
+function missingFunction(name) {
+  return Object.assign(new Error(`Function ${name} not found in SDK. Make sure the function is deployed.`), {
+    response: { status: 404, data: { code: "FUNCTION_NOT_FOUND" } },
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.invoke.mockImplementation((name) => Promise.reject(missingFunction(name)));
 });
 
 describe("dados autorizados pela ponte de compatibilidade", () => {
@@ -27,7 +34,9 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
 
     await expect(authorizedDataService.listResources(["Cliente"]))
       .resolves.toEqual({ Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] });
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAuthorizedData", {
+      operation: "list_resources", resources: ["Cliente"], sort: {},
+    });
     expect(mocks.fetch).toHaveBeenCalledWith(
       "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
       expect.objectContaining({
@@ -53,7 +62,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     await expect(authorizedDataService.getProposalCompanyIdentity())
       .resolves.toEqual({ nome_fantasia: "Next Teste", cpf_cnpj: "00.000.000/0001-00" });
 
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
     expect(mocks.fetch).toHaveBeenNthCalledWith(
       1,
       "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
