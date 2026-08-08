@@ -558,7 +558,10 @@ export async function buildPdfBlobFromHtml(options = {}) {
           repeatedHeaderHeightPt,
         );
       }
-      const sliceHeight = Math.max(1, Math.ceil(page.end - page.start));
+      const sliceHeight = Math.max(
+        1,
+        Math.floor(page.end - page.start) - (index < pages.length - 1 ? 1 : 0),
+      );
       const canvas = await html2canvas(root, {
         scale: 2,
         useCORS: true,
