@@ -49,7 +49,7 @@ describe("gateway de Functions do Next OS", () => {
         .resolves.toEqual({ ok: true, functionName });
       expect(mocks.invoke).toHaveBeenCalledWith(functionName, payload);
       expect(mocks.fetch).toHaveBeenCalledWith(
-        `createClientDriveFolder?__nextos_function=${functionName}`,
+        "createClientDriveFolder",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -145,7 +145,7 @@ describe("gateway de Functions do Next OS", () => {
     await expect(invokeNextOSBackendFunction("manageContractDocument", payload))
       .resolves.toEqual({ snapshot: { document_hash: "hash-bridge" } });
     expect(mocks.fetch).toHaveBeenCalledWith(
-      "createClientDriveFolder?__nextos_function=manageContractDocument",
+      "createClientDriveFolder",
       expect.objectContaining({
         body: JSON.stringify({ ...payload, __nextos_function: "manageContractDocument" }),
       }),
