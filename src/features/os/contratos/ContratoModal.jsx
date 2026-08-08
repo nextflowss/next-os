@@ -13,6 +13,11 @@ import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveCont
 import { createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import {
+  FORTNIGHT_PAYMENT_CONDITION,
+  MONTHLY_PAYMENT_CONDITION,
+  UPFRONT_PAYMENT_CONDITION,
+} from "@/services/contratos/contract-financial-schedule";
 
 const NOME_CONTRATO_OPTIONS = [
   "Serviços de Marketing",
@@ -20,6 +25,26 @@ const NOME_CONTRATO_OPTIONS = [
   "Desenvolvimento e Serviços Digitais",
   "Prestação de Serviços Digitais",
 ];
+
+const PAYMENT_PRESETS = [
+  { id: "quinzenal", label: "Quinzenal — 50% no ato e 50% em 15 dias", value: FORTNIGHT_PAYMENT_CONDITION, installments: 2 },
+  { id: "mensal", label: "Mensal — pagamento integral no vencimento", value: MONTHLY_PAYMENT_CONDITION, installments: 0 },
+  { id: "avista", label: "À vista — pagamento integral no ato", value: UPFRONT_PAYMENT_CONDITION, installments: 1 },
+];
+
+function paymentPresetFor(condition) {
+  return PAYMENT_PRESETS.find((option) => option.value === condition)?.id || (condition ? "personalizado" : "");
+}
+
+function SectionHeading({ number, title, description }) {
+  return (
+    <div className="md:col-span-2 border-b border-border pb-2 pt-1">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-next-cyan">{number}. {title}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
     const { canPerform } = useAuth();
     const canSave = canPerform(contrato?.id ? "update" : "create", "Contrato");
@@ -27,6 +52,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
+    const [paymentPreset, setPaymentPreset] = useState(() => paymentPresetFor(getContratoDefaultValues(contrato).condicoes_pagamento));
     const saveContrato = useSaveContratoMutation();
     const deleteContrato = useDeleteContratoMutation();
     const ensureDriveStructure = useEnsureDriveStructureMutation();
@@ -36,7 +62,9 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     });
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
-        reset(getContratoDefaultValues(contrato));
+        const defaults = getContratoDefaultValues(contrato);
+        reset(defaults);
+        setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
     }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
@@ -75,8 +103,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const selectedDriveClient = selectedClient ? { ...selectedClient, ...(driveOverrides[selectedClient.id] || {}) } : null;
     const selectedDriveUrl = selectedDriveClient?.driveFolderUrl
       || (selectedDriveClient?.driveFolderId ? `https://drive.google.com/drive/folders/${selectedDriveClient.driveFolderId}` : "");
-    const showDueDay = valueType === "mensal";
-    const showInstallments = valueType === "total" || /parcel/i.test(paymentTerms || "");
+    const showDueDay = paymentTerms !== FORTNIGHT_PAYMENT_CONDITION && valueType === "mensal";
+    const showInstallments = paymentTerms !== FORTNIGHT_PAYMENT_CONDITION && (valueType === "total" || /parcel/i.test(paymentTerms || ""));
     const showAdBudget = selectedProduct?.tem_trafego === true;
     useEffect(() => {
         setValue("link_pasta_cliente", selectedDriveUrl, { shouldDirty: false });
@@ -96,10 +124,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         if (!currentValues.condicoes_pagamento && product?.regra_financeira) {
             const registeredRules = {
                 assinatura_mensal: "Pagamento mensal conforme o vencimento cadastrado.",
-                "50_50": "50% no início e 50% na conclusão prevista.",
+                "50_50": FORTNIGHT_PAYMENT_CONDITION,
                 a_vista: "Pagamento integral no início.",
             };
-            setValue("condicoes_pagamento", registeredRules[product.regra_financeira] || "", { shouldDirty: true });
+            const condition = registeredRules[product.regra_financeira] || "";
+            setValue("condicoes_pagamento", condition, { shouldDirty: true });
+            setPaymentPreset(paymentPresetFor(condition));
             setValue("numero_parcelas", product.regra_financeira === "50_50" ? 2 : product.regra_financeira === "a_vista" ? 1 : 0, { shouldDirty: true });
         }
         if (!currentValues.nome_contrato && product) {
@@ -107,6 +137,18 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 shouldDirty: true,
             });
         }
+    };
+    const handlePaymentPresetChange = (presetId) => {
+        setPaymentPreset(presetId);
+        if (presetId === "personalizado") {
+            if (PAYMENT_PRESETS.some((option) => option.value === getValues("condicoes_pagamento"))) {
+                setValue("condicoes_pagamento", "", { shouldDirty: true, shouldValidate: true });
+            }
+            return;
+        }
+        const preset = PAYMENT_PRESETS.find((option) => option.id === presetId);
+        setValue("condicoes_pagamento", preset?.value || "", { shouldDirty: true, shouldValidate: true });
+        setValue("numero_parcelas", preset?.installments || 0, { shouldDirty: true });
     };
     const onSubmit = handleSubmit(async (values) => {
         if (!canSave) return;
@@ -176,6 +218,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           </div>
           <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SectionHeading number="1" title="Identificação" description="Cliente, plano e tipo de instrumento contratual."/>
+
             <FormField label="Cliente" required error={errors.cliente_id?.message} className="md:col-span-2">
               <SearchableSelect value={selectedClientId} onChange={(value) => setValue("cliente_id", value, { shouldDirty: true, shouldValidate: true })} options={clienteOptions} placeholder="Buscar cliente..." searchPlaceholder="Digite o nome do cliente..." emptyText="Nenhum cliente encontrado." disabled={clienteBloqueado}/>
               {clienteBloqueado ? <p className="mt-1 text-xs text-muted-foreground">Cliente bloqueado após a criação do contrato.</p> : null}
@@ -193,6 +237,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 ))}
               </select>
             </FormField>
+
+            <SectionHeading number="2" title="Vigência e valor" description="Período contratado e valor comercial acordado."/>
 
             <FormField label="Data de início" required error={errors.data_inicio?.message}>
               <input id="data_inicio" type="date" {...register("data_inicio")} className={formControlClassName}/>
@@ -214,6 +260,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               </select>
             </FormField>
 
+            {showAdBudget ? <FormField label="Verba de anúncio (R$)" error={errors.verba_anuncio?.message}>
+              <input id="verba_anuncio" type="number" step="0.01" {...register("verba_anuncio")} className={formControlClassName}/>
+            </FormField> : null}
+
+            <SectionHeading number="3" title="Recebimento" description="Como e quando a NEXT receberá o valor contratado."/>
+
             <FormField label="Forma de pagamento" required error={errors.forma_pagamento?.message}>
               <select {...register("forma_pagamento")} className={formControlClassName}>
                 <option value="">Selecione...</option>
@@ -226,9 +278,26 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               </select>
             </FormField>
 
-            <FormField label="Condições de pagamento" required error={errors.condicoes_pagamento?.message} className="md:col-span-2">
-              <textarea rows={2} {...register("condicoes_pagamento")} placeholder="Registre somente a condição efetivamente acordada." className={`${formControlClassName} resize-none`}/>
+            <FormField label="Frequência de recebimento" required error={errors.condicoes_pagamento?.message}>
+              <select value={paymentPreset} onChange={(event) => handlePaymentPresetChange(event.target.value)} className={formControlClassName}>
+                <option value="">Selecione...</option>
+                {PAYMENT_PRESETS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                <option value="personalizado">Condição personalizada</option>
+              </select>
             </FormField>
+
+            {paymentPreset !== "personalizado" ? <input type="hidden" {...register("condicoes_pagamento")}/> : null}
+
+            {paymentPreset === "quinzenal" ? (
+              <div className="md:col-span-2 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3">
+                <p className="text-sm font-medium text-foreground">Recebimento concluído em até 15 dias</p>
+                <p className="mt-1 text-xs text-muted-foreground">O sistema registra 50% na data de início e os 50% restantes quinze dias depois.</p>
+              </div>
+            ) : null}
+
+            {paymentPreset === "personalizado" ? <FormField label="Condição personalizada" required error={errors.condicoes_pagamento?.message} className="md:col-span-2">
+              <textarea rows={2} {...register("condicoes_pagamento")} placeholder="Descreva exatamente quando cada pagamento será recebido." className={`${formControlClassName} resize-none`}/>
+            </FormField> : null}
 
             {showDueDay ? <FormField label="Dia de vencimento" error={errors.dia_vencimento?.message}>
               <input type="number" min="0" max="31" {...register("dia_vencimento")} className={formControlClassName}/>
@@ -237,10 +306,10 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             {showInstallments ? <FormField label="Número de parcelas" error={errors.numero_parcelas?.message}>
               <input type="number" min="0" {...register("numero_parcelas")} className={formControlClassName}/>
             </FormField> : null}
+          </div>
 
-            {showAdBudget ? <FormField label="Verba de anúncio (R$)" error={errors.verba_anuncio?.message}>
-              <input id="verba_anuncio" type="number" step="0.01" {...register("verba_anuncio")} className={formControlClassName}/>
-            </FormField> : null}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SectionHeading number="4" title="Termos e autorizações" description="Regras jurídicas e limites específicos do contrato."/>
 
             <FormField label="Regra de renovação" required error={errors.regra_renovacao?.message} className="md:col-span-2">
               <select {...register("regra_renovacao")} className={formControlClassName}>
@@ -250,15 +319,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 <option value="automatica">Renovação automática</option>
               </select>
             </FormField>
-          </div>
 
-          <div className="space-y-3">
-            <FormField label="Escopo customizado" error={errors.escopo_personalizado?.message}>
+            <FormField label="Escopo customizado" error={errors.escopo_personalizado?.message} className="md:col-span-2">
               <textarea rows={4} {...register("escopo_personalizado")} placeholder="Preencha apenas se o acordado for diferente do plano selecionado." className={`${formControlClassName} resize-none`} />
             </FormField>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <FormField label="Uso em portfólio" required error={errors.autorizacao_uso_portfolio?.message}>
+              <FormField label="Uso em portfólio" required error={errors.autorizacao_uso_portfolio?.message} className="md:col-start-1">
                 <select {...register("autorizacao_uso_portfolio")} className={formControlClassName}>
                   <option value="">Selecione explicitamente...</option>
                   <option value="autorizado">Autorizado</option>
@@ -274,21 +340,20 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                   <option value="personalizado">Personalizado</option>
                 </select>
               </FormField>
-            </div>
 
             {portfolioChoice === "personalizado" ? (
-              <FormField label="Texto personalizado de portfólio" required error={errors.texto_personalizado_uso_portfolio?.message}>
+              <FormField label="Texto personalizado de portfólio" required error={errors.texto_personalizado_uso_portfolio?.message} className="md:col-span-2">
                 <textarea rows={3} {...register("texto_personalizado_uso_portfolio")} className={`${formControlClassName} resize-none`}/>
               </FormField>
             ) : null}
 
             {intellectualPropertyChoice === "personalizado" ? (
-              <FormField label="Texto personalizado de propriedade intelectual" required error={errors.texto_personalizado_propriedade_intelectual?.message}>
+              <FormField label="Texto personalizado de propriedade intelectual" required error={errors.texto_personalizado_propriedade_intelectual?.message} className="md:col-span-2">
                 <textarea rows={3} {...register("texto_personalizado_propriedade_intelectual")} className={`${formControlClassName} resize-none`}/>
               </FormField>
             ) : null}
 
-            <details className="group rounded-2xl border border-border bg-secondary">
+            <details className="group rounded-2xl border border-border bg-secondary md:col-span-2">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground">
                 Dados adicionais
                 <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180"/>
