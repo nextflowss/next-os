@@ -1,7 +1,7 @@
 export const NEXTOS_MODULES = [
   "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
   "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
-  "central_ia_comercial", "catalogo", "trabalhos", "registro_ia", "documentacao",
+  "central_ia_comercial", "catalogo", "trabalhos", "projetos", "documentacao",
   "configuracoes", "usuarios",
 ] as const;
 
@@ -15,40 +15,41 @@ export const RESPONSIBILITY_CATEGORIES = [
   "estrategia_marketing",
 ] as const;
 
-export type NextOSRole = "admin" | "producao" | "comercial" | "leitura";
+export type NextOSRole = "admin" | "producao" | "comercial" | "financeiro";
 export type NextOSStatus = "convidado" | "ativo" | "suspenso" | "revogado";
 
 const ALL_MODULES = [...NEXTOS_MODULES];
 const PRODUCTION_MODULES = [
-  "hoje", "visao_geral", "contratos", "ciclos", "tarefas", "pecas", "roteiros_ia",
+  "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
   "central_ia_producao",
 ];
-const COMMERCIAL_MODULES = ["clientes", "contratos", "propostas_ia", "central_ia_comercial"];
+const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "central_ia_comercial"];
+const FINANCE_MODULES = ["financeiro"];
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
   admin: ALL_MODULES,
   producao: PRODUCTION_MODULES,
   comercial: COMMERCIAL_MODULES,
-  leitura: ALL_MODULES,
+  financeiro: FINANCE_MODULES,
 };
 
 const RESOURCE_MODULES: Record<string, string[]> = {
-  Cliente: ["clientes", "propostas_ia", "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
-  Contrato: ["contratos", "ciclos"],
+  Cliente: ["clientes", "propostas_ia", "financeiro", "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
+  Contrato: ["contratos", "ciclos", "financeiro"],
   ContratoDocumento: ["contratos"],
   Catalogo: ["catalogo", "propostas_ia", "ciclos"],
   AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos", "propostas_ia"],
+  Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Tarefa: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "central_ia_producao"],
   PecaConteudo: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Financeiro: ["financeiro"],
-  RegistroIA: ["registro_ia"],
   ConversaIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
   MensagemIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
 };
 
-const MUTABLE_BY_PRODUCTION = new Set(["CicloMensal", "Tarefa", "PecaConteudo", "ConversaIA", "MensagemIA"]);
+const MUTABLE_BY_PRODUCTION = new Set(["Projeto", "CicloMensal", "Tarefa", "PecaConteudo", "ConversaIA", "MensagemIA"]);
 const MUTABLE_BY_ADMIN = new Set(Object.keys(RESOURCE_MODULES));
 
 export function normalizeEmail(value: unknown) {
@@ -57,7 +58,7 @@ export function normalizeEmail(value: unknown) {
 
 export function normalizeRole(value: unknown): NextOSRole | null {
   const role = String(value || "").trim().toLowerCase();
-  return (["admin", "producao", "comercial", "leitura"] as string[]).includes(role)
+  return (["admin", "producao", "comercial", "financeiro"] as string[]).includes(role)
     ? role as NextOSRole
     : null;
 }
@@ -97,7 +98,6 @@ export function canPerform(profile: any, action: string, resource: string) {
   const role = normalizeRole(profile?.papel);
   if (!role || normalizeStatus(profile?.status) !== "ativo") return false;
   if (action === "read") return canReadResource(profile, resource);
-  if (role === "leitura") return false;
   if (action === "manage_users") return role === "admin" && canAccessModule(profile, "usuarios");
   if (action === "purge" || action === "delete") return role === "admin";
   if (action === "use_ai") {
@@ -110,6 +110,9 @@ export function canPerform(profile: any, action: string, resource: string) {
   if (role === "comercial") {
     if (resource === "Cliente") return ["create", "update"].includes(action);
     if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
+  }
+  if (role === "financeiro" && resource === "Financeiro") {
+    return ["create", "update", "archive", "restore"].includes(action);
   }
   return false;
 }
