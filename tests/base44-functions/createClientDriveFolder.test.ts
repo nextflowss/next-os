@@ -159,6 +159,7 @@ function routeHandlers(calls: string[]): CompatibilityRouteHandlers {
     manageContractDocument: response("manageContractDocument"),
     manageNextOSAccess: response("manageNextOSAccess"),
     nextosAuthorizedData: response("nextosAuthorizedData"),
+    nextosAI: response("nextosAI"),
   };
 }
 
@@ -171,8 +172,8 @@ Deno.test("entry preserva o handler original de Drive sem rota de compatibilidad
   assertEquals(calls, ["createClientDriveFolder"]);
 });
 
-Deno.test("entry encaminha somente as três rotas lógicas permitidas", async () => {
-  for (const name of ["manageNextOSAccess", "nextosAuthorizedData", "manageContractDocument"] as const) {
+Deno.test("entry encaminha somente as quatro rotas lógicas permitidas", async () => {
+  for (const name of ["manageNextOSAccess", "nextosAuthorizedData", "manageContractDocument", "nextosAI"] as const) {
     const calls: string[] = [];
     const routedRequest = new Request(`http://nextos.test/createClientDriveFolder?__nextos_function=${name}`, {
       method: "POST",
@@ -197,6 +198,7 @@ Deno.test("entry aceita a rota lógica no body quando o runtime remove a query",
     manageContractDocument: responseFor("manageContractDocument"),
     manageNextOSAccess: responseFor("manageNextOSAccess"),
     nextosAuthorizedData: responseFor("nextosAuthorizedData"),
+    nextosAI: responseFor("nextosAI"),
   };
   const routedRequest = request({
     __nextos_function: "manageNextOSAccess",
@@ -236,7 +238,7 @@ Deno.test("entry rejeita seletores divergentes entre URL e body", async () => {
 
 Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handlers", async () => {
   const calls: string[] = [];
-  const routedRequest = new Request("http://nextos.test/createClientDriveFolder?__nextos_function=nextosAI", {
+  const routedRequest = new Request("http://nextos.test/createClientDriveFolder?__nextos_function=unknownFunction", {
     method: "POST",
     body: "{}",
   });
