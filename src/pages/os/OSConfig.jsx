@@ -19,8 +19,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       const contractsWithoutProduct = data.contratos.filter((item) => !item.produto_catalogo_id).length;
       const cyclesWithoutContract = data.ciclos.filter((item) => !item.contrato_id).length;
       const tasksWithoutCycle = data.tarefas.filter((item) => !item.ciclo_mensal_id).length;
-      const financialWithoutCycle = data.financeiro.filter((item) => !item.ciclo_mensal_id).length;
-      setDiagnostics({ contractsWithoutProduct, cyclesWithoutContract, tasksWithoutCycle, financialWithoutCycle });
+      const financialWithoutContract = data.financeiro.filter((item) => !item.contrato_id).length;
+      setDiagnostics({ contractsWithoutProduct, cyclesWithoutContract, tasksWithoutCycle, financialWithoutContract });
     });
   }, []);
 
@@ -43,7 +43,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     { label: "Contratos sem produto", value: diagnostics.contractsWithoutProduct },
     { label: "Ciclos sem contrato", value: diagnostics.cyclesWithoutContract },
     { label: "Tarefas sem ciclo", value: diagnostics.tasksWithoutCycle },
-    { label: "Financeiro sem ciclo", value: diagnostics.financialWithoutCycle },
+    { label: "Financeiro sem contrato", value: diagnostics.financialWithoutContract },
   ] : [];
 
   if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
@@ -85,7 +85,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           <p>• Contratos sem produto dificultam abrir ciclos automáticos.</p>
           <p>• Ciclos sem contrato quebram o vínculo operacional e financeiro.</p>
           <p>• Tarefas sem ciclo deixam o progresso do mês sem atualização.</p>
-          <p>• Registros financeiros sem ciclo perdem contexto de renovação.</p>
+          <p>• Registros financeiros podem existir antes do ciclo, mas devem permanecer vinculados ao contrato comercial.</p>
         </div>
       </div>
 
