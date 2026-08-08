@@ -361,7 +361,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       const userMsgs = newMessages.filter((m) => m.role === "user");
       if (userMsgs.length === 1 && !searchCtxRef.current.done) {
         searchCtxRef.current.done = true;
-        const resultados = searchClientesFlexivel(userText, ctx?.clientes || []);
+        const resultados = await searchClientesNaBase(userText, ctx?.clientes || []);
 
         if (resultados.length === 1) {
           searchCtxRef.current.text =
