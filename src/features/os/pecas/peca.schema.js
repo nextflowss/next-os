@@ -47,7 +47,8 @@ export const pecaFormSchema = z.object({
     id: z.string().optional(),
     nome_peca: z.string().trim().min(1, "Informe o nome da peça."),
     tema_titulo: z.string().trim().optional().default(""),
-    ciclo_mensal_id: z.string().trim().min(1, "Selecione o ciclo."),
+    ciclo_mensal_id: z.string().trim().optional().default(""),
+    projeto_id: z.string().trim().optional().default(""),
     cliente_id: z.string().trim().min(1, "Selecione o cliente."),
     canal: z
         .enum(["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"])
@@ -66,6 +67,10 @@ export const pecaFormSchema = z.object({
     link_do_arquivo: z.string().trim().optional().default(""),
     legenda_pronta: z.string().trim().optional().default(""),
     publicado: z.boolean().default(false),
+}).superRefine((value, ctx) => {
+    if (!value.ciclo_mensal_id && !value.projeto_id) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ciclo_mensal_id"], message: "Selecione um ciclo ou projeto." });
+    }
 });
 /** @returns {import("zod").input<typeof pecaFormSchema>} */
 export function getPecaDefaultValues(peca) {
@@ -74,6 +79,7 @@ export function getPecaDefaultValues(peca) {
         nome_peca: peca?.nome_peca ?? "",
         tema_titulo: peca?.tema_titulo ?? "",
         ciclo_mensal_id: peca?.ciclo_mensal_id ?? "",
+        projeto_id: peca?.projeto_id ?? "",
         cliente_id: peca?.cliente_id ?? "",
         canal: peca?.canal ?? "Instagram",
         tipo_de_peca: peca?.tipo_de_peca ?? "reels",
