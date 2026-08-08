@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getRecord: vi.fn(),
+  listRelatedRecords: vi.fn(),
+  criarPeca: vi.fn(),
+}));
+
+vi.mock("@/services/access/access.service", () => ({
+  authorizedDataService: {
+    getRecord: (...args) => mocks.getRecord(...args),
+    listRelatedRecords: (...args) => mocks.listRelatedRecords(...args),
+  },
+}));
+
+vi.mock("@/commands/producao/peca.commands", () => ({
+  criarPeca: (...args) => mocks.criarPeca(...args),
+}));
+
+import { buildCyclePieceBlueprints, ensureEditingPiecesForTask, ensurePiecesForCycle } from "./cycle-piece-generation.service";
+
+const cycle = {
+  id: "cycle-1",
+  cliente_id: "client-1",
+  produto_id: "product-1",
+  responsavel_id: "owner-cycle",
+  prazo_do_mes: "2027-05-31",
+};
+const product = {
+  id: "product-1",
+  nome_produto: "Plano Conteúdo",
+  qtd_videos: 2,
+  qtd_cards: 1,
+  qtd_stories: 1,
+};
+
+describe("geração de peças no handoff de edição", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listRelatedRecords.mockResolvedValue([]);
+    mocks.criarPeca.mockImplementation(async (payload) => ({ success: true, data: { id: `piece-${payload.ordem_da_peca}`, ...payload } }));
+    mocks.getRecord.mockImplementation(async (resource) => ({ CicloMensal: cycle, Catalogo: product })[resource] || null);
+  });
+
+  it("expande os entregáveis do produto em peças individuais", () => {
+    expect(buildCyclePieceBlueprints(product).map((item) => item.nome_peca)).toEqual([
+      "Vídeo 01", "Vídeo 02", "Card 01", "Story 01",
+    ]);
+  });
+
+  it("cria peças já em edição e não duplica nomes existentes", async () => {
+    mocks.listRelatedRecords.mockResolvedValue([{ id: "existing", nome_peca: "Vídeo 01", ordem_da_peca: 1 }]);
+    const result = await ensurePiecesForCycle({ cycle, product, responsibleId: "owner-edit" });
+
+    expect(result.created).toHaveLength(3);
+    expect(result.skipped).toBe(1);
+    expect(mocks.criarPeca).toHaveBeenCalledTimes(3);
+    expect(mocks.criarPeca).toHaveBeenCalledWith(expect.objectContaining({
+      ciclo_mensal_id: "cycle-1",
+      responsavel_id: "owner-edit",
+      status_da_peca: "producao",
+    }), { deferProductionSync: true });
+  });
+
+  it("ao iniciar tarefa de edição usa ciclo e produto para abrir as peças", async () => {
+    const result = await ensureEditingPiecesForTask({
+      id: "task-edit",
+      tipo: "edicao",
+      status: "em_andamento",
+      ciclo_mensal_id: "cycle-1",
+      responsavel_id: "owner-edit",
+    });
+
+    expect(mocks.getRecord).toHaveBeenCalledWith("CicloMensal", "cycle-1");
+    expect(mocks.getRecord).toHaveBeenCalledWith("Catalogo", "product-1");
+    expect(result.created).toHaveLength(4);
+  });
+});
