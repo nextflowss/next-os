@@ -288,17 +288,38 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const users = await nativeUsers(entities);
       const existing = linkedNativeUser(target, users);
       const alreadyInvited = Boolean(target.convite_nativo_enviado_em);
-      if (!existing && !alreadyInvited) {
-        await base44.auth.inviteUser(normalizeEmail(target.email_normalizado), "user");
+
+      if (existing) {
+        const updated = String(target.user_id || "") === String(existing.id || "")
+          ? target
+          : await entities.UsuarioAcesso.update(target.id, { user_id: String(existing.id || "") });
+        return Response.json({
+          invited: false,
+          alreadyCompleted: true,
+          nativeAccountExists: true,
+          profile: publicAccessProfile(updated),
+        });
       }
-      const sentAt = target.convite_nativo_enviado_em || now().toISOString();
-      const updated = alreadyInvited
-        ? target
-        : await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
-      if (!alreadyInvited) {
-        await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+
+      if (alreadyInvited) {
+        return Response.json({ invited: false, alreadyCompleted: true, profile: publicAccessProfile(target) });
       }
-      return Response.json({ invited: !existing && !alreadyInvited, alreadyCompleted: Boolean(existing || alreadyInvited), profile: publicAccessProfile(updated) });
+
+      stage = "invite_native_user";
+      try {
+        await base44.users.inviteUser(normalizeEmail(target.email_normalizado), "user");
+      } catch (inviteError) {
+        const upstreamStatus = Number((inviteError as any)?.response?.status ?? (inviteError as any)?.status);
+        if (upstreamStatus === 409) {
+          throw new SafeAccessError(409, "A Base44 informa que já existe um convite ou conta para este e-mail. Confira a área de usuários da Base44.", "NATIVE_INVITE_CONFLICT");
+        }
+        throw new SafeAccessError(502, "A Base44 não conseguiu enviar o convite por e-mail. Tente novamente; se persistir, envie o convite pelo painel da Base44.", "NATIVE_INVITE_FAILED");
+      }
+
+      const sentAt = now().toISOString();
+      const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
+      await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      return Response.json({ invited: true, alreadyCompleted: false, profile: publicAccessProfile(updated) });
     }
     if (operation === "remove_native_user") {
       requireNativeAdmin(user);
