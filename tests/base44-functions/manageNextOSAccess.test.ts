@@ -121,6 +121,21 @@ Deno.test("diretório de responsáveis expõe somente identidade operacional mí
   assertEquals(response.body.profiles.map((item: any) => item.nome), ["admin@next.test", "Editor", "Suspenso"]);
   const editor = response.body.profiles.find((item: any) => item.id === "access-2");
   assert(editor.eligibleResources.includes("Tarefa"));
+  assert(editor.eligibleResources.includes("Contrato"));
   assert(!("email_normalizado" in editor));
   assert(!("observacoes" in editor));
+});
+
+Deno.test("diretório de contratos exige módulo efetivo para o responsável", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "eligible@next.test", { user_id: "user-2", nome: "Elegível", papel: "comercial", modulos_habilitados: ["contratos"] }),
+    profile("access-3", "without@next.test", { user_id: "user-3", nome: "Sem módulo", papel: "comercial", modulos_habilitados: ["clientes"] }),
+  ] });
+  const response = await result(await handleRequest(request("list_responsible_directory", { resource: "Contrato" }), state.deps));
+  assertEquals(response.status, 200);
+  const eligible = response.body.profiles.find((item: any) => item.id === "access-2");
+  const without = response.body.profiles.find((item: any) => item.id === "access-3");
+  assert(eligible.eligibleResources.includes("Contrato"));
+  assert(!without.eligibleResources.includes("Contrato"));
 });

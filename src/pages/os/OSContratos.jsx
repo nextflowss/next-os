@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
-import { DollarSign, ExternalLink, Plus, RefreshCw, Search } from "lucide-react";
+import { DollarSign, ExternalLink, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
-import { useContratosPageData } from "@/hooks/next-os/useNextOS";
+import { useContratosPageData, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { useAuth } from "@/lib/AuthContext";
+import { responsibleIdentity } from "@/lib/responsible-users";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -28,7 +30,9 @@ const VIEW_OPTIONS = [
 ];
 
 export default function OSContratos() {
-  const { canPerform } = useAuth();
+  const { accessProfile, canAccessModule, canPerform, isAdmin } = useAuth();
+  const responsibleDirectoryQuery = useResponsibleDirectory("Contrato");
+  const responsibleDirectory = responsibleDirectoryQuery.data || [];
   const canCreateContract = canPerform("create", "Contrato");
   const canUpdateContract = canPerform("update", "Contrato");
   const canReadDocuments = canPerform("read", "ContratoDocumento");
@@ -40,6 +44,7 @@ export default function OSContratos() {
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
+  const [responsibilityFilter, setResponsibilityFilter] = useState(isAdmin ? "todos" : "minhas");
 
   const {
     contratos, clientes, catalogo, stats, currentMonthRef,
@@ -52,20 +57,26 @@ export default function OSContratos() {
       const cliente = getClienteById(contrato.cliente_id);
       const produto = getProdutoById(contrato.produto_catalogo_id);
       const financeiro = getFinanceiroByContratoId(contrato.id);
+      const responsible = responsibleIdentity(contrato, responsibleDirectory);
       const searchValue = search.toLowerCase();
       const matchSearch =
         !search ||
         contrato.nome_contrato?.toLowerCase().includes(searchValue) ||
         contrato.codigo_contrato?.toLowerCase().includes(searchValue) ||
         cliente?.nome?.toLowerCase().includes(searchValue) ||
-        produto?.nome_produto?.toLowerCase().includes(searchValue);
+        produto?.nome_produto?.toLowerCase().includes(searchValue) ||
+        responsible.name?.toLowerCase().includes(searchValue);
       let matchView = true;
       if (["ativo", "pausado", "encerrado", "proposta"].includes(view)) matchView = contrato.status_contrato === view;
       if (view === "a_vencer") matchView = Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
       if (view === "inadimplente") matchView = financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado";
-      return matchSearch && matchView;
+      const matchResponsible = responsibilityFilter === "todos"
+        || (responsibilityFilter === "minhas" && contrato.responsavel_id === accessProfile?.id)
+        || (responsibilityFilter === "sem" && !contrato.responsavel_id)
+        || contrato.responsavel_id === responsibilityFilter;
+      return matchSearch && matchView && matchResponsible;
     });
-  }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
+  }, [accessProfile?.id, contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, responsibleDirectory, responsibilityFilter, search, view]);
 
   const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
@@ -92,6 +103,10 @@ export default function OSContratos() {
           <p className="text-sm text-muted-foreground">Fluxo comercial → operacional do Next OS</p>
         </div>
         <div className="flex items-center gap-3">
+          {canAccessModule("configuracoes") ? <Link to="/os/config"
+            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
+            <Settings2 className="h-4 w-4" /> Dados jurídicos e foro
+          </Link> : null}
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
             className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
@@ -118,7 +133,7 @@ export default function OSContratos() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
           <input
             type="text"
-            placeholder="Buscar por contrato, código, cliente ou produto..."
+            placeholder="Buscar por contrato, código, cliente, produto ou responsável..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
@@ -127,6 +142,13 @@ export default function OSContratos() {
         <select value={view} onChange={(e) => setView(e.target.value)}
           className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
           {VIEW_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+        <select value={responsibilityFilter} onChange={(e) => setResponsibilityFilter(e.target.value)}
+          className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+          {isAdmin ? <option value="todos">Todos os responsáveis</option> : null}
+          <option value="minhas">Meus contratos</option>
+          <option value="sem">Sem responsável</option>
+          {responsibleDirectory.map((profile) => <option key={profile.id} value={profile.id}>{profile.nome}</option>)}
         </select>
       </div>
 
@@ -152,6 +174,7 @@ export default function OSContratos() {
                       <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Contrato</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Cliente</th>
                   <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Produto</th>
+                  <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Responsável</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Status</th>
                   <th className="hidden sm:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Valor</th>
                   <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Financeiro</th>
@@ -165,6 +188,7 @@ export default function OSContratos() {
                   const produto = getProdutoById(contrato.produto_catalogo_id);
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
                   const financeiro = getFinanceiroByContratoId(contrato.id);
+                  const responsible = responsibleIdentity(contrato, responsibleDirectory);
 
                   return (
                     <tr
@@ -186,6 +210,7 @@ export default function OSContratos() {
                         )}
                       </td>
                       <td className="hidden lg:table-cell px-4 py-3 align-top text-sm text-foreground/50">{produto?.nome_produto || "Sem plano vinculado"}</td>
+                      <td className="hidden lg:table-cell px-4 py-3 align-top text-sm text-foreground/60"><ResponsibleStatus identity={responsible} compact /></td>
                       <td className="px-4 py-3 align-top">
                         <span className={`rounded-full border px-2 py-1 text-xs capitalize ${STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground"}`}>
                           {contrato.status_contrato ?? "proposta"}

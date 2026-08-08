@@ -14,13 +14,13 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
-  { titulo: "Onboarding do m?s + coleta de pautas", tipo: "onboarding", ordem: 1 },
-  { titulo: "Planejamento do m?s (pilares + calend?rio)", tipo: "planejamento", ordem: 2 },
-  { titulo: "Roteiros dos 4 v?deos (lote)", tipo: "roteiro", ordem: 3 },
-  { titulo: "Agendar grava??o (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
-  { titulo: "Edi??o dos 4 v?deos + capas/legendas", tipo: "edicao", ordem: 5 },
-  { titulo: "Revis?o interna (padr?o Next)", tipo: "revisao", ordem: 6 },
-  { titulo: "Enviar para aprova??o do cliente (SLA 24h)", tipo: "aprovacao", ordem: 7 },
+  { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
+  { titulo: "Planejamento do mês (pilares + calendário)", tipo: "planejamento", ordem: 2 },
+  { titulo: "Roteiros dos 4 vídeos (lote)", tipo: "roteiro", ordem: 3 },
+  { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
+  { titulo: "Edição dos 4 vídeos + capas/legendas", tipo: "edicao", ordem: 5 },
+  { titulo: "Revisão interna (padrão Next)", tipo: "revisao", ordem: 6 },
+  { titulo: "Enviar para aprovação do cliente (SLA 24h)", tipo: "aprovacao", ordem: 7 },
   { titulo: "Agendar/Postar (SLA 48h se sem resposta)", tipo: "publicacao", ordem: 8 },
 ];
 
@@ -44,7 +44,7 @@ export function getLastDayOfMonth(monthRef = getCurrentMonthRef()) {
 }
 
 export function humanMonthRef(monthRef) {
-  if (!monthRef) return "?";
+  if (!monthRef) return "—";
   const [year, month] = monthRef.split("-").map(Number);
   if (!year || !month) return monthRef;
   const date = new Date(year, month - 1, 1);
@@ -60,7 +60,7 @@ export function daysBetween(dateA, dateB = new Date()) {
 
 export function normalizeTaskTemplates(qtdVideos = 4) {
   return DEFAULT_MONTHLY_TASK_TEMPLATES.map((template) => {
-    const title = template.titulo.replaceAll("4 v?deos", `${qtdVideos || 4} v?deos`);
+    const title = template.titulo.replaceAll("4 vídeos", `${qtdVideos || 4} vídeos`);
     return { ...template, titulo: title };
   });
 }
@@ -97,7 +97,7 @@ export function formatContractCode(sequence) {
   return String(sequence).padStart(4, "0");
 }
 
-// Normaliza c?digo antigo "CONTRATO 0026" ? "0026"
+// Normaliza código antigo "CONTRATO 0026" → "0026"
 export function normalizeContractCode(code = "") {
   const current = String(code || "").trim().toUpperCase();
   if (/^CTR-\d{8}-\d{9}-[A-Z0-9]{4}$/.test(current)) return current;
@@ -172,7 +172,7 @@ export async function syncCycleMetrics(cycleId) {
   return authorizedDataService.getRecord("CicloMensal", cycleId);
 }
 
-// ?? Helper: adiciona N dias corridos a uma data ISO (YYYY-MM-DD) ??????????
+// ── Helper: adiciona N dias corridos a uma data ISO (YYYY-MM-DD) ──────────
 export function addDays(dateIso, days) {
   if (!dateIso) return "";
   const d = new Date(`${dateIso}T12:00:00`);
@@ -180,7 +180,7 @@ export function addDays(dateIso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-// Compatibilidade para consumidores existentes; a regra vive no servi?o de contrato.
+// Compatibilidade para consumidores existentes; a regra vive no serviço de contrato.
 export function buildFinancialInstallments({ contract, client }) {
   return buildContractFinancialSchedule({ contract, client }).installments;
 }
@@ -205,8 +205,8 @@ export async function syncFinancialRecord(recordId) {
   }));
 }
 
-// ?? Gera/atualiza o cronograma financeiro completo de um contrato ?????????
-// Chamado ao criar contrato novo. N?o vincula a ciclo (ciclo_mensal_id vazio).
+// ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
+// Chamado ao criar contrato novo. Não vincula a ciclo (ciclo_mensal_id vazio).
 export async function createFinancialScheduleForContract({ contract, client, product }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
   if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
@@ -267,7 +267,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
 
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (task) => {
-      unwrapCommandResult(await arquivarTarefa(task.id, "Tarefa substitu??da pela recria????o do ciclo."));
+      unwrapCommandResult(await arquivarTarefa(task.id, "Tarefa substituÃ­da pela recriaÃ§Ã£o do ciclo."));
     }));
   }
 
@@ -276,7 +276,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
 
   for (const template of templates) {
     const responsibleId = String(assignmentsByType[template.tipo] || cycle.responsavel_id || "").trim();
-    if (!responsibleId) throw new Error(`Selecione o respons?vel para tarefas do tipo ${template.tipo}.`);
+    if (!responsibleId) throw new Error(`Selecione o responsável para tarefas do tipo ${template.tipo}.`);
     const task = unwrapCommandResult(await criarTarefa({
       titulo: template.titulo,
       ciclo_mensal_id: cycle.id,
@@ -304,7 +304,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (piece) => {
-      unwrapCommandResult(await arquivarPeca(piece.id, "Pe??a substitu??da pela recria????o do ciclo."));
+      unwrapCommandResult(await arquivarPeca(piece.id, "PeÃ§a substituÃ­da pela recriaÃ§Ã£o do ciclo."));
     }));
   }
 
@@ -315,9 +315,9 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   // Determinar quais entregas gerar conforme o plano
   const isEssentials = slug.includes("essentials");
   const isGrowthCore = slug.includes("growth-core");
-  // Essentials: s? v?deos, sem story, sem consultoria
-  // Growth Core+: v?deos + story sazonal
-  // Planos com tr?fego: v?deos + story + consultoria
+  // Essentials: só vídeos, sem story, sem consultoria
+  // Growth Core+: vídeos + story sazonal
+  // Planos com tráfego: vídeos + story + consultoria
   const gerarStory = !isEssentials && (isGrowthCore || temTrafego || slug.includes("growth"));
   const gerarConsultoria = temTrafego;
 
@@ -338,18 +338,18 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   const pieces = [];
   let ordem = 1;
 
-  // Pe?a principal de v?deos
+  // Peça principal de vídeos
   if (qtdVideos > 0) {
     const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
-      nome_peca: `Criar ${qtdVideos} v?deos`,
+      nome_peca: `Criar ${qtdVideos} vídeos`,
       ordem_da_peca: ordem++,
       tipo_de_peca: qtdVideos > 1 ? "reels" : "video_curto",
     }, { deferProductionSync: true }));
     pieces.push(piece);
   }
 
-  // Story sazonal (sem quantidade de v?deo)
+  // Story sazonal (sem quantidade de vídeo)
   if (gerarStory) {
     const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
@@ -360,7 +360,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
     pieces.push(piece);
   }
 
-  // Elaborar consultoria (apenas para planos com tr?fego pago)
+  // Elaborar consultoria (apenas para planos com tráfego pago)
   if (gerarConsultoria) {
     const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
@@ -371,11 +371,11 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
     pieces.push(piece);
   }
 
-  // Fallback: se nenhuma pe?a foi gerada
+  // Fallback: se nenhuma peça foi gerada
   if (pieces.length === 0) {
     const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
-      nome_peca: "Criar conte?do do m?s",
+      nome_peca: "Criar conteúdo do mês",
       ordem_da_peca: 1,
       tipo_de_peca: "outro",
     }, { deferProductionSync: true }));
@@ -389,7 +389,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
-  if (!contract) throw new Error("Contrato n?o encontrado.");
+  if (!contract) throw new Error("Contrato não encontrado.");
   const [client, product, contractCycles] = await Promise.all([
     authorizedDataService.getRecord("Cliente", contract.cliente_id),
     contract.produto_catalogo_id
@@ -443,7 +443,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
   } catch (error) {
     driveWarning = {
       code: error?.code || "DRIVE_STRUCTURE_FAILED",
-      message: error?.message || "O ciclo foi salvo, mas a estrutura do Drive n?o p?de ser criada.",
+      message: error?.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.",
     };
   }
 
@@ -454,13 +454,13 @@ export async function seedCatalogDefaults() {
   const currentItems = await authorizedDataService.listResource("Catalogo", "-created_date");
   const removed = [];
 
-  // Remove registros antigos que n?o devem mais existir no cat?logo interno.
+  // Remove registros antigos que não devem mais existir no catálogo interno.
   // Isso evita que pacotes desativados voltem a aparecer quando sincronizar.
   for (const item of currentItems) {
     const key = item.slug || item.nome_produto;
     if (REMOVED_CATALOG_SLUGS.includes(key) && item.arquivado !== true) {
       try {
-        unwrapCommandResult(await arquivarProdutoOferta(item.id, "Item removido da lista padr?o do cat?logo."));
+        unwrapCommandResult(await arquivarProdutoOferta(item.id, "Item removido da lista padrão do catálogo."));
         removed.push(item);
       } catch (error) {
         console.warn("Falha ao arquivar item antigo do catalogo", {
@@ -517,4 +517,3 @@ export async function resolveNextOSData() {
     trabalhos: trabalhos.filter((item) => item.arquivado !== true),
   };
 }
-

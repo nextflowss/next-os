@@ -54,26 +54,16 @@
     "tipo_valor": {
       "type": "string",
       "title": "Natureza do Valor",
-      "enum": [
-        "mensal",
-        "total"
-      ]
+      "enum": ["mensal", "total"]
     },
     "forma_pagamento": {
       "type": "string",
       "title": "Forma de Pagamento",
-      "enum": [
-        "pix",
-        "boleto",
-        "cartao",
-        "dinheiro",
-        "transferencia",
-        "outro"
-      ]
+      "enum": ["pix", "boleto", "cartao", "dinheiro", "transferencia", "outro"]
     },
     "condicoes_pagamento": {
       "type": "string",
-      "title": "Condi??es de Pagamento"
+      "title": "Condições de Pagamento"
     },
     "dia_vencimento": {
       "type": "number",
@@ -81,7 +71,7 @@
     },
     "numero_parcelas": {
       "type": "number",
-      "title": "N?mero de Parcelas"
+      "title": "Número de Parcelas"
     },
     "verba_anuncio": {
       "type": "number",
@@ -94,12 +84,8 @@
     },
     "regra_renovacao": {
       "type": "string",
-      "title": "Regra de Renova??o",
-      "enum": [
-        "sem_renovacao",
-        "mediante_novo_acordo",
-        "automatica"
-      ]
+      "title": "Regra de Renovação",
+      "enum": ["sem_renovacao", "mediante_novo_acordo", "automatica"]
     },
     "duracao_minima_meses": {
       "type": "number",
@@ -127,73 +113,35 @@
     },
     "autorizacao_uso_portfolio": {
       "type": "string",
-      "title": "Autoriza??o de Uso em Portf?lio",
-      "enum": [
-        "autorizado",
-        "nao_autorizado",
-        "personalizado"
-      ]
+      "title": "Autorização de Uso em Portfólio",
+      "enum": ["autorizado", "nao_autorizado", "personalizado"]
     },
     "texto_personalizado_uso_portfolio": {
       "type": "string",
-      "title": "Texto Personalizado de Uso em Portf?lio"
+      "title": "Texto Personalizado de Uso em Portfólio"
     },
     "regra_propriedade_intelectual": {
       "type": "string",
       "title": "Regra de Propriedade Intelectual",
-      "enum": [
-        "licenca_uso",
-        "cessao_apos_pagamento",
-        "personalizado"
-      ]
+      "enum": ["licenca_uso", "cessao_apos_pagamento", "personalizado"]
     },
     "texto_personalizado_propriedade_intelectual": {
       "type": "string",
       "title": "Texto Personalizado de Propriedade Intelectual"
     },
-    "arquivado": {
-      "type": "boolean",
-      "title": "Arquivado",
-      "default": false
-    },
-    "arquivado_em": {
-      "type": "string",
-      "format": "date-time",
-      "title": "Arquivado em"
-    },
-    "arquivado_por": {
-      "type": "string",
-      "title": "Arquivado por"
-    },
-    "motivo_arquivamento": {
-      "type": "string",
-      "title": "Motivo do arquivamento"
-    }
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
+    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
+    "arquivado_por": { "type": "string", "title": "Arquivado por" },
+    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" }
   },
   "required": [
     "nome_contrato",
     "cliente_id"
   ],
   "rls": {
-    "create": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "read": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "update": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "delete": {
-      "user_condition": {
-        "role": "admin"
-      }
-    }
+    "create": { "user_condition": { "role": "admin" } },
+    "read": { "user_condition": { "role": "admin" } },
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
   }
 }

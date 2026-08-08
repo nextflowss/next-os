@@ -13,6 +13,8 @@ async function executeContratoWrite(operation, write) {
 }
 
 const PERSISTENCE_FIELDS = [
+  "nome_contrato",
+  "responsavel_id",
   "tipo_valor",
   "forma_pagamento",
   "condicoes_pagamento",

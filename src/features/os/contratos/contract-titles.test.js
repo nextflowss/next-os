@@ -4,17 +4,16 @@ import { suggestedContractTitle } from "./contract-titles";
 describe("suggestedContractTitle", () => {
   it("classifica os planos recorrentes de marketing", () => {
     expect(suggestedContractTitle({ nome_produto: "Plano Essentials (Legado)", tipo_contrato: "recorrencia" }))
-      .toBe("Contrato de Presta??o de Servi?os de Marketing e Comunica??o");
+      .toBe("Contrato de Prestação de Serviços de Marketing e Comunicação");
   });
 
-  it("separa audiovisual, desenvolvimento e automa??o", () => {
-    expect(suggestedContractTitle({ nome_produto: "Reels Premium" })).toBe("Contrato de Produ??o Audiovisual");
+  it("separa audiovisual, desenvolvimento e automação", () => {
+    expect(suggestedContractTitle({ nome_produto: "Reels Premium" })).toBe("Contrato de Produção Audiovisual");
     expect(suggestedContractTitle({ nome_produto: "Setup Web Start" })).toBe("Contrato de Desenvolvimento de Sites, Sistemas e Aplicativos");
-    expect(suggestedContractTitle({ nome_produto: "Setup Next AI Engine" })).toBe("Contrato de Automa??o e Servi?os Digitais");
+    expect(suggestedContractTitle({ nome_produto: "Setup Next AI Engine" })).toBe("Contrato de Automação e Serviços Digitais");
   });
 
-  it("usa um t?tulo gen?rico v?lido quando o produto n?o ? reconhecido", () => {
-    expect(suggestedContractTitle({ nome_produto: "Produto futuro" })).toBe("Contrato de Presta??o de Servi?os Digitais");
+  it("usa um título genérico válido quando o produto não é reconhecido", () => {
+    expect(suggestedContractTitle({ nome_produto: "Produto futuro" })).toBe("Contrato de Prestação de Serviços Digitais");
   });
 });
-

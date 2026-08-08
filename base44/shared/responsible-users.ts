@@ -41,4 +41,3 @@ export function publicResponsibleProfile(profile: any) {
 export function responsibilityCategoryForTask(type: unknown) {
   return TASK_TYPE_RESPONSIBILITY_CATEGORY[String(type || "")] || "";
 }
-

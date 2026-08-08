@@ -219,7 +219,7 @@ export async function resolveAccessProfile(
       try {
         profile = await entities.UsuarioAcesso.update(profile.id, { ultimo_acesso_em: timestamp });
       } catch {
-        // O touch ? telemetria auxiliar; a identidade e o perfil j? foram validados acima.
+        // O touch é telemetria auxiliar; a identidade e o perfil já foram validados acima.
       }
     }
   }
@@ -234,4 +234,3 @@ export function policyMetadata() {
     roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, [...modules]])),
   };
 }
-

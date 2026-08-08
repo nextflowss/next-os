@@ -96,7 +96,7 @@ function projectRecord(resource: string, record: any, profile: any) {
 
 function requireResource(resource: unknown): ResourceName {
   const normalized = String(resource || "");
-  if (!RESOURCES.has(normalized)) throw new SafeDataError(400, "Recurso n?o permitido.", "RESOURCE_NOT_ALLOWED");
+  if (!RESOURCES.has(normalized)) throw new SafeDataError(400, "Recurso não permitido.", "RESOURCE_NOT_ALLOWED");
   return normalized as ResourceName;
 }
 
@@ -106,19 +106,19 @@ function requireRead(profile: any, resource: string) {
 
 function normalizePayload(resource: ResourceName, payload: unknown, profile: any, action: string) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new SafeDataError(400, "Dados inv?lidos.", "INVALID_PAYLOAD");
+    throw new SafeDataError(400, "Dados inválidos.", "INVALID_PAYLOAD");
   }
   const allowed = new Set(WRITE_FIELDS[resource] || []);
   const payloadRecord = payload as Record<string, unknown>;
   const forbidden = Object.keys(payloadRecord).find((field) => !allowed.has(field));
-  if (forbidden) throw new SafeDataError(400, `Campo n?o permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
+  if (forbidden) throw new SafeDataError(400, `Campo não permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
   const entries = Object.entries(payloadRecord).filter(([, value]) => value !== undefined);
   if (normalizeRole(profile?.papel) !== "admin") {
     const sensitive = resource === "CicloMensal"
       ? new Set(action === "create" ? ["cliente_id", "produto_id", "orcamento"] : ["contrato_id", "cliente_id", "produto_id", "orcamento"])
       : resource === "Tarefa" ? new Set(["orcamento"]) : new Set<string>();
     const denied = Object.keys(payloadRecord).find((field) => sensitive.has(field));
-    if (denied) throw new SafeDataError(403, "Campo financeiro ou contratual n?o permitido para este perfil.", "SENSITIVE_FIELD_FORBIDDEN");
+    if (denied) throw new SafeDataError(403, "Campo financeiro ou contratual não permitido para este perfil.", "SENSITIVE_FIELD_FORBIDDEN");
   }
   return Object.fromEntries(entries);
 }
@@ -130,23 +130,23 @@ function hasText(value: unknown) {
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
-      ["titulo", "t?tulo"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
+      ["titulo", "título"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
       ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
     ],
     PecaConteudo: [
-      ["nome_peca", "t?tulo/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
+      ["nome_peca", "título/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
       ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
     ],
-    CicloMensal: [["mes_referencia", "compet?ncia"]],
+    CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
   };
   const missing = (required[resource] || []).find(([field]) => !hasText(data[field]));
-  if (missing) throw new SafeDataError(400, `Campo operacional obrigat?rio: ${missing[1]}.`, "OPERATIONAL_FIELD_REQUIRED");
+  if (missing) throw new SafeDataError(400, `Campo operacional obrigatório: ${missing[1]}.`, "OPERATIONAL_FIELD_REQUIRED");
   if (resource === "CicloMensal" && !hasText(data.cliente_id) && !hasText(data.contrato_id)) {
-    throw new SafeDataError(400, "Cliente ou contrato ? obrigat?rio para o ciclo.", "OPERATIONAL_FIELD_REQUIRED");
+    throw new SafeDataError(400, "Cliente ou contrato é obrigatório para o ciclo.", "OPERATIONAL_FIELD_REQUIRED");
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
-    throw new SafeDataError(400, "A pe?a vinculada ? obrigat?ria para uma tarefa gerada da pe?a.", "PIECE_LINK_REQUIRED");
+    throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
   }
 }
 
@@ -170,7 +170,7 @@ async function requireContractClientUnchanged(
   if (hasIssuedDocument) {
     throw new SafeDataError(
       409,
-      "Este contrato j? possui documento emitido. Para alterar o cliente, crie um novo contrato.",
+      "Este contrato já possui documento emitido. Para alterar o cliente, crie um novo contrato.",
       "CONTRACT_CLIENT_IMMUTABLE",
     );
   }
@@ -196,20 +196,20 @@ async function normalizeResponsible(
   const id = String(merged[config.idField] || "").trim();
   if (!id) {
     if (responsibilityRequired(resource, action, merged) || (config.legacyField && hasText(data[config.legacyField]))) {
-      throw new SafeDataError(400, "Selecione um respons?vel autorizado.", "RESPONSIBLE_REQUIRED");
+      throw new SafeDataError(400, "Selecione um responsável autorizado.", "RESPONSIBLE_REQUIRED");
     }
     return data;
   }
   const responsible = await entities.UsuarioAcesso.get(id).catch(() => null);
-  if (!responsible) throw new SafeDataError(400, "Respons?vel n?o encontrado.", "RESPONSIBLE_NOT_FOUND");
+  if (!responsible) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
   if (responsible.arquivado === true || responsible.status !== "ativo" || !hasText(responsible.user_id)) {
-    throw new SafeDataError(400, "O respons?vel selecionado n?o possui acesso ativo.", "RESPONSIBLE_INACTIVE");
+    throw new SafeDataError(400, "O responsável selecionado não possui acesso ativo.", "RESPONSIBLE_INACTIVE");
   }
   const eligible = resource === "Contrato"
     ? canAccessModule(responsible, "contratos")
     : canPerform(responsible, "update", resource);
   if (!eligible) {
-    throw new SafeDataError(403, "O perfil selecionado n?o pode atuar nesta ?rea.", "RESPONSIBLE_NOT_ELIGIBLE");
+    throw new SafeDataError(403, "O perfil selecionado não pode atuar nesta área.", "RESPONSIBLE_NOT_ELIGIBLE");
   }
   const name = String(responsible.nome || "").trim();
   return {
@@ -352,10 +352,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   let requestedResource = "";
   try {
     user = await base44.auth.me();
-    if (!user) throw new SafeDataError(401, "Sua sess?o expirou. Entre novamente.", "UNAUTHENTICATED");
+    if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
     body = await req.json().catch(() => null);
     operation = String(body?.operation || "");
-    if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Opera??o n?o permitida.", "OPERATION_NOT_ALLOWED");
+    if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false });
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -368,7 +368,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY }, "-updated_date", 10);
       const settings = Array.isArray(rows) ? rows : [];
       if (settings.length > 1) {
-        throw new SafeDataError(409, "H? configura??es jur?dicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
+        throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
       }
       return Response.json({
         companyIdentity: settings[0]
@@ -379,7 +379,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 
     if (operation === "list_resources") {
       if (!Array.isArray(body?.resources) || body.resources.length === 0 || body.resources.length > 10) {
-        throw new SafeDataError(400, "Lista de recursos inv?lida.", "INVALID_RESOURCES");
+        throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
       const result: Record<string, unknown[]> = {};
@@ -400,17 +400,17 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireRead(profile, resource);
       const field = String(body?.field || "").trim();
       if (!(RELATED_FILTERS[resource] || []).includes(field)) {
-        throw new SafeDataError(400, "Filtro relacionado n?o permitido.", "RELATED_FILTER_NOT_ALLOWED");
+        throw new SafeDataError(400, "Filtro relacionado não permitido.", "RELATED_FILTER_NOT_ALLOWED");
       }
       const value = String(body?.value || "").trim();
-      if (!value) throw new SafeDataError(400, "Valor relacionado n?o informado.", "RELATED_VALUE_REQUIRED");
+      if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value }, sort, 500);
       const records = Array.isArray(rows) ? rows : [];
       if (records.length >= 500) {
         throw new SafeDataError(
           409,
-          "A opera??o foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
+          "A operação foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
           "RELATED_SCOPE_LIMIT",
         );
       }
@@ -422,9 +422,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (operation === "get_record") {
       requireRead(profile, resource);
       const id = String(body?.id || "").trim();
-      if (!id) throw new SafeDataError(400, "Registro n?o informado.", "RECORD_ID_REQUIRED");
+      if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const record = await entities[resource].get(id).catch(() => null);
-      if (!record) throw new SafeDataError(404, "Registro n?o encontrado.", "RECORD_NOT_FOUND");
+      if (!record) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
@@ -433,7 +433,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 
     const action = String(body?.action || "");
     if (!["create", "update", "archive", "restore", "approve", "publish"].includes(action)) {
-      throw new SafeDataError(400, "A??o n?o permitida.", "ACTION_NOT_ALLOWED");
+      throw new SafeDataError(400, "Ação não permitida.", "ACTION_NOT_ALLOWED");
     }
     if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const entity = entities[resource];
@@ -446,10 +446,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       if (resource === "CicloMensal" && normalizeRole(profile?.papel) === "producao") {
         const contractId = String(data.contrato_id || "").trim();
-        if (!contractId) throw new SafeDataError(400, "A refer?ncia operacional do contrato ? obrigat?ria.", "OPERATIONAL_CONTRACT_REQUIRED");
+        if (!contractId) throw new SafeDataError(400, "A referência operacional do contrato é obrigatória.", "OPERATIONAL_CONTRACT_REQUIRED");
         const contract = await entities.Contrato.get(contractId).catch(() => null);
         if (!contract || contract.arquivado === true || contract.status_contrato === "encerrado") {
-          throw new SafeDataError(400, "Refer?ncia operacional de contrato inv?lida.", "INVALID_OPERATIONAL_CONTRACT");
+          throw new SafeDataError(400, "Referência operacional de contrato inválida.", "INVALID_OPERATIONAL_CONTRACT");
         }
         data = {
           ...data,
@@ -469,9 +469,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       record = await entity.create(data);
     } else {
       const id = String(body?.id || "").trim();
-      if (!id) throw new SafeDataError(400, "Registro n?o informado.", "RECORD_ID_REQUIRED");
+      if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
-      if (!current) throw new SafeDataError(404, "Registro n?o encontrado.", "RECORD_NOT_FOUND");
+      if (!current) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -512,7 +512,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   } catch (caught) {
     const error = caught instanceof SafeDataError
       ? caught
-      : new SafeDataError(500, "N?o foi poss?vel concluir a opera??o.", "AUTHORIZED_DATA_FAILED");
+      : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
       await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
         resource: requestedResource,
@@ -535,4 +535,3 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 export default async function handler(request: Request) {
   return handleRequest(request);
 }
-
