@@ -67,4 +67,15 @@ describe("OSRoteiros", () => {
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-avulsa|vazio|vazio|vazio");
   });
+
+  it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
+    render(<OSRoteiros />);
+    const button = screen.getByRole("button", { name: "Abrir conversa avulsa" });
+
+    await act(async () => { fireEvent.click(button); });
+    await act(async () => { fireEvent.click(button); });
+
+    expect(mocks.getConversaById).toHaveBeenCalledTimes(2);
+    expect(mocks.getConversaById).toHaveBeenNthCalledWith(2, "conversa-avulsa");
+  });
 });
