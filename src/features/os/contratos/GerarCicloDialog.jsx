@@ -2,14 +2,13 @@ import { useState } from "react";
 import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
 import { getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
-import { CycleResponsibilityFields, hasRequiredGeneratedTaskAssignments } from "@/components/os/CycleResponsibilityFields";
+import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
   const [monthRef, setMonthRef] = useState(getCurrentMonthRef());
   const [dueDate, setDueDate] = useState(getLastDayOfMonth(getCurrentMonthRef()));
   const [resultado, setResultado] = useState(null);
   const [responsavelId, setResponsavelId] = useState(cicloExistente?.responsavel_id || "");
-  const [taskAssignments, setTaskAssignments] = useState({});
 
   const openCycleMutation = useOpenContractCycleMutation();
   const ensureDriveStructure = useEnsureDriveStructureMutation();
@@ -24,9 +23,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       contractId: contrato.id,
       monthRef,
       dueDate,
-      overwriteTasks: false,
       responsavelId,
-      taskAssignments,
     });
     setResultado(result);
   };
@@ -135,9 +132,6 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             <CycleResponsibilityFields
               responsibleId={responsavelId}
               onResponsibleChange={setResponsavelId}
-              taskAssignments={taskAssignments}
-              onTaskAssignmentChange={(type, responsibleId) => setTaskAssignments((current) => ({ ...current, [type]: responsibleId }))}
-              includeTaskAssignments
               disabled={openCycleMutation.isPending}
             />
 
@@ -155,24 +149,24 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             {/* Aviso de ciclo já existente */}
             {jaExisteCicloParaMes && (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
-                ⚠️ Já existe um ciclo para <strong>{humanMonthRef(monthRef)}</strong>. Ao confirmar, o ciclo será atualizado (tarefas e peças existentes serão preservadas).
+                ⚠️ Já existe um ciclo para <strong>{humanMonthRef(monthRef)}</strong>. Ao confirmar, somente os dados do ciclo serão atualizados; tarefas e peças permanecem preservadas.
               </div>
             )}
 
             {/* Aviso de contrato sem plano */}
             {!contrato.produto_catalogo_id && (
               <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                ⚠️ Este contrato não possui um plano do Catálogo vinculado. As tarefas e peças padrão não serão geradas automaticamente.
+                ⚠️ Este contrato não possui um plano do Catálogo vinculado. O ciclo pode ser criado, mas a geração posterior de tarefas e peças ficará sem um modelo de entregáveis.
               </div>
             )}
 
             {/* Prévia do que será gerado */}
             <div className="rounded-xl border border-border bg-secondary/50 p-4 text-xs text-muted-foreground space-y-1">
-              <p className="font-semibold text-foreground text-sm mb-2">O sistema irá gerar:</p>
-              <p>✦ CicloMensal para <strong>{humanMonthRef(monthRef)}</strong></p>
-              <p>✦ {produto?.qtd_videos || 0} peça(s) de conteúdo padrão</p>
-              <p>✦ 8 tarefas operacionais padrão</p>
-              <p>✦ Registro(s) financeiro(s) vinculado(s)</p>
+              <p className="font-semibold text-foreground text-sm mb-2">Nesta etapa o sistema irá:</p>
+              <p>✦ Criar ou atualizar o CicloMensal de <strong>{humanMonthRef(monthRef)}</strong></p>
+              <p>✦ Definir o responsável operacional do ciclo</p>
+              <p>✦ Preparar/sincronizar a estrutura mensal do Drive</p>
+              <p className="pt-2">Tarefas são geradas manualmente no ciclo. Peças nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
             </div>
 
             {/* Ações */}
@@ -185,7 +179,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               </button>
               <button
                 onClick={() => void handleGerar()}
-                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || !responsavelId || !hasRequiredGeneratedTaskAssignments(taskAssignments)}
+                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || !responsavelId}
                 className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {openCycleMutation.isPending ? (
