@@ -91,7 +91,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     };
     const isBusy = savePeca.isPending || deletePeca.isPending;
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar peça" : "Nova peça"} description="Cadastro editorial do Next OS" className="max-w-3xl">
+      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description="Entregável operacional do ciclo" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
           {/* IA Buttons */}
           <div className="flex justify-end gap-2">
@@ -111,7 +111,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
             </button>
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <FormField label="Nome da peça" required error={errors.nome_peca?.message}>
+            <FormField label="Nome do entregável" required error={errors.nome_peca?.message}>
               <input {...register("nome_peca")} className={formControlClassName}/>
             </FormField>
 
@@ -145,7 +145,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
               </select>
             </FormField>
 
-            <FormField label="Tipo de peça" error={errors.tipo_de_peca?.message}>
+            <FormField label="Tipo de entregável" error={errors.tipo_de_peca?.message}>
               <select {...register("tipo_de_peca")} className={formControlClassName}>
                 {["video_curto", "reels", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "outro"].map((item) => (<option key={item} value={item}>
                     {item}
@@ -165,7 +165,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
 
             <FormField label="Prazo operacional" error={errors.prazo?.message}>
               <input type="date" {...register("prazo")} className={formControlClassName}/>
-              <p className="mt-1 text-xs text-muted-foreground">Data limite para a peça ficar pronta.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Data limite para o entregável ficar pronto.</p>
             </FormField>
 
             <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message}>
@@ -227,7 +227,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               {peca?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
-                  Arquivar peça
+                  Arquivar entregável
                 </button>) : null}
             </div>
 
@@ -237,7 +237,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
               </button>
 
               {canSave ? <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-                {savePeca.isPending ? "Salvando..." : "Salvar peça"}
+                {savePeca.isPending ? "Salvando..." : "Salvar entregável"}
               </button> : null}
             </div>
           </div>
@@ -271,9 +271,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Arquivar peça?</AlertDialogTitle>
+            <AlertDialogTitle>Arquivar entregável?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Essa ação removerá a peça do board editorial.
+              Essa ação removerá o entregável do board operacional.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
