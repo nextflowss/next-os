@@ -167,6 +167,23 @@ describe("paginação PDF", () => {
     expect(pages[0]).toEqual({ start: 0, end: 900 });
   });
 
+  it("não deixa título órfão quando o parágrafo seguinte é maior que a página", async () => {
+    const root = renderRoot({ blocks: [
+      { top: 0, height: 850 },
+      { top: 900, height: 45, keepWithNext: true, tag: "h2" },
+      { top: 950, height: 1_100, tag: "p" },
+    ] });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await buildPdfBlobFromHtml({ title: "Contrato com cláusula longa", renderRoot: root });
+
+    const pageSlices = mocks.html2canvas.mock.calls
+      .filter(([element]) => element === root)
+      .map(([, options]) => ({ y: options.y, height: options.height }));
+    expect(pageSlices[0].height).toBe(900);
+    expect(pageSlices[1].y).toBe(900);
+  });
+
   it("divide tabela por linha, repete o cabeçalho e não corta células", async () => {
     const { root, thead } = renderTableRoot({ headerHeight: 50, rowHeights: [300, 300, 300, 300, 300] });
     const { buildPdfBlobFromHtml } = await import("./pdfDownload");
