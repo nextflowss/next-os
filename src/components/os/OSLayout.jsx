@@ -27,33 +27,36 @@ import {
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 
-export const PRODUCTION_NAV_ITEMS = [
-  { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
-  { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
-  { icon: RefreshCw, label: "Ciclos Mensais", to: "/os/ciclos", section: "Planejamento", module: "ciclos" },
-  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", section: "Execução", module: "tarefas" },
-  { icon: Film, label: "Peças de Conteúdo", to: "/os/pecas", section: "Entregável", module: "pecas" },
-  { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", section: "Entregável", module: "roteiros_ia" },
+export const PRIMARY_FLOW_NAV_ITEMS = [
+  { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
+  { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
+  { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
+  { icon: DollarSign, label: "Cobranças", to: "/os/financeiro", module: "financeiro" },
+  { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+  { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
 ];
+
+export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ciclos", "tarefas", "pecas"].includes(item.module));
 
 const navGroups = [
   {
-    label: "Produção",
+    label: "Painéis",
     defaultOpen: true,
-    items: PRODUCTION_NAV_ITEMS,
+    items: [
+      { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
+      { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
+    ],
   },
   {
-    label: "Comercial",
-    items: [
-      { icon: Users, label: "Clientes e Leads", to: "/os/clientes", module: "clientes" },
-      { icon: FileSignature, label: "Propostas IA", to: "/os/propostas", module: "propostas_ia" },
-      { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
-      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro", module: "financeiro" },
-    ],
+    label: "Fluxo principal",
+    defaultOpen: true,
+    items: PRIMARY_FLOW_NAV_ITEMS,
   },
   {
     label: "Inteligência",
     items: [
+      { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
       { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
       { icon: History, label: "Histórico IA", to: "/os/registro-ia", module: "registro_ia" },
     ],
