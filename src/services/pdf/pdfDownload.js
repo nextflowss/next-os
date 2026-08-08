@@ -222,6 +222,48 @@ function lineHeightFor(element) {
   return Number.isFinite(fontSize) && fontSize > 0 ? fontSize * 1.25 : undefined;
 }
 
+function textSafeBreaksFor(element, root) {
+  const doc = element.ownerDocument;
+  if (!doc?.createRange || typeof element.getBoundingClientRect !== "function") return [];
+  try {
+    const range = doc.createRange();
+    range.selectNodeContents(element);
+    const getRects = range.getClientRects?.bind(range);
+    if (!getRects) return [];
+    const rects = Array.from(getRects())
+      .filter((rect) => rect && rect.height > 0 && rect.width > 0)
+      .sort((a, b) => a.top - b.top || a.left - b.left);
+    if (rects.length < 2) return [];
+
+    const lines = [];
+    for (const rect of rects) {
+      const current = lines[lines.length - 1];
+      if (current && Math.abs(current.top - rect.top) <= 1.5) {
+        current.bottom = Math.max(current.bottom, rect.bottom);
+      } else {
+        lines.push({ top: rect.top, bottom: rect.bottom });
+      }
+    }
+    if (lines.length < 2) return [];
+
+    const metricTop = positionWithinRoot(element, root).top;
+    const elementRect = element.getBoundingClientRect();
+    const breaks = [];
+    for (let index = 1; index < lines.length; index += 1) {
+      const previous = lines[index - 1];
+      const next = lines[index];
+      const viewportCut = next.top > previous.bottom
+        ? previous.bottom + ((next.top - previous.bottom) / 2)
+        : next.top;
+      const rootCut = metricTop + (viewportCut - elementRect.top);
+      if (rootCut > metricTop + PAGE_TOLERANCE_PX) breaks.push(rootCut);
+    }
+    return breaks;
+  } catch {
+    return [];
+  }
+}
+
 function collectOversizedChildren(element, root, pageHeight, explicitSet, blocks) {
   for (const child of Array.from(element.children || [])) {
     if (["SCRIPT", "STYLE"].includes(child.tagName) || explicitSet.has(child)) continue;
