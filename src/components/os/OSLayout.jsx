@@ -68,7 +68,7 @@ const navGroups = [
   {
     label: "Sistema",
     items: [
-      { icon: BookMarked, label: "Documentação", to: "/os/docs", module: "documentacao" },
+      { icon: BookMarked, label: "Manual do Next OS", to: "/os/docs", module: "documentacao" },
       { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
       { icon: Users, label: "Usuários e acessos", to: "/os/config/usuarios", module: "usuarios" },
     ],
