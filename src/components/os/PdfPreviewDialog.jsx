@@ -186,10 +186,12 @@ function DriveSaveControls({ blob, driveSave }) {
 export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onDownload, onPrint, onClose }) {
   const preparing = status === "preparing";
   const dialogRef = useRef(null);
+  const pdfRef = useRef(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      dialogRef.current?.focus?.({ preventScroll: true });
+      const target = !preparing && objectUrl ? pdfRef.current : dialogRef.current;
+      target?.focus?.({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [preparing, objectUrl]);
@@ -232,12 +234,20 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
               <p className="text-xs text-muted-foreground">Aguarde enquanto o PDF é paginado.</p>
             </div>
           ) : (
-            <iframe
-              src={objectUrl}
-              title={`Documento PDF: ${title}`}
-              className="pointer-events-auto h-full min-h-[20rem] w-full rounded-xl border-0 bg-white"
-              data-pdf-preview-frame
-            />
+            <object
+              ref={pdfRef}
+              tabIndex={0}
+              data={objectUrl}
+              type="application/pdf"
+              aria-label={`Documento PDF: ${title}`}
+              className="pointer-events-auto h-full min-h-[20rem] w-full rounded-xl bg-white outline-none"
+              data-pdf-preview-object
+            >
+              <div className="flex h-full min-h-[20rem] flex-col items-center justify-center gap-2 rounded-xl bg-card p-6 text-center" data-pdf-inline-fallback>
+                <p className="text-sm font-semibold text-foreground">Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.</p>
+                <p className="text-xs text-muted-foreground">Use o botão “Baixar PDF” abaixo.</p>
+              </div>
+            </object>
           )}
         </div>
 
