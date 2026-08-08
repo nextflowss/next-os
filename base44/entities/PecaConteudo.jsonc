@@ -46,6 +46,11 @@
       "format": "date",
       "title": "Prazo"
     },
+    "data_publicacao_prevista": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de Publica\u00e7\u00e3o Prevista"
+    },
     "produto": {
       "type": "string",
       "title": "Produto"
