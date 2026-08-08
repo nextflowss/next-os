@@ -122,8 +122,8 @@ export default function OSFinanceiro() {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Financeiro{" & "}renovação</h1>
-          <p className="text-muted-foreground text-sm">Receita prevista, pagamentos e vencimentos</p>
+          <h1 className="text-2xl sm:text-3xl font-black">Cobranças</h1>
+          <p className="text-muted-foreground text-sm">Cobranças do contrato · vencimentos, recebimentos e renovação</p>
         </div>
         <button onClick={() => setModal({ status_pagamento: "pendente", saude_financeira: "em_dia", renovacao: true })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Novo registro
@@ -164,7 +164,7 @@ export default function OSFinanceiro() {
                 <tr className="border-b border-border">
                   <th className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Registro</th>
                   <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Cliente</th>
-                  <th className="hidden lg:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Ciclo / Contrato</th>
+                  <th className="hidden lg:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Contrato / Ciclo</th>
                   <th className="text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Previsto</th>
                   <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Vencimento</th>
                   <th className="hidden md:table-cell text-left px-4 py-3 text-foreground/40 text-xs font-semibold uppercase tracking-widest">Saúde</th>
