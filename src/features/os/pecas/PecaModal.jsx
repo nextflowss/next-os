@@ -36,7 +36,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getPecaDefaultValues(peca));
-    }, [peca?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [peca?.id, peca?.data_publicacao_prevista, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
     const clienteId = watch("cliente_id");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
@@ -163,8 +163,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
               </select>
             </FormField>
 
-            <FormField label="Prazo" error={errors.prazo?.message}>
+            <FormField label="Prazo operacional" error={errors.prazo?.message}>
               <input type="date" {...register("prazo")} className={formControlClassName}/>
+              <p className="mt-1 text-xs text-muted-foreground">Data limite para a peça ficar pronta.</p>
+            </FormField>
+
+            <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message}>
+              <input type="date" {...register("data_publicacao_prevista")} className={formControlClassName}/>
+              <p className="mt-1 text-xs text-muted-foreground">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
+              {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {peca.data_publicacao_real}</p> : null}
             </FormField>
 
             <FormField label="Ordem" error={errors.ordem_da_peca?.message}>
