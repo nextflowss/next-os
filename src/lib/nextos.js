@@ -100,6 +100,7 @@ export function formatContractCode(sequence) {
 // Normaliza código antigo "CONTRATO 0026" → "0026"
 export function normalizeContractCode(code = "") {
   const current = String(code || "").trim().toUpperCase();
+  if (/^CTR-\d{8}-\d{9}-[A-Z0-9]{4}$/.test(current)) return current;
   if (/^CTR-\d{4}-[A-Z0-9]{8}$/.test(current)) return current;
   const match = String(code).match(/(\d+)/);
   if (!match) return code;
@@ -111,12 +112,32 @@ export function extractContractSequence(code = "") {
   return match ? Number(match[1]) : 0;
 }
 
-export async function getNextContractCode() {
-  const year = new Date().getFullYear();
-  const source = globalThis.crypto?.randomUUID?.()
+function padContractCodePart(value, size) {
+  return String(value).padStart(size, "0");
+}
+
+export function createChronologicalContractCode(now = new Date(), entropy) {
+  const date = now instanceof Date ? now : new Date(now);
+  const day = [
+    date.getUTCFullYear(),
+    padContractCodePart(date.getUTCMonth() + 1, 2),
+    padContractCodePart(date.getUTCDate(), 2),
+  ].join("");
+  const time = [
+    padContractCodePart(date.getUTCHours(), 2),
+    padContractCodePart(date.getUTCMinutes(), 2),
+    padContractCodePart(date.getUTCSeconds(), 2),
+    padContractCodePart(date.getUTCMilliseconds(), 3),
+  ].join("");
+  const source = entropy
+    || globalThis.crypto?.randomUUID?.()
     || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
-  const token = source.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase().padEnd(8, "0");
-  return `CTR-${year}-${token}`;
+  const token = source.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase().padEnd(4, "0");
+  return `CTR-${day}-${time}-${token}`;
+}
+
+export async function getNextContractCode() {
+  return createChronologicalContractCode();
 }
 
 export function inferClientStatusFromContracts(contracts = []) {
@@ -490,3 +511,5 @@ export async function resolveNextOSData() {
     trabalhos: trabalhos.filter((item) => item.arquivado !== true),
   };
 }
+
+
