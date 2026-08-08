@@ -79,7 +79,7 @@ export function EditorialCalendar({
   onEdit,
   onCreateAtDate,
   canCreate = false,
-  initialMonth,
+  initialMonth = null,
 }) {
   const [month, setMonth] = useState(() => initialMonth || new Date());
   const today = new Date();
