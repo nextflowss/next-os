@@ -118,15 +118,21 @@ function padContractCodePart(value, size) {
 
 export function createChronologicalContractCode(now = new Date(), entropy) {
   const date = now instanceof Date ? now : new Date(now);
-  const day = [
-    date.getUTCFullYear(),
-    padContractCodePart(date.getUTCMonth() + 1, 2),
-    padContractCodePart(date.getUTCDate(), 2),
-  ].join("");
+  const brazilParts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date).map(({ type, value }) => [type, value]));
+  const day = [brazilParts.year, brazilParts.month, brazilParts.day].join("");
   const time = [
-    padContractCodePart(date.getUTCHours(), 2),
-    padContractCodePart(date.getUTCMinutes(), 2),
-    padContractCodePart(date.getUTCSeconds(), 2),
+    brazilParts.hour,
+    brazilParts.minute,
+    brazilParts.second,
     padContractCodePart(date.getUTCMilliseconds(), 3),
   ].join("");
   const source = entropy
