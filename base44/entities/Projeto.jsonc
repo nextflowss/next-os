@@ -1,0 +1,119 @@
+{
+  "name": "Projeto",
+  "type": "object",
+  "properties": {
+    "nome_projeto": {
+      "type": "string",
+      "title": "Nome do Projeto"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "produto_catalogo_id": {
+      "type": "string",
+      "title": "Produto / Servi\u00e7o ID"
+    },
+    "contrato_id": {
+      "type": "string",
+      "title": "Contrato ID"
+    },
+    "tipo_projeto": {
+      "type": "string",
+      "title": "Tipo",
+      "enum": [
+        "servico_avulso",
+        "projeto"
+      ],
+      "default": "servico_avulso"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "planejamento",
+        "agendado",
+        "em_andamento",
+        "aprovacao",
+        "concluido",
+        "cancelado"
+      ],
+      "default": "planejamento"
+    },
+    "data_inicio": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de In\u00edcio"
+    },
+    "prazo": {
+      "type": "string",
+      "format": "date",
+      "title": "Prazo"
+    },
+    "data_gravacao": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de Grava\u00e7\u00e3o"
+    },
+    "responsavel_id": {
+      "type": "string",
+      "title": "Respons\u00e1vel ID"
+    },
+    "responsavel_nome_snapshot": {
+      "type": "string",
+      "title": "Nome do Respons\u00e1vel"
+    },
+    "briefing": {
+      "type": "string",
+      "title": "Briefing"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "valor_venda": {
+      "type": "number",
+      "title": "Valor de Venda (R$)"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do Arquivamento"
+    }
+  },
+  "required": [
+    "nome_projeto",
+    "cliente_id"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
