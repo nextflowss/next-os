@@ -15,9 +15,9 @@ import OSLayout, { PRIMARY_FLOW_NAV_ITEMS, PRODUCTION_NAV_ITEMS } from "./OSLayo
 
 const productionRoutes = ["/os/ciclos", "/os/tarefas", "/os/pecas"];
 const productionLabels = ["Ciclos", "Tarefas", "Entregáveis"];
-const primaryFlowRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/financeiro", "/os/ciclos", "/os/tarefas", "/os/pecas"];
-const primaryFlowLabels = ["CRM", "Propostas", "Contratos", "Cobranças", "Ciclos", "Tarefas", "Entregáveis"];
-const renderedFlowLabels = ["CRM", "Propostas", "Contratos", "Financeiro", "Ciclos", "Tarefas", "Entregáveis"];
+const primaryFlowRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/financeiro/caixa", "/os/ciclos", "/os/tarefas", "/os/pecas"];
+const primaryFlowLabels = ["CRM", "Propostas", "Contratos", "Caixa", "Ciclos", "Tarefas", "Entregáveis"];
+const renderedFlowLabels = ["CRM", "Propostas", "Contratos", "Caixa", "Ciclos", "Tarefas", "Entregáveis"];
 
 function LocationProbe() {
   const { pathname } = useLocation();
