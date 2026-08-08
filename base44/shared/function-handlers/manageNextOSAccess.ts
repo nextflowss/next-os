@@ -16,7 +16,7 @@ import { publicResponsibleProfile } from "../responsible-users.ts";
 const OPERATIONS = new Set([
   "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
-  "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
+  "record_native_invite", "invite_native_user", "remove_native_user",
 ]);
 
 export type ManageAccessDependencies = {
@@ -245,7 +245,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         allowed: access.allowed, reason: access.reason, accessProfile: access.profile,
         policy: policyMetadata(), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: true,
-        nativeResendSupported: true, nativeRemovalSupported: true,
+        nativeResendSupported: false, nativeRemovalSupported: true,
       });
     }
 
@@ -283,12 +283,11 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     }
 
     const target = await getProfile(entities, body?.id);
-    if (operation === "invite_native_user" || operation === "retry_native_invite") {
+    if (operation === "invite_native_user") {
       requireNativeAdmin(user);
       const users = await nativeUsers(entities);
       const existing = linkedNativeUser(target, users);
       const alreadyInvited = Boolean(target.convite_nativo_enviado_em);
-      const retry = operation === "retry_native_invite";
 
       if (existing) {
         const updated = String(target.user_id || "") === String(existing.id || "")
@@ -302,27 +301,25 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         });
       }
 
-      if (alreadyInvited && !retry) {
+      if (alreadyInvited) {
         return Response.json({ invited: false, alreadyCompleted: true, profile: publicAccessProfile(target) });
       }
 
-      stage = retry ? "retry_native_invite" : "invite_native_user";
+      stage = "invite_native_user";
       try {
-        // A Base44 nao expoe um resend dedicado no SDK. A nova tentativa reutiliza
-        // o endpoint oficial de convite e nunca e apresentada como prova de entrega.
         await base44.users.inviteUser(normalizeEmail(target.email_normalizado), "user");
       } catch (inviteError) {
         const upstreamStatus = Number((inviteError as any)?.response?.status ?? (inviteError as any)?.status);
         if (upstreamStatus === 409) {
-          throw new SafeAccessError(409, "A Base44 informa que já existe um convite ou conta para este e-mail. Confira a área de usuários da Base44 ou tente novamente pelo painel nativo.", "NATIVE_INVITE_CONFLICT");
+          throw new SafeAccessError(409, "A Base44 informa que já existe um convite ou conta para este e-mail. Confira a área de usuários da Base44.", "NATIVE_INVITE_CONFLICT");
         }
-        throw new SafeAccessError(502, "A Base44 não aceitou a solicitação de convite. Tente novamente; se persistir, use o painel da Base44.", "NATIVE_INVITE_FAILED");
+        throw new SafeAccessError(502, "A Base44 não conseguiu enviar o convite por e-mail. Tente novamente; se persistir, envie o convite pelo painel da Base44.", "NATIVE_INVITE_FAILED");
       }
 
       const sentAt = now().toISOString();
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
-      await appendAccessEvent(entities, { action: retry ? "user_invite_retried" : "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
-      return Response.json({ invited: true, retry, alreadyCompleted: false, requestedAt: sentAt, profile: publicAccessProfile(updated) });
+      await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      return Response.json({ invited: true, alreadyCompleted: false, profile: publicAccessProfile(updated) });
     }
     if (operation === "remove_native_user") {
       requireNativeAdmin(user);
@@ -378,20 +375,8 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       patch = { status: "suspenso", suspenso_em: now().toISOString() };
       eventAction = "user_access_suspended";
     } else if (operation === "reactivate") {
-      const users = await nativeUsers(entities);
-      const nativeUser = linkedNativeUser(target, users);
-      if (nativeUser) {
-        patch = {
-          status: "ativo", user_id: String(nativeUser.id || ""),
-          suspenso_em: "", revogado_em: "", arquivado: false,
-        };
-        eventAction = "user_access_reactivated";
-      } else {
-        // Sem conta nativa nao existe identidade autenticavel para um perfil ativo.
-        // Voltamos ao estado de convite sem apagar o historico da ultima solicitacao.
-        patch = { status: "convidado", user_id: "", suspenso_em: "", revogado_em: "", arquivado: false };
-        eventAction = "user_access_reactivation_pending_invite";
-      }
+      patch = { status: "ativo", suspenso_em: "", revogado_em: "", arquivado: false };
+      eventAction = "user_access_reactivated";
     } else if (operation === "revoke") {
       protectSelfAccessChange(user, target, operation);
       await protectLastAdmin(entities, target, { status: "revogado" });
