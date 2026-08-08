@@ -21,16 +21,19 @@ import {
 
 export const PRODUCTION_SHORTCUTS = [
   { label: "Tarefas", to: "/os/tarefas", description: "Executar e acompanhar o trabalho operacional." },
-  { label: "Ciclos Mensais", to: "/os/ciclos", description: "Planejar e acompanhar cada competência mensal." },
-  { label: "Peças de Conteúdo", to: "/os/pecas", description: "Board de produção e calendário editorial." },
-  { label: "Roteiros IA", to: "/os/roteiros", description: "Criar, revisar e recuperar roteiros." },
+  { label: "Ciclos", to: "/os/ciclos", description: "Planejar e acompanhar cada competência mensal." },
+  { label: "Entregáveis", to: "/os/pecas", description: "Board de produção, aprovação e calendário editorial." },
+  { label: "Roteiros IA", to: "/os/roteiros", description: "Criar, revisar e recuperar roteiros com IA." },
 ];
 
 const QUICK_START = [
-  { number: "01", title: "Cadastre o cliente", text: "Centralize os dados do cliente antes de abrir contrato ou produção.", to: "/os/clientes" },
-  { number: "02", title: "Formalize o contrato", text: "Defina escopo, vigência e pagamento; depois gere a cobrança manualmente quando necessário.", to: "/os/contratos" },
-  { number: "03", title: "Faça o handoff no ciclo", text: "Abra o ciclo do mês e só então defina o responsável operacional.", to: "/os/ciclos" },
-  { number: "04", title: "Tarefas → edição → peças", text: "Gere as tarefas manualmente; ao iniciar a edição, as peças do produto são abertas para aprovação e publicação.", to: "/os/pecas" },
+  { number: "01", title: "CRM", text: "Cadastre e acompanhe leads e clientes sem responsável operacional individual.", to: "/os/clientes" },
+  { number: "02", title: "Proposta", text: "Use o Assistente IA para montar a proposta e exportar o PDF comercial.", to: "/os/propostas" },
+  { number: "03", title: "Contrato", text: "Formalize escopo e condições, gere e versione o PDF do contrato.", to: "/os/contratos" },
+  { number: "04", title: "Cobrança", text: "Gere manualmente as cobranças previstas no contrato e acompanhe recebimentos.", to: "/os/financeiro" },
+  { number: "05", title: "Ciclo", text: "Faça o handoff para a operação e defina o responsável do ciclo.", to: "/os/ciclos" },
+  { number: "06", title: "Tarefas", text: "Gere e acompanhe o checklist operacional do ciclo até o início da edição.", to: "/os/tarefas" },
+  { number: "07", title: "Entregáveis", text: "Ao iniciar a edição, os entregáveis previstos são abertos para produção, aprovação e publicação.", to: "/os/pecas" },
 ];
 
 export const OPERATION_GUIDES = [
@@ -288,7 +291,7 @@ export default function OSDocs() {
           <div className="max-w-3xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-next-pink/20 bg-next-pink/10 px-3 py-1 text-xs font-semibold text-next-pink"><BookOpenCheck className="h-3.5 w-3.5" /> Treinamento interno</div>
             <h1 className="text-2xl font-black text-foreground sm:text-3xl">Manual de Operação do Next OS</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">Passo a passo para operar clientes, contratos, ciclos, tarefas, peças, calendário editorial, IA, Drive, financeiro e acessos.</p>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">Fluxo operacional: CRM → Proposta → Contrato → Cobrança → Ciclo → Tarefas → Entregáveis, preservando IA, PDFs, Drive e controles de acesso.</p>
           </div>
           <div className="relative w-full xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
