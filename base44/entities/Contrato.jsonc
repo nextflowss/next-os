@@ -43,6 +43,38 @@
       "type": "number",
       "title": "Valor Mensal (R$)"
     },
+    "tipo_valor": {
+      "type": "string",
+      "title": "Natureza do Valor",
+      "enum": [
+        "mensal",
+        "total"
+      ]
+    },
+    "forma_pagamento": {
+      "type": "string",
+      "title": "Forma de Pagamento",
+      "enum": [
+        "pix",
+        "boleto",
+        "cartao",
+        "dinheiro",
+        "transferencia",
+        "outro"
+      ]
+    },
+    "condicoes_pagamento": {
+      "type": "string",
+      "title": "Condi\u00e7\u00f5es de Pagamento"
+    },
+    "dia_vencimento": {
+      "type": "number",
+      "title": "Dia de Vencimento"
+    },
+    "numero_parcelas": {
+      "type": "number",
+      "title": "N\u00famero de Parcelas"
+    },
     "verba_anuncio": {
       "type": "number",
       "title": "Verba de An\u00fancio (R$)"
@@ -51,6 +83,15 @@
       "type": "boolean",
       "title": "Renova\u00e7\u00e3o",
       "default": false
+    },
+    "regra_renovacao": {
+      "type": "string",
+      "title": "Regra de Renova\u00e7\u00e3o",
+      "enum": [
+        "sem_renovacao",
+        "mediante_novo_acordo",
+        "automatica"
+      ]
     },
     "duracao_minima_meses": {
       "type": "number",
@@ -71,6 +112,54 @@
     "contrato_texto_personalizado": {
       "type": "string",
       "title": "Texto do Contrato Personalizado"
+    },
+    "escopo_personalizado": {
+      "type": "string",
+      "title": "Escopo Personalizado"
+    },
+    "autorizacao_uso_portfolio": {
+      "type": "string",
+      "title": "Autoriza\u00e7\u00e3o de Uso em Portf\u00f3lio",
+      "enum": [
+        "autorizado",
+        "nao_autorizado",
+        "personalizado"
+      ]
+    },
+    "texto_personalizado_uso_portfolio": {
+      "type": "string",
+      "title": "Texto Personalizado de Uso em Portf\u00f3lio"
+    },
+    "regra_propriedade_intelectual": {
+      "type": "string",
+      "title": "Regra de Propriedade Intelectual",
+      "enum": [
+        "licenca_uso",
+        "cessao_apos_pagamento",
+        "personalizado"
+      ]
+    },
+    "texto_personalizado_propriedade_intelectual": {
+      "type": "string",
+      "title": "Texto Personalizado de Propriedade Intelectual"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento"
     }
   },
   "required": [
