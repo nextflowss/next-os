@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FORTNIGHT_PAYMENT_CONDITION } from "@/services/contratos/contract-financial-schedule";
 
 const NOME_CONTRATO_ENUM = [
     "Serviços de Marketing",
@@ -52,6 +53,7 @@ export function getContratoDefaultValues(contrato) {
     const duracao = Number(contrato?.duracao_minima_meses ?? 0);
     const dataInicio = contrato?.data_inicio ?? "";
     const dataFim = contrato?.data_fim ?? "";
+    const paymentCondition = contrato?.condicoes_pagamento ?? FORTNIGHT_PAYMENT_CONDITION;
     return {
         id: contrato?.id,
         nome_contrato: contrato?.nome_contrato ?? "",
@@ -62,23 +64,23 @@ export function getContratoDefaultValues(contrato) {
         data_inicio: dataInicio,
         data_fim: dataFim,
         valor_mensal: Number(contrato?.valor_mensal ?? 0),
-        tipo_valor: contrato?.tipo_valor ?? "",
-        forma_pagamento: contrato?.forma_pagamento ?? "",
-        condicoes_pagamento: contrato?.condicoes_pagamento ?? "",
+        tipo_valor: contrato?.tipo_valor ?? "mensal",
+        forma_pagamento: contrato?.forma_pagamento ?? "pix",
+        condicoes_pagamento: paymentCondition,
         dia_vencimento: Number(contrato?.dia_vencimento ?? 0),
-        numero_parcelas: Number(contrato?.numero_parcelas ?? 0),
+        numero_parcelas: Number(contrato?.numero_parcelas ?? (paymentCondition === FORTNIGHT_PAYMENT_CONDITION ? 2 : 0)),
         verba_anuncio: Number(contrato?.verba_anuncio ?? 0),
         renovacao: Boolean(contrato?.renovacao ?? false),
-        regra_renovacao: contrato?.regra_renovacao ?? "",
+        regra_renovacao: contrato?.regra_renovacao ?? "mediante_novo_acordo",
         duracao_minima_meses: duracao,
         sla_aprovacao: contrato?.sla_aprovacao ?? "",
         link_pasta_cliente: contrato?.link_pasta_cliente ?? "",
         observacoes: contrato?.observacoes ?? "",
         contrato_texto_personalizado: contrato?.contrato_texto_personalizado ?? "",
         escopo_personalizado: contrato?.escopo_personalizado ?? "",
-        autorizacao_uso_portfolio: contrato?.autorizacao_uso_portfolio ?? "",
+        autorizacao_uso_portfolio: contrato?.autorizacao_uso_portfolio ?? "autorizado",
         texto_personalizado_uso_portfolio: contrato?.texto_personalizado_uso_portfolio ?? "",
-        regra_propriedade_intelectual: contrato?.regra_propriedade_intelectual ?? "",
+        regra_propriedade_intelectual: contrato?.regra_propriedade_intelectual ?? "cessao_apos_pagamento",
         texto_personalizado_propriedade_intelectual: contrato?.texto_personalizado_propriedade_intelectual ?? "",
     };
 }
