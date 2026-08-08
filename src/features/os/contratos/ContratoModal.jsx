@@ -3,7 +3,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, Lock } from "lucide-react";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
-import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
@@ -12,7 +11,7 @@ import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/con
 import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { CONTRACT_TITLE_SUGGESTIONS, suggestedContractTitle } from "@/features/os/contratos/contract-titles";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
-import { createFinancialScheduleForContract, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -41,7 +40,7 @@ function SectionHeading({ number, title, description }) {
 }
 
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
-    const { accessProfile, canPerform } = useAuth();
+    const { canPerform } = useAuth();
     const canSave = canPerform(contrato?.id ? "update" : "create", "Contrato");
     const canArchive = canPerform("archive", "Contrato");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -58,10 +57,9 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         const defaults = getContratoDefaultValues(contrato);
-        if (!defaults.responsavel_id && accessProfile?.id) defaults.responsavel_id = accessProfile.id;
         reset(defaults);
         setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
-    }, [contrato?.id, accessProfile?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
         async function loadCode() {
@@ -90,7 +88,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const isEditing = Boolean(contrato?.id);
     const selectedProductId = watch("produto_catalogo_id");
     const selectedClientId = watch("cliente_id");
-    const responsibleId = watch("responsavel_id");
     const portfolioChoice = watch("autorizacao_uso_portfolio");
     const intellectualPropertyChoice = watch("regra_propriedade_intelectual");
     const valueType = watch("tipo_valor");
