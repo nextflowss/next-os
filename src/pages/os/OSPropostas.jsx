@@ -60,14 +60,21 @@ function normalizeStr(str) {
 }
 
 function scoreCliente(c, queryWords) {
-  const haystack = [
+  const nome = normalizeStr(c.nome);
+  const nomeWords = nome.split(/\s+/).filter(Boolean);
+  const searchableFields = [
     c.nome, c.nome_fantasia, c.razao_social, c.email,
     c.telefone_whatsapp, c.instagram, c.site, c.cidade, c.responsavel_interno,
-  ].map(normalizeStr).join(" ");
+  ].map(normalizeStr).filter(Boolean);
+
   let score = 0;
   for (const w of queryWords) {
     if (w.length < 2) continue;
-    if (haystack.includes(w)) score += 2;
+    if (nome === w) score += 20;
+    if (nomeWords[0] === w) score += 14;
+    if (nomeWords.includes(w)) score += 10;
+    if (nome.startsWith(`${w} `)) score += 8;
+    if (searchableFields.some((field) => field.includes(w))) score += 2;
   }
   return score;
 }
@@ -79,9 +86,20 @@ function searchClientesFlexivel(query, clientes) {
   return clientes
     .map((c) => ({ c, s: scoreCliente(c, queryWords) }))
     .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .slice(0, 5)
+    .sort((a, b) => b.s - a.s || normalizeStr(a.c.nome).localeCompare(normalizeStr(b.c.nome), "pt-BR"))
+    .slice(0, 10)
     .map((x) => x.c);
+}
+
+async function searchClientesNaBase(query, fallbackClientes = []) {
+  let clientes = fallbackClientes;
+  try {
+    const atuais = await authorizedDataService.listResource("Cliente", "nome");
+    if (Array.isArray(atuais)) clientes = atuais;
+  } catch (error) {
+    console.warn("Busca atualizada de clientes indisponível; usando cache local.", safeErrorLog(error, "Busca de clientes indisponivel."));
+  }
+  return searchClientesFlexivel(query, clientes || []);
 }
 
 function formatClienteBlock(c) {
