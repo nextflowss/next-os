@@ -395,12 +395,18 @@ export default function OSCiclos() {
                       </>
                     ) : (
                       <>
-                        <button
-                          onClick={() => setTarefasDialog({ ciclo, produto })}
-                          className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-xs font-semibold text-next-purple hover:bg-next-purple/20"
-                        >
-                          <CheckSquare className="h-3.5 w-3.5" /> Gerar tarefas
-                        </button>
+                        {semTarefas ? (
+                          <button
+                            onClick={() => setTarefasDialog({ ciclo, produto })}
+                            className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-xs font-semibold text-next-purple hover:bg-next-purple/20"
+                          >
+                            <CheckSquare className="h-3.5 w-3.5" /> Gerar tarefas
+                          </button>
+                        ) : (
+                          <Link to="/os/tarefas" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
+                            <CheckSquare className="h-3.5 w-3.5" /> Ver tarefas
+                          </Link>
+                        )}
                         <button
                           onClick={() => setModal({ ...ciclo, mode: "edit" })}
                           className="text-xs text-foreground/50 transition-colors hover:text-foreground"
