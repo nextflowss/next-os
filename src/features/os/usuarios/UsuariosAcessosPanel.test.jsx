@@ -112,7 +112,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     fireEvent.change(screen.getByPlaceholderText("Nome"), { target: { value: "Nova Pessoa" } });
     fireEvent.change(screen.getByPlaceholderText("E-mail"), { target: { value: "nova@next.test" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "comercial" } });
-    fireEvent.click(screen.getByText("Propostas IA"));
+    fireEvent.click(screen.getByText("Propostas"));
     fireEvent.click(screen.getByText("Gravação"));
     fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
 
@@ -161,7 +161,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     await renderLoaded();
     fireEvent.click(screen.getByTitle("Editar"));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "comercial" } });
-    fireEvent.click(screen.getByText("Propostas IA"));
+    fireEvent.click(screen.getByText("Propostas"));
     fireEvent.click(screen.getByText("Edição"));
     fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
 
