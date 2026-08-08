@@ -1,0 +1,188 @@
+import { useMemo, useState } from "react";
+import {
+  addMonths,
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
+  format,
+  isSameDay,
+  isSameMonth,
+  startOfMonth,
+  startOfWeek,
+  subMonths,
+} from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
+import { PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
+import { responsibleIdentity } from "@/lib/responsible-users";
+
+const STATUS_LABELS = Object.fromEntries(PECA_STATUS_OPTIONS.map((item) => [item.value, item.label]));
+const WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+
+function dateKey(date) {
+  return format(date, "yyyy-MM-dd");
+}
+
+function monthKey(date) {
+  return format(date, "yyyy-MM");
+}
+
+function publicationDate(piece) {
+  return String(piece?.data_publicacao_prevista || "").slice(0, 10);
+}
+
+function byPublicationDate(left, right) {
+  return publicationDate(left).localeCompare(publicationDate(right))
+    || Number(left.ordem_da_peca || 0) - Number(right.ordem_da_peca || 0)
+    || String(left.nome_peca || "").localeCompare(String(right.nome_peca || ""), "pt-BR");
+}
+
+function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory, onEdit, compact = false }) {
+  const ciclo = getCicloById(piece.ciclo_mensal_id);
+  const cliente = getClienteById(piece.cliente_id || ciclo?.cliente_id);
+  const responsible = responsibleIdentity(piece, responsibleDirectory);
+  const published = piece.status_da_peca === "publicado";
+  const actualDifferent = published && piece.data_publicacao_real && piece.data_publicacao_real !== piece.data_publicacao_prevista;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onEdit(piece)}
+      className={`w-full rounded-lg border text-left transition-colors hover:border-next-pink/40 hover:bg-next-pink/5 ${published ? "border-green-500/20 bg-green-500/5" : "border-border bg-secondary/70"} ${compact ? "px-2 py-1.5" : "p-3"}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className={`${compact ? "text-[11px]" : "text-sm"} min-w-0 truncate font-semibold text-foreground`}>{piece.nome_peca}</p>
+        {published ? <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-green-400">Publicado</span> : null}
+      </div>
+      {!compact ? (
+        <>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+            <span>{STATUS_LABELS[piece.status_da_peca] || piece.status_da_peca || "Briefing"}</span>
+            {piece.canal ? <span>· {piece.canal}</span> : null}
+            <span>· {responsible.name}</span>
+          </div>
+          {actualDifferent ? <p className="mt-2 text-[10px] text-green-400">Publicado em {piece.data_publicacao_real}</p> : null}
+        </>
+      ) : (
+        <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
+      )}
+    </button>
+  );
+}
+
+export function EditorialCalendar({
+  pecas = [],
+  getClienteById,
+  getCicloById,
+  responsibleDirectory = [],
+  onEdit,
+  onCreateAtDate,
+  canCreate = false,
+  initialMonth,
+}) {
+  const [month, setMonth] = useState(() => initialMonth || new Date());
+  const today = new Date();
+  const currentMonthKey = monthKey(month);
+
+  const scheduled = useMemo(() => pecas
+    .filter((piece) => publicationDate(piece) && piece.status_da_peca !== "cancelado")
+    .sort(byPublicationDate), [pecas]);
+  const unscheduled = useMemo(() => pecas
+    .filter((piece) => !publicationDate(piece) && piece.status_da_peca !== "cancelado")
+    .sort((a, b) => Number(a.ordem_da_peca || 0) - Number(b.ordem_da_peca || 0)), [pecas]);
+  const monthPieces = useMemo(() => scheduled.filter((piece) => publicationDate(piece).startsWith(currentMonthKey)), [scheduled, currentMonthKey]);
+  const piecesByDate = useMemo(() => {
+    const map = new Map();
+    for (const piece of monthPieces) {
+      const key = publicationDate(piece);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(piece);
+    }
+    return map;
+  }, [monthPieces]);
+  const calendarDays = useMemo(() => eachDayOfInterval({
+    start: startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
+    end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }),
+  }), [month]);
+  const agendaDays = useMemo(() => [...piecesByDate.entries()].sort(([left], [right]) => left.localeCompare(right)), [piecesByDate]);
+
+  const createAt = (date) => {
+    if (!canCreate || !onCreateAtDate) return;
+    onCreateAtDate(typeof date === "string" ? date : dateKey(date));
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-next-pink" /><h2 className="font-bold text-foreground">Calendário editorial</h2></div>
+            <p className="mt-1 text-xs text-muted-foreground">Publicação prevista é independente do prazo operacional da peça.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setMonth((current) => subMonths(current, 1))} aria-label="Mês anterior" className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setMonth(new Date())} className="min-w-36 rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize text-foreground">{format(month, "MMMM 'de' yyyy", { locale: ptBR })}</button>
+            <button type="button" onClick={() => setMonth((current) => addMonths(current, 1))} aria-label="Próximo mês" className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronRight className="h-4 w-4" /></button>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:max-w-md">
+          <div className="rounded-xl bg-secondary px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Planejadas no mês</p><p className="mt-1 text-lg font-black text-foreground">{monthPieces.length}</p></div>
+          <div className="rounded-xl bg-secondary px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Sem data</p><p className="mt-1 text-lg font-black text-foreground">{unscheduled.length}</p></div>
+        </div>
+      </div>
+
+      <div className="hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+        <div className="grid grid-cols-7 border-b border-border bg-secondary/50">
+          {WEEKDAYS.map((day) => <div key={day} className="px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{day}</div>)}
+        </div>
+        <div className="grid grid-cols-7">
+          {calendarDays.map((day) => {
+            const key = dateKey(day);
+            const events = piecesByDate.get(key) || [];
+            const outside = !isSameMonth(day, month);
+            const todayCell = isSameDay(day, today);
+            return (
+              <div key={key} className={`min-h-36 border-b border-r border-border p-2 ${outside ? "bg-secondary/20" : "bg-card"}`}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${todayCell ? "bg-next-pink text-white" : outside ? "text-muted-foreground/40" : "text-muted-foreground"}`}>{format(day, "d")}</span>
+                  {canCreate && !outside ? <button type="button" onClick={() => createAt(day)} aria-label={`Criar peça em ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-pink/10 hover:text-next-pink"><Plus className="h-3.5 w-3.5" /></button> : null}
+                </div>
+                <div className="space-y-1.5">
+                  {events.slice(0, 4).map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} compact />)}
+                  {events.length > 4 ? <p className="px-1 text-[9px] font-semibold text-next-pink">+{events.length - 4} outras</p> : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-3 md:hidden">
+        {agendaDays.length === 0 ? <div className="rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">Nenhuma publicação planejada neste mês.</div> : agendaDays.map(([key, pieces]) => {
+          const date = new Date(`${key}T12:00:00`);
+          return (
+            <section key={key} className="rounded-2xl border border-border bg-card p-3">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div><p className="text-sm font-bold capitalize text-foreground">{format(date, "EEEE, d", { locale: ptBR })}</p><p className="text-[10px] text-muted-foreground">{pieces.length} {pieces.length === 1 ? "publicação" : "publicações"}</p></div>
+                {canCreate ? <button type="button" onClick={() => createAt(key)} className="flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground"><Plus className="h-3.5 w-3.5" /> Adicionar</button> : null}
+              </div>
+              <div className="space-y-2">{pieces.map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} />)}</div>
+            </section>
+          );
+        })}
+        {agendaDays.length === 0 && canCreate ? <button type="button" onClick={() => createAt(`${currentMonthKey}-01`)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-4 py-3 text-sm font-semibold text-next-pink"><Plus className="h-4 w-4" /> Planejar primeira publicação</button> : null}
+      </div>
+
+      {unscheduled.length > 0 ? (
+        <section className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <div className="mb-3 flex items-center gap-2"><Clock3 className="h-4 w-4 text-amber-400" /><h3 className="text-sm font-bold text-foreground">Sem data de publicação</h3><span className="text-xs text-muted-foreground">{unscheduled.length}</span></div>
+          <p className="mb-3 text-xs text-muted-foreground">Estas peças existem na produção, mas ainda não entram no calendário editorial.</p>
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {unscheduled.map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} />)}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
