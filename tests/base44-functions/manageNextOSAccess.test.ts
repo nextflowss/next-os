@@ -8,7 +8,7 @@ function profile(id: string, email: string, overrides: Record<string, unknown> =
   return { id, user_id: id.replace("access", "user"), email_normalizado: email, nome: email, status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], categorias_responsabilidade: [], arquivado: false, ...overrides };
 }
 
-function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; listError?: boolean } = {}) {
+function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; listError?: boolean; inviteErrorStatus?: number } = {}) {
   const currentUser = { id: "user-1", email: "admin@next.test", role: options.nativeRole || "admin", full_name: "Admin" };
   const profiles = (options.profiles || [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] })]).map((item) => ({ ...item }));
   const users = (options.users || [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "user-2", email: "target@next.test", role: "user" }]).map((item) => ({ ...item }));
@@ -37,7 +37,14 @@ function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; 
   };
   return {
     profiles, users, events, invitations, deletedUsers,
-    deps: { createClient: () => ({ auth: { me: async () => currentUser, inviteUser: async (email: string, role: string) => { invitations.push({ email, role }); } }, asServiceRole: { entities }, cleanup: () => undefined }), now: () => new Date("2027-01-01T00:00:00Z") },
+    deps: { createClient: () => ({
+      auth: { me: async () => currentUser },
+      users: { inviteUser: async (email: string, role: string) => {
+        if (options.inviteErrorStatus) throw { response: { status: options.inviteErrorStatus } };
+        invitations.push({ email, role });
+      } },
+      asServiceRole: { entities }, cleanup: () => undefined,
+    }), now: () => new Date("2027-01-01T00:00:00Z") },
   };
 }
 
@@ -58,6 +65,32 @@ Deno.test("convite nativo exige admin Base44 e e idempotente", async () => {
   assertEquals(second.body.alreadyCompleted, true);
   assertEquals(state.invitations.length, 1);
   assertEquals(state.events.filter((event) => event.acao === "user_invited").length, 1);
+});
+
+Deno.test("conta nativa existente e vinculada sem falso positivo de convite", async () => {
+  const state = setup({
+    profiles: [
+      profile("access-1", "admin@next.test", { user_id: "user-1" }),
+      profile("access-2", "target@next.test", { user_id: "", status: "convidado", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    ],
+    users: [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "user-existing", email: "target@next.test", role: "user" }],
+  });
+  const response = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.invited, false);
+  assertEquals(response.body.nativeAccountExists, true);
+  assertEquals(state.invitations.length, 0);
+  assertEquals(state.profiles.find((item) => item.id === "access-2").user_id, "user-existing");
+  assertEquals(state.profiles.find((item) => item.id === "access-2").convite_nativo_enviado_em, undefined);
+});
+
+Deno.test("falha do provedor de convite nao grava timestamp nem evento de sucesso", async () => {
+  const state = setup({ users: [{ id: "user-1", email: "admin@next.test", role: "admin" }], inviteErrorStatus: 500 });
+  const response = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), state.deps));
+  assertEquals(response.status, 502);
+  assertEquals(response.body.code, "NATIVE_INVITE_FAILED");
+  assertEquals(state.profiles.find((item) => item.id === "access-2").convite_nativo_enviado_em, undefined);
+  assertEquals(state.events.filter((event) => event.acao === "user_invited").length, 0);
 });
 
 Deno.test("auto suspensao, auto revogacao e rebaixamento proprio sao bloqueados", async () => {
