@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), compatInvoke: vi.fn() }));
 
 vi.mock("@/api/base44Client", () => ({
   base44: { functions: { invoke: mocks.invoke } },
+}));
+vi.mock("@/services/base44/function-gateway", () => ({
+  invokeNextOSCompatibilityFunction: mocks.compatInvoke,
 }));
 
 import {
@@ -64,28 +67,29 @@ describe("normalizeAIContent", () => {
 describe("nextosAIClient", () => {
   beforeEach(() => {
     mocks.invoke.mockReset();
+    mocks.compatInvoke.mockReset();
   });
 
   it("retorna string para operação textual", async () => {
-    mocks.invoke.mockResolvedValue({ data: { content: "resposta" } });
+    mocks.compatInvoke.mockResolvedValue({ content: "resposta" });
     await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toBe("resposta");
-    expect(mocks.invoke).toHaveBeenCalledWith("nextosAI", {
+    expect(mocks.compatInvoke).toHaveBeenCalledWith("nextosAI", {
       operation: "central_operacional",
       prompt: "teste",
     });
   });
 
   it("mantém Propostas e Roteiros na Function autorizada", async () => {
-    mocks.invoke.mockResolvedValue({ data: { content: "resposta" } });
+    mocks.compatInvoke.mockResolvedValue({ content: "resposta" });
 
     await invokeNextosAI("propostas-ia", { prompt: "proposta" });
     await invokeNextosAI("roteiros", { messages: [{ role: "user", content: "roteiro" }] });
 
-    expect(mocks.invoke).toHaveBeenNthCalledWith(1, "nextosAI", {
+    expect(mocks.compatInvoke).toHaveBeenNthCalledWith(1, "nextosAI", {
       operation: "gerar_proposta",
       prompt: "proposta",
     });
-    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "nextosAI", {
+    expect(mocks.compatInvoke).toHaveBeenNthCalledWith(2, "nextosAI", {
       operation: "gerar_roteiro",
       messages: [{ role: "user", content: "roteiro" }],
     });
@@ -93,14 +97,14 @@ describe("nextosAIClient", () => {
 
   it("retorna objeto para operação estruturada", async () => {
     const object = { resumo: "ok" };
-    mocks.invoke.mockResolvedValue({ data: { data: object } });
+    mocks.compatInvoke.mockResolvedValue({ data: object });
     await expect(invokeNextosAI("revisar-tarefa", { prompt: "teste" })).resolves.toEqual(object);
   });
 
   it("retorna health direto e com contrato explícito", async () => {
-    mocks.invoke.mockResolvedValue({ data: {
+    mocks.compatInvoke.mockResolvedValue({
       openai_configured: true,
-    } });
+    });
 
     await expect(getNextosAIHealth()).resolves.toEqual({
       openai_configured: true,
@@ -126,7 +130,7 @@ describe("nextosAIClient", () => {
         },
       },
     });
-    mocks.invoke.mockRejectedValue(base44Error);
+    mocks.compatInvoke.mockRejectedValue(base44Error);
 
     await expect(invokeNextosAI("roteiros", { messages: [] })).rejects.toEqual(expect.objectContaining({
       name: "Base44FunctionError",
@@ -138,7 +142,7 @@ describe("nextosAIClient", () => {
   });
 
   it("usa a classe nominal para respostas textuais inválidas", async () => {
-    mocks.invoke.mockResolvedValue({ data: { inesperado: true } });
+    mocks.compatInvoke.mockResolvedValue({ inesperado: true });
     await expect(invokeNextosAI("central-ia", { prompt: "teste" })).rejects.toBeInstanceOf(Base44FunctionError);
   });
 });
