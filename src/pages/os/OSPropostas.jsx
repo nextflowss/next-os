@@ -357,16 +357,18 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     }
 
     try {
-      // On the very first user message: run flexible search and store result for the whole session
-      const userMsgs = newMessages.filter((m) => m.role === "user");
-      if (userMsgs.length === 1 && !searchCtxRef.current.done) {
-        searchCtxRef.current.done = true;
+      // Enquanto nenhum cliente for localizado, cada nova mensagem pode ser uma nova tentativa de busca.
+      // Isso é importante porque os atalhos de proposta (ex.: "Criar proposta de agente de IA...")
+      // vêm antes do nome do cliente e não devem encerrar a busca da conversa.
+      if (!searchCtxRef.current.done) {
         const resultados = await searchClientesNaBase(userText, ctx?.clientes || []);
 
         if (resultados.length === 1) {
+          searchCtxRef.current.done = true;
           searchCtxRef.current.text =
             `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nENCONTRADO — 1 cadastro compatível:\n  ${formatClienteBlock(resultados[0])}\n\nINSTRUÇÃO: Apresente este cadastro como a opção 1 e pergunte "É este cliente?". Não avance para o briefing até o usuário confirmar.`;
         } else if (resultados.length > 1) {
+          searchCtxRef.current.done = true;
           const lista = resultados
             .map((c, i) => `  ${i + 1}. ${c.nome}${c.nome_fantasia ? " / " + c.nome_fantasia : ""} — ${c.segmento || c.nicho || "sem segmento"} — ${c.status || "?"}`)
             .join("\n");
@@ -375,7 +377,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nENCONTRADOS — ${resultados.length} cadastros compatíveis:\n${lista}\n\nDados completos:\n  ${detalhes}\n\nINSTRUÇÃO: Liste as opções numeradas e peça ao usuário escolher qual deseja usar.`;
         } else {
           searchCtxRef.current.text =
-            `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nNENHUM cadastro encontrado.\n\nINSTRUÇÃO: Ofereça as opções: (1) Cadastrar esse lead agora com dados básicos; (2) Criar uma proposta avulsa sem vínculo; (3) Buscar por outro nome, telefone, empresa ou Instagram.`;
+            `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nNENHUM cadastro encontrado nesta tentativa.\n\nINSTRUÇÃO: Se a mensagem parecer apenas um tipo de serviço/atalho de proposta, peça o nome do cliente sem afirmar que ele não existe. Se a mensagem parecer um nome, telefone, empresa ou Instagram, informe que não houve correspondência e ofereça: (1) Cadastrar agora; (2) Criar proposta avulsa; (3) Buscar por outro termo. A próxima mensagem do usuário deverá ser pesquisada novamente na base.`;
         }
       }
 
