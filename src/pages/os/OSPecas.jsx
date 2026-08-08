@@ -5,7 +5,7 @@ import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
-import { usePecasPageData, useRecalculatePieceStatusMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation, useTarefas } from "@/hooks/next-os/useNextOS";
+import { usePecasPageData, useRecalculatePieceStatusMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
@@ -39,9 +39,6 @@ export default function OSPecas() {
   const togglePublishedMutation = useTogglePublishedPecaMutation();
   const recalculateStatus = useRecalculatePieceStatusMutation();
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
-
-  // Tarefas continuam disponíveis para contexto operacional, mas Entregáveis não geram tarefas.
-  useTarefas();
 
   const today = new Date().toISOString().slice(0, 10);
 
