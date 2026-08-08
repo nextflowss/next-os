@@ -235,6 +235,24 @@ describe("paginação PDF", () => {
     expect(pages.map((page) => page.end)).toEqual([550, 900, 1_250, 1_600]);
   });
 
+  it("prefere cortes reais entre linhas de texto quando o bloco precisa ser dividido", async () => {
+    const { calculatePdfPageSlices } = await import("./pdfDownload");
+    const pages = calculatePdfPageSlices({
+      contentHeight: 1_500,
+      pageHeight: 1_000,
+      blocks: [{
+        top: 200,
+        height: 1_200,
+        kind: "divisible-text",
+        lineHeight: 24,
+        safeBreaks: [320, 440, 560, 680, 800, 920, 1_040],
+      }],
+    });
+
+    expect(pages[0].end).toBe(920);
+    expect(pages[1]).toMatchObject({ start: 920, end: 1_500 });
+  });
+
   it("absorve tolerância final sem criar página vazia e reserva distância do rodapé", async () => {
     const root = renderRoot({ blocks: [{ top: 0, height: 1_001 }] });
     const { buildPdfBlobFromHtml, calculatePdfPageSlices } = await import("./pdfDownload");
@@ -319,8 +337,8 @@ describe("prévia PDF", () => {
     });
 
     expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar.");
-    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
-    expect(document.body.textContent).toContain("Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.");
+    expect(document.querySelector("[data-pdf-preview-frame]")?.getAttribute("src")).toBe("blob:nextos-pdf");
+    expect(document.querySelector("[data-pdf-preview-host]")?.style.pointerEvents).toBe("auto");
     expect(document.body.textContent).toContain("Imprimir PDF");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
@@ -347,7 +365,7 @@ describe("prévia PDF", () => {
     });
 
     expect(URL.createObjectURL).toHaveBeenCalledWith(pdfBlob);
-    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
+    expect(document.querySelector("[data-pdf-preview-frame]")?.getAttribute("src")).toBe("blob:nextos-pdf");
     button("Baixar PDF").click();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     expect(HTMLAnchorElement.prototype.click.mock.contexts[0].href).toBe("blob:nextos-pdf");
