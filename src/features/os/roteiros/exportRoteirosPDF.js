@@ -170,35 +170,37 @@ const BASE_CSS = `
   /* ── Título da versão ── */
   .doc-title-section { padding: 20px 48px 0; }
   .doc-version-label {
-    display: inline-block;
+    display: inline-flex; align-items: center;
     background: #111111; color: #FFFFFF;
-    font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
-    padding: 3px 10px; border-radius: 2px; margin-bottom: 8px;
+    font-size: 10px; font-weight: 700; line-height: 1.25;
+    letter-spacing: 1.8px; text-transform: uppercase; white-space: nowrap;
+    padding: 5px 10px 4px; border-radius: 3px; margin-bottom: 8px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .doc-main-title { font-size: 20px; font-weight: 900; color: #111111; margin-bottom: 4px; }
   .doc-sub-info { font-size: 12px; color: #555555; }
 
   /* ── Seção de vídeo ── */
   .video-section {
-    margin: 20px 40px 0;
+    margin: 16px 40px 0;
     border: 1px solid #E5E5E5;
     border-radius: 6px;
     overflow: hidden;
   }
-  .video-section + .video-section { margin-top: 24px; }
+  .video-section + .video-section { margin-top: 20px; }
   .video-header { page-break-after: avoid; }
   .video-header {
     background: #111111; color: #FFFFFF;
-    padding: 14px 20px;
+    padding: 12px 18px;
     display: flex; justify-content: space-between; align-items: center;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .video-num { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #FF00C8; }
   .video-title { font-size: 16px; font-weight: 800; color: #FFFFFF; margin-top: 2px; }
-  .video-body { padding: 18px 20px; }
+  .video-body { padding: 15px 18px 16px; }
 
   /* ── Campos ── */
-  .field-row { display: flex; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+  .field-row { display: flex; gap: 8px; margin-bottom: 6px; font-size: 12px; }
   .field-label { font-weight: 700; color: #555555; min-width: 110px; flex-shrink: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
   .field-value { color: #111111; line-height: 1.5; }
 
@@ -206,27 +208,26 @@ const BASE_CSS = `
   .gancho-box {
     border-left: 3px solid #FF00C8;
     background: #FFF5FD;
-    padding: 10px 14px; margin: 12px 0;
-    font-size: 14px; font-weight: 600; color: #111111; font-style: italic;
+    padding: 9px 13px; margin: 10px 0;
+    font-size: 13px; font-weight: 600; line-height: 1.45; color: #111111; font-style: italic;
   }
 
   /* ── Blocos de take ── */
-  .take-block { background: #F5F5F7; border-radius: 4px; padding: 12px 16px; margin: 10px 0; break-inside: auto; }
-  .take-title { font-size: 11px; font-weight: 800; color: #FF00C8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; }
-  .take-na { font-size: 11px; color: #999999; font-style: italic; }
-  .bullet-list { font-size: 12px; line-height: 1.8; }
+  .take-block { background: #F5F5F7; border-radius: 4px; padding: 10px 14px; margin: 8px 0; break-inside: avoid; }
+  .take-title { font-size: 11px; font-weight: 800; color: #FF00C8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px; }
+  .bullet-list { font-size: 12px; line-height: 1.6; }
   .bullet-list .lbl { font-weight: 700; color: #555555; }
 
   /* ── CTA ── */
   .cta-block {
     border: 1px solid #FF00C8; border-radius: 4px;
-    padding: 12px 16px; margin: 10px 0;
+    padding: 10px 14px; margin: 8px 0;
     background: #FFF5FD; page-break-inside: avoid;
   }
-  .cta-title { font-size: 11px; font-weight: 800; color: #FF00C8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; }
+  .cta-title { font-size: 11px; font-weight: 800; color: #FF00C8; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px; }
 
   /* ── Extras ── */
-  .extras-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .extras-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .extra-card { background: #F5F5F7; border-radius: 4px; padding: 10px 14px; font-size: 12px; }
   .extra-card .extra-label { font-size: 10px; font-weight: 700; color: #00C5C5; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
   .legenda-box { background: #F0FFF4; border: 1px solid #00E5E5; border-radius: 4px; padding: 10px 14px; margin: 10px 0; font-size: 12px; color: #111111; line-height: 1.6; }
@@ -236,11 +237,26 @@ const BASE_CSS = `
   .checklist-ul li { font-size: 12px; line-height: 1.9; color: #333333; }
 
   /* ── Versão cliente card ── */
-  .approve-box { background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 4px; padding: 10px 14px; margin-top: 12px; }
+  .approve-box { background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 4px; padding: 10px 14px; margin-top: 10px; }
   .approve-label { font-size: 10px; font-weight: 700; color: #92400E; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
 
+  /* ── Cronograma ── */
+  .schedule-box {
+    margin: 10px 0 0; padding: 10px 14px;
+    border: 1px solid #B8EEEE; border-radius: 4px; background: #F4FFFF;
+    font-size: 12px; line-height: 1.55;
+    page-break-inside: avoid;
+  }
+  .schedule-title {
+    color: #008E8E; font-size: 10px; font-weight: 800;
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px;
+  }
+  .schedule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; }
+  .schedule-grid .full { grid-column: 1 / -1; }
+  .schedule-box .lbl { font-weight: 700; color: #555555; }
+
   /* ── Divisor ── */
-  .hr { border: none; border-top: 1px solid #E5E5E5; margin: 14px 0; }
+  .hr { border: none; border-top: 1px solid #E5E5E5; margin: 11px 0; }
 
   /* ── Rodapé ── */
   .doc-footer {
