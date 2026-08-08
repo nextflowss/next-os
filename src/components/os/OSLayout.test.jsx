@@ -11,10 +11,12 @@ vi.mock("@/api/base44Client", () => ({
 vi.mock("../NextLogo", () => ({ default: () => <span>Next OS</span> }));
 vi.mock("../ThemeToggle", () => ({ default: () => <button type="button">Tema</button> }));
 
-import OSLayout, { PRODUCTION_NAV_ITEMS } from "./OSLayout";
+import OSLayout, { PRIMARY_FLOW_NAV_ITEMS, PRODUCTION_NAV_ITEMS } from "./OSLayout";
 
-const productionRoutes = ["/os/hoje", "/os", "/os/ciclos", "/os/tarefas", "/os/pecas", "/os/roteiros"];
-const productionLabels = ["Hoje", "Visão Geral", "Ciclos Mensais", "Tarefas", "Peças de Conteúdo", "Roteiros IA"];
+const productionRoutes = ["/os/ciclos", "/os/tarefas", "/os/pecas"];
+const productionLabels = ["Ciclos", "Tarefas", "Entregáveis"];
+const primaryFlowRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/financeiro", "/os/ciclos", "/os/tarefas", "/os/pecas"];
+const primaryFlowLabels = ["CRM", "Propostas", "Contratos", "Cobranças", "Ciclos", "Tarefas", "Entregáveis"];
 
 function LocationProbe() {
   const { pathname } = useLocation();
