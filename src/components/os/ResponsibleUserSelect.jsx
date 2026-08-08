@@ -11,7 +11,7 @@ const ROLE_LABELS = {
   admin: "Admin",
   producao: "Produção",
   comercial: "Comercial",
-  leitura: "Leitura",
+  financeiro: "Financeiro",
 };
 
 export function ResponsibleUserSelect({
