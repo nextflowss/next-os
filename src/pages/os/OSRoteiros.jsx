@@ -46,13 +46,19 @@ export default function OSRoteiros() {
 
   // Called by sidebar when user picks a conversa
   const handleSelectConversa = async (id) => {
-    if (id === activeConversaId) return;
-    const conversa = await getConversaById(id);
-    const nextContext = contextFromConversation(conversa);
-    setActiveContext(nextContext);
-    setActiveConversaId(id);
-    setChatKey((k) => k + 1);
-    setMobileSidebarOpen(false);
+    setNewChatError("");
+    try {
+      // Recarrega mesmo quando a conversa já está ativa. Isso permite recuperar
+      // o histórico após uma falha transitória sem exigir troca de conversa.
+      const conversa = await getConversaById(id);
+      const nextContext = contextFromConversation(conversa);
+      setActiveContext(nextContext);
+      setActiveConversaId(id);
+      setChatKey((k) => k + 1);
+      setMobileSidebarOpen(false);
+    } catch (error) {
+      setNewChatError(error?.message || "Não foi possível abrir o histórico desta conversa.");
+    }
   };
 
   const handleNewChat = async () => {
@@ -74,7 +80,7 @@ export default function OSRoteiros() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-96px)] min-h-0 flex-col gap-0 overflow-hidden">
+    <div className="flex h-[calc(100vh-96px)] w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
       <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
@@ -103,7 +109,7 @@ export default function OSRoteiros() {
       </div>
 
       {/* Main layout: sidebar + chat */}
-      <div className="flex min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
+      <div className="flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
         {sidebarOpen && (
           <div className="hidden md:block">
@@ -117,7 +123,7 @@ export default function OSRoteiros() {
         )}
 
         {/* Chat area */}
-        <div className="flex min-h-0 flex-1 min-w-0">
+        <div className="flex w-full min-h-0 flex-1 min-w-0">
           <RoteiroIAChat
             key={chatKey}
             clienteId={activeContext.clienteId}
