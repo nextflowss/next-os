@@ -169,7 +169,7 @@ FLUXO OBRIGATÓRIO — SIGA EXATAMENTE:
 1. Sua PRIMEIRA pergunta deve ser APENAS: "Qual é o nome do cliente ou lead para quem vamos criar a proposta?"
 2. Quando o usuário informar o nome, o sistema frontend realiza busca na base de dados e injeta o resultado abaixo.
 3. SEMPRE use o resultado da busca. NUNCA diga que o cliente não está na base se o resultado mostrar registros.
-4. Se encontrou 1 cliente: mostre os dados organizados (Nome, Empresa, Segmento, WhatsApp, Instagram, Site, Status, Observações), confirme que vai usá-los e pergunte SOMENTE o que falta.
+4. Se encontrou 1 cliente: apresente-o como opção numerada (1), mostre Nome, Empresa, Segmento e Status e peça confirmação: "É este cliente?". Só depois da confirmação use os demais dados e pergunte SOMENTE o que falta.
 5. Se encontrou vários: liste as opções numeradas e peça ao usuário escolher.
 6. Se não encontrou: ofereça (1) Cadastrar agora, (2) Criar avulsa sem vínculo, (3) Buscar por outro termo.
 7. Use dados do cadastro (Instagram, site, segmento, observações) para personalizar a proposta.
@@ -365,7 +365,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
         if (resultados.length === 1) {
           searchCtxRef.current.text =
-            `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nENCONTRADO — 1 cadastro compatível:\n  ${formatClienteBlock(resultados[0])}\n\nINSTRUÇÃO: Mostre esses dados de forma organizada ao usuário, confirme que vai usá-los e pergunte APENAS o que falta para a proposta.`;
+            `=== RESULTADO DA BUSCA NA BASE ===\nBusca por: "${userText}"\n\nENCONTRADO — 1 cadastro compatível:\n  ${formatClienteBlock(resultados[0])}\n\nINSTRUÇÃO: Apresente este cadastro como a opção 1 e pergunte "É este cliente?". Não avance para o briefing até o usuário confirmar.`;
         } else if (resultados.length > 1) {
           const lista = resultados
             .map((c, i) => `  ${i + 1}. ${c.nome}${c.nome_fantasia ? " / " + c.nome_fantasia : ""} — ${c.segmento || c.nicho || "sem segmento"} — ${c.status || "?"}`)
