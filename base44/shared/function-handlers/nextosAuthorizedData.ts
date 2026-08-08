@@ -187,7 +187,7 @@ async function requireContractClientUnchanged(
 function responsibilityRequired(resource: ResourceName, _action: string, _merged: Record<string, any>) {
   // A responsabilidade individual começa no handoff operacional do Ciclo.
   // Cliente e Contrato pertencem ao fluxo Comercial e não exigem owner individual.
-  return ["Tarefa", "PecaConteudo", "CicloMensal"].includes(resource);
+  return ["Tarefa", "PecaConteudo", "Projeto", "CicloMensal"].includes(resource);
 }
 
 async function normalizeResponsible(
@@ -503,6 +503,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       data = await normalizeResponsible(entities, resource, action, data, null);
+      await requireProductionManageScope(entities, profile, resource, data);
       if (["ConversaIA", "MensagemIA"].includes(resource)) {
         data = {
           ...data,
