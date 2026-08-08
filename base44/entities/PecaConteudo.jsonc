@@ -4,7 +4,7 @@
   "properties": {
     "nome_peca": {
       "type": "string",
-      "title": "Nome da Pe\u00e7a"
+      "title": "Nome da Peça"
     },
     "canal": {
       "type": "string",
@@ -24,6 +24,10 @@
     "ciclo_mensal_id": {
       "type": "string",
       "title": "Ciclo Mensal ID"
+    },
+    "projeto_id": {
+      "type": "string",
+      "title": "Projeto ID"
     },
     "cliente_id": {
       "type": "string",
@@ -49,7 +53,7 @@
     "data_publicacao_prevista": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publica\u00e7\u00e3o Prevista"
+      "title": "Data de Publicação Prevista"
     },
     "produto": {
       "type": "string",
@@ -62,7 +66,7 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Respons\u00e1vel"
+      "title": "Responsável"
     },
     "status_da_peca": {
       "type": "string",
@@ -81,7 +85,7 @@
     },
     "tema_titulo": {
       "type": "string",
-      "title": "Tema / T\u00edtulo"
+      "title": "Tema / Título"
     },
     "tipo_de_peca": {
       "type": "string",
@@ -100,7 +104,7 @@
     "data_publicacao_real": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publica\u00e7\u00e3o Real"
+      "title": "Data de Publicação Real"
     },
     "roteiro_id": {
       "type": "string",
@@ -108,7 +112,7 @@
     },
     "comentario_cliente": {
       "type": "string",
-      "title": "Coment\u00e1rio do Cliente"
+      "title": "Comentário do Cliente"
     },
     "prompt_ia": {
       "type": "string",
