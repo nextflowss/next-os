@@ -112,8 +112,8 @@ function transitionCommand(before, patch, fallback) {
 }
 
 async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {}) {
-  let before;
-  let normalizedPatch;
+  /** @type {any} */ let before = null;
+  /** @type {any} */ let normalizedPatch = null;
   let effectiveCommand = command;
   const result = await executeTarefaCommand(command, "update", id, auditOptions, async () => {
     before = await tarefaService.getById(id);
@@ -121,7 +121,8 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     effectiveCommand = transitionCommand(before, normalizedPatch, command);
     return tarefaService.update(id, normalizedPatch);
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: effectiveCommand, context: context.auditContext }));
-  if ("meta" in result && result.meta) result.meta.command = effectiveCommand;
+  const mutableResult = /** @type {any} */ (result);
+  if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
 
   const startedEditing = before?.tipo === "edicao"
     && before?.status !== "em_andamento"
@@ -130,14 +131,15 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   if (startedEditing) {
     try {
       const generation = await ensureEditingPiecesForTask({ ...before, ...normalizedPatch });
-      if (result.meta) {
-        result.meta.pieces_created = generation.created.length;
-        result.meta.pieces_skipped = generation.skipped;
-        if (generation.warning) result.meta.warnings = [...(result.meta.warnings || []), generation.warning];
+      if (mutableResult.meta) {
+        mutableResult.meta.pieces_created = generation.created.length;
+        mutableResult.meta.pieces_skipped = generation.skipped;
+        if (generation.warning) mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), generation.warning];
       }
     } catch (error) {
-      if (result.meta) {
-        result.meta.warnings = [...(result.meta.warnings || []), `A edição foi iniciada, mas as peças não puderam ser geradas automaticamente: ${error?.message || "erro inesperado"}`];
+      const caught = /** @type {any} */ (error);
+      if (mutableResult.meta) {
+        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A edição foi iniciada, mas as peças não puderam ser geradas automaticamente: ${caught?.message || "erro inesperado"}`];
       }
     }
   }
