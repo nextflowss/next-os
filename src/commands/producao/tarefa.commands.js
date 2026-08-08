@@ -168,7 +168,7 @@ export function atualizarTarefa(id, payload, auditOptions = {}) {
 }
 
 export async function arquivarTarefa(id, motivo = "", auditOptions = {}) {
-  let before;
+  /** @type {any} */ let before = null;
   const result = await executeTarefaCommand("ArquivarTarefa", "update", id, auditOptions, async () => {
     before = await tarefaService.getById(id);
     return tarefaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
@@ -178,7 +178,7 @@ export async function arquivarTarefa(id, motivo = "", auditOptions = {}) {
 }
 
 export async function restaurarTarefa(id, auditOptions = {}) {
-  let before;
+  /** @type {any} */ let before = null;
   const result = await executeTarefaCommand("RestaurarTarefa", "update", id, auditOptions, async () => {
     before = await tarefaService.getById(id);
     return tarefaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
