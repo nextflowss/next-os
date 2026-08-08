@@ -64,7 +64,7 @@ function safeCauseMetadata(caught: unknown) {
 
 function safeName(value: unknown) {
   const name = String(value || "").trim();
-  if (!name || name.length > 160) throw new SafeAccessError(400, "Nome inválido.", "INVALID_NAME");
+  if (!name || name.length > 160) throw new SafeAccessError(400, "Nome inv?lido.", "INVALID_NAME");
   return name;
 }
 
@@ -75,7 +75,7 @@ function safeNotes(value: unknown) {
 function validateEmail(value: unknown) {
   const email = normalizeEmail(value);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    throw new SafeAccessError(400, "E-mail inválido.", "INVALID_EMAIL");
+    throw new SafeAccessError(400, "E-mail inv?lido.", "INVALID_EMAIL");
   }
   return email;
 }
@@ -132,28 +132,28 @@ async function listResponsibleDirectory(entities: any) {
 
 async function getProfile(entities: any, id: unknown) {
   const targetId = String(id || "").trim();
-  if (!targetId) throw new SafeAccessError(400, "Perfil de acesso não informado.", "PROFILE_ID_REQUIRED");
+  if (!targetId) throw new SafeAccessError(400, "Perfil de acesso n?o informado.", "PROFILE_ID_REQUIRED");
   const profile = await entities.UsuarioAcesso.get(targetId).catch(() => null);
-  if (!profile) throw new SafeAccessError(404, "Perfil de acesso não encontrado.", "PROFILE_NOT_FOUND");
+  if (!profile) throw new SafeAccessError(404, "Perfil de acesso n?o encontrado.", "PROFILE_NOT_FOUND");
   return profile;
 }
 
 async function ensureUniqueEmail(entities: any, email: string, exceptId = "") {
   const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email }))
     .filter((item: any) => item.id !== exceptId && item.arquivado !== true);
-  if (matches.length > 0) throw new SafeAccessError(409, "Já existe uma autorização para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
+  if (matches.length > 0) throw new SafeAccessError(409, "J? existe uma autoriza??o para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
 }
 
 function normalizedModules(roleValue: unknown, values: unknown) {
   const role = normalizeRole(roleValue);
-  if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
+  if (!role) throw new SafeAccessError(400, "Papel inv?lido.", "INVALID_ROLE");
   const requested = normalizeStringList(values, NEXTOS_MODULES);
   const maximum = new Set(ROLE_MAX_MODULES[role]);
   if (Array.isArray(values) && requested.length !== new Set(values.map(String)).size) {
-    throw new SafeAccessError(400, "Há módulo inválido ou duplicado.", "INVALID_MODULE");
+    throw new SafeAccessError(400, "H? m?dulo inv?lido ou duplicado.", "INVALID_MODULE");
   }
   if (requested.some((module) => !maximum.has(module))) {
-    throw new SafeAccessError(400, "Um módulo solicitado está fora do limite do papel.", "MODULE_OUTSIDE_ROLE");
+    throw new SafeAccessError(400, "Um m?dulo solicitado est? fora do limite do papel.", "MODULE_OUTSIDE_ROLE");
   }
   return role === "admin" ? [...ROLE_MAX_MODULES.admin] : requested;
 }
@@ -161,7 +161,7 @@ function normalizedModules(roleValue: unknown, values: unknown) {
 function normalizedCategories(values: unknown) {
   const normalized = normalizeStringList(values, RESPONSIBILITY_CATEGORIES);
   if (Array.isArray(values) && normalized.length !== new Set(values.map(String)).size) {
-    throw new SafeAccessError(400, "Há categoria inválida ou duplicada.", "INVALID_CATEGORY");
+    throw new SafeAccessError(400, "H? categoria inv?lida ou duplicada.", "INVALID_CATEGORY");
   }
   return normalized;
 }
@@ -177,13 +177,13 @@ async function protectLastAdmin(entities: any, target: any, next: { papel?: stri
   if (remainsAdmin) return;
   const admins = await activeAdmins(entities);
   if (admins.filter((item: any) => item.id !== target.id).length === 0) {
-    throw new SafeAccessError(409, "O último administrador ativo não pode ser removido, suspenso ou rebaixado.", "LAST_ACTIVE_ADMIN");
+    throw new SafeAccessError(409, "O ?ltimo administrador ativo n?o pode ser removido, suspenso ou rebaixado.", "LAST_ACTIVE_ADMIN");
   }
 }
 
 function requireNativeAdmin(user: any) {
   if (String(user?.role || "").toLowerCase() !== "admin") {
-    throw new SafeAccessError(403, "A operação exige um administrador nativo Base44.", "NATIVE_ADMIN_REQUIRED");
+    throw new SafeAccessError(403, "A opera??o exige um administrador nativo Base44.", "NATIVE_ADMIN_REQUIRED");
   }
 }
 
@@ -193,7 +193,7 @@ function protectSelfAccessChange(user: any, target: any, operation: string, next
   const removesOwnAccess = ["suspend", "revoke"].includes(operation) ||
     (operation === "update_access_profile" && target?.papel === "admin" && nextRole !== "admin");
   if (sameUser && removesOwnAccess) {
-    throw new SafeAccessError(409, "Você não pode suspender, revogar ou rebaixar o próprio acesso.", "SELF_ACCESS_CHANGE_FORBIDDEN");
+    throw new SafeAccessError(409, "Voc? n?o pode suspender, revogar ou rebaixar o pr?prio acesso.", "SELF_ACCESS_CHANGE_FORBIDDEN");
   }
 }
 
@@ -230,11 +230,11 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
   let stage = "authenticate";
   try {
     user = await base44.auth.me();
-    if (!user) throw new SafeAccessError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
+    if (!user) throw new SafeAccessError(401, "Sua sess?o expirou. Entre novamente.", "UNAUTHENTICATED");
     stage = "parse_request";
     body = await req.json().catch(() => null);
     operation = String(body?.operation || "");
-    if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
+    if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Opera??o n?o permitida.", "OPERATION_NOT_ALLOWED");
     stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true });
@@ -251,8 +251,8 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
     if (operation === "list_responsible_directory") {
       const resource = String(body?.resource || "");
-      if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente"].includes(resource)) {
-        throw new SafeAccessError(400, "Área de responsabilidade inválida.", "INVALID_RESPONSIBLE_RESOURCE");
+      if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente", "Contrato"].includes(resource)) {
+        throw new SafeAccessError(400, "?rea de responsabilidade inv?lida.", "INVALID_RESPONSIBLE_RESOURCE");
       }
       if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
         throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
@@ -269,7 +269,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const email = validateEmail(body?.email);
       await ensureUniqueEmail(entities, email);
       const role = normalizeRole(body?.papel);
-      if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
+      if (!role) throw new SafeAccessError(400, "Papel inv?lido.", "INVALID_ROLE");
       const timestamp = now().toISOString();
       const created = await entities.UsuarioAcesso.create({
         user_id: "", email_normalizado: email, nome: safeName(body?.nome || email),
@@ -308,7 +308,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
       const expectedConfirmation = `REMOVER ${normalizeEmail(target.email_normalizado)}`;
       if (String(body?.confirmation || "").trim() !== expectedConfirmation) {
-        throw new SafeAccessError(400, "A confirmação reforçada não confere.", "INVALID_NATIVE_REMOVAL_CONFIRMATION");
+        throw new SafeAccessError(400, "A confirma??o refor?ada n?o confere.", "INVALID_NATIVE_REMOVAL_CONFIRMATION");
       }
       const users = await nativeUsers(entities);
       const nativeUser = linkedNativeUser(target, users);
@@ -316,7 +316,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (String(nativeUser.role || "").toLowerCase() === "admin") {
         const remainingNativeAdmins = users.filter((item) => String(item?.role || "").toLowerCase() === "admin" && String(item?.id || "") !== String(nativeUser.id || ""));
         if (remainingNativeAdmins.length === 0) {
-          throw new SafeAccessError(409, "O último administrador nativo não pode ser removido.", "LAST_NATIVE_ADMIN");
+          throw new SafeAccessError(409, "O ?ltimo administrador nativo n?o pode ser removido.", "LAST_NATIVE_ADMIN");
         }
       }
       await entities.User.delete(String(nativeUser.id));
@@ -329,7 +329,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         throw new SafeAccessError(403, "Somente um administrador nativo pode registrar convite Base44.", "NATIVE_ADMIN_REQUIRED");
       }
       if (target.convite_nativo_enviado_em) {
-        throw new SafeAccessError(409, "O convite nativo já foi registrado para este perfil.", "INVITE_ALREADY_RECORDED");
+        throw new SafeAccessError(409, "O convite nativo j? foi registrado para este perfil.", "INVITE_ALREADY_RECORDED");
       }
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: now().toISOString() });
       await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
@@ -339,7 +339,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     let eventAction = "access_profile_updated";
     if (operation === "update_access_profile") {
       const role = normalizeRole(body?.papel ?? target.papel);
-      if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
+      if (!role) throw new SafeAccessError(400, "Papel inv?lido.", "INVALID_ROLE");
       protectSelfAccessChange(user, target, operation, role);
       await protectLastAdmin(entities, target, { papel: role });
       patch = {
@@ -368,7 +368,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
   } catch (caught) {
     const error = caught instanceof SafeAccessError
       ? caught
-      : new SafeAccessError(500, "Não foi possível administrar os acessos.", "ACCESS_MANAGEMENT_FAILED");
+      : new SafeAccessError(500, "N?o foi poss?vel administrar os acessos.", "ACCESS_MANAGEMENT_FAILED");
     if (user?.id) {
       const entities = base44.asServiceRole?.entities;
       await appendAccessEvent(entities, {
@@ -403,3 +403,4 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 export default async function handler(request: Request) {
   return handleRequest(request);
 }
+
