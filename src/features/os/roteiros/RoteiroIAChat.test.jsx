@@ -74,6 +74,19 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(screen.getByText(/Cliente e ciclo serão solicitados apenas/i)).toBeTruthy();
   });
 
+  it("carrega e exibe o histórico persistido da conversa selecionada", async () => {
+    mocks.loadMessages.mockResolvedValueOnce([
+      { role: "user", conteudo: "Mensagem antiga do usuário" },
+      { role: "assistant", conteudo: "Resposta antiga do assistente" },
+    ]);
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+
+    expect(await screen.findByText("Mensagem antiga do usuário")).toBeTruthy();
+    expect(screen.getByText("Resposta antiga do assistente")).toBeTruthy();
+    expect(mocks.loadMessages).toHaveBeenCalledWith("conversa-avulsa");
+  });
+
   it("abre a tela já com conversa avulsa ativa sem exigir clique em Novo chat", async () => {
     render(<RoteiroIAChat showHeader={false} onConversaChange={mocks.onConversaChange} />);
 
