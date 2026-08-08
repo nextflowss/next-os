@@ -38,7 +38,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
       operation: "list_resources", resources: ["Cliente"], sort: {},
     });
     expect(mocks.fetch).toHaveBeenCalledWith(
-      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
+      "createClientDriveFolder",
       expect.objectContaining({
         body: JSON.stringify({
           operation: "list_resources",
@@ -65,7 +65,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
     expect(mocks.fetch).toHaveBeenNthCalledWith(
       1,
-      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
+      "createClientDriveFolder",
       expect.objectContaining({
         body: JSON.stringify({
           operation: "list_related_records",
@@ -79,7 +79,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     );
     expect(mocks.fetch).toHaveBeenNthCalledWith(
       2,
-      "createClientDriveFolder?__nextos_function=nextosAuthorizedData",
+      "createClientDriveFolder",
       expect.objectContaining({
         body: JSON.stringify({
           operation: "get_proposal_company_identity",
