@@ -64,7 +64,7 @@ describe("navegação principal do OSLayout", () => {
     expect(flowLinks.find((link) => link.getAttribute("href") === "/os/clientes")?.getAttribute("aria-current")).toBeNull();
     expect(links[2].className).toContain("hover:bg-foreground/5");
     expect(links[1].className).toContain("focus-visible:ring-2");
-    expect(within(desktopSidebar).getByRole("link", { name: "Roteiros IA" })).toHaveAttribute("href", "/os/roteiros");
+    expect(within(desktopSidebar).getByRole("link", { name: "Roteiros IA" }).getAttribute("href")).toBe("/os/roteiros");
   });
 
   it("repete a mesma ordem no mobile e navega pelas URLs preservadas", () => {
