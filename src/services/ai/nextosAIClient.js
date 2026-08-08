@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { invokeNextOSCompatibilityFunction } from "@/services/base44/function-gateway";
 import {
   Base44FunctionError,
   normalizeAIContent,
@@ -11,7 +12,9 @@ const TEXT_OPERATIONS = new Set(["central_operacional", "gerar_proposta", "resum
 
 async function invokeFunction(functionName, payload) {
   try {
-    const response = await base44.functions.invoke(functionName, payload);
+    const response = functionName === "nextosAI"
+      ? await invokeNextOSCompatibilityFunction(functionName, payload)
+      : await base44.functions.invoke(functionName, payload);
     return unwrapBase44FunctionResponse(response);
   } catch (error) {
     throw normalizeBase44FunctionError(error);
