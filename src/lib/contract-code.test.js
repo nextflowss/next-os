@@ -14,11 +14,11 @@ describe("código de apresentação do contrato", () => {
   });
 
   it("mantém a ordenação cronológica e um sufixo antic colisão", () => {
-    const earlier = createChronologicalContractCode("2026-08-07T14:30:52.123Z", "a1b2");
-    const later = createChronologicalContractCode("2026-08-07T14:30:53.001Z", "c3d4");
+    const earlier = createChronologicalContractCode("2026-08-08T01:30:52.123Z", "a1b2");
+    const later = createChronologicalContractCode("2026-08-08T01:30:53.001Z", "c3d4");
 
-    expect(earlier).toBe("CTR-20260807-143052123-A1B2");
-    expect(later).toBe("CTR-20260807-143053001-C3D4");
+    expect(earlier).toBe("CTR-20260807-223052123-A1B2");
+    expect(later).toBe("CTR-20260807-223053001-C3D4");
     expect(earlier.localeCompare(later)).toBeLessThan(0);
   });
 });
