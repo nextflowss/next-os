@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
+import { createChronologicalContractCode, getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 
 describe("código de apresentação do contrato", () => {
   it("preserva códigos legados e o novo formato concorrente-seguro", () => {
     expect(normalizeContractCode("CONTRATO 0026")).toBe("0026");
     expect(normalizeContractCode("CTR-2027-ABC12345")).toBe("CTR-2027-ABC12345");
+    expect(normalizeContractCode("CTR-20260807-143052123-A1B2")).toBe("CTR-20260807-143052123-A1B2");
   });
 
-  it("não depende de count ou max para gerar o próximo código", async () => {
+  it("gera um código cronológico sem depender de count ou max", async () => {
     const code = await getNextContractCode();
-    expect(code).toMatch(/^CTR-\d{4}-[A-Z0-9]{8}$/);
+    expect(code).toMatch(/^CTR-\d{8}-\d{9}-[A-Z0-9]{4}$/);
+  });
+
+  it("mantém a ordenação cronológica e um sufixo antic colisão", () => {
+    const earlier = createChronologicalContractCode("2026-08-07T14:30:52.123Z", "a1b2");
+    const later = createChronologicalContractCode("2026-08-07T14:30:53.001Z", "c3d4");
+
+    expect(earlier).toBe("CTR-20260807-143052123-A1B2");
+    expect(later).toBe("CTR-20260807-143053001-C3D4");
+    expect(earlier.localeCompare(later)).toBeLessThan(0);
   });
 });
+
+
