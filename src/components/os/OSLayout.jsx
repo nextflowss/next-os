@@ -14,7 +14,6 @@ import {
   Film,
   FileText,
   FileSignature,
-  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -41,7 +40,7 @@ export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ci
 
 const navGroups = [
   {
-    label: "Painéis",
+    label: "Dashboard",
     defaultOpen: true,
     items: [
       { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
@@ -49,23 +48,43 @@ const navGroups = [
     ],
   },
   {
-    label: "Fluxo principal",
+    label: "Comercial",
     defaultOpen: true,
-    items: PRIMARY_FLOW_NAV_ITEMS,
+    items: [
+      { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
+      { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
+      { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
+    ],
+  },
+  {
+    label: "Financeiro",
+    defaultOpen: true,
+    items: [
+      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro", module: "financeiro" },
+    ],
+  },
+  {
+    label: "Produção",
+    defaultOpen: true,
+    items: [
+      { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
+      { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+      { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+      { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
+    ],
   },
   {
     label: "Inteligência",
     items: [
       { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
       { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
-      { icon: History, label: "Histórico IA", to: "/os/registro-ia", module: "registro_ia" },
     ],
   },
   {
     label: "Produtos e Portfólio",
     items: [
       { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
-      { icon: Briefcase, label: "Trabalhos", to: "/os/trabalhos", module: "trabalhos" },
+      { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos" },
     ],
   },
   {
