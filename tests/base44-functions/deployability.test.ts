@@ -124,7 +124,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
   for (const helper of ["nextos-access.ts", "responsible-users.ts", "contract-template-registry.ts"]) {
     assert(await exists(new URL(`./${helper}`, SHARED_ROOT)), `base44/shared/${helper} does not exist`);
   }
-  for (const handler of ["manageNextOSAccess.ts", "nextosAuthorizedData.ts"]) {
+  for (const handler of ["manageNextOSAccess.ts", "nextosAuthorizedData.ts", "manageContractDocument.ts"]) {
     assert(
       await exists(new URL(`./function-handlers/${handler}`, SHARED_ROOT)),
       `base44/shared/function-handlers/${handler} does not exist`,
@@ -135,7 +135,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
     for (const file of sources) {
       if (
         name === "createClientDriveFolder" &&
-        ["lib/nextos-access.ts", "lib/responsible-users.ts"].includes(file.path)
+        ["lib/nextos-access.ts", "lib/responsible-users.ts", "lib/contract-template-registry.ts"].includes(file.path)
       ) continue;
       assert(
         !/(?:^|\/)(?:nextos-access|responsible-users|contract-template-registry)\.ts$/.test(file.path),
@@ -148,14 +148,21 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
   const synchronizedCopies = [
     ["lib/nextos-access.ts", "nextos-access.ts"],
     ["lib/responsible-users.ts", "responsible-users.ts"],
+    ["lib/contract-template-registry.ts", "contract-template-registry.ts"],
+    ["compat/manageContractDocument.ts", "function-handlers/manageContractDocument.ts"],
     ["compat/manageNextOSAccess.ts", "function-handlers/manageNextOSAccess.ts"],
     ["compat/nextosAuthorizedData.ts", "function-handlers/nextosAuthorizedData.ts"],
   ] as const;
   for (const [localPath, canonicalPath] of synchronizedCopies) {
     const local = (await Deno.readTextFile(new URL(localPath, hostRoot)))
       .replaceAll("../lib/nextos-access.ts", "../nextos-access.ts")
-      .replaceAll("../lib/responsible-users.ts", "../responsible-users.ts");
-    const canonical = await Deno.readTextFile(new URL(canonicalPath, SHARED_ROOT));
+      .replaceAll("../lib/contract-template-registry.ts", "../contract-template-registry.ts")
+      .replaceAll("../lib/responsible-users.ts", "../responsible-users.ts")
+      .replaceAll("\r\n", "\n")
+      .trimEnd();
+    const canonical = (await Deno.readTextFile(new URL(canonicalPath, SHARED_ROOT)))
+      .replaceAll("\r\n", "\n")
+      .trimEnd();
     assert(local === canonical, `createClientDriveFolder/${localPath} diverged from base44/shared/${canonicalPath}`);
   }
 });
