@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   changeStatus: vi.fn(),
   inviteNativeUser: vi.fn(),
+  retryNativeInvite: vi.fn(),
   removeNativeUser: vi.fn(),
   refreshAccess: vi.fn(),
   toastSuccess: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/services/access/access.service", () => ({
     updateProfile: mocks.updateProfile,
     changeStatus: mocks.changeStatus,
     inviteNativeUser: mocks.inviteNativeUser,
+    retryNativeInvite: mocks.retryNativeInvite,
     removeNativeUser: mocks.removeNativeUser,
   },
 }));
@@ -68,12 +70,13 @@ function loaded(profiles = [profile()]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.nativeAdmin = true;
-  mocks.nativeCapabilities = { invite: true, resend: false, removal: true };
+  mocks.nativeCapabilities = { invite: true, resend: true, removal: true };
   mocks.listProfiles.mockResolvedValue(loaded());
   mocks.createProfile.mockResolvedValue({});
   mocks.updateProfile.mockResolvedValue({});
   mocks.changeStatus.mockResolvedValue({});
   mocks.inviteNativeUser.mockResolvedValue({ invited: true, alreadyCompleted: false });
+  mocks.retryNativeInvite.mockResolvedValue({ invited: true, retry: true, alreadyCompleted: false });
   mocks.removeNativeUser.mockResolvedValue({});
   mocks.refreshAccess.mockResolvedValue({});
 });
@@ -127,7 +130,15 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     await renderLoaded([profile({ status: "convidado", user_id: "", convite_nativo_enviado_em: "" })]);
     fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
     await waitFor(() => expect(mocks.inviteNativeUser).toHaveBeenCalledWith("access-2"));
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Convite Base44 enviado por e-mail.");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
+  });
+
+  it("oferece nova tentativa quando a solicitação anterior não gerou conta nativa", async () => {
+    await renderLoaded([profile({ status: "convidado", user_id: "", nativeAccount: null, convite_nativo_enviado_em: "2026-08-08T05:26:48.081Z" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novo convite" }));
+    await waitFor(() => expect(mocks.retryNativeInvite).toHaveBeenCalledWith("access-2"));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Nova solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
+    expect(screen.getByText("Solicitado à Base44")).toBeTruthy();
   });
 
   it("diferencia conta Base44 já existente de convite enviado", async () => {
@@ -181,10 +192,19 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("revoke", "access-2"));
   });
 
-  it("reativa perfil suspenso", async () => {
-    await renderLoaded([profile({ status: "suspenso" })]);
+  it("reativa perfil suspenso com conta nativa", async () => {
+    mocks.changeStatus.mockResolvedValueOnce({ profile: { status: "ativo" } });
+    await renderLoaded([profile({ status: "suspenso", nativeAccount: { id: "user-2", role: "user" } })]);
     fireEvent.click(screen.getByTitle("Reativar"));
     await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("reactivate", "access-2"));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Acesso reativado.");
+  });
+
+  it("informa convite pendente quando reativação não encontra conta nativa", async () => {
+    mocks.changeStatus.mockResolvedValueOnce({ profile: { status: "convidado" } });
+    await renderLoaded([profile({ status: "revogado", user_id: "", nativeAccount: null })]);
+    fireEvent.click(screen.getByTitle("Reativar"));
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith("Perfil voltou para convidado porque ainda não há conta Base44 vinculada."));
   });
 
   it("remocao nativa exige perfil revogado e frase reforcada exata", async () => {
