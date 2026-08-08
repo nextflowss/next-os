@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import {
+  invokeNextOSBackendFunction,
+  invokeNextOSCompatibilityFunction,
+} from "@/services/base44/function-gateway";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -32,9 +35,9 @@ describe("gateway de Functions do Next OS", () => {
   it("mantém a invocação nominal para Functions fora da ponte", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: true } });
 
-    await expect(invokeNextOSBackendFunction("nextosAI", { prompt: "teste" }))
+    await expect(invokeNextOSBackendFunction("transcribeAudio", { audio: "teste" }))
       .resolves.toEqual({ ok: true });
-    expect(mocks.invoke).toHaveBeenCalledWith("nextosAI", { prompt: "teste" });
+    expect(mocks.invoke).toHaveBeenCalledWith("transcribeAudio", { audio: "teste" });
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -100,12 +103,28 @@ describe("gateway de Functions do Next OS", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it("não permite a ponte para uma Function arbitrária", async () => {
-    const error = missingFunction("nextosAI");
-    mocks.invoke.mockRejectedValue(error);
-
-    await expect(invokeNextOSBackendFunction("nextosAI", {})).rejects.toBe(error);
+  it("não permite a ponte direta para uma Function fora da allowlist", async () => {
+    await expect(invokeNextOSCompatibilityFunction("transcribeAudio", {})).rejects.toMatchObject({
+      status: 400,
+      code: "INVALID_COMPATIBILITY_ROUTE",
+    });
+    expect(mocks.invoke).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("permite executar nextosAI diretamente pelo host compatível autenticado", async () => {
+    const payload = { operation: "gerar_roteiro", messages: [{ role: "user", content: "Olá" }] };
+    mocks.fetch.mockResolvedValueOnce(Response.json({ content: "Resposta atual" }));
+
+    await expect(invokeNextOSCompatibilityFunction("nextosAI", payload)).resolves.toEqual({ content: "Resposta atual" });
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "createClientDriveFolder",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ ...payload, __nextos_function: "nextosAI" }),
+      }),
+    );
   });
 
   it.each([403, 500])("propaga erro %s da ponte sem nova tentativa", async (status) => {
