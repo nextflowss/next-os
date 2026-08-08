@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import OSDocs, { OPERATION_GUIDES, PRODUCTION_SHORTCUTS } from "./OSDocs";
 
-const expectedLabels = ["Tarefas", "Ciclos Mensais", "Peças de Conteúdo", "Roteiros IA"];
+const expectedLabels = ["Tarefas", "Ciclos", "Entregáveis", "Roteiros IA"];
 const expectedRoutes = ["/os/tarefas", "/os/ciclos", "/os/pecas", "/os/roteiros"];
 
 afterEach(cleanup);
