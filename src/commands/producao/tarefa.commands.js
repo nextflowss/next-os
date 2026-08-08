@@ -34,10 +34,14 @@ async function validateDependencies(taskId, payload, before = {}) {
     throw taskError("TASK_DEPENDENCY_NOT_FOUND", "Uma das dependÃªncias selecionadas nÃ£o existe ou nÃ£o estÃ¡ acessÃ­vel.");
   }
   const cycleId = payload.ciclo_mensal_id ?? before.ciclo_mensal_id ?? "";
+  const projectId = payload.projeto_id ?? before.projeto_id ?? "";
   const clientId = payload.cliente_id ?? before.cliente_id ?? "";
   for (const dependency of dependencies) {
-    if (cycleId && dependency.ciclo_mensal_id && dependency.ciclo_mensal_id !== cycleId) {
-      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependÃªncia precisa pertencer ao mesmo ciclo da tarefa.");
+    if (cycleId && dependency.ciclo_mensal_id !== cycleId) {
+      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependência precisa pertencer ao mesmo ciclo da tarefa.");
+    }
+    if (projectId && dependency.projeto_id !== projectId) {
+      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependência precisa pertencer ao mesmo projeto da tarefa.");
     }
     if (clientId && dependency.cliente_id && dependency.cliente_id !== clientId) {
       throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependÃªncia precisa pertencer ao mesmo cliente da tarefa.");
@@ -90,12 +94,15 @@ async function normalizeTaskPatch(before, payload) {
   }
   const merged = { ...before, ...patch };
   const required = [
-    ["titulo", "título"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
+    ["titulo", "título"], ["tipo", "tipo"],
     ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
     ["responsavel_id", "responsável"],
   ];
   const missing = required.find(([field]) => !String(merged[field] || "").trim());
   if (missing) throw taskError("TASK_REQUIRED_FIELD", `Informe ${missing[1]} da tarefa.`, before?.id ? "update" : "create");
+  if (!String(merged.ciclo_mensal_id || "").trim() && !String(merged.projeto_id || "").trim()) {
+    throw taskError("TASK_CONTEXT_REQUIRED", "Vincule a tarefa a um ciclo ou projeto.", before?.id ? "update" : "create");
+  }
   if (merged.template_tarefa_id && !merged.peca_conteudo_id) {
     throw taskError("PIECE_LINK_REQUIRED", "A peça vinculada é obrigatória para uma tarefa gerada da peça.", before?.id ? "update" : "create");
   }
@@ -144,14 +151,15 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     }
   }
 
-  if (auditOptions.deferProductionSync === true) return result;
+  const projectOnly = Boolean((normalizedPatch?.projeto_id ?? before?.projeto_id) && !(normalizedPatch?.ciclo_mensal_id ?? before?.ciclo_mensal_id));
+  if (auditOptions.deferProductionSync === true || projectOnly) return result;
   return attachProductionRecalculation(result, { taskId: id, reason: startedEditing ? "editing_started_and_pieces_generated" : "task_status_or_relationship_changed" });
 }
 
 export async function criarTarefa(payload, auditOptions = {}) {
   const normalized = await normalizeTaskPatch({}, payload);
   const result = await executeTarefaCommand("CriarTarefa", "create", "", auditOptions, () => tarefaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "create", before: null, after: await tarefaService.getById(created.id), command: context.command, context: context.auditContext }));
-  if (auditOptions.deferProductionSync === true) return result;
+  if (auditOptions.deferProductionSync === true || (normalized.projeto_id && !normalized.ciclo_mensal_id)) return result;
   return attachProductionRecalculation(result, { taskId: result?.data?.id, reason: "task_created" });
 }
 
@@ -165,6 +173,7 @@ export async function arquivarTarefa(id, motivo = "", auditOptions = {}) {
     before = await tarefaService.getById(id);
     return tarefaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  if (before?.projeto_id && !before?.ciclo_mensal_id) return result;
   return attachProductionRecalculation(result, { taskId: id, reason: "task_archived" });
 }
 
@@ -174,6 +183,7 @@ export async function restaurarTarefa(id, auditOptions = {}) {
     before = await tarefaService.getById(id);
     return tarefaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: context.command, context: context.auditContext }));
+  if (before?.projeto_id && !before?.ciclo_mensal_id) return result;
   return attachProductionRecalculation(result, { taskId: id, reason: "task_restored" });
 }
 
