@@ -15,18 +15,19 @@ const OPERATIONS = new Set([
   "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
-  "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa",
-  "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
+  "Cliente", "Contrato", "Catalogo", "Trabalho", "Projeto", "CicloMensal", "Tarefa",
+  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
 const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
 const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Contrato: ["cliente_id"],
+  Projeto: ["cliente_id", "contrato_id"],
   CicloMensal: ["contrato_id"],
-  Tarefa: ["ciclo_mensal_id"],
-  PecaConteudo: ["ciclo_mensal_id"],
-  Financeiro: ["contrato_id", "ciclo_mensal_id"],
+  Tarefa: ["ciclo_mensal_id", "projeto_id"],
+  PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
+  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
 };
 
 const WRITE_FIELDS: Record<string, string[]> = {
@@ -34,11 +35,11 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual"],
   Catalogo: ["nome_produto", "slug", "linha", "tipo_contrato", "preco", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
+  Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "link_aprovacao"],
-  Tarefa: ["titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
-  PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "cliente_id", "legenda_pronta", "link_do_arquivo", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
-  Financeiro: ["registro_financeiro", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url"],
-  RegistroIA: [],
+  Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
+  PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_do_arquivo", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
+  Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
 };
@@ -85,6 +86,9 @@ function projectRecord(resource: string, record: any, profile: any) {
     return pick(record, commercial ? baseFields(resource) : OPERATIONAL_CATALOG_FIELDS);
   }
   if (resource === "Contrato") return pick(record, OPERATIONAL_CONTRACT_FIELDS);
+  if (resource === "Projeto") {
+    return pick(record, baseFields(resource).filter((field) => field !== "valor_venda"));
+  }
   if (resource === "CicloMensal") {
     return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "responsavel_id", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
   }
@@ -130,13 +134,14 @@ function hasText(value: unknown) {
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
-      ["titulo", "título"], ["ciclo_mensal_id", "ciclo"], ["tipo", "tipo"],
+      ["titulo", "título"], ["tipo", "tipo"],
       ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
     ],
     PecaConteudo: [
-      ["nome_peca", "título/tema"], ["cliente_id", "cliente"], ["ciclo_mensal_id", "ciclo"],
+      ["nome_peca", "título/tema"], ["cliente_id", "cliente"],
       ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
     ],
+    Projeto: [["nome_projeto", "nome do projeto"], ["cliente_id", "cliente"]],
     CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
   };
@@ -144,6 +149,9 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   if (missing) throw new SafeDataError(400, `Campo operacional obrigatório: ${missing[1]}.`, "OPERATIONAL_FIELD_REQUIRED");
   if (resource === "CicloMensal" && !hasText(data.cliente_id) && !hasText(data.contrato_id)) {
     throw new SafeDataError(400, "Cliente ou contrato é obrigatório para o ciclo.", "OPERATIONAL_FIELD_REQUIRED");
+  }
+  if (["Tarefa", "PecaConteudo"].includes(resource) && !hasText(data.ciclo_mensal_id) && !hasText(data.projeto_id)) {
+    throw new SafeDataError(400, "Ciclo ou projeto é obrigatório para a operação.", "OPERATIONAL_CONTEXT_REQUIRED");
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
     throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
