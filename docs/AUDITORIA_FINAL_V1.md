@@ -208,3 +208,50 @@ Executar somente em ambiente isolado de homologação, com fixtures e contas de 
 18. Em 390 px, 820 px e desktop: login, Hoje, dashboard, usuários, tarefas, peças, ciclos, clientes, contratos e preview PDF; verificar menu, scroll e ausência de overflow horizontal.
 19. Executar `npm run test:frontend`, `npm run test:functions`, `deno check` das Functions alteradas e `.codex/validate.ps1` em ambiente onde o Deno não apresente panic.
 20. Obter aprovação jurídica e operacional formal; somente então decidir publicação em processo separado.
+
+## Etapa 6/6 — Homologação final e fechamento do Next OS V1
+
+Data do fechamento técnico: 08/08/2026  
+Escopo revalidado: HEAD atual após as correções e commits posteriores à auditoria de 07/08/2026.
+
+### Decisão de homologação
+
+- **Homologação técnica no escopo executável deste ambiente: APROVADA.**
+- **Next OS V1: RC FINAL / CÓDIGO CONGELADO para fechamento da V1.**
+- **Liberação em produção: CONDICIONAL aos gates que exigem ambiente externo/homologação real.**
+
+A decisão acima não reutiliza automaticamente o selo da auditoria anterior: o HEAD atual foi revalidado depois das alterações posteriores, inclusive no fluxo de Propostas.
+
+### Gates revalidados no HEAD atual
+
+| Gate | Resultado |
+|---|---|
+| `npm run test:frontend` | **PASS — 52 arquivos / 287 testes** |
+| `npm run lint` | **PASS** |
+| `npm run typecheck` | **PASS** |
+| `npm run build` | **PASS** |
+| MCP (`node --test mcp/next-os-mcp/test/mcp.test.mjs`) | **PASS** |
+| Agente (`node --test mcp/next-os-agent/test/agent.test.mjs`) | **PASS** |
+| `git diff --check` | **PASS** |
+| `npm run test:functions` | **NÃO EXECUTADO neste sandbox — Deno indisponível** |
+| `deno check` das Functions críticas | **NÃO EXECUTADO neste sandbox — Deno indisponível** |
+
+A indisponibilidade do Deno neste sandbox é limitação do ambiente de validação; não é evidência de falha funcional. Ao mesmo tempo, esse gate não é considerado aprovado sem execução em runner compatível.
+
+### Backlog congelado para o fechamento
+
+- **P0:** 0.
+- **P1:** 4 encontrados e 4 corrigidos; nenhum P1 adiado.
+- **P2:** 7 documentados e transferidos para V1.1.
+
+Nenhum P2 listado nesta auditoria é promovido implicitamente a requisito bloqueante da V1. O escopo da V1 fica congelado; novos aprimoramentos devem entrar em V1.1 ou em hotfix separado quando houver defeito comprovado.
+
+### Pendências obrigatórias antes do selo “produção liberada”
+
+1. Executar `npm run test:functions` e o `deno check` das Functions em ambiente com Deno funcional e registrar evidência.
+2. Concluir os gates externos e de homologação real de `docs/CHECKLIST_DEPLOY.md`, incluindo RLS, Secrets/Functions publicadas, integrações reais controladas, rollback e aprovações operacional/jurídica quando aplicáveis.
+3. Não promover a RC para produção se qualquer gate obrigatório falhar; corrigir, revalidar e gerar novo checkpoint.
+
+### Fechamento
+
+O **Next OS V1 está homologado tecnicamente no escopo que pôde ser executado e inspecionado neste ambiente e pode ser congelado como RC final**. O fechamento da V1 não equivale a autorização automática de deploy em produção. O selo de **produção liberada** permanece condicionado à execução bem-sucedida dos gates de Deno/Functions e das verificações externas previstas no checklist de deploy.
