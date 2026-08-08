@@ -3,6 +3,7 @@ import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from
 import { ServiceError } from "@/services/core/service-error";
 import { loadPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
+import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "bloqueada", "revisao", "concluida", "cancelada"]);
@@ -112,16 +113,37 @@ function transitionCommand(before, patch, fallback) {
 
 async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {}) {
   let before;
+  let normalizedPatch;
   let effectiveCommand = command;
   const result = await executeTarefaCommand(command, "update", id, auditOptions, async () => {
     before = await tarefaService.getById(id);
-    const patch = await normalizeTaskPatch(before, payload);
-    effectiveCommand = transitionCommand(before, patch, command);
-    return tarefaService.update(id, patch);
+    normalizedPatch = await normalizeTaskPatch(before, payload);
+    effectiveCommand = transitionCommand(before, normalizedPatch, command);
+    return tarefaService.update(id, normalizedPatch);
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: effectiveCommand, context: context.auditContext }));
   if ("meta" in result && result.meta) result.meta.command = effectiveCommand;
+
+  const startedEditing = before?.tipo === "edicao"
+    && before?.status !== "em_andamento"
+    && normalizedPatch?.status === "em_andamento"
+    && !before?.peca_conteudo_id;
+  if (startedEditing) {
+    try {
+      const generation = await ensureEditingPiecesForTask({ ...before, ...normalizedPatch });
+      if (result.meta) {
+        result.meta.pieces_created = generation.created.length;
+        result.meta.pieces_skipped = generation.skipped;
+        if (generation.warning) result.meta.warnings = [...(result.meta.warnings || []), generation.warning];
+      }
+    } catch (error) {
+      if (result.meta) {
+        result.meta.warnings = [...(result.meta.warnings || []), `A edição foi iniciada, mas as peças não puderam ser geradas automaticamente: ${error?.message || "erro inesperado"}`];
+      }
+    }
+  }
+
   if (auditOptions.deferProductionSync === true) return result;
-  return attachProductionRecalculation(result, { taskId: id, reason: "task_status_or_relationship_changed" });
+  return attachProductionRecalculation(result, { taskId: id, reason: startedEditing ? "editing_started_and_pieces_generated" : "task_status_or_relationship_changed" });
 }
 
 export async function criarTarefa(payload, auditOptions = {}) {
