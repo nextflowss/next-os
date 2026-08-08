@@ -47,6 +47,7 @@ export default function OSTarefas() {
   const [tarefas, setTarefas] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [ciclos, setCiclos] = useState([]);
+  const [projetos, setProjetos] = useState([]);
   const [pecas, setPecas] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState("todos");
@@ -61,16 +62,18 @@ export default function OSTarefas() {
     setLoading(true);
     try {
       const data = await authorizedDataService.listResources(
-        ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo"],
-        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", PecaConteudo: "ordem_da_peca" },
+        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo"],
+        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca" },
       );
       const tarefasData = data.Tarefa || [];
       const clientesData = data.Cliente || [];
       const ciclosData = data.CicloMensal || [];
+      const projetosData = data.Projeto || [];
       const pecasData = data.PecaConteudo || [];
       setTarefas(tarefasData.filter((item) => item.arquivado !== true));
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setCiclos(ciclosData.filter((item) => item.arquivado !== true));
+      setProjetos(projetosData.filter((item) => item.arquivado !== true));
       setPecas(pecasData.filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
@@ -83,6 +86,7 @@ export default function OSTarefas() {
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
+  const getProjeto = (id) => projetos.find((item) => item.id === id);
   const getPeca = (id) => pecas.find((item) => item.id === id);
 
   const ensureTaskDrive = async (tarefa) => {
@@ -101,7 +105,8 @@ export default function OSTarefas() {
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
     const identity = responsibleIdentity(tarefa, responsibleDirectory);
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, identity.name].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
-    const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
+    const matchCycle = cycleFilter === "todos"
+      || (cycleFilter.startsWith("project:") ? tarefa.projeto_id === cycleFilter.slice(8) : tarefa.ciclo_mensal_id === cycleFilter);
     const matchStatus = statusFilter === "todos"
       || (statusFilter === "concluidas" ? isTaskComplete(tarefa) : statusFilter === "pendentes" ? !["concluida", "cancelada"].includes(tarefa.status) : getEffectiveTaskStatus(tarefa, tarefas) === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKey(tarefa) === responsavelFilter;
@@ -159,8 +164,9 @@ export default function OSTarefas() {
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
         <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os ciclos</option>
-          {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+          <option value="todos">Todos os ciclos e projetos</option>
+          <optgroup label="Ciclos">{ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}</optgroup>
+          <optgroup label="Projetos">{projetos.map((projeto) => <option key={projeto.id} value={`project:${projeto.id}`}>{projeto.nome_projeto}</option>)}</optgroup>
         </select>
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os status</option>
@@ -196,7 +202,8 @@ export default function OSTarefas() {
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           {filtered.map((tarefa) => {
             const ciclo = getCiclo(tarefa.ciclo_mensal_id);
-            const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id);
+            const projeto = getProjeto(tarefa.projeto_id);
+            const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
             const peca = getPeca(tarefa.peca_conteudo_id);
             const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
             const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
@@ -233,7 +240,7 @@ export default function OSTarefas() {
                     </div>
                     <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
                       <span>{cliente?.nome || "Sem cliente"}</span>
-                      <span>{ciclo?.nome_ciclo || "Sem ciclo"}</span>
+                      <span>{ciclo?.nome_ciclo || projeto?.nome_projeto || "Sem contexto"}</span>
                       {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
                       {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
                       <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
@@ -279,6 +286,7 @@ export default function OSTarefas() {
           tarefa={modal.id ? modal : null}
           clientes={clientes}
           ciclos={ciclos}
+          projetos={projetos}
           pecas={pecas}
           tarefas={tarefas}
           ensureDrive={ensureDrive}
@@ -290,8 +298,8 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, onClose, onSave }) {
-  const { canPerform } = useAuth();
+function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave }) {
+  const { canPerform, isAdmin } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
   const [form, setForm] = useState(() => {
@@ -307,6 +315,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
       titulo: "",
       cliente_id: "",
       ciclo_mensal_id: "",
+      projeto_id: "",
       status: "pendente",
       prioridade: "normal",
       concluida: false,
@@ -322,8 +331,9 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
   const [revisarModalOpen, setRevisarModalOpen] = useState(false);
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
+  const selectedProject = projetos.find((item) => item.id === form.projeto_id);
   const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
-  const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id));
+  const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
   const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
 
   const handleEnsureDrive = async () => {
@@ -347,6 +357,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
         orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
       };
       if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
+      if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
       const result = form.id ? await atualizarTarefa(form.id, payload) : await criarTarefa(payload);
       unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
@@ -404,13 +415,22 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           <Field label="Título *">
             <input value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
           </Field>
-          <Field label="Ciclo mensal *">
+          <Field label="Ciclo mensal">
             <select value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
-              setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, cliente_id: cycle?.cliente_id || current.cliente_id }));
+              setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
             }} className={inputClass}>
-              <option value="">Selecionar...</option>
+              <option value="">Sem ciclo</option>
               {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+            </select>
+          </Field>
+          <Field label="Projeto avulso">
+            <select value={form.projeto_id || ""} onChange={(event) => {
+              const project = projetos.find((item) => item.id === event.target.value);
+              setForm((current) => ({ ...current, projeto_id: event.target.value, ciclo_mensal_id: event.target.value ? "" : current.ciclo_mensal_id, cliente_id: project?.cliente_id || current.cliente_id }));
+            }} className={inputClass}>
+              <option value="">Sem projeto</option>
+              {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
             </select>
           </Field>
           <Field label="Cliente">
@@ -461,9 +481,9 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           <Field label="Descrição">
             <textarea rows={3} value={form.descricao || ""} onChange={(event) => setForm((current) => ({ ...current, descricao: event.target.value }))} className={`${inputClass} resize-none`} />
           </Field>
-          <Field label="Orçamento">
+          {isAdmin ? <Field label="Orçamento interno">
             <input type="number" value={form.orcamento || ""} onChange={(event) => setForm((current) => ({ ...current, orcamento: event.target.value }))} className={inputClass} />
-          </Field>
+          </Field> : null}
         </div>
 
         {/* Dependências de tarefas */}
@@ -473,7 +493,9 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
               const selected = Array.from(event.target.selectedOptions).map((o) => o.value);
               setForm((current) => ({ ...current, dependencias: selected }));
             }} className={inputClass + " h-32"}>
-              {tarefas && tarefas.filter((t) => (!form.id || t.id !== form.id) && (!form.ciclo_mensal_id || t.ciclo_mensal_id === form.ciclo_mensal_id)).map((t) => (
+              {tarefas && tarefas.filter((t) => (!form.id || t.id !== form.id)
+                && (!form.ciclo_mensal_id || t.ciclo_mensal_id === form.ciclo_mensal_id)
+                && (!form.projeto_id || t.projeto_id === form.projeto_id)).map((t) => (
                 <option key={t.id} value={t.id}>{t.titulo}</option>
               ))}
             </select>
@@ -504,7 +526,7 @@ function TarefaModal({ tarefa, clientes, ciclos, pecas, tarefas, ensureDrive, on
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
-            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo || !form.ciclo_mensal_id || !form.tipo || !form.status || !form.prioridade || !form.prazo || !form.responsavel_id} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
+            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo || (!form.ciclo_mensal_id && !form.projeto_id) || !form.tipo || !form.status || !form.prioridade || !form.prazo || !form.responsavel_id} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
               {saving ? "Salvando..." : "Salvar tarefa"}
             </button> : null}
           </div>
