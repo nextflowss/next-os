@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FileText, Lock } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
@@ -43,8 +43,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         async function loadCode() {
             if (contrato?.id) {
                 const normalized = normalizeContractCode(contrato.codigo_contrato ?? "");
-                setGeneratedCode(normalized);
-                setValue("codigo_contrato", normalized, { shouldDirty: false });
+                const code = normalized || await getNextContractCode();
+                if (!mounted)
+                    return;
+                setGeneratedCode(code);
+                setValue("codigo_contrato", code, { shouldDirty: false });
                 return;
             }
             const nextCode = await getNextContractCode();
@@ -65,11 +68,16 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const selectedClientId = watch("cliente_id");
     const portfolioChoice = watch("autorizacao_uso_portfolio");
     const intellectualPropertyChoice = watch("regra_propriedade_intelectual");
+    const valueType = watch("tipo_valor");
+    const paymentTerms = watch("condicoes_pagamento");
     const selectedProduct = useMemo(() => catalogo.find((item) => item.id === selectedProductId) ?? null, [catalogo, selectedProductId]);
     const selectedClient = useMemo(() => clientes.find((item) => item.id === selectedClientId) ?? null, [clientes, selectedClientId]);
     const selectedDriveClient = selectedClient ? { ...selectedClient, ...(driveOverrides[selectedClient.id] || {}) } : null;
     const selectedDriveUrl = selectedDriveClient?.driveFolderUrl
       || (selectedDriveClient?.driveFolderId ? `https://drive.google.com/drive/folders/${selectedDriveClient.driveFolderId}` : "");
+    const showDueDay = valueType === "mensal";
+    const showInstallments = valueType === "total" || /parcel/i.test(paymentTerms || "");
+    const showAdBudget = selectedProduct?.tem_trafego === true;
     useEffect(() => {
         setValue("link_pasta_cliente", selectedDriveUrl, { shouldDirty: false });
     }, [selectedDriveUrl, setValue]);
@@ -159,24 +167,15 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       <BaseModal open={open} onOpenChange={onOpenChange} title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"} description={!canSave ? "Consulta de dados e histórico documental" : "Fluxo comercial → operacional do Next OS"} className="max-w-3xl">
         <form onSubmit={onSubmit} className="max-h-[75vh] space-y-6 overflow-y-auto pr-1" noValidate>
           {!canSave ? <p className="rounded-xl border border-next-purple/20 bg-next-purple/5 p-3 text-xs text-muted-foreground">Modo leitura: os dados do contrato não podem ser alterados.</p> : null}
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3">
+            <Lock className="h-4 w-4 shrink-0 text-next-cyan"/>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-foreground">Código gerado automaticamente</p>
+              <p className="truncate text-xs text-muted-foreground">{generatedCode || watch("codigo_contrato") || "Será definido ao salvar."}</p>
+            </div>
+          </div>
           <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <FormField label="Código do contrato" required error={errors.codigo_contrato?.message}>
-              <div className="relative">
-                <input id="codigo_contrato" value={generatedCode || watch("codigo_contrato") || ""} disabled className={`${formControlClassName} pr-10`}/>
-                <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
-              </div>
-            </FormField>
-
-            <FormField label="Nome do contrato" required error={errors.nome_contrato?.message}>
-              <select id="nome_contrato" {...register("nome_contrato")} className={formControlClassName}>
-                <option value="">Selecione o nome do contrato</option>
-                {NOME_CONTRATO_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </FormField>
-
             <FormField label="Cliente" required error={errors.cliente_id?.message} className="md:col-span-2">
               <SearchableSelect value={selectedClientId} onChange={(value) => setValue("cliente_id", value, { shouldDirty: true, shouldValidate: true })} options={clienteOptions} placeholder="Buscar cliente..." searchPlaceholder="Digite o nome do cliente..." emptyText="Nenhum cliente encontrado." disabled={clienteBloqueado}/>
               {clienteBloqueado ? <p className="mt-1 text-xs text-muted-foreground">Cliente bloqueado após a criação do contrato.</p> : null}
@@ -186,16 +185,13 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <SearchableSelect value={selectedProductId} onChange={applyProductDefaults} options={produtoOptions} placeholder="Buscar produto..." searchPlaceholder="Digite o nome do produto..." emptyText="Nenhum produto encontrado."/>
             </FormField>
 
-            <FormField label="Status" error={errors.status_contrato?.message}>
-              <select id="status_contrato" {...register("status_contrato")} className={formControlClassName}>
-                {["proposta", "ativo", "pausado", "encerrado"].map((status) => (<option key={status} value={status}>
-                    {status}
-                  </option>))}
+            <FormField label="Nome do contrato" required error={errors.nome_contrato?.message} className="md:col-span-2">
+              <select id="nome_contrato" {...register("nome_contrato")} className={formControlClassName}>
+                <option value="">Selecione o nome do contrato</option>
+                {NOME_CONTRATO_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
               </select>
-            </FormField>
-
-            <FormField label="SLA aprovação" error={errors.sla_aprovacao?.message}>
-              <input id="sla_aprovacao" {...register("sla_aprovacao")} className={formControlClassName}/>
             </FormField>
 
             <FormField label="Data de início" required error={errors.data_inicio?.message}>
@@ -234,23 +230,19 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <textarea rows={2} {...register("condicoes_pagamento")} placeholder="Registre somente a condição efetivamente acordada." className={`${formControlClassName} resize-none`}/>
             </FormField>
 
-            <FormField label="Dia de vencimento (quando aplicável)" error={errors.dia_vencimento?.message}>
+            {showDueDay ? <FormField label="Dia de vencimento" error={errors.dia_vencimento?.message}>
               <input type="number" min="0" max="31" {...register("dia_vencimento")} className={formControlClassName}/>
-            </FormField>
+            </FormField> : null}
 
-            <FormField label="Número de parcelas (quando aplicável)" error={errors.numero_parcelas?.message}>
+            {showInstallments ? <FormField label="Número de parcelas" error={errors.numero_parcelas?.message}>
               <input type="number" min="0" {...register("numero_parcelas")} className={formControlClassName}/>
-            </FormField>
+            </FormField> : null}
 
-            <FormField label="Verba de anúncio (R$)" error={errors.verba_anuncio?.message}>
+            {showAdBudget ? <FormField label="Verba de anúncio (R$)" error={errors.verba_anuncio?.message}>
               <input id="verba_anuncio" type="number" step="0.01" {...register("verba_anuncio")} className={formControlClassName}/>
-            </FormField>
+            </FormField> : null}
 
-            <FormField label="Duração mínima (meses)" error={errors.duracao_minima_meses?.message}>
-              <input id="duracao_minima_meses" type="number" {...register("duracao_minima_meses")} className={formControlClassName}/>
-            </FormField>
-
-            <FormField label="Regra de renovação" required error={errors.regra_renovacao?.message}>
+            <FormField label="Regra de renovação" required error={errors.regra_renovacao?.message} className="md:col-span-2">
               <select {...register("regra_renovacao")} className={formControlClassName}>
                 <option value="">Selecione explicitamente...</option>
                 <option value="sem_renovacao">Sem renovação automática</option>
@@ -261,27 +253,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           </div>
 
           <div className="space-y-3">
-            <DriveFolderLink
-              url={selectedDriveUrl}
-              label="Pasta raiz do cliente"
-              description="O contrato salva automaticamente o link derivado do cliente. Este campo não é editável."
-              loading={ensureDriveStructure.isPending}
-              onCreate={selectedClient?.id && !selectedDriveUrl ? handleEnsureDrive : undefined}
-              createLabel="Criar estrutura do Drive"
-              emptyMessage={selectedClient ? "O cliente ainda não possui estrutura no Drive." : "Selecione um cliente para resolver a pasta."}
-            />
-
-            <FormField label="Observações do contrato" error={errors.observacoes?.message}>
-              <textarea id="observacoes" rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
-            </FormField>
-
             <FormField label="Escopo customizado" error={errors.escopo_personalizado?.message}>
-              <textarea rows={4} {...register("escopo_personalizado")} placeholder="Descreva somente entregáveis e limites realmente acordados que não estejam no Catálogo." className={`${formControlClassName} resize-none`} />
-            </FormField>
-
-            <FormField label="Texto legado do contrato" error={errors.contrato_texto_personalizado?.message}>
-              <textarea id="contrato_texto_personalizado" rows={3} {...register("contrato_texto_personalizado")} placeholder="Mantido para compatibilidade. Não altera o template jurídico versionado." className={`${formControlClassName} resize-none`} />
-              <p className="mt-1 text-xs text-amber-400">Este campo legado não é usado como cláusula no PDF determinístico.</p>
+              <textarea rows={4} {...register("escopo_personalizado")} placeholder="Preencha apenas se o acordado for diferente do plano selecionado." className={`${formControlClassName} resize-none`} />
             </FormField>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -314,24 +287,55 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 <textarea rows={3} {...register("texto_personalizado_propriedade_intelectual")} className={`${formControlClassName} resize-none`}/>
               </FormField>
             ) : null}
+
+            <details className="group rounded-2xl border border-border bg-secondary">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-foreground">
+                Dados adicionais
+                <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180"/>
+              </summary>
+              <div className="space-y-3 border-t border-border p-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <FormField label="Status" error={errors.status_contrato?.message}>
+                    <select id="status_contrato" {...register("status_contrato")} className={formControlClassName}>
+                      {["proposta", "ativo", "pausado", "encerrado"].map((status) => (<option key={status} value={status}>
+                          {status}
+                        </option>))}
+                    </select>
+                  </FormField>
+                  <FormField label="SLA de aprovação" error={errors.sla_aprovacao?.message}>
+                    <input id="sla_aprovacao" {...register("sla_aprovacao")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Duração mínima (meses)" error={errors.duracao_minima_meses?.message}>
+                    <input id="duracao_minima_meses" type="number" {...register("duracao_minima_meses")} className={formControlClassName}/>
+                  </FormField>
+                </div>
+
+                <DriveFolderLink
+                  url={selectedDriveUrl}
+                  label="Pasta raiz do cliente"
+                  description="Link derivado automaticamente do cadastro do cliente."
+                  loading={ensureDriveStructure.isPending}
+                  onCreate={selectedClient?.id && !selectedDriveUrl ? handleEnsureDrive : undefined}
+                  createLabel="Criar estrutura do Drive"
+                  emptyMessage={selectedClient ? "O cliente ainda não possui estrutura no Drive." : "Selecione um cliente para resolver a pasta."}
+                />
+
+                <FormField label="Observações internas" error={errors.observacoes?.message}>
+                  <textarea id="observacoes" rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
+                </FormField>
+
+                <FormField label="Texto legado" error={errors.contrato_texto_personalizado?.message}>
+                  <textarea id="contrato_texto_personalizado" rows={3} {...register("contrato_texto_personalizado")} placeholder="Mantido apenas para compatibilidade com contratos antigos." className={`${formControlClassName} resize-none`} />
+                  <p className="mt-1 text-xs text-amber-400">Não é usado como cláusula no PDF determinístico.</p>
+                </FormField>
+              </div>
+            </details>
           </div>
           </fieldset>
 
           {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} /> : (
             <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
           )}
-
-          {selectedProduct ? (<div className="rounded-2xl border border-border bg-secondary p-4">
-              <div className="mb-2 flex items-center gap-2 text-next-cyan">
-                <FileText className="h-4 w-4"/>
-                <p className="text-sm font-semibold">Resumo do plano selecionado</p>
-              </div>
-
-              <p className="text-sm text-foreground">{selectedProduct.nome_produto}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                {selectedProduct.resumo_comercial || selectedProduct.entrega_padrao || "Sem resumo cadastrado."}
-              </p>
-            </div>) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -381,3 +385,5 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       </AlertDialog>
     </>);
 }
+
+
