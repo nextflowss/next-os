@@ -1,0 +1,134 @@
+// @ts-nocheck
+import { useEffect, useMemo, useState } from "react";
+import { Briefcase, DollarSign, Plus, RefreshCw, X } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/AuthContext";
+import { authorizedDataService } from "@/services/access/access.service";
+import { ResponsibleStatus, ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { responsibleIdentity } from "@/lib/responsible-users";
+import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
+import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
+
+const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
+
+export default function OSProjetos() {
+  const { isAdmin, canAccessModule, canPerform } = useAuth();
+  const directory = useResponsibleDirectory("Projeto").data || [];
+  const [projetos, setProjetos] = useState([]);
+  const [clientes, setClientes] = useState([]);
+  const [catalogo, setCatalogo] = useState([]);
+  const [financeiro, setFinanceiro] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [modal, setModal] = useState(null);
+  const [search, setSearch] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const resources = ["Projeto", "Cliente", "Catalogo"];
+      if (canAccessModule("financeiro")) resources.push("Financeiro");
+      const data = await authorizedDataService.listResources(resources);
+      setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
+      setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
+      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
+      setFinanceiro((data.Financeiro || []).filter((item) => item.arquivado !== true));
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return projetos.filter((p) => !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term)));
+  }, [projetos, clientes, search]);
+
+  const createReceivable = async (event, projeto) => {
+    event.stopPropagation();
+    if (!isAdmin || !(Number(projeto.valor_venda) > 0)) return;
+    if (financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado")) {
+      toast.info("Este projeto já possui uma conta a receber vinculada.");
+      return;
+    }
+    const cliente = clientes.find((c) => c.id === projeto.cliente_id);
+    const result = unwrapCommandResult(await criarRegistroFinanceiro({
+      registro_financeiro: `Projeto | ${projeto.nome_projeto}`,
+      tipo_movimento: "entrada",
+      natureza: "conta_receber",
+      origem_lancamento: "projeto",
+      projeto_id: projeto.id,
+      cliente_id: projeto.cliente_id,
+      favorecido: cliente?.nome || "",
+      total_previsto: Number(projeto.valor_venda),
+      data_vencimento: projeto.data_inicio || projeto.prazo || "",
+      status_pagamento: "pendente",
+      saude_financeira: "em_dia",
+      observacoes: "Conta a receber gerada manualmente a partir do projeto.",
+    }));
+    if (result?.id) await syncFinancialRecord(result.id);
+    toast.success("Conta a receber criada no Financeiro.");
+    await load();
+  };
+
+  return <div>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços avulsos e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
+      <div className="flex gap-2"><button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0 })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo projeto</button> : null}</div>
+    </div>
+
+    <div className="mb-5 max-w-lg"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} /></div>
+
+    {loading ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
+      const cliente = clientes.find((c) => c.id === projeto.cliente_id);
+      const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
+      const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
+      const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
+      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className="rounded-2xl border border-border bg-card p-5 text-left transition hover:border-next-pink/30">
+        <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-next-purple" /><h2 className="font-bold">{projeto.nome_projeto}</h2></div><p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p></div><span className="rounded-full border border-border px-2 py-1 text-[10px] uppercase text-muted-foreground">{projeto.status?.replaceAll("_", " ")}</span></div>
+        <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><Info label="Serviço" value={produto?.nome_produto || "Personalizado"} /><Info label="Prazo" value={projeto.prazo || "—"} /><Info label="Responsável" value={<ResponsibleStatus identity={responsible} compact />} />{isAdmin ? <Info label="Valor" value={formatCurrencyBRL(projeto.valor_venda || 0)} /> : null}</div>
+        {isAdmin && Number(projeto.valor_venda) > 0 ? <div className="mt-4 border-t border-border pt-3"><button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="inline-flex items-center gap-2 rounded-xl border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Conta a receber criada" : "Gerar conta a receber"}</button></div> : null}
+      </button>;
+    })}</div>}
+
+    {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} /> : null}
+  </div>;
+}
+
+function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, onClose, onSave }) {
+  const [form, setForm] = useState(projeto || initial || {});
+  const [saving, setSaving] = useState(false);
+  const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+  const save = async () => {
+    setSaving(true);
+    try {
+      const data = { ...form, valor_venda: isAdmin ? Number(form.valor_venda || 0) : undefined };
+      delete data.id;
+      if (!isAdmin) delete data.valor_venda;
+      await authorizedDataService.command("Projeto", form.id ? "update" : "create", { ...(form.id ? { id: form.id } : {}), data });
+      await onSave(); onClose();
+    } catch (error) { toast.error(error?.message || "Não foi possível salvar o projeto."); }
+    finally { setSaving(false); }
+  };
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, vídeo avulso, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={onClose}><X className="h-5 w-5" /></button></div>
+    <div className="grid gap-3 md:grid-cols-2">
+      <Field label="Nome do projeto *"><input value={form.nome_projeto || ""} onChange={(e) => set("nome_projeto", e.target.value)} className={inputClass} /></Field>
+      <Field label="Cliente *"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Selecionar...</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
+      <Field label="Serviço"><select value={form.produto_catalogo_id || ""} onChange={(e) => set("produto_catalogo_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Personalizado</option>{catalogo.filter((p) => ["Projeto", "One-demand"].includes(p.linha)).map((p) => <option key={p.id} value={p.id}>{p.nome_produto}</option>)}</select></Field>
+      <Field label="Tipo"><select value={form.tipo_projeto || "servico_avulso"} onChange={(e) => set("tipo_projeto", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="servico_avulso">Serviço avulso</option><option value="projeto">Projeto</option></select></Field>
+      <Field label="Status"><select value={form.status || "planejamento"} onChange={(e) => set("status", e.target.value)} className={inputClass}>{STATUS.map((s) => <option key={s} value={s}>{s.replaceAll("_", " ")}</option>)}</select></Field>
+      <Field label="Data de início"><input type="date" value={form.data_inicio || ""} onChange={(e) => set("data_inicio", e.target.value)} className={inputClass} /></Field>
+      <Field label="Data de gravação"><input type="date" value={form.data_gravacao || ""} onChange={(e) => set("data_gravacao", e.target.value)} className={inputClass} /></Field>
+      <Field label="Prazo"><input type="date" value={form.prazo || ""} onChange={(e) => set("prazo", e.target.value)} className={inputClass} /></Field>
+      <div className="md:col-span-2"><ResponsibleUserSelect resource="Projeto" value={form.responsavel_id || ""} onChange={(value) => set("responsavel_id", value)} required disabled={saving || (!isAdmin && !!form.id)} label="Responsável operacional do projeto" /></div>
+      {isAdmin ? <Field label="Valor de venda (R$)"><input type="number" step="0.01" value={form.valor_venda ?? 0} onChange={(e) => set("valor_venda", e.target.value)} className={inputClass} /></Field> : null}
+    </div>
+    <div className="mt-3 space-y-3"><Field label="Briefing"><textarea rows={4} value={form.briefing || ""} onChange={(e) => set("briefing", e.target.value)} className={`${inputClass} resize-none`} /></Field><Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} className={`${inputClass} resize-none`} /></Field></div>
+    <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm">Cancelar</button>{canSave ? <button onClick={() => void save()} disabled={saving || !form.nome_projeto || !form.cliente_id || !form.responsavel_id} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar projeto"}</button> : null}</div>
+  </div></div>;
+}
+
+function Info({ label, value }) { return <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p><div className="mt-1 font-medium text-foreground">{value}</div></div>; }
+function Field({ label, children }) { return <label className="block"><span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{label}</span>{children}</label>; }
+const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-60";
