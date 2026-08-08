@@ -9,7 +9,7 @@ export function CycleResponsibilityFields({
   responsibleId,
   onResponsibleChange,
   taskAssignments = {},
-  onTaskAssignmentChange,
+  onTaskAssignmentChange = undefined,
   includeTaskAssignments = false,
   disabled = false,
 }) {
