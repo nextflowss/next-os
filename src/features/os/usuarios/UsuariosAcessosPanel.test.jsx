@@ -40,9 +40,9 @@ vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.to
 const policy = {
   roleMaxModules: {
     admin: ["hoje", "clientes", "usuarios"],
-    producao: ["hoje", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
+    producao: ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
     comercial: ["clientes", "propostas_ia", "central_ia_comercial"],
-    leitura: ["hoje", "clientes", "tarefas"],
+    financeiro: ["financeiro"],
   },
   categories: ["gravacao", "edicao", "trafego_pago"],
 };
