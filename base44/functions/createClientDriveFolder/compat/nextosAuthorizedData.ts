@@ -440,9 +440,6 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let previousRecord: any = null;
     if (action === "create") {
       let data = normalizePayload(resource, body?.data, profile, action);
-      if (resource === "Contrato" && !hasText(data.responsavel_id)) {
-        data = { ...data, responsavel_id: String(profile.id || "") };
-      }
       if (resource === "CicloMensal" && normalizeRole(profile?.papel) === "producao") {
         const contractId = String(data.contrato_id || "").trim();
         if (!contractId) throw new SafeDataError(400, "A referência operacional do contrato é obrigatória.", "OPERATIONAL_CONTRACT_REQUIRED");
