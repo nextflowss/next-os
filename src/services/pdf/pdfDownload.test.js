@@ -337,8 +337,10 @@ describe("prévia PDF", () => {
     });
 
     expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar.");
-    expect(document.querySelector("[data-pdf-preview-frame]")?.getAttribute("src")).toBe("blob:nextos-pdf");
+    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
     expect(document.querySelector("[data-pdf-preview-host]")?.style.pointerEvents).toBe("auto");
+    expect(document.querySelector("[data-pdf-preview-object]")?.getAttribute("tabindex")).toBe("0");
+    expect(document.body.textContent).toContain("Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.");
     expect(document.body.textContent).toContain("Imprimir PDF");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
@@ -365,7 +367,7 @@ describe("prévia PDF", () => {
     });
 
     expect(URL.createObjectURL).toHaveBeenCalledWith(pdfBlob);
-    expect(document.querySelector("[data-pdf-preview-frame]")?.getAttribute("src")).toBe("blob:nextos-pdf");
+    expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
     button("Baixar PDF").click();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     expect(HTMLAnchorElement.prototype.click.mock.contexts[0].href).toBe("blob:nextos-pdf");
