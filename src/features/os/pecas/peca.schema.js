@@ -59,6 +59,7 @@ export const pecaFormSchema = z.object({
         .enum(PECA_STATUS_VALUES)
         .default("briefing"),
     prazo: z.string().trim().min(1, "Informe o prazo."),
+    data_publicacao_prevista: z.string().trim().optional().default(""),
     ordem_da_peca: z.coerce.number().min(0, "Informe uma ordem válida.").default(0),
     responsavel_id: z.string().trim().min(1, "Selecione o responsável."),
     produto: z.string().trim().optional().default(""),
@@ -78,6 +79,7 @@ export function getPecaDefaultValues(peca) {
         tipo_de_peca: peca?.tipo_de_peca ?? "reels",
         status_da_peca: normalizePecaStatus(peca?.status_da_peca),
         prazo: peca?.prazo ?? "",
+        data_publicacao_prevista: peca?.data_publicacao_prevista ?? "",
         ordem_da_peca: Number(peca?.ordem_da_peca ?? 0),
         responsavel_id: peca?.responsavel_id ?? "",
         produto: peca?.produto ?? "",
