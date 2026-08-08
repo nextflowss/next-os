@@ -14,14 +14,12 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
-  { titulo: "Onboarding do mês + coleta de pautas", tipo: "onboarding", ordem: 1 },
+  { titulo: "Coletar pauta e briefing do mês", tipo: "onboarding", ordem: 1 },
   { titulo: "Planejamento do mês (pilares + calendário)", tipo: "planejamento", ordem: 2 },
-  { titulo: "Roteiros dos 4 vídeos (lote)", tipo: "roteiro", ordem: 3 },
+  { titulo: "Preparar roteiros dos 4 vídeos", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
-  { titulo: "Edição dos 4 vídeos + capas/legendas", tipo: "edicao", ordem: 5 },
-  { titulo: "Revisão interna (padrão Next)", tipo: "revisao", ordem: 6 },
-  { titulo: "Enviar para aprovação do cliente (SLA 24h)", tipo: "aprovacao", ordem: 7 },
-  { titulo: "Agendar/Postar (SLA 48h se sem resposta)", tipo: "publicacao", ordem: 8 },
+  { titulo: "Realizar gravação e organizar brutos", tipo: "gravacao", ordem: 5 },
+  { titulo: "Iniciar edição e abrir peças do mês", tipo: "edicao", ordem: 6 },
 ];
 
 export function formatCurrencyBRL(value) {
@@ -425,9 +423,9 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     }, { deferProductionSync: true }));
   }
 
-  await createTasksForCycle({ cycle, product, overwrite: overwriteTasks, assignmentsByType: taskAssignments });
-  await createPiecesForCycle({ cycle, product, overwrite: overwriteTasks });
-  if (!operationalOnly) await upsertFinancialForCycle({ cycle, contract, client, product });
+  // O ciclo é somente o handoff Comercial → Operação. Tarefas são geradas
+  // manualmente no próprio ciclo; peças nascem quando a edição começa; cobrança
+  // é gerada separadamente a partir do contrato.
   cycle = await syncCycleMetrics(cycle.id);
   if (!operationalOnly && client?.id) await syncClientStatusById(client.id);
 
