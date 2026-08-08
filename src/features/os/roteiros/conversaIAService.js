@@ -10,6 +10,43 @@ import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 
+function padProposalCodePart(value, size) {
+  return String(value).padStart(size, "0");
+}
+
+export function createChronologicalProposalCode(now = new Date(), entropy) {
+  const date = now instanceof Date ? now : new Date(now);
+  const brazilParts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date).map(({ type, value }) => [type, value]));
+  const day = [brazilParts.year, brazilParts.month, brazilParts.day].join("");
+  const time = [
+    brazilParts.hour,
+    brazilParts.minute,
+    brazilParts.second,
+    padProposalCodePart(date.getUTCMilliseconds(), 3),
+  ].join("");
+  const source = entropy
+    || globalThis.crypto?.randomUUID?.()
+    || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  const token = source.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase().padEnd(4, "0");
+  return `PROP-${day}-${time}-${token}`;
+}
+
+export async function ensureProposalCode(conversa, auditOptions = {}) {
+  if (!conversa || conversa.tipo !== "proposta" || conversa.codigo_proposta) return conversa;
+  return unwrapCommandResult(await atualizarConversaIA(conversa.id, {
+    codigo_proposta: createChronologicalProposalCode(),
+  }, auditOptions));
+}
+
 function contentAsText(value) {
   const normalized = normalizeAIContent(value);
   if (typeof normalized === "string") return normalized;
@@ -69,13 +106,14 @@ export async function getOrCreateConversa(context = {}, tipo = "roteiro", auditO
     "-data_ultima_interacao",
     1
   );
-  if (all.length > 0) return all[0];
+  if (all.length > 0) return tipo === "proposta" ? ensureProposalCode(all[0], auditOptions) : all[0];
 
   // Não existe — cria nova
   return unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
+    ...(tipo === "proposta" ? { codigo_proposta: createChronologicalProposalCode() } : {}),
     ...contextPayload(normalizedContext),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
@@ -155,6 +193,7 @@ export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") 
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
+    ...(tipo === "proposta" ? { codigo_proposta: createChronologicalProposalCode() } : {}),
     ...creationContextPayload(context, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }));
@@ -169,6 +208,7 @@ export async function createNewConversa(tipo = "roteiro", context = {}, auditOpt
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
+    ...(tipo === "proposta" ? { codigo_proposta: createChronologicalProposalCode() } : {}),
     ...creationContextPayload(normalizedContext, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
