@@ -8,13 +8,13 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-const ROLE_LABELS = { admin: "Admin", producao: "Produção", comercial: "Comercial", leitura: "Leitura" };
+const ROLE_LABELS = { admin: "Admin", comercial: "Comercial", financeiro: "Financeiro", producao: "Produção" };
 const MODULE_LABELS = {
   hoje: "Hoje", visao_geral: "Visão Geral", ciclos: "Ciclos", tarefas: "Tarefas",
   pecas: "Entregáveis", roteiros_ia: "Roteiros IA", clientes: "CRM", propostas_ia: "Propostas",
-  contratos: "Contratos", financeiro: "Cobranças", central_ia_producao: "Central IA · Produção",
-  central_ia_comercial: "Central IA · Comercial", catalogo: "Catálogo", trabalhos: "Trabalhos",
-  registro_ia: "Histórico IA", documentacao: "Documentação", configuracoes: "Configurações", usuarios: "Usuários",
+  contratos: "Contratos", financeiro: "Financeiro", projetos: "Projetos", central_ia_producao: "Central IA · Produção",
+  central_ia_comercial: "Central IA · Comercial", catalogo: "Catálogo", trabalhos: "Portfólio",
+  documentacao: "Documentação", configuracoes: "Configurações", usuarios: "Usuários",
 };
 const CATEGORY_LABELS = {
   gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
