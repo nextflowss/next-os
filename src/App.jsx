@@ -72,7 +72,7 @@ function OSHome() {
   if (canAccessModule("propostas_ia")) return <Navigate to="/os/propostas" replace />;
   const first = ["hoje", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "contratos", "financeiro", "catalogo", "trabalhos", "documentacao"]
     .find((module) => canAccessModule(module));
-  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: "/os/financeiro", catalogo: "/os/catalogo", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
+  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: "/os/financeiro/caixa", catalogo: "/os/catalogo", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
   return first ? <Navigate to={paths[first]} replace /> : <AccessDenied />;
 }
 
@@ -108,7 +108,11 @@ const AuthenticatedApp = () => {
         <Route path="/os/tarefas" element={<ModuleRoute module="tarefas"><OSTarefas /></ModuleRoute>} />
         <Route path="/os/pecas" element={<ModuleRoute module="pecas"><OSPecas /></ModuleRoute>} />
         <Route path="/os/roteiros" element={<ModuleRoute module="roteiros_ia"><OSRoteiros /></ModuleRoute>} />
-        <Route path="/os/financeiro" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro" element={<ModuleRoute module="financeiro"><Navigate to="/os/financeiro/caixa" replace /></ModuleRoute>} />
+        <Route path="/os/financeiro/caixa" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro/receber" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro/pagar" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro/relatorios" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><OSCentralIA /></ModuleRoute>} />
         <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><OSPropostas /></ModuleRoute>} />
