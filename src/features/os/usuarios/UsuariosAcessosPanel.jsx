@@ -193,7 +193,7 @@ export default function UsuariosAcessosPanel() {
 
       <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
         <p className="font-semibold">Convites e remoções Base44</p>
-        <p className="mt-1 text-xs text-amber-100/70">Somente o admin nativo pode enviar convites ou remover contas. Não há API comprovada para reenviar convite. A remoção exige revogação prévia e confirmação reforçada.</p>
+        <p className="mt-1 text-xs text-amber-100/70">Somente o admin nativo pode solicitar convites ou remover contas. A nova tentativa reutiliza o endpoint oficial de convite da Base44; o Next OS registra a solicitação, mas não consegue confirmar a entrega do e-mail. A remoção exige revogação prévia e confirmação reforçada.</p>
       </div>
 
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
@@ -237,9 +237,11 @@ export default function UsuariosAcessosPanel() {
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
                   {profile.status === "convidado" && nativeAdmin && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
-                  {profile.status === "convidado" && profile.convite_nativo_enviado_em ? <span className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">Convite registrado</span> : null}
+                  {profile.status === "convidado" && profile.convite_nativo_enviado_em ? <span className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground" title="O Next OS registra a solicitação aceita pela Base44; isso não confirma entrega na caixa de entrada.">Solicitado à Base44</span> : null}
+                  {profile.status === "convidado" && profile.convite_nativo_enviado_em && nativeAdmin && nativeCapabilities.resend && !profile.nativeAccount ? <button type="button" disabled={saving} onClick={() => invite(profile, true)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink disabled:opacity-50" title="Tentar novamente pelo endpoint oficial de convite"><RotateCcw className="h-4 w-4" /> Tentar novo convite</button> : null}
+                  {profile.status === "ativo" && !profile.nativeAccount ? <span className="rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-300">Vínculo nativo pendente</span> : null}
                   {profile.status === "ativo" ? <button type="button" onClick={() => requestAction("suspend", profile)} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
-                  {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => changeStatus("reactivate", profile.id, "Acesso reativado.")} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
+                  {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => reactivate(profile)} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
                   {profile.status !== "revogado" ? <button type="button" onClick={() => requestAction("revoke", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
                   {profile.status === "revogado" && profile.nativeAccount && nativeAdmin && nativeCapabilities.removal ? <button type="button" onClick={() => requestAction("remove_native", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Remover conta nativa"><Trash2 className="h-4 w-4" /></button> : null}
                 </div>
