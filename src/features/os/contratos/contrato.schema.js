@@ -4,7 +4,6 @@ import { FORTNIGHT_PAYMENT_CONDITION } from "@/services/contratos/contract-finan
 export const contratoFormSchema = z.object({
     id: z.string().optional(),
     nome_contrato: z.string().trim().min(1, "Informe o nome do contrato."),
-    responsavel_id: z.string().trim().min(1, "Selecione o responsável pelo contrato."),
     codigo_contrato: z.string().trim().min(1, "Código do contrato é obrigatório."),
     cliente_id: z.string().trim().min(1, "Selecione um cliente."),
     produto_catalogo_id: z.string().trim().min(1, "Selecione um produto."),
@@ -48,7 +47,6 @@ export function getContratoDefaultValues(contrato) {
     return {
         id: contrato?.id,
         nome_contrato: contrato?.nome_contrato ?? "",
-        responsavel_id: contrato?.responsavel_id ?? "",
         codigo_contrato: contrato?.codigo_contrato ?? "",
         cliente_id: contrato?.cliente_id ?? "",
         produto_catalogo_id: contrato?.produto_catalogo_id ?? "",
