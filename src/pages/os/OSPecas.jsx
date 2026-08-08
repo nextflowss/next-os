@@ -33,8 +33,8 @@ export default function OSPecas() {
   const [viewMode, setViewMode] = useState("board");
 
   const {
-    pecas, ciclos, clientes, stats, isLoading, isFetching, error, refetchAll,
-    getClienteById, getCicloById, getConversaById, getConversaByPecaId,
+    pecas, ciclos, projetos, clientes, stats, isLoading, isFetching, error, refetchAll,
+    getClienteById, getCicloById, getProjetoById, getConversaById, getConversaByPecaId,
   } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
   const recalculateStatus = useRecalculatePieceStatusMutation();
@@ -43,9 +43,9 @@ export default function OSPecas() {
   const today = new Date().toISOString().slice(0, 10);
 
   const activeClientes = useMemo(() => {
-    const ids = new Set(pecas.map((p) => p.cliente_id || getCicloById(p.ciclo_mensal_id)?.cliente_id).filter(Boolean));
+    const ids = new Set(pecas.map((p) => p.cliente_id || getCicloById(p.ciclo_mensal_id)?.cliente_id || getProjetoById(p.projeto_id)?.cliente_id).filter(Boolean));
     return clientes.filter((c) => ids.has(c.id));
-  }, [pecas, clientes, getCicloById]);
+  }, [pecas, clientes, getCicloById, getProjetoById]);
 
   const activeResponsaveis = useMemo(() => [...new Map(pecas.map((piece) => {
     const identity = responsibleIdentity(piece, responsibleDirectory);
@@ -54,7 +54,8 @@ export default function OSPecas() {
 
   const filteredPecas = useMemo(() => pecas.filter((p) => {
     const ciclo = getCicloById(p.ciclo_mensal_id);
-    const clienteId = p.cliente_id || ciclo?.cliente_id;
+    const projeto = getProjetoById(p.projeto_id);
+    const clienteId = p.cliente_id || ciclo?.cliente_id || projeto?.cliente_id;
     const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
     const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
@@ -171,7 +172,8 @@ export default function OSPecas() {
               <div className="min-h-24 space-y-3">
                 {(grouped[column.key] || []).map((peca) => {
                   const ciclo = getCicloById(peca.ciclo_mensal_id);
-                  const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id);
+                  const projeto = getProjetoById(peca.projeto_id);
+                  const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
                   const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
                   const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
                   const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
@@ -184,6 +186,7 @@ export default function OSPecas() {
                         <div>
                           <p className="text-sm font-semibold text-foreground">{peca.nome_peca}</p>
                           <p className="mt-1 text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
+                          <p className="text-[10px] text-muted-foreground">{ciclo?.nome_ciclo || projeto?.nome_projeto || "Sem contexto operacional"}</p>
                           <div className="mt-1 text-[10px]"><ResponsibleStatus identity={responsible} compact /></div>
                           {peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) && (
                             <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400">⚠ Prazo vencido</span>
@@ -276,6 +279,7 @@ export default function OSPecas() {
         onOpenChange={handleModalChange}
         peca={selectedPeca}
         ciclos={ciclos}
+        projetos={projetos}
         clientes={clientes}
       />
 
@@ -283,12 +287,12 @@ export default function OSPecas() {
         open={roteiroModalOpen}
         onOpenChange={(open) => { setRoteiroModalOpen(open); if (!open) setSelectedPecaForRoteiro(null); }}
         peca={selectedPecaForRoteiro}
-        clienteId={selectedPecaForRoteiro ? (selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id || "") : ""}
+        clienteId={selectedPecaForRoteiro ? (selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id || getProjetoById(selectedPecaForRoteiro.projeto_id)?.cliente_id || "") : ""}
         cicloId={selectedPecaForRoteiro?.ciclo_mensal_id || ""}
         activeConversaId={selectedPecaForRoteiro ? (selectedPecaForRoteiro.roteiro_conversa_id || getConversaByPecaId(selectedPecaForRoteiro.id)?.id || null) : null}
         onRoteirosSalvos={() => void refetchAll()}
-        clienteNome={selectedPecaForRoteiro ? (getClienteById(selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id)?.nome || "") : ""}
-        cicloNome={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.nome_ciclo || "") : ""}
+        clienteNome={selectedPecaForRoteiro ? (getClienteById(selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id || getProjetoById(selectedPecaForRoteiro.projeto_id)?.cliente_id)?.nome || "") : ""}
+        cicloNome={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.nome_ciclo || getProjetoById(selectedPecaForRoteiro.projeto_id)?.nome_projeto || "") : ""}
       />
     </div>
   );
