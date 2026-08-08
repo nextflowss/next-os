@@ -101,8 +101,8 @@ export default function OSPecas() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Peças de Conteúdo</h1>
-          <p className="text-sm text-muted-foreground">Board editorial por ciclo e status</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Entregáveis</h1>
+          <p className="text-sm text-muted-foreground">Entregáveis do ciclo · produção, aprovação e publicação</p>
         </div>
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
@@ -112,13 +112,13 @@ export default function OSPecas() {
           </button>
           {canPerform("create", "PecaConteudo") ? <button type="button" onClick={handleCreate}
             className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4" /> Nova peça
+            <Plus className="h-4 w-4" /> Novo entregável
           </button> : null}
         </div>
       </div>
 
       <MetricGrid className="sm:grid-cols-4" items={[
-          { label: "Total de peças", value: stats.total },
+          { label: "Total de entregáveis", value: stats.total },
           { label: "Publicadas", value: stats.publicadas },
           { label: "Aguardando aprovação", value: stats.aprovacao },
           { label: "Em produÃ§Ã£o", value: stats.producao },
@@ -167,7 +167,7 @@ export default function OSPecas() {
           onCreateAtDate={handleCreateAtDate}
           canCreate={canPerform("create", "PecaConteudo")}
         />
-      ) : pecas.length === 0 ? <EmptyBlock message="Nenhuma peça cadastrada ainda." /> : (
+      ) : pecas.length === 0 ? <EmptyBlock message="Nenhum entregável cadastrado ainda." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => (
             <div key={column.key} className="rounded-2xl border border-border bg-card p-4">
