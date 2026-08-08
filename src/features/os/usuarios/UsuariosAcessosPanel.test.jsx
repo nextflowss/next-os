@@ -73,6 +73,7 @@ beforeEach(() => {
   mocks.createProfile.mockResolvedValue({});
   mocks.updateProfile.mockResolvedValue({});
   mocks.changeStatus.mockResolvedValue({});
+  mocks.inviteNativeUser.mockResolvedValue({ invited: true, alreadyCompleted: false });
   mocks.removeNativeUser.mockResolvedValue({});
   mocks.refreshAccess.mockResolvedValue({});
 });
@@ -120,6 +121,29 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
       modulos_habilitados: ["clientes", "central_ia_comercial"],
       categorias_responsabilidade: ["gravacao"],
     });
+  });
+
+  it("envia convite pelo backend e só confirma sucesso real", async () => {
+    await renderLoaded([profile({ status: "convidado", user_id: "", convite_nativo_enviado_em: "" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
+    await waitFor(() => expect(mocks.inviteNativeUser).toHaveBeenCalledWith("access-2"));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Convite Base44 enviado por e-mail.");
+  });
+
+  it("diferencia conta Base44 já existente de convite enviado", async () => {
+    mocks.inviteNativeUser.mockResolvedValueOnce({ invited: false, alreadyCompleted: true, nativeAccountExists: true });
+    await renderLoaded([profile({ status: "convidado", user_id: "", convite_nativo_enviado_em: "" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith("A conta Base44 já existe. O acesso do Next OS foi vinculado ao usuário."));
+  });
+
+  it("não renderiza sugestões de cadastro hardcoded", async () => {
+    await renderLoaded();
+    expect(screen.queryByText(/Sugestões de cadastro/i)).toBeNull();
+    expect(screen.queryByText("Julio Eduardo")).toBeNull();
+    expect(screen.queryByText("João")).toBeNull();
+    expect(screen.queryByText("Barros Neto")).toBeNull();
+    expect(screen.queryByText("Jacob CEO")).toBeNull();
   });
 
   it("altera papel, reduz modulos e atualiza categorias", async () => {
