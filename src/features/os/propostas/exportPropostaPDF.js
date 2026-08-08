@@ -171,18 +171,16 @@ const CSS = `
   .tag { font-size: 10px; letter-spacing: 2.2px; text-transform: uppercase; color: #6E6877; font-weight: 800; }
   .company { margin-top: 5px; font-size: 10.5px; color: #3B3742; font-weight: 700; }
   .date-card {
-    min-width: 128px; padding: 10px 12px;
+    min-width: 190px; padding: 10px 12px;
     border: 1px solid #E6E0EE;
     border-radius: 14px;
     background: rgba(255,255,255,.78);
-    text-align: right; font-size: 10.5px; color: #6E6877;
+    text-align: right; font-size: 10.5px; color: #6E6877; overflow-wrap: anywhere;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .date-card strong { color: #141217; font-size: 11px; }
   .cover h1 { margin-top: 24px; max-width: 720px; font-size: 29px; line-height: 1.08; font-weight: 900; letter-spacing: -.8px; color: #141217; }
   .cover p { margin-top: 10px; max-width: 720px; color: #4F4A56; font-size: 13px; line-height: 1.55; }
-  .pill-row { display:flex; flex-wrap:wrap; gap: 8px; margin-top: 15px; }
-  .pill { border: 1px solid #E6E0EE; background:#fff; border-radius:999px; padding:6px 10px; font-size:10.5px; font-weight:800; color:#3B3742; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .content { padding: 26px 46px 40px; }
   .content > h1:first-child { display: none; }
   h1 { font-size: 22px; line-height: 1.2; font-weight: 900; margin: 20px 0 12px; color: #141217; }
@@ -211,7 +209,7 @@ const CSS = `
   }
 `;
 
-export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next", companyIdentity = {}) {
+export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next", companyIdentity = {}, proposalCode = "") {
   const cleanContent = normalizeProposalMarkdown(content);
   if (!isProposalContent(cleanContent)) {
     alert("Essa mensagem ainda não parece uma proposta comercial final. Peça para a IA gerar a proposta final antes de exportar.");
@@ -227,13 +225,14 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
 
   const extractedTitle = extractTitle(cleanContent);
   const finalTitle = extractedTitle || titulo || "Proposta Comercial Next";
+  const pdfTitle = proposalCode ? `${finalTitle} - ${proposalCode}` : finalTitle;
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(cleanContent);
-  return previewPdfHtml({ title: finalTitle, html: `
+  return previewPdfHtml({ title: pdfTitle, html: `
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHTML(finalTitle)}</title>
+  <title>${escapeHTML(pdfTitle)}</title>
   <style>${CSS}</style>
 </head>
 <body>
@@ -248,15 +247,10 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
             <div class="company">${escapeHTML(companyLabel)}</div>
           </div>
         </div>
-        <div class="date-card">Gerado em<br><strong>${today}</strong></div>
+        <div class="date-card">${proposalCode ? `Proposta nº<br><strong>${escapeHTML(proposalCode)}</strong><br><br>` : ""}Gerado em<br><strong>${today}</strong></div>
       </div>
       <h1>${escapeHTML(finalTitle)}</h1>
       <p>Documento comercial personalizado para apresentar diagnóstico, solução recomendada, escopo, investimento e próximos passos com clareza profissional.</p>
-      <div class="pill-row">
-        <span class="pill">Proposta personalizada</span>
-        <span class="pill">Escopo estratégico</span>
-        <span class="pill">PDF Next OS</span>
-      </div>
     </section>
     <main class="content">
       ${htmlContent}
@@ -265,7 +259,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
         <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)} | Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
       <div class="footer" data-pdf-footer>
-        <div><b>NEXT.</b> Proposta Comercial</div>
+        <div><b>NEXT.</b> Proposta Comercial${proposalCode ? ` · ${escapeHTML(proposalCode)}` : ""}</div>
         <div>CNPJ ${escapeHTML(company.cpf_cnpj)} | ${today}</div>
       </div>
     </main>
