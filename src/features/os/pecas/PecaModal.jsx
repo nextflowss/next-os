@@ -16,7 +16,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
-export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contratos = [], catalogo = [] }) {
+export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [] }) {
     const { canPerform } = useAuth();
     const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
     const canArchive = canPerform("archive", "PecaConteudo");
@@ -38,9 +38,11 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
         reset(getPecaDefaultValues(peca));
     }, [peca?.id, peca?.data_publicacao_prevista, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
+    const projetoId = watch("projeto_id");
     const clienteId = watch("cliente_id");
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
-    const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle]);
+    const selectedProject = useMemo(() => projetos.find((item) => item.id === projetoId) ?? null, [projetos, projetoId]);
+    const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id || selectedProject?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle, selectedProject]);
     const effectiveCycle = syncedCycle?.id === selectedCycle?.id ? { ...selectedCycle, ...syncedCycle } : selectedCycle;
     const pieceDriveContext = {
         ...peca,
@@ -52,10 +54,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
-        if (selectedCycle?.cliente_id) {
-            setValue("cliente_id", selectedCycle.cliente_id, { shouldDirty: true });
-        }
-    }, [selectedCycle, setValue]);
+        const contextClientId = selectedCycle?.cliente_id || selectedProject?.cliente_id;
+        if (contextClientId) setValue("cliente_id", contextClientId, { shouldDirty: true });
+    }, [selectedCycle, selectedProject, setValue]);
     useEffect(() => {
         setSyncedCycle(null);
     }, [selectedCycle?.id]);
@@ -72,7 +73,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     const onSubmit = handleSubmit(async (values) => {
         const payload = {
             ...values,
-            cliente_id: values.cliente_id || selectedCycle?.cliente_id || "",
+            cliente_id: values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
             publicado: values.status_da_peca === "publicado" ? true : values.publicado,
         };
         const { id: _id, ...data } = payload;
@@ -91,7 +92,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
     };
     const isBusy = savePeca.isPending || deletePeca.isPending;
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description="Entregável operacional do ciclo" className="max-w-3xl">
+      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description="Entregável operacional de ciclo ou projeto" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
           {/* IA Buttons */}
           <div className="flex justify-end gap-2">
@@ -120,11 +121,22 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, clientes, contrato
             </FormField>
 
             <FormField label="Ciclo mensal" error={errors.ciclo_mensal_id?.message}>
-              <select {...register("ciclo_mensal_id")} className={formControlClassName}>
-                <option value="">Selecionar...</option>
-                {ciclos.map((ciclo) => (<option key={ciclo.id} value={ciclo.id}>
-                    {ciclo.nome_ciclo}
-                  </option>))}
+              <select value={cicloId || ""} onChange={(event) => {
+                setValue("ciclo_mensal_id", event.target.value, { shouldDirty: true });
+                if (event.target.value) setValue("projeto_id", "", { shouldDirty: true });
+              }} className={formControlClassName}>
+                <option value="">Sem ciclo</option>
+                {ciclos.map((ciclo) => (<option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>))}
+              </select>
+            </FormField>
+
+            <FormField label="Projeto avulso">
+              <select value={projetoId || ""} onChange={(event) => {
+                setValue("projeto_id", event.target.value, { shouldDirty: true });
+                if (event.target.value) setValue("ciclo_mensal_id", "", { shouldDirty: true });
+              }} className={formControlClassName}>
+                <option value="">Sem projeto</option>
+                {projetos.map((projeto) => (<option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>))}
               </select>
             </FormField>
 
