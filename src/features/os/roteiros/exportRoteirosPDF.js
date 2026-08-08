@@ -345,7 +345,7 @@ function renderVideoCliente(v) {
   const cenaLabels = ["Cena 1", "Cena 2", "Cena 3"];
 
   const cenas = takes.map((t, i) => `
-    <div class="take-block" data-pdf-block>
+    <div class="take-block" data-pdf-block${v.cta && i === takes.length - 1 ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="5" data-pdf-break-gutter="8"' : ""}>
       <div class="take-title">${cenaLabels[i]}</div>
       <div class="bullet-list">
         ${t.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(t.imagem)}</div>` : ""}
@@ -354,7 +354,7 @@ function renderVideoCliente(v) {
     </div>`).join("");
 
   const ctaHtml = v.cta ? `
-    <div class="cta-block" data-pdf-block>
+    <div class="cta-block" data-pdf-block${v.versao_cliente ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="4" data-pdf-break-gutter="6"' : ""}>
       <div class="cta-title">Chamada final</div>
       <div class="bullet-list">
         ${v.cta.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(v.cta.imagem)}</div>` : ""}
