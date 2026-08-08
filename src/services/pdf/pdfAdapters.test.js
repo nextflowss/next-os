@@ -136,6 +136,33 @@ Conforme condições comerciais.
     expect(html.indexOf("Take 2")).toBeLessThan(html.indexOf("CTA Final"));
   });
 
+  it("Cliente mantém a última cena junto da chamada final e do bloco de aprovação", () => {
+    const roteiroCliente = `
+## Vídeo 1
+**Título do vídeo:** Aprovação simples
+**Objetivo:** Conversão
+**Take 1:**
+- **Imagem:** Produto na vitrine
+- **Fala:** Olha essa condição
+**Take 2:**
+- **Imagem:** Produto na mão
+- **Fala:** Consulte os modelos
+**CTA final:**
+- **Imagem:** Vendedor com o celular
+- **Fala:** Chama no WhatsApp
+- **CTA:** Enviar mensagem
+**Versão resumida para enviar ao cliente:** Vídeo curto apresentando a promoção e finalizando com chamada para o WhatsApp.
+`;
+
+    exportPDFCliente(roteiroCliente, "Cliente", "Instagram");
+
+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    expect(html).toMatch(/class="take-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Cena 2/);
+    expect(html).toMatch(/class="cta-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Chamada final/);
+    expect(html.indexOf("Cena 2")).toBeLessThan(html.indexOf("Chamada final"));
+    expect(html.indexOf("Chamada final")).toBeLessThan(html.indexOf("O que aprovar"));
+  });
+
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
     const ideias = [{
       titulo: "Campanha",
