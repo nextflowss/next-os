@@ -26,6 +26,13 @@ const cycle = {
   responsavel_id: "owner-cycle",
   prazo_do_mes: "2027-05-31",
 };
+const project = {
+  id: "project-1",
+  cliente_id: "client-1",
+  produto_catalogo_id: "product-1",
+  responsavel_id: "owner-project",
+  prazo: "2027-05-20",
+};
 const product = {
   id: "product-1",
   nome_produto: "Plano Conteúdo",
@@ -39,7 +46,7 @@ describe("geração de peças no handoff de edição", () => {
     vi.clearAllMocks();
     mocks.listRelatedRecords.mockResolvedValue([]);
     mocks.criarPeca.mockImplementation(async (payload) => ({ success: true, data: { id: `piece-${payload.ordem_da_peca}`, ...payload } }));
-    mocks.getRecord.mockImplementation(async (resource) => ({ CicloMensal: cycle, Catalogo: product })[resource] || null);
+    mocks.getRecord.mockImplementation(async (resource) => ({ CicloMensal: cycle, Projeto: project, Catalogo: product })[resource] || null);
   });
 
   it("expande os entregáveis do produto em peças individuais", () => {
@@ -73,6 +80,27 @@ describe("geração de peças no handoff de edição", () => {
 
     expect(mocks.getRecord).toHaveBeenCalledWith("CicloMensal", "cycle-1");
     expect(mocks.getRecord).toHaveBeenCalledWith("Catalogo", "product-1");
+    expect(result.created).toHaveLength(4);
+  });
+
+  it("ao iniciar edição em projeto avulso gera entregáveis vinculados ao projeto", async () => {
+    const result = await ensureEditingPiecesForTask({
+      id: "task-project-edit",
+      tipo: "edicao",
+      status: "em_andamento",
+      projeto_id: "project-1",
+      responsavel_id: "owner-edit",
+    });
+
+    expect(mocks.getRecord).toHaveBeenCalledWith("Projeto", "project-1");
+    expect(mocks.getRecord).toHaveBeenCalledWith("Catalogo", "product-1");
+    expect(mocks.listRelatedRecords).toHaveBeenCalledWith("PecaConteudo", "projeto_id", "project-1", "ordem_da_peca");
+    expect(mocks.criarPeca).toHaveBeenCalledWith(expect.objectContaining({
+      projeto_id: "project-1",
+      ciclo_mensal_id: "",
+      responsavel_id: "owner-edit",
+      status_da_peca: "producao",
+    }), { deferProductionSync: true });
     expect(result.created).toHaveLength(4);
   });
 });
