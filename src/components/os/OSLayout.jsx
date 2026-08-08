@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import {
+  BarChart3,
   BookMarked,
   BookOpen,
   Bot,
@@ -14,14 +15,17 @@ import {
   Film,
   FileText,
   FileSignature,
+  HandCoins,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
+  ReceiptText,
   Settings,
   Sparkles,
   Sun,
   Users,
+  WalletCards,
 } from "lucide-react";
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
@@ -30,7 +34,7 @@ export const PRIMARY_FLOW_NAV_ITEMS = [
   { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
   { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
   { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
-  { icon: DollarSign, label: "Cobranças", to: "/os/financeiro", module: "financeiro" },
+  { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro" },
   { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
   { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
   { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
@@ -60,7 +64,10 @@ const navGroups = [
     label: "Financeiro",
     defaultOpen: true,
     items: [
-      { icon: DollarSign, label: "Financeiro", to: "/os/financeiro", module: "financeiro" },
+      { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro" },
+      { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
+      { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
+      { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
     ],
   },
   {
