@@ -121,8 +121,12 @@ export function buildContractFinancialSchedule({ contract, client }) {
   const code = normalized(contract.codigo_contrato) || normalized(contract.id);
   const advertising = Number(contract.verba_anuncio || 0);
   const base = {
+    tipo_movimento: "entrada",
+    natureza: "conta_receber",
+    origem_lancamento: "contrato",
     contrato_id: contract.id,
     cliente_id: contract.cliente_id || client?.id || "",
+    projeto_id: "",
     ciclo_mensal_id: "",
     plano: normalized(contract.nome_contrato),
     renovacao: Boolean(contract.renovacao),
