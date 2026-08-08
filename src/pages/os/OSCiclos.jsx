@@ -180,8 +180,8 @@ export default function OSCiclos() {
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Ciclos Mensais</h1>
-          <p className="text-sm text-muted-foreground">Ciclo Mensal → Tarefas → Peças de Conteúdo → Entrega/Publicação</p>
+          <h1 className="text-2xl sm:text-3xl font-black">Ciclos</h1>
+          <p className="text-sm text-muted-foreground">Handoff operacional · Ciclo → Tarefas → Entregáveis</p>
         </div>
         <button
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
@@ -347,7 +347,7 @@ export default function OSCiclos() {
                     icon={<CheckSquare className="h-4 w-4 text-next-cyan" />}
                   />
                   <Info
-                    label="Peças"
+                    label="Entregáveis"
                     value={`${summary.pieces.completed}/${summary.pieces.total}`}
                     icon={<Layers className="h-4 w-4 text-next-purple" />}
                   />
