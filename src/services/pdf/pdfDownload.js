@@ -200,9 +200,13 @@ function elementMetric(element, root) {
   const width = Number(element.offsetWidth) || Number(root.clientWidth) || SOURCE_WIDTH_PX;
   let keepWithNextHeight;
   if (element.hasAttribute("data-pdf-keep-with-next") && element.nextElementSibling) {
-    const nextTop = positionWithinRoot(element.nextElementSibling, root).top;
-    const nextHeight = Number(element.nextElementSibling.offsetHeight) || 0;
-    keepWithNextHeight = Math.max(height, (nextTop + nextHeight) - top);
+    const nextElement = element.nextElementSibling;
+    const nextTop = positionWithinRoot(nextElement, root).top;
+    const nextHeight = Number(nextElement.offsetHeight) || 0;
+    const requestedLines = Math.max(1, Number.parseInt(element.getAttribute("data-pdf-keep-with-next-lines") || "3", 10) || 3);
+    const nextLineHeight = lineHeightFor(nextElement) || lineHeightFor(element) || 18;
+    const minimumNextFragment = Math.min(nextHeight, Math.max(64, nextLineHeight * requestedLines));
+    keepWithNextHeight = Math.max(height, (nextTop - top) + minimumNextFragment);
   }
   return { element, top, left, width, height, keepWithNextHeight };
 }
