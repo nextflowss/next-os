@@ -289,7 +289,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const existing = linkedNativeUser(target, users);
       const alreadyInvited = Boolean(target.convite_nativo_enviado_em);
       if (!existing && !alreadyInvited) {
-        await base44.auth.inviteUser(normalizeEmail(target.email_normalizado), "user");
+        await base44.users.inviteUser(normalizeEmail(target.email_normalizado), "user");
       }
       const sentAt = target.convite_nativo_enviado_em || now().toISOString();
       const updated = alreadyInvited
