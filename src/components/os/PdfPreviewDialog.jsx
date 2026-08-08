@@ -185,15 +185,26 @@ function DriveSaveControls({ blob, driveSave }) {
 
 export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onDownload, onPrint, onClose }) {
   const preparing = status === "preparing";
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current?.focus?.({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [preparing, objectUrl]);
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm sm:p-4"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="pointer-events-auto fixed inset-0 z-[120] flex items-center justify-center overscroll-contain bg-black/75 p-2 backdrop-blur-sm outline-none sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={preparing ? "Preparando prévia do PDF" : `Prévia do PDF ${title}`}
       data-pdf-preview-dialog
-      onMouseDown={(event) => {
+      onPointerDown={(event) => {
+        event.stopPropagation();
         if (!preparing && event.target === event.currentTarget) onClose();
       }}
     >
@@ -221,12 +232,12 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
               <p className="text-xs text-muted-foreground">Aguarde enquanto o PDF é paginado.</p>
             </div>
           ) : (
-            <object data={objectUrl} type="application/pdf" aria-label={`Documento PDF: ${title}`} className="h-full min-h-[20rem] w-full rounded-xl bg-white">
-              <div className="flex h-full min-h-[20rem] flex-col items-center justify-center gap-2 rounded-xl bg-card p-6 text-center" data-pdf-inline-fallback>
-                <p className="text-sm font-semibold text-foreground">Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.</p>
-                <p className="text-xs text-muted-foreground">Use o botão “Baixar PDF” abaixo.</p>
-              </div>
-            </object>
+            <iframe
+              src={objectUrl}
+              title={`Documento PDF: ${title}`}
+              className="pointer-events-auto h-full min-h-[20rem] w-full rounded-xl border-0 bg-white"
+              data-pdf-preview-frame
+            />
           )}
         </div>
 
