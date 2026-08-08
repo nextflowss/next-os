@@ -459,7 +459,10 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [],
       && block.top < idealEnd - PAGE_TOLERANCE_PX
       && block.bottom > idealEnd + PAGE_TOLERANCE_PX
     ));
-    const end = moveWholeBlock?.top || snapDivisibleTextEnd(start, idealEnd, normalizedBlocks);
+    const moveWholeBlockEnd = moveWholeBlock
+      ? Math.max(start + MIN_PAGE_FRAGMENT_PX, moveWholeBlock.top - (Number(moveWholeBlock.pageBreakGutter) || 0))
+      : null;
+    const end = moveWholeBlockEnd || snapDivisibleTextEnd(start, idealEnd, normalizedBlocks);
     pages.push({
       start,
       end,
