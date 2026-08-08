@@ -300,7 +300,7 @@ export default function OSCiclos() {
                 {semTarefas && !isArchived && (
                   <div className="mt-3 flex items-center gap-2 rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-400">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Sem tarefas criadas. <button onClick={() => setModal({ ...ciclo, mode: "edit" })} className="underline hover:no-underline">Editar ciclo</button>
+                    Sem tarefas criadas. <button onClick={() => setTarefasDialog({ ciclo, produto })} className="underline hover:no-underline">Gerar tarefas agora</button>
                   </div>
                 )}
                 {ciclo.status_override_ativo ? (
