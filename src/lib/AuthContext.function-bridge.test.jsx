@@ -67,7 +67,7 @@ describe("login pela ponte de compatibilidade", () => {
     expect(screen.getByTestId("module").textContent).toBe("true");
     expect(mocks.invoke).toHaveBeenCalledWith("manageNextOSAccess", { operation: "resolve_current_access" });
     expect(mocks.fetch).toHaveBeenCalledWith(
-      "createClientDriveFolder?__nextos_function=manageNextOSAccess",
+      "createClientDriveFolder",
       expect.objectContaining({
         body: JSON.stringify({
           operation: "resolve_current_access",
