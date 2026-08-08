@@ -390,14 +390,10 @@ function renderVideoCliente(v) {
 
 // ─── Versão Videomaker ────────────────────────────────────────────────────────
 
-function renderTakeVM(t, num) {
-  if (!t) return `
-    <div class="take-block" data-pdf-block>
-      <div class="take-title">Take ${num}</div>
-      <div class="take-na">Não necessário</div>
-    </div>`;
+function renderTakeVM(t, num, { keepWithCTA = false } = {}) {
+  if (!t) return "";
   return `
-    <div class="take-block" data-pdf-block>
+    <div class="take-block" data-pdf-block${keepWithCTA ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="6" data-pdf-break-gutter="8"' : ""}>
       <div class="take-title">Take ${num}</div>
       <div class="bullet-list">
         ${t.funcao ? `<div><span class="lbl">Função:</span> ${esc(t.funcao)}</div>` : ""}
@@ -412,6 +408,16 @@ function renderTakeVM(t, num) {
 }
 
 function renderVideoVM(v) {
+  const takeEntries = [
+    { take: v.take1, num: 1 },
+    { take: v.take2, num: 2 },
+    { take: v.take3, num: 3 },
+  ].filter((entry) => Boolean(entry.take));
+  const lastTakeNum = takeEntries.at(-1)?.num;
+  const takesHtml = takeEntries
+    .map(({ take, num }) => renderTakeVM(take, num, { keepWithCTA: Boolean(v.cta) && num === lastTakeNum }))
+    .join("");
+
   const ctaHtml = v.cta ? `
     <div class="cta-block" data-pdf-block>
       <div class="cta-title">CTA Final</div>
@@ -446,9 +452,7 @@ function renderVideoVM(v) {
         ${v.ideia ? `<div class="field-row"><span class="field-label">Ideia central</span><span class="field-value">${esc(v.ideia)}</span></div>` : ""}
         ${v.gancho ? `<div class="gancho-box">"${esc(v.gancho)}"</div>` : ""}
         <div class="hr"></div>
-        ${renderTakeVM(v.take1, 1)}
-        ${renderTakeVM(v.take2, 2)}
-        ${renderTakeVM(v.take3, 3)}
+        ${takesHtml}
         ${ctaHtml}
         ${renderCronograma(v, false)}
         <div class="hr"></div>
