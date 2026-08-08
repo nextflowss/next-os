@@ -55,7 +55,7 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
 }
 
 async function atualizarPecaAuditoria(command, id, payload, auditOptions = {}, options = {}) {
-  let before;
+  /** @type {any} */ let before = null;
   const result = await executePecaCommand(command, "update", id, auditOptions, async () => {
     before = await pecaService.getById(id);
     return pecaService.update(id, await normalizePiecePatch(before, payload, auditOptions, options));
@@ -82,7 +82,7 @@ export function atualizarPeca(id, payload, auditOptions = {}) {
 }
 
 export async function arquivarPeca(id, motivo = "", auditOptions = {}) {
-  let before;
+  /** @type {any} */ let before = null;
   const result = await executePecaCommand("ArquivarPeca", "update", id, auditOptions, async () => {
     before = await pecaService.getById(id);
     return pecaService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() });
@@ -92,7 +92,7 @@ export async function arquivarPeca(id, motivo = "", auditOptions = {}) {
 }
 
 export async function restaurarPeca(id, auditOptions = {}) {
-  let before;
+  /** @type {any} */ let before = null;
   const result = await executePecaCommand("RestaurarPeca", "update", id, auditOptions, async () => {
     before = await pecaService.getById(id);
     return pecaService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
