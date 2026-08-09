@@ -57,11 +57,11 @@ function WorkThumb({ work, isActive, onClick }) {
 
 // ─── Expanded panel ───────────────────────────────────────────────────────────
 function ExpandedPanel({ work, onClose }) {
-  const featuredMedia = work.media?.[0] || null;
+  const caseMedia = Array.isArray(work.media) ? work.media : [];
+  const featuredMedia = caseMedia[0] || null;
   const videoSrc = work.videoId
     ? `https://www.youtube.com/embed/${work.videoId}?autoplay=1&rel=0&modestbranding=1`
     : null;
-  const mediaIsVertical = ["9:16", "4:5"].includes(featuredMedia?.formato);
 
   return (
     <motion.div
@@ -83,41 +83,46 @@ function ExpandedPanel({ work, onClose }) {
 
         {/* Content split layout */}
         <div className="flex flex-col md:flex-row">
-          {/* Left: Video (65%) */}
-          <div className="md:w-[65%] bg-black flex items-center justify-center">
-            {featuredMedia?.tipo_midia === "video" && featuredMedia.media_url ? (
-              <div className={`relative w-full bg-black ${mediaIsVertical ? "h-[68vh] max-h-[720px]" : "aspect-video"}`}>
-                <video
-                  src={featuredMedia.media_url}
-                  poster={featuredMedia.thumbnail_url || work.capa}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className={`absolute inset-0 w-full h-full ${mediaIsVertical ? "object-contain" : "object-cover"}`}
-                />
-              </div>
-            ) : featuredMedia?.media_url ? (
-              <div className={`relative w-full ${mediaIsVertical ? "h-[68vh] max-h-[720px]" : "aspect-video"}`}>
-                <img src={featuredMedia.media_url} alt={work.nome_do_trabalho} className={`absolute inset-0 w-full h-full ${mediaIsVertical ? "object-contain" : "object-cover"}`} />
+          {/* Left: case media gallery. Cases always present portfolio media in 9:16. */}
+          <div className="md:w-[65%] bg-black p-3 md:p-4">
+            {caseMedia.length > 0 ? (
+              <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2" style={{ scrollbarWidth: "thin" }}>
+                {caseMedia.map((media) => (
+                  <div key={media.id} className="relative aspect-[9/16] w-[78%] min-w-[78%] sm:w-[48%] sm:min-w-[48%] lg:w-[42%] lg:min-w-[42%] max-h-[720px] snap-start overflow-hidden rounded-xl border border-white/[0.08] bg-black">
+                    {media.tipo_midia === "video" && media.media_url ? (
+                      <video
+                        src={media.media_url}
+                        poster={media.thumbnail_url || work.capa}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="absolute inset-0 h-full w-full object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={media.media_url || media.thumbnail_url || work.capa}
+                        alt={work.nome_do_trabalho}
+                        className="absolute inset-0 h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             ) : videoSrc ? (
-              <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
+              <div className="relative mx-auto aspect-[9/16] max-h-[720px] max-w-[405px] overflow-hidden rounded-xl bg-black">
                 <iframe
                   src={videoSrc}
                   title={work.nome_do_trabalho}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
-                  className="absolute inset-0 w-full h-full"
+                  className="absolute inset-0 h-full w-full"
                   style={{ border: "none" }}
                 />
               </div>
             ) : (
-              <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
-                <img
-                  src={work.capa}
-                  alt={work.nome_do_trabalho}
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
+              <div className="relative mx-auto aspect-[9/16] max-h-[720px] max-w-[405px] overflow-hidden rounded-xl bg-black">
+                <img src={work.capa} alt={work.nome_do_trabalho} className="absolute inset-0 h-full w-full object-cover" />
               </div>
             )}
           </div>
