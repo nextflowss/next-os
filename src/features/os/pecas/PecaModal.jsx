@@ -204,9 +204,28 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <input {...register("produto")} className={formControlClassName}/>
             </FormField>
 
-            <FormField label="Link do arquivo" error={errors.link_do_arquivo?.message} className="md:col-span-2">
-              <input {...register("link_do_arquivo")} className={formControlClassName} />
-              <p className="mt-1 text-xs text-muted-foreground">Use somente para um arquivo específico; as pastas abaixo são automáticas.</p>
+            <FormField label="Controle do entregável" error={errors.controle_entregavel?.message}>
+              <select {...register("controle_entregavel")} className={formControlClassName}>
+                <option value="lote">Em lote</option>
+                <option value="individual">Individual</option>
+              </select>
+            </FormField>
+
+            <FormField label="Quantidade total" error={errors.quantidade_total?.message}>
+              <input type="number" min="1" {...register("quantidade_total")} className={formControlClassName}/>
+            </FormField>
+
+            <FormField label="Quantidade concluída" error={errors.quantidade_concluida?.message}>
+              <input type="number" min="0" {...register("quantidade_concluida")} className={formControlClassName}/>
+              <p className="mt-1 text-xs text-muted-foreground">Atualize o progresso do lote sem criar um card para cada arquivo.</p>
+            </FormField>
+
+            <FormField label="Link dos brutos / takes / fotos" error={errors.link_brutos?.message} className="md:col-span-2">
+              <input {...register("link_brutos")} placeholder="Pasta do Drive com material de origem" className={formControlClassName} />
+            </FormField>
+
+            <FormField label="Link final / pasta de entrega" error={errors.link_do_arquivo?.message} className="md:col-span-2">
+              <input {...register("link_do_arquivo")} placeholder="Arquivo ou pasta com os entregáveis finalizados" className={formControlClassName} />
             </FormField>
           </div>
 
