@@ -114,8 +114,8 @@ function ProductCard({ product, onSelect }) {
           {product.nome}
         </h3>
         {product.preco_visible ? (
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            {product.preco_prefix && <span className="text-xs font-bold text-foreground/55">{product.preco_prefix}</span>}
+          <div className="flex items-baseline gap-2 whitespace-nowrap">
+            {product.preco_prefix && <span className="text-base font-bold text-foreground/60">{product.preco_prefix}</span>}
             <span className="text-2xl font-black text-foreground">{product.preco_value}</span>
           </div>
         ) : (
@@ -168,8 +168,8 @@ function ProductModal({ product, onClose }) {
           <p className={`text-[10px] font-black uppercase tracking-[0.24em] mb-2 ${product.acento}`}>{product.subtitulo}</p>
           <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight mb-2">{product.nome}</h2>
           {product.preco_visible ? (
-            <div className="mt-2 flex items-baseline gap-2 flex-wrap">
-              {product.preco_prefix && <span className="text-sm font-bold text-white/45">{product.preco_prefix}</span>}
+            <div className="mt-2 flex items-baseline gap-2 whitespace-nowrap">
+              {product.preco_prefix && <span className="text-base font-bold text-white/55">{product.preco_prefix}</span>}
               <span className="text-2xl font-black text-white/90">{product.preco_value}</span>
             </div>
           ) : (
