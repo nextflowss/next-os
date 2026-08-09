@@ -61,11 +61,9 @@ export default function WorkDetailPanel({ work, onClose }) {
             <div>
               <Label accent="text-white/30">Conteúdos do case</Label>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {work.media.slice(0, 4).map((media) => {
-                  const vertical = ["9:16", "4:5"].includes(media.formato);
-                  const mediaClass = vertical ? "aspect-[9/16] max-h-[480px]" : media.formato === "1:1" ? "aspect-square" : "aspect-video";
+                {work.media.slice(0, 6).map((media) => {
                   return (
-                    <div key={media.id} className={`relative overflow-hidden rounded-2xl border border-white/[0.08] bg-black ${mediaClass}`}>
+                    <div key={media.id} className="relative aspect-[9/16] max-h-[560px] overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
                       {media.tipo_midia === "video" && media.media_url ? (
                         <video src={media.media_url} poster={media.thumbnail_url || work.capa} controls playsInline preload="metadata" className="h-full w-full object-contain" />
                       ) : (
