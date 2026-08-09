@@ -14,6 +14,15 @@
       "type": "string",
       "title": "Linha"
     },
+    "categoria_produto": {
+      "type": "string",
+      "title": "Categoria",
+      "enum": [
+        "recorrente",
+        "avulso",
+        "projeto"
+      ]
+    },
     "tipo_contrato": {
       "type": "string",
       "title": "Tipo de Contrato",
@@ -27,6 +36,57 @@
     "preco": {
       "type": "number",
       "title": "Pre\u00e7o (R$)"
+    },
+    "preco_tipo": {
+      "type": "string",
+      "title": "Exibi\u00e7\u00e3o do pre\u00e7o",
+      "enum": [
+        "fixo",
+        "a_partir",
+        "sob_consulta"
+      ],
+      "default": "fixo"
+    },
+    "ideal_para": {
+      "type": "string",
+      "title": "Ideal para"
+    },
+    "servicos_incluidos": {
+      "type": "array",
+      "title": "Servi\u00e7os inclu\u00eddos",
+      "items": {
+        "type": "string"
+      }
+    },
+    "entregaveis": {
+      "type": "array",
+      "title": "Entreg\u00e1veis",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "quantidade": {
+            "type": "number",
+            "title": "Quantidade"
+          },
+          "duracao_max_segundos": {
+            "type": "number",
+            "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
+          }
+        },
+        "required": [
+          "tipo",
+          "nome",
+          "quantidade"
+        ]
+      }
     },
     "preco_publico_resumo": {
       "type": "string",
