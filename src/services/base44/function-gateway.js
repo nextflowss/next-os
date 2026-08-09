@@ -10,6 +10,7 @@ const COMPATIBLE_FUNCTIONS = new Set([
   "nextosAuthorizedData",
   "manageContractDocument",
   "nextosAI",
+  "syncInstagramPortfolio",
 ]);
 let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
