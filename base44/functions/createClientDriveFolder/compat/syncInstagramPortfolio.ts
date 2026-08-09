@@ -57,7 +57,10 @@ function portfolioScore(metrics: Record<string, number>) {
 }
 
 async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
-  const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
+  const response = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(12_000),
+  });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = payload?.error?.message || "Instagram indisponível no momento.";
@@ -211,13 +214,15 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
   const errors: Record<string, string> = {};
   const available: Record<string, boolean> = {};
 
-  for (const metric of INSIGHT_METRICS) {
-    try {
-      const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
-      const payload = await graphJson(fetchImpl, url, context.token);
-      const item = Array.isArray(payload?.data) ? payload.data[0] : null;
+  try {
+    const metricParam = INSIGHT_METRICS.join(",");
+    const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metricParam)}`;
+    const payload = await graphJson(fetchImpl, url, context.token);
+    const items = Array.isArray(payload?.data) ? payload.data : [];
+    for (const metric of INSIGHT_METRICS) {
+      const item = items.find((entry: any) => String(entry?.name || "") === metric) || null;
       const value = item?.values?.[0]?.value ?? item?.total_value?.value;
-      raw[metric] = item || null;
+      raw[metric] = item;
       if (item && value !== undefined && value !== null) {
         metrics[metric] = asNumber(value);
         available[metric] = true;
@@ -225,9 +230,12 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
         available[metric] = false;
         errors[metric] = "A Meta não retornou dado para esta métrica.";
       }
-    } catch (caught) {
+    }
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : "Métricas indisponíveis";
+    for (const metric of INSIGHT_METRICS) {
       available[metric] = false;
-      errors[metric] = caught instanceof Error ? caught.message : "Métrica indisponível";
+      errors[metric] = message;
     }
   }
 
