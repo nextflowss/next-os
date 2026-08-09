@@ -487,6 +487,10 @@ export async function seedCatalogDefaults() {
   const updated = [];
 
   for (const item of DEFAULT_CATALOG_ITEMS) {
+    // A linha recorrente é gerida pelo novo catálogo estruturado (Grow → Growth).
+    // O sincronizador legado continua útil apenas para avulsos/projetos e não pode
+    // recriar ou sobrescrever planos mensais antigos.
+    if (["recorrencia", "assinatura"].includes(item.tipo_contrato)) continue;
     const legacySlugs = LEGACY_CATALOG_SLUGS_BY_TARGET[item.slug] || [];
     const existing =
       bySlug.get(item.slug) ||
