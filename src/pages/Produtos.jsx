@@ -35,6 +35,8 @@ function getTabKey(tipo) {
 
 function adaptItem(item) {
   const preco = formatPriceLabel(item);
+  const precoPrefix = preco.startsWith("A partir de ") ? "A partir de" : "";
+  const precoValue = precoPrefix ? preco.slice("A partir de ".length) : preco;
   const isRecorrencia = item.tipo_contrato === "recorrencia" || item.tipo_contrato === "assinatura";
   const services = normalizeServices(item).map(serviceLabel);
   const includes = services.length > 0 ? services : splitItems(item.inclui);
@@ -43,6 +45,8 @@ function adaptItem(item) {
     nome: item.nome_produto,
     subtitulo: item.linha || item.tipo_contrato || "",
     preco,
+    preco_prefix: precoPrefix,
+    preco_value: precoValue,
     preco_visible: Boolean(preco),
     resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
     entrega: formatDeliverablesSummary(item),
@@ -110,7 +114,10 @@ function ProductCard({ product, onSelect }) {
           {product.nome}
         </h3>
         {product.preco_visible ? (
-          <p className="text-2xl font-black text-foreground">{product.preco}</p>
+          <div className="flex items-baseline gap-1.5 flex-wrap">
+            {product.preco_prefix && <span className="text-xs font-bold text-foreground/55">{product.preco_prefix}</span>}
+            <span className="text-2xl font-black text-foreground">{product.preco_value}</span>
+          </div>
         ) : (
           <p className="text-foreground/65 text-sm font-semibold">Atendimento especializado</p>
         )}
@@ -161,7 +168,10 @@ function ProductModal({ product, onClose }) {
           <p className={`text-[10px] font-black uppercase tracking-[0.24em] mb-2 ${product.acento}`}>{product.subtitulo}</p>
           <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight mb-2">{product.nome}</h2>
           {product.preco_visible ? (
-            <p className="text-2xl font-black text-white/90 mt-2">{product.preco}</p>
+            <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+              {product.preco_prefix && <span className="text-sm font-bold text-white/45">{product.preco_prefix}</span>}
+              <span className="text-2xl font-black text-white/90">{product.preco_value}</span>
+            </div>
           ) : (
             <p className="text-white/55 text-sm mt-2 font-medium">Atendimento consultivo · resposta rápida no WhatsApp</p>
           )}
