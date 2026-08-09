@@ -214,28 +214,45 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
   const errors: Record<string, string> = {};
   const available: Record<string, boolean> = {};
 
-  try {
-    const metricParam = INSIGHT_METRICS.join(",");
-    const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metricParam)}`;
-    const payload = await graphJson(fetchImpl, url, context.token);
+  const applyPayload = (payload: any, requestedMetrics: string[]) => {
     const items = Array.isArray(payload?.data) ? payload.data : [];
-    for (const metric of INSIGHT_METRICS) {
+    for (const metric of requestedMetrics) {
       const item = items.find((entry: any) => String(entry?.name || "") === metric) || null;
       const value = item?.values?.[0]?.value ?? item?.total_value?.value;
       raw[metric] = item;
       if (item && value !== undefined && value !== null) {
         metrics[metric] = asNumber(value);
         available[metric] = true;
+        delete errors[metric];
       } else {
         available[metric] = false;
         errors[metric] = "A Meta não retornou dado para esta métrica.";
       }
     }
+  };
+
+  try {
+    const metricParam = INSIGHT_METRICS.join(",");
+    const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metricParam)}`;
+    applyPayload(await graphJson(fetchImpl, url, context.token), INSIGHT_METRICS);
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : "Métricas indisponíveis";
     for (const metric of INSIGHT_METRICS) {
       available[metric] = false;
       errors[metric] = message;
+    }
+
+    // Critical fallback: never let an optional metric prevent Views/Reach.
+    try {
+      const criticalMetrics = ["views", "reach"];
+      const criticalUrl = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(criticalMetrics.join(","))}`;
+      applyPayload(await graphJson(fetchImpl, criticalUrl, context.token), criticalMetrics);
+    } catch (criticalCaught) {
+      const criticalMessage = criticalCaught instanceof Error ? criticalCaught.message : "Views/Reach indisponíveis";
+      errors.views = criticalMessage;
+      errors.reach = criticalMessage;
+      available.views = false;
+      available.reach = false;
     }
   }
 
