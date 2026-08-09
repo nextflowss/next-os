@@ -200,6 +200,9 @@ export default function OSPecas() {
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-foreground/40">
                         <span>{peca.tipo_de_peca || "—"}</span>
                         <span>{peca.canal || "—"}</span>
+                        {peca.controle_entregavel === "lote" || Number(peca.quantidade_total || 1) > 1 ? (
+                          <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">Lote · {Number(peca.quantidade_concluida || 0)}/{Math.max(1, Number(peca.quantidade_total || 1))}</span>
+                        ) : null}
                         {!responsible.unassigned ? <span>{responsible.name}</span> : null}
                       </div>
                       <div className="mt-2 text-[11px]">
