@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { categoryToContractType, normalizeDeliverables, normalizeServices } from "./catalogo.options";
+import { categoryToContractType, formatDeliverablesSummary, normalizeDeliverables, normalizeServices } from "./catalogo.options";
 
 const deliverableSchema = z.object({
   tipo: z.string().trim().min(1, "Selecione o tipo."),
@@ -68,9 +68,7 @@ export function toCatalogPayload(values) {
   const category = values.categoria_produto;
   const deliverables = values.entregaveis || [];
   const services = values.servicos_incluidos || [];
-  const deliverySummary = deliverables.length > 0
-    ? deliverables.map((item) => `${item.quantidade} ${item.nome}${item.quantidade > 1 ? "s" : ""}${item.duracao_max_segundos ? ` (até ${item.duracao_max_segundos}s)` : ""}`).join(" + ")
-    : "Escopo definido no projeto";
+  const deliverySummary = formatDeliverablesSummary({ entregaveis: deliverables });
   const priceLabel = values.preco_tipo === "sob_consulta"
     ? "Sob consulta"
     : `${values.preco_tipo === "a_partir" ? "A partir de " : ""}R$ ${Number(values.preco || 0).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
