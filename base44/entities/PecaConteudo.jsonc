@@ -4,7 +4,7 @@
   "properties": {
     "nome_peca": {
       "type": "string",
-      "title": "Nome da Peça"
+      "title": "Nome da Pe\u00e7a"
     },
     "canal": {
       "type": "string",
@@ -53,7 +53,7 @@
     "data_publicacao_prevista": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publicação Prevista"
+      "title": "Data de Publica\u00e7\u00e3o Prevista"
     },
     "produto": {
       "type": "string",
@@ -66,7 +66,7 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Responsável"
+      "title": "Respons\u00e1vel"
     },
     "status_da_peca": {
       "type": "string",
@@ -85,7 +85,7 @@
     },
     "tema_titulo": {
       "type": "string",
-      "title": "Tema / Título"
+      "title": "Tema / T\u00edtulo"
     },
     "tipo_de_peca": {
       "type": "string",
@@ -93,18 +93,26 @@
       "enum": [
         "video_curto",
         "reels",
+        "storytelling",
+        "criativo_campanha",
+        "video_institucional",
         "carrossel",
         "arte_estatica",
         "stories",
         "capa",
         "thumbnail",
+        "foto",
         "outro"
       ]
+    },
+    "duracao_max_segundos": {
+      "type": "number",
+      "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
     },
     "data_publicacao_real": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publicação Real"
+      "title": "Data de Publica\u00e7\u00e3o Real"
     },
     "roteiro_id": {
       "type": "string",
@@ -112,7 +120,7 @@
     },
     "comentario_cliente": {
       "type": "string",
-      "title": "Comentário do Cliente"
+      "title": "Coment\u00e1rio do Cliente"
     },
     "prompt_ia": {
       "type": "string",
