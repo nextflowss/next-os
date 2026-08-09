@@ -4,6 +4,7 @@ import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
 import { WORKS } from "../data/worksData";
+import { usePublicPortfolio } from "../hooks/usePublicPortfolio";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 36 },
@@ -39,6 +40,11 @@ const clients = [
 ];
 
 export default function Home() {
+  const { works: syncedWorks } = usePublicPortfolio();
+  const works = syncedWorks.length > 0 ? syncedWorks : WORKS;
+  const homeWorks = works.filter((work) => work.destaque_home === true);
+  const showcasedWorks = (homeWorks.length > 0 ? homeWorks : works).slice(0, 4);
+
   return (
     <div className="min-h-full overflow-hidden bg-background text-foreground">
       <ThemeToggle fixed />
@@ -156,7 +162,7 @@ export default function Home() {
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Veja como estratégia, criação e execução ganham forma em projetos reais.</p>
           </motion.div>
         </div>
-        <WorksShowcaseSection works={WORKS.slice(0, 4)} showDetail={false} />
+        <WorksShowcaseSection works={showcasedWorks} showDetail={false} />
         <div className="mt-8 text-center sm:mt-12"><Link to="/trabalhos" className="inline-flex items-center gap-2 text-sm font-medium text-foreground transition-colors hover:text-next-pink">Ver todos os cases <ChevronRight className="h-4 w-4" /></Link></div>
       </section>
 
