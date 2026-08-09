@@ -35,6 +35,11 @@ export const SERVICE_OPTIONS = [
   { value: "reuniao_semanal", label: "Reunião estratégica semanal" },
 ];
 
+export const DELIVERABLE_CONTROL_OPTIONS = [
+  { value: "lote", label: "Em lote" },
+  { value: "individual", label: "Individual" },
+];
+
 export const DELIVERABLE_TYPES = [
   { value: "reels", label: "Reel", defaultName: "Reel" },
   { value: "storytelling", label: "Storytelling", defaultName: "Storytelling" },
@@ -62,6 +67,7 @@ export function normalizeDeliverables(product) {
         nome: String(item?.nome || deliverableTypeLabel(item?.tipo)).trim(),
         quantidade: Math.max(0, Number(item?.quantidade || 0)),
         duracao_max_segundos: Math.max(0, Number(item?.duracao_max_segundos || 0)),
+        controle: item?.controle === "individual" ? "individual" : "lote",
       }))
       .filter((item) => item.quantidade > 0);
   }
@@ -69,7 +75,7 @@ export function normalizeDeliverables(product) {
   const legacy = [];
   const add = (quantity, tipo, nome, duration = 0) => {
     const count = Number(quantity || 0);
-    if (count > 0) legacy.push({ tipo, nome, quantidade: count, duracao_max_segundos: Number(duration || 0) });
+    if (count > 0) legacy.push({ tipo, nome, quantidade: count, duracao_max_segundos: Number(duration || 0), controle: "individual" });
   };
   add(product?.qtd_videos, Number(product?.qtd_videos || 0) === 1 ? "reels" : "reels", "Reel", product?.duracao_max_segundos);
   add(product?.qtd_cards, "carrossel", "Carrossel");
