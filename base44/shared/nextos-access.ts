@@ -40,6 +40,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Catalogo: ["catalogo", "propostas_ia", "ciclos"],
   AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos", "propostas_ia"],
+  MidiaPortfolio: ["trabalhos"],
   Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Tarefa: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "central_ia_producao"],
