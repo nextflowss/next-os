@@ -50,9 +50,9 @@ describe("WorkDetailPanel", () => {
     });
 
     const caption = screen.getByText(/Primeiro parágrafo/);
-    expect(caption).toHaveClass("whitespace-pre-wrap");
+    expect(caption.className).toContain("whitespace-pre-wrap");
     expect(caption.textContent).toContain("\n\nSegundo parágrafo.");
     expect(screen.getAllByText("—")).toHaveLength(4);
-    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeTruthy();
   });
 });
