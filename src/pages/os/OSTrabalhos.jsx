@@ -54,32 +54,43 @@ export default function OSTrabalhos() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
+      <div className="flex items-center justify-between mb-5 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
-          <p className="text-muted-foreground text-sm">Cases e materiais prontos para o site</p>
+          <p className="text-muted-foreground text-sm">Cases, publicações e materiais prontos para o site</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
-            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={syncInstagram} disabled={syncingInstagram} className="flex items-center gap-2 border border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/15 px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
+            <RefreshCw className={`w-4 h-4 ${syncingInstagram ? "animate-spin" : ""}`} /> {syncingInstagram ? "Sincronizando..." : "Sincronizar Instagram"}
           </button>
-          <button onClick={() => setModal({ visivel_no_site: true, destaque_home: false })}
+          {activeTab === "cases" && <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
+            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
+          </button>}
+          <button onClick={() => { setActiveTab("cases"); setModal({ visivel_no_site: true, destaque_home: false }); }}
             className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
             <Plus className="w-4 h-4" /> Novo case
           </button>
         </div>
       </div>
 
+      <div className="mb-6 inline-flex rounded-xl border border-border bg-secondary p-1">
+        <button onClick={() => setActiveTab("cases")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "cases" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>Cases</button>
+        <button onClick={() => setActiveTab("instagram")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "instagram" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Instagram className="h-4 w-4" /> Instagram <span className="text-xs text-muted-foreground">{mediaItems.length}</span></button>
+      </div>
+
       {loading ? (
         <div className="flex items-center justify-center h-48">
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
         </div>
+      ) : activeTab === "instagram" ? (
+        <InstagramMediaLibrary mediaItems={mediaItems} trabalhos={displayedItems} onUpdate={updateMedia} />
       ) : displayedItems.length === 0 ? (
-        <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum trabalho cadastrado.</div>
+        <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum case cadastrado. Você pode criar um case e depois vincular as melhores publicações do Instagram.</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {displayedItems.map((item) => {
             const client = getClient(item.cliente_id);
+            const linkedCount = mediaItems.filter((media) => media.trabalho_id === item.id).length;
             return (
               <div key={item.id} className="bg-card border border-border rounded-2xl p-5">
                 <div className="flex items-start justify-between gap-3">
@@ -97,6 +108,7 @@ export default function OSTrabalhos() {
                   <span className={`px-2 py-1 rounded-full border ${item.destaque_home ? "border-next-pink/20 bg-next-pink/10 text-next-pink" : "border-border text-muted-foreground"}`}>
                     {item.destaque_home ? "Destaque" : "Normal"}
                   </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-border text-muted-foreground"><Link2 className="h-3 w-3" /> {linkedCount} mídia{linkedCount === 1 ? "" : "s"}</span>
                   {item.arquivado === true && <span className="px-2 py-1 rounded-full border border-amber-500/20 bg-amber-500/10 text-amber-400">Arquivado</span>}
                 </div>
               </div>
