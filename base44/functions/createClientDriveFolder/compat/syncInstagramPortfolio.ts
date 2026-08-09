@@ -113,7 +113,14 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     if (!token) throw new InstagramPortfolioError(409, "Conecte o Instagram Business antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED");
 
     const mediaUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`;
-    const payload = await graphJson(fetchImpl, mediaUrl, token);
+    let payload;
+    try {
+      payload = await graphJson(fetchImpl, mediaUrl, token);
+    } catch (error) {
+      const stableFields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
+      const fallbackUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
+      payload = await graphJson(fetchImpl, fallbackUrl, token);
+    }
     const mediaList = Array.isArray(payload?.data) ? payload.data : [];
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
