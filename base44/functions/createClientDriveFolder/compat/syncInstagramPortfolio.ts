@@ -203,7 +203,7 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
   throw new InstagramPortfolioError(409, "Conecte Instagram Business ou Facebook Pages antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED", { fallbacks });
 }
 
-async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: GraphContext) {
+async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: GraphContext, retryCritical = true) {
   const metrics: Record<string, number> = {
     views: 0, reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
   };
@@ -243,7 +243,7 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
   // A Meta pode rejeitar o lote inteiro por causa de uma única métrica.
   // Repetir somente as indisponíveis, uma a uma, preserva Views ou Reach
   // quando apenas uma delas não é autorizada para a mídia.
-  for (const metric of ["views", "reach"].filter((item) => available[item] !== true)) {
+  for (const metric of (retryCritical ? ["views", "reach"] : []).filter((item) => available[item] !== true)) {
     try {
       const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
       applyPayload(await graphJson(fetchImpl, url, context.token), [metric]);
@@ -331,57 +331,88 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     let ownMediaWithCriticalInsights = 0;
     const criticalInsightErrors: string[] = [];
 
-    for (const media of mediaList) {
-      if (!media?.id) continue;
-      const { metrics, raw, errors, available } = await readInsights(fetchImpl, String(media.id), context);
-      if (available.views || available.reach) ownMediaWithCriticalInsights += 1;
-      else if (errors.views || errors.reach) criticalInsightErrors.push(errors.views || errors.reach);
-      metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
-      metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
-      if (media.like_count !== undefined) available.likes = true;
-      if (media.comments_count !== undefined) available.comments = true;
-      if (!available.total_interactions) {
-        metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
-      }
+    const ownMedia = mediaList.filter((media) => Boolean(media?.id));
+    const firstMedia = ownMedia[0];
+    const firstInsights = firstMedia
+      ? await readInsights(fetchImpl, String(firstMedia.id), context, true)
+      : null;
 
-      const record = {
-        origem: "instagram",
-        tipo_vinculo: "proprio",
-        metricas_origem: "instagram_insights",
-        autor_original: String(media.username || context.username || ""),
-        instagram_media_id: String(media.id),
-        instagram_product_type: String(media.media_product_type || ""),
-        tipo_midia: mediaType(media.media_type),
-        formato: inferFormat(media),
-        media_url: String(media.media_url || ""),
-        thumbnail_url: String(media.thumbnail_url || media.media_url || ""),
-        permalink: String(media.permalink || ""),
-        legenda: String(media.caption || ""),
-        data_publicacao: media.timestamp || undefined,
-        username: String(media.username || context.username || ""),
-        views: metrics.views,
-        reach: metrics.reach,
-        likes: metrics.likes,
-        comments: metrics.comments,
-        saved: metrics.saved,
-        shares: metrics.shares,
-        total_interactions: metrics.total_interactions,
-        metricas_json: JSON.stringify({
-          connection: {
-            mode: context.mode,
-            username: context.username || String(media.username || ""),
-            pageId: context.pageId || null,
-            pageName: context.pageName || null,
-          },
-          available,
-          insights: raw,
-          errors,
-          fallbacks,
-        }),
-        score_portfolio: portfolioScore(metrics),
-        sincronizado_em: synchronizedAt,
-      };
-      synced.push(await upsertMedia(entities, record));
+    // Falhar cedo evita consultar dezenas de mídias quando o token inteiro
+    // não possui acesso a Views/Alcance e mantém a função dentro do timeout.
+    if (firstInsights && !firstInsights.available.views && !firstInsights.available.reach) {
+      throw new InstagramPortfolioError(
+        424,
+        "Instagram conectado, mas Views e Alcance não foram autorizados. Renove as permissões de Insights do conector.",
+        "INSTAGRAM_CRITICAL_INSIGHTS_UNAVAILABLE",
+        {
+          connectionMode: context.mode,
+          pageId: context.pageId || null,
+          pageName: context.pageName || null,
+          errors: [...new Set([firstInsights.errors.views, firstInsights.errors.reach].filter(Boolean))].slice(0, 3),
+          synchronizedAt,
+        },
+      );
+    }
+
+    // Depois da sondagem, processa em lotes pequenos. As demais mídias fazem
+    // uma única consulta em lote, evitando tempestade de retries e HTTP 504.
+    for (let offset = 0; offset < ownMedia.length; offset += 5) {
+      const batch = ownMedia.slice(offset, offset + 5);
+      const batchResults = await Promise.all(batch.map(async (media, batchIndex) => {
+        const isFirst = offset === 0 && batchIndex === 0;
+        const { metrics, raw, errors, available } = isFirst && firstInsights
+          ? firstInsights
+          : await readInsights(fetchImpl, String(media.id), context, false);
+        if (available.views || available.reach) ownMediaWithCriticalInsights += 1;
+        else if (errors.views || errors.reach) criticalInsightErrors.push(errors.views || errors.reach);
+        metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
+        metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
+        if (media.like_count !== undefined) available.likes = true;
+        if (media.comments_count !== undefined) available.comments = true;
+        if (!available.total_interactions) {
+          metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
+        }
+
+        const record = {
+          origem: "instagram",
+          tipo_vinculo: "proprio",
+          metricas_origem: "instagram_insights",
+          autor_original: String(media.username || context.username || ""),
+          instagram_media_id: String(media.id),
+          instagram_product_type: String(media.media_product_type || ""),
+          tipo_midia: mediaType(media.media_type),
+          formato: inferFormat(media),
+          media_url: String(media.media_url || ""),
+          thumbnail_url: String(media.thumbnail_url || media.media_url || ""),
+          permalink: String(media.permalink || ""),
+          legenda: String(media.caption || ""),
+          data_publicacao: media.timestamp || undefined,
+          username: String(media.username || context.username || ""),
+          views: metrics.views,
+          reach: metrics.reach,
+          likes: metrics.likes,
+          comments: metrics.comments,
+          saved: metrics.saved,
+          shares: metrics.shares,
+          total_interactions: metrics.total_interactions,
+          metricas_json: JSON.stringify({
+            connection: {
+              mode: context.mode,
+              username: context.username || String(media.username || ""),
+              pageId: context.pageId || null,
+              pageName: context.pageName || null,
+            },
+            available,
+            insights: raw,
+            errors,
+            fallbacks,
+          }),
+          score_portfolio: portfolioScore(metrics),
+          sincronizado_em: synchronizedAt,
+        };
+        return upsertMedia(entities, record);
+      }));
+      synced.push(...batchResults);
     }
 
     if (mediaList.length > 0 && ownMediaWithCriticalInsights === 0) {
