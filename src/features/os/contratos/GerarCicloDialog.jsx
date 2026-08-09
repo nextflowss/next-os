@@ -3,6 +3,7 @@ import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
 import { getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
+import { formatDeliverablesSummary } from "@/features/os/catalogo/catalogo.options";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
   const [monthRef, setMonthRef] = useState(getCurrentMonthRef());
@@ -107,14 +108,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <p><span className="text-muted-foreground">Cliente:</span> {cliente?.nome || "—"}</p>
               <p><span className="text-muted-foreground">Plano:</span> {produto?.nome_produto || "Sem plano vinculado"}</p>
               {produto && (
-                <p>
-                  <span className="text-muted-foreground">Entregas:</span>{" "}
-                  {[
-                    produto.qtd_videos ? `${produto.qtd_videos} vídeos` : null,
-                    produto.qtd_stories ? `${produto.qtd_stories} stories` : null,
-                    produto.inclui_consultoria ? "consultoria" : null,
-                  ].filter(Boolean).join(" • ") || "Conforme contrato"}
-                </p>
+                <p><span className="text-muted-foreground">Entregáveis:</span>{" "}{formatDeliverablesSummary(produto)}</p>
               )}
             </div>
 
