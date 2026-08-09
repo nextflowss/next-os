@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CalendarDays, Columns3, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, Columns3, ExternalLink, FolderOpen, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -13,6 +13,7 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
+import { getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
@@ -180,6 +181,9 @@ export default function OSPecas() {
                   const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
                   const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                   const responsible = responsibleIdentity(peca, responsibleDirectory);
+                  const progress = getDeliverableProgress(peca);
+                  const rawMaterialUrl = safeExternalHref(peca.link_brutos);
+                  const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
                   return (
                     <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
                       <div className="flex items-start justify-between gap-2">
@@ -200,11 +204,36 @@ export default function OSPecas() {
                       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-foreground/40">
                         <span>{peca.tipo_de_peca || "—"}</span>
                         <span>{peca.canal || "—"}</span>
-                        {peca.controle_entregavel === "lote" || Number(peca.quantidade_total || 1) > 1 ? (
-                          <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">Lote · {Number(peca.quantidade_concluida || 0)}/{Math.max(1, Number(peca.quantidade_total || 1))}</span>
+                        {progress.isBatch ? (
+                          <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 font-medium text-next-cyan">Em lote</span>
                         ) : null}
                         {!responsible.unassigned ? <span>{responsible.name}</span> : null}
                       </div>
+                      {progress.isBatch ? (
+                        <div className="mt-3 rounded-xl border border-border/70 bg-card/60 p-3">
+                          <div className="flex items-center justify-between gap-3 text-xs">
+                            <span className="font-semibold text-foreground">{progress.summary}</span>
+                            <span className="font-semibold text-next-cyan">{progress.percent}%</span>
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70" aria-label={`Progresso do lote: ${progress.percent}%`}>
+                            <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${progress.percent}%` }} />
+                          </div>
+                        </div>
+                      ) : null}
+                      {(rawMaterialUrl || finalMaterialUrl) ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {rawMaterialUrl ? (
+                            <a href={rawMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-next-cyan/30 hover:text-next-cyan">
+                              <FolderOpen className="h-3.5 w-3.5" /> Brutos
+                            </a>
+                          ) : null}
+                          {finalMaterialUrl ? (
+                            <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-next-pink/30 hover:text-next-pink">
+                              <ExternalLink className="h-3.5 w-3.5" /> Final
+                            </a>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <div className="mt-2 text-[11px]">
                         {peca.status_override_ativo ? (
                           <div className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2 py-1.5 text-orange-300">
