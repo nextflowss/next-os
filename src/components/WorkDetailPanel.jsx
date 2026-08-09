@@ -1,15 +1,45 @@
-import { useEffect } from "react";
-import { motion } from "framer-motion";
-import { X, ArrowRight, ExternalLink, TrendingUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { Link } from "react-router-dom";
 
+function formatMetric(value) {
+  return Number(value || 0).toLocaleString("pt-BR");
+}
+
+function getMediaMetrics(media) {
+  if (!media) return [];
+
+  const interactions = Number(media.total_interactions || 0)
+    || Number(media.likes || 0)
+      + Number(media.comments || 0)
+      + Number(media.saved || 0)
+      + Number(media.shares || 0);
+
+  return [
+    { label: "Views", value: Number(media.views || 0) },
+    { label: "Alcance", value: Number(media.reach || 0) },
+    { label: "Interações", value: interactions },
+  ];
+}
+
 export default function WorkDetailPanel({ work, onClose }) {
+  const [mediaIndex, setMediaIndex] = useState(0);
+  const mediaItems = useMemo(() => (Array.isArray(work?.media) ? work.media : []), [work]);
+  const currentMedia = mediaItems[mediaIndex] || null;
+  const mediaMetrics = getMediaMetrics(currentMedia);
+
+  useEffect(() => {
+    setMediaIndex(0);
+  }, [work?.id]);
+
   useEffect(() => {
     if (!work) return undefined;
     const previousOverflow = document.body.style.overflow;
     const previousOverscroll = document.body.style.overscrollBehavior;
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "none";
+
     return () => {
       document.body.style.overflow = previousOverflow;
       document.body.style.overscrollBehavior = previousOverscroll;
@@ -18,149 +48,240 @@ export default function WorkDetailPanel({ work, onClose }) {
 
   if (!work) return null;
 
+  const hasMultipleMedia = mediaItems.length > 1;
+  const goPrev = () => setMediaIndex((index) => (index - 1 + mediaItems.length) % mediaItems.length);
+  const goNext = () => setMediaIndex((index) => (index + 1) % mediaItems.length);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.2 } }}
-      className="fixed inset-0 z-[300] flex items-end justify-center overflow-hidden overscroll-none p-0 md:items-center md:p-6"
-      style={{ backgroundColor: "rgba(0,0,0,0.8)", backdropFilter: "blur(16px)", touchAction: "manipulation" }}
+      className="fixed inset-0 z-[300] flex items-center justify-center overflow-hidden p-0 sm:p-4 md:p-6"
+      style={{ backgroundColor: "rgba(0,0,0,0.9)", backdropFilter: "blur(18px)" }}
       onClick={onClose}
     >
       <motion.div
-        initial={{ y: 60, opacity: 0, scale: 0.97 }}
+        initial={{ y: 30, opacity: 0, scale: 0.985 }}
         animate={{ y: 0, opacity: 1, scale: 1 }}
-        exit={{ y: 60, opacity: 0, scale: 0.97 }}
+        exit={{ y: 30, opacity: 0, scale: 0.985 }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
-        className="force-dark-surface relative flex h-[92dvh] min-h-0 w-full flex-col overflow-hidden rounded-t-3xl border border-white/[0.08] md:h-auto md:max-h-[92dvh] md:max-w-2xl md:rounded-3xl"
-        style={{ background: "#080808" }}
-        onClick={e => e.stopPropagation()}
+        className="force-dark-surface relative flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-[#080808] sm:h-[96dvh] sm:max-w-7xl sm:rounded-3xl sm:border sm:border-white/[0.08]"
+        onClick={(event) => event.stopPropagation()}
       >
-        {/* Hero */}
-        <div className="relative flex-shrink-0 overflow-hidden" style={{ height: 240 }}>
-          <img
-            src={work.capa}
-            alt={work.nome_do_trabalho}
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className={`absolute inset-0 bg-gradient-to-br ${work.cor} opacity-50 mix-blend-overlay`} />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/40 to-transparent" />
+        <header className="flex flex-shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] px-4 py-4 sm:px-6 lg:px-8">
+          <div className="min-w-0">
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.24em] text-next-pink sm:text-[10px]">
+              {work.categoria}
+            </p>
+            <h2 className="truncate text-xl font-black leading-tight text-white sm:text-2xl lg:text-3xl">
+              {work.nome_do_trabalho}
+            </h2>
+          </div>
 
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 z-10 w-9 h-9 rounded-2xl bg-black/50 backdrop-blur-md border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:border-white/20 transition-all"
+            aria-label="Fechar case"
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-white/55 transition-all hover:border-white/25 hover:text-white"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
+        </header>
 
-          <div className="absolute bottom-0 left-0 p-7 z-10">
-            <p className="text-white/40 text-[10px] uppercase tracking-[0.22em] mb-1">{work.categoria}</p>
-            <h2 className="text-3xl font-black text-white leading-none">{work.nome_do_trabalho}</h2>
-          </div>
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
+          <div className="grid min-h-full grid-cols-1 lg:h-full lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,0.75fr)]">
+            <section className="flex min-h-[62dvh] flex-col border-b border-white/[0.06] bg-black lg:min-h-0 lg:border-b-0 lg:border-r">
+              <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-3 py-4 sm:px-6 sm:py-6">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={currentMedia?.id || `cover-${work.id}`}
+                    initial={{ opacity: 0, scale: 0.97 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.24 }}
+                    className="relative h-full max-h-[72dvh] w-full max-w-[430px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#050505] shadow-2xl shadow-black/50"
+                    style={{ aspectRatio: "9 / 16" }}
+                  >
+                    {currentMedia?.tipo_midia === "video" && currentMedia?.media_url ? (
+                      <video
+                        key={currentMedia.id}
+                        src={currentMedia.media_url}
+                        poster={currentMedia.thumbnail_url || work.capa}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={currentMedia?.media_url || currentMedia?.thumbnail_url || work.capa}
+                        alt={work.nome_do_trabalho}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
 
-        {/* Tags */}
-        <div className="px-7 pt-5 pb-1 flex flex-wrap gap-2 flex-shrink-0">
-          {work.tags?.map(t => (
-            <span key={t} className="bg-white/[0.04] border border-white/[0.08] text-white/40 text-xs px-3 py-1.5 rounded-full">
-              {t}
-            </span>
-          ))}
-        </div>
-
-        {/* Body */}
-        <div
-          className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-5 space-y-6 sm:px-7"
-          style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}
-        >
-          {work.media?.length > 0 && (
-            <div>
-              <Label accent="text-white/30">Conteúdos do case</Label>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {work.media.slice(0, 6).map((media) => {
-                  return (
-                    <div key={media.id} className="relative aspect-[9/16] max-h-[560px] overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
-                      {media.tipo_midia === "video" && media.media_url ? (
-                        <video src={media.media_url} poster={media.thumbnail_url || work.capa} controls playsInline preload="metadata" className="h-full w-full object-contain" />
-                      ) : (
-                        <img src={media.media_url || media.thumbnail_url || work.capa} alt={work.nome_do_trabalho} className="h-full w-full object-cover" loading="lazy" />
-                      )}
-                      {media.permalink && <a href={media.permalink} target="_blank" rel="noopener noreferrer" className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-[10px] font-bold text-white/80 backdrop-blur-md hover:text-white">Instagram <ExternalLink className="h-3 w-3" /></a>}
-                    </div>
-                  );
-                })}
+                {hasMultipleMedia && (
+                  <>
+                    <button
+                      onClick={goPrev}
+                      aria-label="Vídeo anterior"
+                      className="absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-black/65 text-white/65 backdrop-blur-md transition-all hover:border-white/25 hover:text-white sm:left-6"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      onClick={goNext}
+                      aria-label="Próximo vídeo"
+                      className="absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-black/65 text-white/65 backdrop-blur-md transition-all hover:border-white/25 hover:text-white sm:right-6"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </>
+                )}
               </div>
-            </div>
-          )}
-          {work.desafio && (
-            <Block label="Desafio" accent="text-next-pink">{work.desafio}</Block>
-          )}
-          {work.solucao && (
-            <Block label="Solução" accent="text-next-cyan">{work.solucao}</Block>
-          )}
-          {work.servicos_prestados?.length > 0 && (
-            <div>
-              <Label accent="text-white/30">Serviços entregues</Label>
-              <div className="flex flex-wrap gap-2 mt-3">
-                {work.servicos_prestados.map(s => (
-                  <span key={s} className="bg-next-pink/[0.08] border border-next-pink/20 text-next-pink text-xs px-3.5 py-1.5 rounded-full font-medium">
-                    {s}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          {work.metricas?.length > 0 && (
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-white/[0.03] to-transparent p-5">
-              <TrendingUp className="absolute top-4 right-4 w-10 h-10 text-next-cyan opacity-10" />
-              <Label accent="text-white/30">Resultados</Label>
-              <p className="text-white font-semibold text-sm leading-relaxed mt-2 mb-4">{work.resultados}</p>
-              <div className="grid grid-cols-3 gap-3">
-                {work.metricas.map(m => (
-                  <div key={m.label} className="text-center">
-                    <div className="text-next-pink font-black text-xl">{m.valor}</div>
-                    <div className="text-white/30 text-[9px] uppercase tracking-wide mt-1">{m.label}</div>
+
+              {mediaItems.length > 0 && (
+                <div
+                  className="flex flex-shrink-0 items-center gap-2 overflow-x-auto border-t border-white/[0.06] px-4 py-3 sm:px-6"
+                  style={{ scrollbarWidth: "none" }}
+                >
+                  {mediaItems.map((media, index) => (
+                    <button
+                      key={media.id}
+                      onClick={() => setMediaIndex(index)}
+                      className={`relative h-16 w-11 flex-shrink-0 overflow-hidden rounded-lg border transition-all ${
+                        index === mediaIndex
+                          ? "border-next-pink ring-1 ring-next-pink"
+                          : "border-white/10 opacity-45 hover:opacity-80"
+                      }`}
+                      aria-label={`Abrir conteúdo ${index + 1}`}
+                    >
+                      <img
+                        src={media.thumbnail_url || media.media_url || work.capa}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    </button>
+                  ))}
+                  <div className="ml-2 whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.18em] text-white/30">
+                    {mediaIndex + 1} / {mediaItems.length}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+                </div>
+              )}
+            </section>
 
-        {/* CTA */}
-        <div className="flex flex-shrink-0 gap-3 border-t border-white/[0.05] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-5">
-          <Link
-            to="/quiz"
-            onClick={onClose}
-            className="flex-1 group flex items-center justify-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-bold py-3.5 rounded-2xl text-sm transition-all hover:shadow-lg hover:shadow-next-pink/20 hover:scale-[1.01]"
-          >
-            Quero resultados assim
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </Link>
-          <a
-            href="https://wa.me/5598991733625"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="flex items-center justify-center gap-2 bg-white/[0.04] border border-white/10 text-white/60 hover:text-white hover:border-white/20 font-medium px-5 py-3.5 rounded-2xl text-sm transition-all"
-          >
-            WhatsApp
-          </a>
+            <aside className="flex min-h-0 flex-col bg-[#0a0a0a] lg:overflow-y-auto">
+              <div className="flex-1 space-y-6 px-5 py-6 sm:px-7 lg:px-8 lg:py-8">
+                <div>
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/30">
+                    {currentMedia ? `Conteúdo ${mediaIndex + 1} de ${mediaItems.length}` : "Apresentação do case"}
+                  </p>
+                  <p className="text-sm leading-relaxed text-white/55">
+                    {currentMedia?.legenda || work.solucao || work.resumo || work.desafio}
+                  </p>
+                </div>
+
+                {currentMedia ? (
+                  <div>
+                    <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-next-pink">
+                      Métricas deste conteúdo
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {mediaMetrics.map((metric) => (
+                        <div
+                          key={metric.label}
+                          className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-2 py-3 text-center"
+                        >
+                          <div className="text-base font-black leading-none text-next-pink sm:text-lg">
+                            {formatMetric(metric.value)}
+                          </div>
+                          <div className="mt-1 text-[8px] uppercase tracking-wide text-white/30 sm:text-[9px]">
+                            {metric.label}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                      {[
+                        ["Curtidas", currentMedia.likes],
+                        ["Comentários", currentMedia.comments],
+                        ["Salvos", currentMedia.saved],
+                        ["Compart.", currentMedia.shares],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-lg bg-white/[0.025] px-1.5 py-2">
+                          <div className="text-xs font-bold text-white/70">{formatMetric(value)}</div>
+                          <div className="mt-0.5 text-[7px] uppercase tracking-wide text-white/25">{label}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {currentMedia.permalink && (
+                      <a
+                        href={currentMedia.permalink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white/45 transition-colors hover:text-next-cyan"
+                      >
+                        Ver publicação original <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                ) : work.metricas?.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {work.metricas.slice(0, 3).map((metric) => (
+                      <div
+                        key={metric.label}
+                        className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-2 py-3 text-center"
+                      >
+                        <div className="text-lg font-black leading-none text-next-pink">{metric.valor}</div>
+                        <div className="mt-1 text-[9px] uppercase tracking-wide text-white/30">{metric.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                {work.resultados && (
+                  <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4">
+                    <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.2em] text-next-cyan">Resultado do case</p>
+                    <p className="text-sm leading-relaxed text-white/55">{work.resultados}</p>
+                  </div>
+                )}
+
+                {work.servicos_prestados?.length > 0 && (
+                  <div>
+                    <p className="mb-3 text-[9px] font-bold uppercase tracking-[0.2em] text-white/25">Entregas</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {work.servicos_prestados.map((service) => (
+                        <span
+                          key={service}
+                          className="rounded-full border border-white/[0.08] px-2.5 py-1 text-[10px] text-white/35"
+                        >
+                          {service}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-shrink-0 gap-2 border-t border-white/[0.06] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-7 lg:px-8">
+                <Link
+                  to="/quiz"
+                  onClick={onClose}
+                  className="group flex flex-1 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-3.5 text-sm font-bold text-white transition-all hover:bg-next-pink/90"
+                >
+                  Quero resultado assim
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </Link>
+              </div>
+            </aside>
+          </div>
         </div>
       </motion.div>
     </motion.div>
   );
-}
-
-function Block({ label, accent, children }) {
-  return (
-    <div>
-      <Label accent={accent}>{label}</Label>
-      <p className="text-white/55 text-sm leading-relaxed mt-2" style={{ color: 'inherit' }}>{children}</p>
-    </div>
-  );
-}
-
-function Label({ accent, children }) {
-  return <p className={`${accent} text-[10px] font-bold uppercase tracking-[0.2em]`}>{children}</p>;
 }
