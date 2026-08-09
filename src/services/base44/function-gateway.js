@@ -102,12 +102,6 @@ function enqueueCompatibilityRoute(functionName, payload) {
 }
 
 async function invokeNextOSBackendFunctionNow(functionName, payload) {
-  // Instagram sync is intentionally pinned to the compatibility host because an
-  // older standalone deployment may still exist remotely and must never win.
-  if (functionName === "syncInstagramPortfolio") {
-    return enqueueCompatibilityRoute(functionName, payload);
-  }
-
   try {
     return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
   } catch (error) {
