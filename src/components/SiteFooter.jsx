@@ -4,9 +4,9 @@ import NextLogo from "./NextLogo";
 
 const NAV = [
   { label: "Início", to: "/" },
-  { label: "Sobre", to: "/sobre" },
-  { label: "Trabalhos", to: "/trabalhos" },
-  { label: "Produtos", to: "/produtos" },
+  { label: "Sobre nós", to: "/sobre" },
+  { label: "Cases", to: "/trabalhos" },
+  { label: "Preços", to: "/produtos" },
   { label: "Contato", to: "/contato" },
 ];
 
