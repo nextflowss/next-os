@@ -1,132 +1,120 @@
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Plus, Trash2 } from "lucide-react";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
-import { catalogoFormSchema, getCatalogoDefaultValues } from "@/features/os/catalogo/catalogo.schema";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { catalogoFormSchema, getCatalogoDefaultValues, toCatalogPayload } from "@/features/os/catalogo/catalogo.schema";
+import { DELIVERABLE_TYPES, PRICE_TYPES, PRODUCT_CATEGORIES, SERVICE_OPTIONS } from "@/features/os/catalogo/catalogo.options";
 import { useArchiveCatalogoMutation, useRestoreCatalogoMutation, useSaveCatalogoMutation } from "@/hooks/next-os/useNextOS";
+
 export function CatalogoModal({ open, onOpenChange, item }) {
-    const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
-    const saveCatalogo = useSaveCatalogoMutation();
-    const archiveCatalogo = useArchiveCatalogoMutation();
-    const restoreCatalogo = useRestoreCatalogoMutation();
-    const { register, handleSubmit, reset, formState: { errors } } = useForm({
-        resolver: zodResolver(catalogoFormSchema),
-        defaultValues: getCatalogoDefaultValues(item),
-    });
-    // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
-    useEffect(() => {
-        reset(getCatalogoDefaultValues(item));
-    }, [item?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
-    const isEditing = Boolean(item?.id);
-    const onSubmit = handleSubmit(async (values) => {
-        const { id: _id, ...data } = values;
-        await saveCatalogo.mutateAsync({ id: item?.id, data });
-        if (!isEditing) {
-            reset(getCatalogoDefaultValues(undefined));
-        }
-        onOpenChange(false);
-    });
-    const handleArchive = async () => {
-        if (!item?.id)
-            return;
-        const motivo = window.prompt("Motivo do arquivamento (opcional):", item.motivo_arquivamento || "");
-        if (motivo === null)
-            return;
-        await archiveCatalogo.mutateAsync({ id: item.id, motivo });
-        setArchiveDialogOpen(false);
-        onOpenChange(false);
-    };
-    const handleRestore = async () => {
-        if (!item?.id)
-            return;
-        await restoreCatalogo.mutateAsync(item.id);
-        onOpenChange(false);
-    };
-    const isBusy = saveCatalogo.isPending || archiveCatalogo.isPending || restoreCatalogo.isPending;
-    return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar produto" : "Novo produto"} description="Catálogo comercial do Next OS" className="max-w-4xl">
-        <form onSubmit={onSubmit} className="space-y-6" noValidate>
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
+  const saveCatalogo = useSaveCatalogoMutation();
+  const archiveCatalogo = useArchiveCatalogoMutation();
+  const restoreCatalogo = useRestoreCatalogoMutation();
+  const { register, handleSubmit, reset, control, setValue, watch, formState: { errors } } = useForm({
+    resolver: zodResolver(catalogoFormSchema),
+    defaultValues: getCatalogoDefaultValues(item),
+  });
+  const { fields, append, remove } = useFieldArray({ control, name: "entregaveis" });
+  const precoTipo = watch("preco_tipo");
+  const categoria = watch("categoria_produto");
+
+  useEffect(() => {
+    reset(getCatalogoDefaultValues(item));
+  }, [item?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isEditing = Boolean(item?.id);
+  const isBusy = saveCatalogo.isPending || archiveCatalogo.isPending || restoreCatalogo.isPending;
+  const onSubmit = handleSubmit(async (values) => {
+    const { id: _id, ...cleanValues } = values;
+    await saveCatalogo.mutateAsync({ id: item?.id, data: toCatalogPayload(cleanValues) });
+    if (!isEditing) reset(getCatalogoDefaultValues(undefined));
+    onOpenChange(false);
+  });
+
+  const handleArchive = async () => {
+    if (!item?.id) return;
+    const motivo = window.prompt("Motivo do arquivamento (opcional):", item.motivo_arquivamento || "");
+    if (motivo === null) return;
+    await archiveCatalogo.mutateAsync({ id: item.id, motivo });
+    setArchiveDialogOpen(false);
+    onOpenChange(false);
+  };
+
+  const handleRestore = async () => {
+    if (!item?.id) return;
+    await restoreCatalogo.mutateAsync(item.id);
+    onOpenChange(false);
+  };
+
+  return (<>
+    <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar produto" : "Novo produto"} description="Defina o que é vendido, os serviços incluídos e o que vira Entregável na produção." className="max-w-4xl">
+      <form onSubmit={onSubmit} className="space-y-7" noValidate>
+        <section className="space-y-3">
+          <div><h3 className="font-bold text-foreground">Produto</h3><p className="text-xs text-muted-foreground">Informações comerciais essenciais. Slug, linha e resumo de entrega são gerados automaticamente.</p></div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <FormField label="Nome do Produto" required error={errors.nome_produto?.message}><input {...register("nome_produto")} className={formControlClassName}/></FormField>
-            <FormField label="Slug" error={errors.slug?.message}><input {...register("slug")} className={formControlClassName}/></FormField>
-            <FormField label="Linha" error={errors.linha?.message}><input {...register("linha")} className={formControlClassName}/></FormField>
-            <FormField label="Tipo de contrato" error={errors.tipo_contrato?.message}><input {...register("tipo_contrato")} className={formControlClassName}/></FormField>
-            <FormField label="Preço público resumo" error={errors.preco_publico_resumo?.message}><input {...register("preco_publico_resumo")} className={formControlClassName}/></FormField>
-            <FormField label="Faixa de preço pública" error={errors.faixa_preco_publica?.message}><input {...register("faixa_preco_publica")} className={formControlClassName}/></FormField>
-            <FormField label="Entrega padrão" error={errors.entrega_padrao?.message} className="md:col-span-2"><input {...register("entrega_padrao")} className={formControlClassName}/></FormField>
-            <FormField label="Resumo comercial" error={errors.resumo_comercial?.message} className="md:col-span-2"><textarea rows={3} {...register("resumo_comercial")} className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Benefícios comerciais" error={errors.beneficios_comerciais?.message} className="md:col-span-2"><textarea rows={3} {...register("beneficios_comerciais")} className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Inclui" error={errors.inclui?.message}><textarea rows={3} {...register("inclui")} className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Não inclui" error={errors.nao_inclui?.message}><textarea rows={3} {...register("nao_inclui")} className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Ajustes" error={errors.ajustes?.message}><input {...register("ajustes")} className={formControlClassName}/></FormField>
-            <FormField label="Aprovação" error={errors.aprovacao?.message}><input {...register("aprovacao")} className={formControlClassName}/></FormField>
-            <FormField label="Garantia" error={errors.garantia?.message}><input {...register("garantia")} className={formControlClassName}/></FormField>
-            <FormField label="Tipo de relatório" error={errors.relatorio_tipo?.message}><input {...register("relatorio_tipo")} className={formControlClassName}/></FormField>
-            <FormField label="Descrição operacional" error={errors.descricao_operacional?.message} className="md:col-span-2"><textarea rows={2} {...register("descricao_operacional")} className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Tarefas padrão" error={errors.tarefas_padrao?.message} className="md:col-span-2"><textarea rows={2} {...register("tarefas_padrao")} placeholder="JSON ou lista separada por ;" className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Imagem capa site (URL)" error={errors.imagem_capa_site?.message} className="md:col-span-2"><input {...register("imagem_capa_site")} className={formControlClassName}/></FormField>
+            <FormField label="Nome do produto" required error={errors.nome_produto?.message}><input {...register("nome_produto")} placeholder="Ex.: Plano Authority" className={formControlClassName}/></FormField>
+            <FormField label="Categoria" required error={errors.categoria_produto?.message}><select {...register("categoria_produto")} className={formControlClassName}>{PRODUCT_CATEGORIES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
+            <FormField label="Preço (R$)" required error={errors.preco?.message}><input type="number" step="0.01" disabled={precoTipo === "sob_consulta"} {...register("preco")} className={formControlClassName}/></FormField>
+            <FormField label="Como exibir o preço" required error={errors.preco_tipo?.message}><select {...register("preco_tipo")} className={formControlClassName}>{PRICE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
+            <FormField label="Ideal para" error={errors.ideal_para?.message} className="md:col-span-2"><input {...register("ideal_para")} placeholder="Ex.: Gerar autoridade" className={formControlClassName}/></FormField>
+            <FormField label="Descrição comercial" error={errors.resumo_comercial?.message} className="md:col-span-2"><textarea rows={2} {...register("resumo_comercial")} placeholder="Uma frase curta para explicar a proposta do produto." className={`${formControlClassName} resize-none`}/></FormField>
           </div>
+        </section>
 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <FormField label="Preço (R$)" error={errors.preco?.message}><input type="number" step="0.01" {...register("preco")} className={formControlClassName}/></FormField>
-            <FormField label="Mínimo meses" error={errors.minimo_meses?.message}><input type="number" {...register("minimo_meses")} className={formControlClassName}/></FormField>
-            <FormField label="Qtd vídeos" error={errors.qtd_videos?.message}><input type="number" {...register("qtd_videos")} className={formControlClassName}/></FormField>
-            <FormField label="Qtd artes IA" error={errors.qtd_artes_ia?.message}><input type="number" {...register("qtd_artes_ia")} className={formControlClassName}/></FormField>
-            <FormField label="Duração máx (s)" error={errors.duracao_max_segundos?.message}><input type="number" {...register("duracao_max_segundos")} className={formControlClassName}/></FormField>
-            <FormField label="Ordem site" error={errors.ordem_exibicao_site?.message}><input type="number" {...register("ordem_exibicao_site")} className={formControlClassName}/></FormField>
-            <FormField label="Prazo padrão (dias)" error={errors.prazo_padrao_dias?.message}><input type="number" {...register("prazo_padrao_dias")} className={formControlClassName}/></FormField>
-            <FormField label="Qtd cards" error={errors.qtd_cards?.message}><input type="number" {...register("qtd_cards")} className={formControlClassName}/></FormField>
-            <FormField label="Qtd stories" error={errors.qtd_stories?.message}><input type="number" {...register("qtd_stories")} className={formControlClassName}/></FormField>
-            <FormField label="Qtd peças extras" error={errors.qtd_pecas_extras?.message}><input type="number" {...register("qtd_pecas_extras")} className={formControlClassName}/></FormField>
+        <section className="space-y-3 rounded-2xl border border-border bg-secondary/30 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h3 className="font-bold text-foreground">Entregáveis</h3><p className="text-xs text-muted-foreground">Somente estes itens serão criados automaticamente no board quando a tarefa de Edição iniciar.</p></div>
+            <button type="button" onClick={() => append({ tipo: "reels", nome: "Reel", quantidade: 1, duracao_max_segundos: 0 })} className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Plus className="h-4 w-4"/> Adicionar entregável</button>
           </div>
-
-          <FormField label="Regra financeira" error={errors.regra_financeira?.message}>
-            <select {...register("regra_financeira")} className={formControlClassName}>
-              <option value="">Selecionar...</option>
-              <option value="assinatura_mensal">Assinatura mensal</option>
-              <option value="50_50">50/50</option>
-              <option value="a_vista">À vista</option>
-            </select>
-          </FormField>
-
-          <div className="flex flex-wrap gap-4">
-            {(/** @type {const} */ ([{ field: "visivel_no_site", label: "Visível no Site" }, { field: "destaque_site", label: "Destaque no Site" }, { field: "tem_trafego", label: "Tem Tráfego" }, { field: "tem_relatorio", label: "Tem Relatório" }, { field: "tem_check_semanal", label: "Tem Check Semanal" }, { field: "inclui_consultoria", label: "Inclui Consultoria" }, { field: "inclui_story_sazonal", label: "Inclui Story Sazonal" }])).map(({ field, label }) => (<label key={field} className="flex cursor-pointer items-center gap-2">
-                <input type="checkbox" {...register(field)} className="h-4 w-4 accent-pink-500"/>
-                <span className="text-sm text-white/60">{label}</span>
-              </label>))}
+          {fields.length === 0 ? <div className="rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">Nenhum entregável configurado. Isso é válido para projetos cujo escopo será definido depois.</div> : null}
+          <div className="space-y-3">
+            {fields.map((field, index) => (
+              <div key={field.id} className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-3 md:grid-cols-[1.2fr_1.3fr_.7fr_.8fr_auto] md:items-end">
+                <FormField label="Tipo" error={errors.entregaveis?.[index]?.tipo?.message}><select {...register(`entregaveis.${index}.tipo`)} onChange={(event) => { const next = event.target.value; setValue(`entregaveis.${index}.tipo`, next); const option = DELIVERABLE_TYPES.find((item) => item.value === next); if (option) setValue(`entregaveis.${index}.nome`, option.defaultName); }} className={formControlClassName}>{DELIVERABLE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
+                <FormField label="Nome" error={errors.entregaveis?.[index]?.nome?.message}><input {...register(`entregaveis.${index}.nome`)} className={formControlClassName}/></FormField>
+                <FormField label="Qtd." error={errors.entregaveis?.[index]?.quantidade?.message}><input type="number" min="1" {...register(`entregaveis.${index}.quantidade`)} className={formControlClassName}/></FormField>
+                <FormField label="Até (seg.)" error={errors.entregaveis?.[index]?.duracao_max_segundos?.message}><input type="number" min="0" placeholder="—" {...register(`entregaveis.${index}.duracao_max_segundos`)} className={formControlClassName}/></FormField>
+                <button type="button" onClick={() => remove(index)} title="Remover entregável" className="mb-1 rounded-xl border border-red-500/20 p-2.5 text-red-400 hover:bg-red-500/10"><Trash2 className="h-4 w-4"/></button>
+              </div>
+            ))}
           </div>
+        </section>
 
-          <FormField label="Status" error={errors.status?.message}>
-            <select {...register("status")} className={formControlClassName}>
-              {["ativo", "inativo", "interno", "rascunho"].map((status) => <option key={status} value={status}>{status}</option>)}
-            </select>
-          </FormField>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>{item?.id ? (item.arquivado === true
-              ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan transition-colors hover:text-next-cyan/80" disabled={isBusy}>Restaurar produto</button>
-              : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400 transition-colors hover:text-amber-300" disabled={isBusy}>Arquivar produto</button>) : null}</div>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-white/60" disabled={isBusy}>Cancelar</button>
-              <button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saveCatalogo.isPending ? "Salvando..." : "Salvar"}</button>
-            </div>
+        <section className="space-y-3">
+          <div><h3 className="font-bold text-foreground">Serviços incluídos</h3><p className="text-xs text-muted-foreground">Selecione o que faz parte do escopo. Serviços não criam peças no board.</p></div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {SERVICE_OPTIONS.map((option) => <label key={option.value} className="flex cursor-pointer items-start gap-2 rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-sm text-foreground/70 hover:border-next-pink/30"><input type="checkbox" value={option.value} {...register("servicos_incluidos")} className="mt-0.5 h-4 w-4 accent-pink-500"/><span>{option.label}</span></label>)}
           </div>
-        </form>
-      </BaseModal>
+        </section>
 
-      <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}>
-        <AlertDialogContent className="border-border bg-card text-white">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Arquivar produto?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/40">O produto sairá das listagens ativas e poderá ser restaurado.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-white hover:bg-secondary/80">Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleArchive} className="bg-amber-500 text-white hover:bg-amber-500/90">{archiveCatalogo.isPending ? "Arquivando..." : "Arquivar"}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>);
+        <details className="rounded-2xl border border-border bg-secondary/20 p-4">
+          <summary className="cursor-pointer font-semibold text-foreground">Condições e publicação</summary>
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {categoria === "recorrente" ? <FormField label="Permanência mínima (meses)" error={errors.minimo_meses?.message}><input type="number" min="0" {...register("minimo_meses")} className={formControlClassName}/></FormField> : null}
+            <FormField label="Ajustes" error={errors.ajustes?.message}><input {...register("ajustes")} placeholder="Ex.: 1 rodada" className={formControlClassName}/></FormField>
+            <FormField label="Prazo de aprovação" error={errors.aprovacao?.message}><input {...register("aprovacao")} placeholder="Ex.: 24h/48h" className={formControlClassName}/></FormField>
+            <FormField label="Ordem no site" error={errors.ordem_exibicao_site?.message}><input type="number" min="0" {...register("ordem_exibicao_site")} className={formControlClassName}/></FormField>
+            <FormField label="Não inclui" error={errors.nao_inclui?.message} className="md:col-span-2"><textarea rows={2} {...register("nao_inclui")} placeholder="Ex.: verba de mídia; deslocamentos extraordinários" className={`${formControlClassName} resize-none`}/></FormField>
+            <FormField label="Imagem de capa (URL)" error={errors.imagem_capa_site?.message} className="md:col-span-2"><input {...register("imagem_capa_site")} className={formControlClassName}/></FormField>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-4">
+            <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("visivel_no_site")} className="h-4 w-4 accent-pink-500"/> Visível no site</label>
+            <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("destaque_site")} className="h-4 w-4 accent-pink-500"/> Destaque no site</label>
+            <FormField label="Status" error={errors.status?.message}><select {...register("status")} className={formControlClassName}>{["ativo", "inativo", "interno", "rascunho"].map((status) => <option key={status} value={status}>{status}</option>)}</select></FormField>
+          </div>
+        </details>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>{item?.id ? (item.arquivado === true ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan" disabled={isBusy}>Restaurar produto</button> : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400" disabled={isBusy}>Arquivar produto</button>) : null}</div>
+          <div className="flex gap-3"><button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button><button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saveCatalogo.isPending ? "Salvando..." : "Salvar"}</button></div>
+        </div>
+      </form>
+    </BaseModal>
+
+    <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}><AlertDialogContent className="border-border bg-card text-white"><AlertDialogHeader><AlertDialogTitle>Arquivar produto?</AlertDialogTitle><AlertDialogDescription className="text-white/40">O produto sairá das listagens ativas e poderá ser restaurado. Contratos e ciclos antigos permanecem preservados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="border-border bg-secondary text-white">Cancelar</AlertDialogCancel><AlertDialogAction onClick={handleArchive} className="bg-amber-500 text-white">{archiveCatalogo.isPending ? "Arquivando..." : "Arquivar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </>);
 }
