@@ -82,7 +82,7 @@ function useProdutosPublicos() {
             && p.arquivado !== true
             && nomeNormalizado !== "gestao estrategica";
         })
-      ).map
+      ).map(adaptItem);
     },
     staleTime: 0,
     refetchOnMount: "always",
