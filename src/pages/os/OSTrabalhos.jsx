@@ -15,6 +15,8 @@ export default function OSTrabalhos() {
   const [mediaItems, setMediaItems] = useState([]);
   const [activeTab, setActiveTab] = useState("cases");
   const [syncingInstagram, setSyncingInstagram] = useState(false);
+  const [instagramSyncError, setInstagramSyncError] = useState("");
+  const [instagramSyncInfo, setInstagramSyncInfo] = useState(null);
   const [showCollabModal, setShowCollabModal] = useState(false);
 
   const load = async () => {
@@ -39,9 +41,15 @@ export default function OSTrabalhos() {
 
   const syncInstagram = async () => {
     setSyncingInstagram(true);
+    setInstagramSyncError("");
     try {
-      await invokeNextOSBackendFunction("syncInstagramPortfolio", {});
+      const result = await invokeNextOSBackendFunction("syncInstagramPortfolio", {});
+      setInstagramSyncInfo(result || null);
       await load();
+      setActiveTab("instagram");
+    } catch (error) {
+      setInstagramSyncInfo(null);
+      setInstagramSyncError(error?.message || "Não foi possível sincronizar o Instagram.");
       setActiveTab("instagram");
     } finally {
       setSyncingInstagram(false);
