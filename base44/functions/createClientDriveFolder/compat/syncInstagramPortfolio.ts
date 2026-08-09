@@ -243,7 +243,7 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
   // A Meta pode rejeitar o lote inteiro por causa de uma única métrica.
   // Repetir somente as indisponíveis, uma a uma, preserva Views ou Reach
   // quando apenas uma delas não é autorizada para a mídia.
-  for (const metric of INSIGHT_METRICS.filter((item) => available[item] !== true)) {
+  for (const metric of ["views", "reach"].filter((item) => available[item] !== true)) {
     try {
       const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
       applyPayload(await graphJson(fetchImpl, url, context.token), [metric]);
