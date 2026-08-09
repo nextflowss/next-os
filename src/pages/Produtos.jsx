@@ -35,7 +35,12 @@ function getTabKey(tipo) {
 
 function adaptItem(item) {
   const preco = formatPriceLabel(item);
+  const isRecorrencia = item.tipo_contrato === "recorrencia" || item.tipo_contrato === "assinatura";
   const services = normalizeServices(item).map(serviceLabel);
+  const includes = services.length > 0 ? services : splitItems(item.inclui);
+  if (isRecorrencia && Number(item.minimo_meses || 0) > 0) {
+    includes.push(`Contrato mínimo de ${Number(item.minimo_meses)} meses`);
+  }
   return {
     id: item.id,
     nome: item.nome_produto,
@@ -44,7 +49,7 @@ function adaptItem(item) {
     preco_visible: Boolean(preco),
     resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
     entrega: formatDeliverablesSummary(item),
-    inclui: services.length > 0 ? services : splitItems(item.inclui),
+    inclui: includes,
     nao_inclui: splitItems(item.nao_inclui),
     ajustes: item.ajustes || "",
     aprovacao: item.aprovacao || "",
@@ -210,32 +215,7 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {product.ajustes && (
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
-                <p className="text-white/25 text-[9px] uppercase tracking-widest mb-1">Ajustes</p>
-                <p className="text-white/68 text-xs">{product.ajustes}</p>
-              </div>
-            )}
-            {product.aprovacao && (
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
-                <p className="text-white/25 text-[9px] uppercase tracking-widest mb-1">Aprovação / Prazo</p>
-                <p className="text-white/68 text-xs">{product.aprovacao}</p>
-              </div>
-            )}
-            {product.minimo && (
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
-                <p className="text-white/25 text-[9px] uppercase tracking-widest mb-1">Mínimo</p>
-                <p className="text-white/68 text-xs">{product.minimo}</p>
-              </div>
-            )}
-            {product.garantia && (
-              <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl p-4">
-                <p className="text-white/25 text-[9px] uppercase tracking-widest mb-1">Garantia</p>
-                <p className="text-white/68 text-xs">{product.garantia}</p>
-              </div>
-            )}
-          </div>
+
         </div>
 
         {/* CTA */}
