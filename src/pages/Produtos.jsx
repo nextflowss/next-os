@@ -38,9 +38,6 @@ function adaptItem(item) {
   const isRecorrencia = item.tipo_contrato === "recorrencia" || item.tipo_contrato === "assinatura";
   const services = normalizeServices(item).map(serviceLabel);
   const includes = services.length > 0 ? services : splitItems(item.inclui);
-  if (isRecorrencia && Number(item.minimo_meses || 0) > 0) {
-    includes.push(`Contrato mínimo de ${Number(item.minimo_meses)} meses`);
-  }
   return {
     id: item.id,
     nome: item.nome_produto,
@@ -51,10 +48,9 @@ function adaptItem(item) {
     entrega: formatDeliverablesSummary(item),
     inclui: includes,
     nao_inclui: splitItems(item.nao_inclui),
-    ajustes: item.ajustes || "",
-    aprovacao: item.aprovacao || "",
-    garantia: item.garantia || "",
-    minimo: item.minimo_meses ? `Contrato mínimo ${item.minimo_meses} ${item.minimo_meses === 1 ? "mês" : "meses"}` : "",
+    minimo: isRecorrencia && Number(item.minimo_meses || 0) > 0
+      ? `Contrato mínimo de ${Number(item.minimo_meses)} ${Number(item.minimo_meses) === 1 ? "mês" : "meses"}`
+      : "",
     destaque: Boolean(item.destaque_site),
     acento: getAcento(item.tipo_contrato),
     tipo_contrato: item.tipo_contrato,
@@ -215,7 +211,11 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
-
+          {product.minimo && (
+            <p className="border-t border-white/[0.07] pt-5 text-xs font-medium text-white/45">
+              {product.minimo}
+            </p>
+          )}
         </div>
 
         {/* CTA */}
