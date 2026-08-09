@@ -56,11 +56,19 @@ export function daysBetween(dateA, dateB = new Date()) {
   return Math.ceil((target - base) / 86400000);
 }
 
-export function normalizeTaskTemplates(qtdVideos = 4) {
-  return DEFAULT_MONTHLY_TASK_TEMPLATES.map((template) => {
-    const title = template.titulo.replaceAll("4 vídeos", `${qtdVideos || 4} vídeos`);
-    return { ...template, titulo: title };
-  });
+export function normalizeTaskTemplates(productOrCount = 4) {
+  const qtdVideos = typeof productOrCount === "object"
+    ? (Array.isArray(productOrCount?.entregaveis)
+      ? productOrCount.entregaveis
+          .filter((item) => ["reels", "video_curto", "video_institucional"].includes(item?.tipo))
+          .reduce((total, item) => total + Number(item?.quantidade || 0), 0)
+      : Number(productOrCount?.qtd_videos || 0))
+    : Number(productOrCount || 0);
+  const videoCount = qtdVideos || 4;
+  return DEFAULT_MONTHLY_TASK_TEMPLATES.map((template) => ({
+    ...template,
+    titulo: template.titulo.replaceAll("4 vídeos", `${videoCount} vídeos`),
+  }));
 }
 
 export function deriveCycleHealth({ percentual = 0, dueDate, status }) {
@@ -273,7 +281,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
     }));
   }
 
-  const templates = normalizeTaskTemplates(product?.qtd_videos || 4);
+  const templates = normalizeTaskTemplates(product || 4);
   const tasks = [];
 
   for (const template of templates) {
