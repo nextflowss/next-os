@@ -1,0 +1,159 @@
+{
+  "name": "MidiaPortfolio",
+  "type": "object",
+  "properties": {
+    "trabalho_id": {
+      "type": "string",
+      "title": "Case / Trabalho ID"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "enum": [
+        "instagram",
+        "upload",
+        "drive",
+        "url"
+      ],
+      "default": "instagram"
+    },
+    "instagram_media_id": {
+      "type": "string",
+      "title": "Instagram Media ID"
+    },
+    "instagram_product_type": {
+      "type": "string",
+      "title": "Produto Instagram"
+    },
+    "tipo_midia": {
+      "type": "string",
+      "title": "Tipo de m\u00eddia",
+      "enum": [
+        "imagem",
+        "video",
+        "carrossel",
+        "outro"
+      ],
+      "default": "outro"
+    },
+    "formato": {
+      "type": "string",
+      "title": "Formato",
+      "enum": [
+        "auto",
+        "9:16",
+        "16:9",
+        "4:5",
+        "1:1",
+        "outro"
+      ],
+      "default": "auto"
+    },
+    "media_url": {
+      "type": "string",
+      "title": "URL da m\u00eddia"
+    },
+    "thumbnail_url": {
+      "type": "string",
+      "title": "URL da miniatura"
+    },
+    "permalink": {
+      "type": "string",
+      "title": "Link da publica\u00e7\u00e3o"
+    },
+    "legenda": {
+      "type": "string",
+      "title": "Legenda"
+    },
+    "data_publicacao": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Data da publica\u00e7\u00e3o"
+    },
+    "username": {
+      "type": "string",
+      "title": "Usu\u00e1rio Instagram"
+    },
+    "views": {
+      "type": "number",
+      "title": "Visualiza\u00e7\u00f5es"
+    },
+    "reach": {
+      "type": "number",
+      "title": "Alcance"
+    },
+    "likes": {
+      "type": "number",
+      "title": "Curtidas"
+    },
+    "comments": {
+      "type": "number",
+      "title": "Coment\u00e1rios"
+    },
+    "saved": {
+      "type": "number",
+      "title": "Salvos"
+    },
+    "shares": {
+      "type": "number",
+      "title": "Compartilhamentos"
+    },
+    "total_interactions": {
+      "type": "number",
+      "title": "Intera\u00e7\u00f5es totais"
+    },
+    "metricas_json": {
+      "type": "string",
+      "title": "M\u00e9tricas brutas"
+    },
+    "score_portfolio": {
+      "type": "number",
+      "title": "Score de portf\u00f3lio"
+    },
+    "visivel_no_site": {
+      "type": "boolean",
+      "title": "Vis\u00edvel no site",
+      "default": false
+    },
+    "destaque": {
+      "type": "boolean",
+      "title": "Destaque",
+      "default": false
+    },
+    "ordem_exibicao": {
+      "type": "number",
+      "title": "Ordem de exibi\u00e7\u00e3o",
+      "default": 0
+    },
+    "sincronizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Sincronizado em"
+    }
+  },
+  "required": [
+    "origem"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
