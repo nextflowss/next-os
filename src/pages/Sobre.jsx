@@ -24,7 +24,7 @@ export default function Sobre() {
         <div className="relative mx-auto max-w-5xl">
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <p className="mb-6 text-xs font-bold uppercase tracking-widest text-next-pink">Sobre nós</p>
-            <h1 className="mb-8 max-w-4xl text-5xl font-black leading-[0.98] sm:text-7xl">
+            <h1 className="mb-8 max-w-4xl text-4xl font-black leading-[1.02] sm:text-6xl">
               A Next nasceu de uma pergunta simples:
               <span className="mt-3 block bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">por que tanto marketing parece não levar a lugar nenhum?</span>
             </h1>
