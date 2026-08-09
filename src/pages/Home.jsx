@@ -96,7 +96,6 @@ export default function Home() {
               <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Como a Next resolve</p>
               <h2 className="text-3xl font-black leading-tight sm:text-5xl">Em vez de ações soltas, construímos um caminho.</h2>
             </motion.div>
-            <p className="max-w-xl text-base leading-relaxed text-foreground/55 lg:justify-self-end">A estratégia define o que precisa ser dito. O conteúdo transforma isso em comunicação. A mídia coloca essa mensagem na frente das pessoas certas. E o acompanhamento mostra onde melhorar.</p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {solutions.map((item, index) => (
@@ -134,7 +133,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl">
           <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-10 text-center">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.28em] text-muted-foreground">Clientes</p>
-            <h2 className="text-2xl font-black sm:text-3xl">Negócios diferentes. O mesmo desafio: comunicar valor e crescer.</h2>
+            <h2 className="text-2xl font-black sm:text-3xl">Marcas que fazem parte da nossa história.</h2>
           </motion.div>
           <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
             {clients.map((client, index) => (
