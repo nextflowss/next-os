@@ -5,6 +5,7 @@ import { ArrowRight, Check, X, ChevronRight, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
+import { sortCatalogByPrice } from "@/features/site/catalogo-publico";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -274,6 +275,7 @@ export default function Produtos() {
       const key = getTabKey(p.tipo_contrato);
       if (map[key]) map[key].push(p);
     }
+    for (const key of Object.keys(map)) map[key] = sortCatalogByPrice(map[key]);
     return map;
   }, [allProducts]);
 
