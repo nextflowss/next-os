@@ -24,12 +24,12 @@ export default function Sobre() {
         <div className="relative mx-auto max-w-5xl">
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <p className="mb-6 text-xs font-bold uppercase tracking-widest text-next-pink">Sobre nós</p>
-            <h1 className="mb-8 max-w-4xl text-4xl font-black leading-[1.02] sm:text-6xl">
-              A Next nasceu de uma pergunta simples:
-              <span className="mt-3 block bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">por que tanto marketing parece não levar a lugar nenhum?</span>
+            <h1 className="mb-7 max-w-4xl text-3xl font-black leading-[1.04] sm:text-5xl">
+              A Next nasceu de uma pergunta:
+              <span className="mt-3 block bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">por que tanto marketing não gera direção?</span>
             </h1>
-            <p className="max-w-3xl text-lg leading-relaxed text-foreground/60 sm:text-xl">
-              Vimos empresas boas produzindo conteúdo, impulsionando posts e contratando serviços diferentes sem conseguir transformar tudo isso em uma direção clara. A Next nasceu para conectar essas pontas.
+            <p className="max-w-3xl text-base leading-relaxed text-foreground/60 sm:text-lg">
+              Vimos empresas produzindo, anunciando e contratando serviços sem uma direção clara. A Next nasceu para conectar essas pontas.
             </p>
           </motion.div>
         </div>
@@ -39,11 +39,10 @@ export default function Sobre() {
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-16">
           <motion.div initial={{ opacity: 0, x: -30 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}>
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">A dor que deu origem à Next</p>
-            <h2 className="mb-6 text-3xl font-black leading-tight sm:text-4xl">Marketing não deveria deixar o empresário mais confuso.</h2>
+            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Marketing deveria trazer clareza.</h2>
             <div className="space-y-4 text-base leading-relaxed text-foreground/60">
-              <p>Quando cada ação acontece sem um objetivo comum, a empresa até se movimenta no digital — mas fica difícil saber se está avançando.</p>
-              <p>Foi daí que surgiu nossa forma de trabalhar: entender primeiro o negócio e depois decidir o que realmente precisa ser comunicado, produzido e anunciado.</p>
-              <p>Não começamos pelo post. Não começamos pelo anúncio. Começamos pelo problema que precisa ser resolvido.</p>
+              <p>Quando cada ação acontece sem um objetivo comum, a empresa se movimenta — mas não sabe se está avançando.</p>
+              <p>Por isso, começamos pelo problema do negócio. Depois decidimos o que comunicar, produzir e anunciar.</p>
             </div>
           </motion.div>
 
@@ -84,11 +83,11 @@ export default function Sobre() {
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
           <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Nossa história continua com cada cliente</p>
-            <h2 className="mb-6 text-3xl font-black leading-tight sm:text-4xl">A Next cresceu aprendendo a transformar complexidade em próximos passos claros.</h2>
+            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Crescemos transformando complexidade em clareza.</h2>
             <div className="space-y-4 text-base leading-relaxed text-foreground/60">
-              <p>Ao longo do caminho, fomos reunindo produção audiovisual, estratégia, mídia e tecnologia em uma operação cada vez mais integrada.</p>
-              <p>Isso não significa fazer tudo para todo mundo. Significa conseguir olhar para diferentes problemas e montar a combinação certa de solução para cada momento.</p>
-              <p>É por isso que hoje trabalhamos com planos recorrentes, produções One-Demand e projetos fechados. O formato muda. A lógica continua a mesma: entender, organizar, executar e evoluir.</p>
+              <p>Hoje reunimos audiovisual, estratégia, mídia e tecnologia em uma operação integrada.</p>
+              <p>Não para fazer tudo, mas para combinar a solução certa para cada problema.</p>
+              <p>Planos recorrentes, One-Demand ou projetos fechados: o formato muda. A lógica é a mesma — entender, organizar, executar e evoluir.</p>
             </div>
           </motion.div>
           <motion.div initial={{ opacity: 0, scale: 0.96 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} className="rounded-3xl border border-next-pink/20 bg-gradient-to-br from-next-pink/10 via-card to-next-cyan/5 p-8">
