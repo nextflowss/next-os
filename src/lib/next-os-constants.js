@@ -73,6 +73,15 @@ export const CONTRACT_STATUS_LABELS = {
 export const REMOVED_CATALOG_SLUGS = [
   "cobertura-eventos-imoveis",
   "cobertura-eventos-influenciador",
+  "plano-essentials-legado",
+  "plano-growth-core-presenca",
+  "plano-growth-scale-leads",
+  "plano-growth-elite-estrategia",
+  "growth-pro-performance-sob-medida",
+  "growth-core",
+  "growth-scale",
+  "growth-elite",
+  "growth-pro-performance",
 ];
 
 export const LEGACY_CATALOG_SLUGS_BY_TARGET = {
