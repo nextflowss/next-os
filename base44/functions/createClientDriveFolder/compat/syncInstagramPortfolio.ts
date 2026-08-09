@@ -314,10 +314,14 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
+    let ownMediaWithCriticalInsights = 0;
+    const criticalInsightErrors: string[] = [];
 
     for (const media of mediaList) {
       if (!media?.id) continue;
       const { metrics, raw, errors, available } = await readInsights(fetchImpl, String(media.id), context);
+      if (available.views || available.reach) ownMediaWithCriticalInsights += 1;
+      else if (errors.views || errors.reach) criticalInsightErrors.push(errors.views || errors.reach);
       metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
       metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
       if (media.like_count !== undefined) available.likes = true;
@@ -364,6 +368,21 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         sincronizado_em: synchronizedAt,
       };
       synced.push(await upsertMedia(entities, record));
+    }
+
+    if (mediaList.length > 0 && ownMediaWithCriticalInsights === 0) {
+      throw new InstagramPortfolioError(
+        424,
+        "Instagram conectado, mas Views e Alcance não foram autorizados para nenhuma publicação própria. Revalide a Página vinculada e as permissões de Insights.",
+        "INSTAGRAM_CRITICAL_INSIGHTS_UNAVAILABLE",
+        {
+          connectionMode: context.mode,
+          pageId: context.pageId || null,
+          pageName: context.pageName || null,
+          errors: [...new Set(criticalInsightErrors)].slice(0, 3),
+          synchronizedAt,
+        },
+      );
     }
 
     const ownedIds = new Set(mediaList.map((item) => String(item?.id || "")));
