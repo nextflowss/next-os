@@ -3,8 +3,12 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import WorksExpandableGrid from "../components/WorksExpandableGrid";
 import { WORKS } from "../data/worksData";
+import { usePublicPortfolio } from "../hooks/usePublicPortfolio";
 
 export default function Trabalhos() {
+  const { works: syncedWorks } = usePublicPortfolio();
+  const works = syncedWorks.length > 0 ? syncedWorks : WORKS;
+
   return (
     <div className="bg-background text-foreground min-h-screen">
 
@@ -39,7 +43,7 @@ export default function Trabalhos() {
           transition={{ delay: 0.3, duration: 0.6 }}
         >
           <div className="max-w-6xl mx-auto">
-            <WorksExpandableGrid works={WORKS} />
+            <WorksExpandableGrid works={works} />
           </div>
         </motion.div>
       </section>
