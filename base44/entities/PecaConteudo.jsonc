@@ -37,9 +37,30 @@
       "type": "string",
       "title": "Legenda"
     },
+    "link_brutos": {
+      "type": "string",
+      "title": "Link dos Brutos / Takes / Fotos"
+    },
     "link_do_arquivo": {
       "type": "string",
-      "title": "Link do Arquivo"
+      "title": "Link Final / Pasta de Entrega"
+    },
+    "controle_entregavel": {
+      "type": "string",
+      "title": "Controle do Entreg\u00e1vel",
+      "enum": [
+        "lote",
+        "individual"
+      ],
+      "default": "individual"
+    },
+    "quantidade_total": {
+      "type": "number",
+      "title": "Quantidade Total"
+    },
+    "quantidade_concluida": {
+      "type": "number",
+      "title": "Quantidade Conclu\u00edda"
     },
     "ordem_da_peca": {
       "type": "number",
