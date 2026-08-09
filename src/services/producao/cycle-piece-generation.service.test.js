@@ -51,8 +51,21 @@ describe("geração de peças no handoff de edição", () => {
 
   it("expande os entregáveis do produto em peças individuais", () => {
     expect(buildCyclePieceBlueprints(product).map((item) => item.nome_peca)).toEqual([
-      "Vídeo 01", "Vídeo 02", "Card 01", "Story 01",
+      "Vídeo 01", "Vídeo 02", "Card", "Story",
     ]);
+  });
+
+  it("usa Entregáveis estruturados e preserva duração/tipo", () => {
+    const authority = {
+      entregaveis: [
+        { tipo: "reels", nome: "Reel", quantidade: 4, duracao_max_segundos: 50 },
+        { tipo: "storytelling", nome: "Storytelling", quantidade: 8, duracao_max_segundos: 0 },
+      ],
+    };
+    const blueprints = buildCyclePieceBlueprints(authority);
+    expect(blueprints).toHaveLength(12);
+    expect(blueprints[0]).toEqual({ nome_peca: "Reel 01", tipo_de_peca: "reels", duracao_max_segundos: 50 });
+    expect(blueprints[11]).toEqual({ nome_peca: "Storytelling 08", tipo_de_peca: "storytelling", duracao_max_segundos: 0 });
   });
 
   it("cria peças já em edição e não duplica nomes existentes", async () => {
