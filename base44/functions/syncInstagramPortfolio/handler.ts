@@ -165,7 +165,16 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
       409,
       "Facebook Pages está conectado, mas nenhuma Página acessível está vinculada a uma conta profissional do Instagram.",
       "INSTAGRAM_PAGE_LINK_MISSING",
-      { discoveryErrors },
+      {
+        discoveryErrors,
+        visiblePages: pages.map((page) => ({
+          id: String(page?.id || ""),
+          name: String(page?.name || ""),
+          tasks: Array.isArray(page?.tasks) ? page.tasks : [],
+          hasInstagramBusinessAccount: Boolean(page?.instagram_business_account?.id),
+          hasConnectedInstagramAccount: Boolean(page?.connected_instagram_account?.id),
+        })),
+      },
     );
   }
 
@@ -192,7 +201,10 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
     const reason = caught instanceof Error
       ? caught.message
       : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.";
-    fallbacks.push(`Facebook Pages indisponível para Insights: ${reason} Usando Instagram Login como fonte secundária.`);
+    const diagnostic = caught instanceof InstagramPortfolioError && caught.details
+      ? ` Diagnóstico: ${JSON.stringify(caught.details)}`
+      : "";
+    fallbacks.push(`Facebook Pages indisponível para Insights: ${reason}${diagnostic} Usando Instagram Login como fonte secundária.`);
   }
 
   if (fallbacks.length === 0) {
