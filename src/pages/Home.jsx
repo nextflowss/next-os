@@ -1,20 +1,32 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
 import { WORKS } from "../data/worksData";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 36 },
-  show: { opacity: 1, y: 0 }
+  show: { opacity: 1, y: 0 },
 };
 
+const pains = [
+  { title: "Você posta, mas não sabe se isso traz cliente", desc: "Conteúdo sem direção vira esforço constante sem clareza do que realmente funciona." },
+  { title: "Seu negócio é bom, mas isso não aparece no digital", desc: "Quando a comunicação não transmite valor, o cliente compara só preço — e você perde espaço." },
+  { title: "Marketing virou uma lista de tarefas soltas", desc: "Vídeo, tráfego, design e estratégia desconectados consomem tempo e dificultam enxergar resultado." },
+];
+
 const solutions = [
-  { icon: "🎬", title: "Produção de Conteúdo", desc: "Vídeos, reels, artes e legendas otimizadas para engajar e converter." },
-  { icon: "📈", title: "Gestão de Tráfego", desc: "Campanhas no Meta e Google para atrair os clientes certos." },
-  { icon: "🎯", title: "Posicionamento de Marca", desc: "Identidade, mensagem e presença digital alinhadas ao seu objetivo." },
-  { icon: "📊", title: "Relatórios e Estratégia", desc: "Análises claras e plano de ação para crescimento contínuo." }
+  { title: "Posicionamento", desc: "Organizamos a mensagem da sua marca para que o mercado entenda por que escolher você." },
+  { title: "Conteúdo", desc: "Transformamos estratégia em vídeos e peças que explicam, geram interesse e mantêm sua marca presente." },
+  { title: "Tráfego", desc: "Levamos a comunicação certa para pessoas com maior chance de virar oportunidade comercial." },
+  { title: "Acompanhamento", desc: "Analisamos o que está acontecendo e ajustamos o caminho para o marketing evoluir com o negócio." },
+];
+
+const paths = [
+  { title: "Assinatura", desc: "Para empresas que precisam de consistência, estratégia e produção todos os meses.", cta: "Ver planos mensais" },
+  { title: "One-Demand", desc: "Para uma produção específica, campanha, evento ou necessidade pontual.", cta: "Ver produções avulsas" },
+  { title: "Projetos", desc: "Para implantações e soluções com escopo, começo, meio e fim.", cta: "Ver projetos" },
 ];
 
 const clients = [
@@ -23,14 +35,7 @@ const clients = [
   { name: "Day Delight", sector: "Gastronomia" },
   { name: "Grill Master", sector: "Restaurante" },
   { name: "Clínica Prime", sector: "Saúde" },
-  { name: "Kamaleões", sector: "Criatividade" }
-];
-
-const proofs = [
-  { metric: "+230%", label: "crescimento médio em alcance" },
-  { metric: "6.2x", label: "ROAS médio nas campanhas" },
-  { metric: "+50", label: "marcas atendidas" },
-  { metric: "100%", label: "foco em resultado real" }
+  { name: "Kamaleões", sector: "Criatividade" },
 ];
 
 export default function Home() {
@@ -38,206 +43,135 @@ export default function Home() {
     <div className="min-h-full overflow-hidden bg-background text-foreground">
       <ThemeToggle fixed />
 
-      {/* ── HERO ─────────────────────────────────────────────────── */}
-      <section className="relative flex flex-col items-center justify-center px-4 pt-16 pb-12 sm:min-h-screen sm:py-16">
-        {/* Ambient blobs */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-next-pink/10 rounded-full blur-[120px]" />
-          <div className="absolute bottom-1/3 right-1/4 w-[400px] h-[400px] bg-next-cyan/7 rounded-full blur-[100px]" />
-          <div className="absolute top-1/2 left-1/4 w-[300px] h-[300px] bg-next-purple/7 rounded-full blur-[80px]" />
+      <section className="relative flex flex-col items-center justify-center px-4 pb-14 pt-20 sm:min-h-screen sm:py-16">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute left-1/2 top-1/3 h-[500px] w-[800px] -translate-x-1/2 rounded-full bg-next-pink/10 blur-[120px]" />
+          <div className="absolute bottom-1/3 right-1/4 h-[400px] w-[400px] rounded-full bg-next-cyan/7 blur-[100px]" />
+          <div className="absolute left-1/4 top-1/2 h-[300px] w-[300px] rounded-full bg-next-purple/7 blur-[80px]" />
         </div>
 
-        <motion.div
-          variants={{ show: { transition: { staggerChildren: 0.11 } } }}
-          initial="hidden"
-          animate="show"
-          className="relative text-center max-w-5xl mx-auto flex flex-col items-center gap-6 mt-8 sm:mt-0">
-
-
-
-          <motion.h1
-            variants={fadeUp}
-            className="text-[2rem] leading-tight sm:text-5xl lg:text-8xl font-black tracking-tight">
-            Crescimento não depende<br />
-            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">
-              só de divulgar.
-            </span>
+        <motion.div variants={{ show: { transition: { staggerChildren: 0.11 } } }} initial="hidden" animate="show" className="relative mx-auto mt-8 flex max-w-5xl flex-col items-center gap-6 text-center sm:mt-0">
+          <motion.p variants={fadeUp} className="text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Marketing precisa gerar movimento no negócio</motion.p>
+          <motion.h1 variants={fadeUp} className="text-[2.15rem] font-black leading-tight tracking-tight sm:text-5xl lg:text-8xl">
+            Sua empresa não precisa<br />
+            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">de mais posts.</span>
           </motion.h1>
-
-          <motion.p
-            variants={fadeUp}
-            className="text-base sm:text-xl text-foreground/55 max-w-2xl leading-relaxed">
-            A Next une tráfego, posicionamento e comunicação para transformar
-            sua presença digital em resultado real e mensurável.
+          <motion.p variants={fadeUp} className="max-w-2xl text-base leading-relaxed text-foreground/60 sm:text-xl">
+            Precisa de uma comunicação que faça o cliente entender seu valor, lembrar da sua marca e dar o próximo passo. A Next conecta estratégia, conteúdo e mídia para fazer isso acontecer.
           </motion.p>
-
-          <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-3 mt-2 w-full sm:w-auto">
-            <Link
-              to="/quiz"
-              className="inline-flex items-center justify-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-7 py-3.5 sm:px-9 sm:py-4 rounded-full text-sm sm:text-base transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
-              Quero saber mais <ArrowRight className="w-4 h-4" />
+          <motion.div variants={fadeUp} className="mt-2 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link to="/quiz" className="inline-flex items-center justify-center gap-2 rounded-full bg-next-pink px-7 py-3.5 text-sm font-semibold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90 sm:px-9 sm:py-4 sm:text-base">
+              Descobrir o melhor caminho <ArrowRight className="h-4 w-4" />
             </Link>
-            <a
-              href="https://wa.me/5598991733625"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 dark:bg-white/[0.06] bg-card dark:hover:bg-white/10 hover:bg-foreground/5 text-foreground font-semibold px-7 py-3.5 sm:px-9 sm:py-4 rounded-full text-sm sm:text-base transition-all border border-border dark:border-white/10 dark:hover:border-white/20 hover:border-foreground/20">
-              Falar no WhatsApp
-            </a>
+            <Link to="/produtos" className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-7 py-3.5 text-sm font-semibold text-foreground transition-all hover:border-foreground/20 hover:bg-foreground/5 sm:px-9 sm:py-4 sm:text-base">
+              Ver preços e soluções
+            </Link>
           </motion.div>
+          <motion.p variants={fadeUp} className="text-xs text-foreground/35">Sem fórmula pronta. Primeiro entendemos o momento do seu negócio.</motion.p>
         </motion.div>
+      </section>
 
-        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 hidden sm:flex flex-col items-center gap-2 text-foreground/20">
-          <div className="w-px h-10 bg-gradient-to-b from-transparent to-foreground/20" />
-          <span className="text-[9px] tracking-[0.3em] uppercase">Role</span>
+      <section className="border-t border-border px-4 py-14 sm:py-24">
+        <div className="mx-auto max-w-6xl">
+          <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-10 max-w-3xl">
+            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Talvez você já tenha sentido isso</p>
+            <h2 className="text-3xl font-black leading-tight sm:text-5xl">O problema nem sempre é falta de marketing. É marketing sem direção.</h2>
+          </motion.div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {pains.map((item, index) => (
+              <motion.div key={item.title} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }} className="rounded-2xl border border-border bg-card p-7">
+                <div className="mb-5 flex h-8 w-8 items-center justify-center rounded-full border border-next-pink/30 bg-next-pink/10 text-next-pink">{index + 1}</div>
+                <h3 className="mb-3 text-lg font-bold">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-foreground/55">{item.desc}</p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ── PROVA SOCIAL ─────────────────────────────────────────── */}
-      <section className="py-8 sm:py-14 px-4 border-t border-border">
-        <div className="max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-10">
-          {proofs.map((p, i) =>
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.08 }}
-              className="text-center">
-              <div className="text-3xl sm:text-4xl font-black bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">
-                {p.metric}
-              </div>
-              <div className="text-foreground/50 text-xs mt-2 leading-snug">{p.label}</div>
+      <section className="border-t border-border px-4 py-14 sm:py-24">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-12 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-end">
+            <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Como a Next resolve</p>
+              <h2 className="text-3xl font-black leading-tight sm:text-5xl">Em vez de ações soltas, construímos um caminho.</h2>
             </motion.div>
-          )}
-        </div>
-      </section>
-
-      {/* ── O QUE FAZEMOS ────────────────────────────────────────── */}
-      <section className="py-12 sm:py-24 px-4 border-t border-border">
-        <div className="max-w-6xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="mb-8 sm:mb-14">
-            <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-4">O que fazemos</p>
-            <h2 className="text-2xl sm:text-4xl font-black max-w-2xl leading-tight">
-              Estratégia completa para marcas que querem crescer de verdade.
-            </h2>
-          </motion.div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {solutions.map((s, i) =>
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-                className="bg-card border border-border rounded-2xl p-6 hover:border-next-pink/30 hover:bg-card transition-all group">
-                <div className="text-3xl mb-4">{s.icon}</div>
-                <h3 className="text-base font-bold mb-2 group-hover:text-next-pink transition-colors">{s.title}</h3>
-                <p className="text-foreground/55 text-sm leading-relaxed">{s.desc}</p>
+            <p className="max-w-xl text-base leading-relaxed text-foreground/55 lg:justify-self-end">A estratégia define o que precisa ser dito. O conteúdo transforma isso em comunicação. A mídia coloca essa mensagem na frente das pessoas certas. E o acompanhamento mostra onde melhorar.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {solutions.map((item, index) => (
+              <motion.div key={item.title} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }} className="group rounded-2xl border border-border bg-card p-6 transition-all hover:border-next-pink/30">
+                <div className="mb-5 text-xs font-black tracking-widest text-next-pink">0{index + 1}</div>
+                <h3 className="mb-2 text-lg font-bold transition-colors group-hover:text-next-pink">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-foreground/55">{item.desc}</p>
               </motion.div>
-            )}
-          </div>
-
-          <div className="mt-8 text-center">
-            <Link to="/produtos" className="inline-flex items-center gap-1.5 dark:text-next-cyan text-foreground hover:text-next-pink text-sm font-medium transition-colors">
-              Ver todos os produtos <ChevronRight className="w-4 h-4" />
-            </Link>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ── CLIENTES ─────────────────────────────────────────────── */}
-      <section className="py-10 sm:py-20 px-4 border-t border-border">
-        <div className="max-w-6xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="mb-10 text-center">
-            <p className="text-muted-foreground text-[10px] font-bold tracking-[0.28em] uppercase mb-3">Clientes que confiam</p>
-            <h2 className="text-2xl sm:text-3xl font-black">Marcas que escolheram crescer com estratégia.</h2>
+      <section className="border-t border-border px-4 py-14 sm:py-24">
+        <div className="mx-auto max-w-6xl">
+          <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-10 text-center">
+            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Escolha pelo seu momento</p>
+            <h2 className="mx-auto max-w-3xl text-3xl font-black sm:text-5xl">Você não precisa contratar mais do que precisa.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-foreground/55 sm:text-base">Temos soluções mensais, produções pontuais e projetos fechados. O ponto de partida é o problema que você precisa resolver agora.</p>
           </motion.div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {paths.map((item) => (
+              <div key={item.title} className="rounded-2xl border border-border bg-card p-7">
+                <Check className="mb-5 h-5 w-5 text-next-cyan" />
+                <h3 className="text-xl font-black">{item.title}</h3>
+                <p className="mb-6 mt-3 min-h-[60px] text-sm leading-relaxed text-foreground/55">{item.desc}</p>
+                <Link to="/produtos" className="inline-flex items-center gap-1.5 text-sm font-semibold text-next-pink transition-colors hover:text-next-cyan">{item.cta} <ChevronRight className="h-4 w-4" /></Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
-            {clients.map((c, i) =>
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, scale: 0.88 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.06 }}
-                className="bg-card border border-border rounded-xl p-4 text-center hover:border-foreground/20 transition-all">
-                <div className="text-xl font-black text-foreground/60 mb-1">{c.name.charAt(0)}</div>
-                <div className="text-[10px] font-bold text-foreground/60 leading-tight">{c.name}</div>
-                <div className="text-[9px] text-muted-foreground mt-1">{c.sector}</div>
+      <section className="border-t border-border px-4 py-12 sm:py-20">
+        <div className="mx-auto max-w-6xl">
+          <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-10 text-center">
+            <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.28em] text-muted-foreground">Clientes</p>
+            <h2 className="text-2xl font-black sm:text-3xl">Negócios diferentes. O mesmo desafio: comunicar valor e crescer.</h2>
+          </motion.div>
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+            {clients.map((client, index) => (
+              <motion.div key={client.name} initial={{ opacity: 0, scale: 0.9 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ delay: index * 0.05 }} className="rounded-xl border border-border bg-card p-4 text-center">
+                <div className="mb-1 text-xl font-black text-foreground/60">{client.name.charAt(0)}</div>
+                <div className="text-[10px] font-bold text-foreground/60">{client.name}</div>
+                <div className="mt-1 text-[9px] text-muted-foreground">{client.sector}</div>
               </motion.div>
-            )}
+            ))}
           </div>
-
-          <div className="mt-7 text-center">
-            <Link to="/clientes" className="inline-flex items-center gap-1.5 dark:text-next-cyan text-foreground hover:text-next-pink text-sm transition-colors">
-              Ver todos os clientes <ChevronRight className="w-4 h-4" />
-            </Link>
-          </div>
+          <div className="mt-7 text-center"><Link to="/clientes" className="inline-flex items-center gap-1.5 text-sm text-foreground transition-colors hover:text-next-pink">Conhecer clientes <ChevronRight className="h-4 w-4" /></Link></div>
         </div>
       </section>
 
-      {/* ── TRABALHOS ────────────────────────────────────────────── */}
-      <section className="py-12 sm:py-24 border-t border-border">
-        <div className="max-w-6xl mx-auto px-4 mb-6 sm:mb-12">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}>
-            <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-4 flex items-center gap-3">
-              <span className="w-6 h-px bg-next-pink" />
-              Cases
-            </p>
-            <h2 className="text-3xl sm:text-5xl font-black mb-2">Trabalhos que falam por si.</h2>
-            <p className="text-muted-foreground text-sm">Navegue pelos cases. Clique para ver a história completa.</p>
+      <section className="border-t border-border py-14 sm:py-24">
+        <div className="mx-auto mb-8 max-w-6xl px-4 sm:mb-12">
+          <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
+            <p className="mb-4 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink"><span className="h-px w-6 bg-next-pink" /> Cases</p>
+            <h2 className="mb-3 text-3xl font-black sm:text-5xl">Antes de prometer, mostramos o trabalho.</h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Veja como estratégia, criação e execução ganham forma em projetos reais.</p>
           </motion.div>
         </div>
-
         <WorksShowcaseSection works={WORKS.slice(0, 4)} showDetail={false} />
-
-        <div className="text-center mt-6 sm:mt-12">
-          <Link
-            to="/trabalhos"
-            className="inline-flex items-center gap-2 dark:text-next-cyan text-foreground hover:text-next-pink text-sm font-medium transition-colors">
-            Ver todos os trabalhos <ChevronRight className="w-4 h-4" />
-          </Link>
-        </div>
+        <div className="mt-8 text-center sm:mt-12"><Link to="/trabalhos" className="inline-flex items-center gap-2 text-sm font-medium text-foreground transition-colors hover:text-next-pink">Ver todos os cases <ChevronRight className="h-4 w-4" /></Link></div>
       </section>
 
-      {/* ── CTA QUIZ ─────────────────────────────────────────────── */}
-      <section className="py-14 sm:py-32 px-4 relative overflow-hidden border-t border-border">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute inset-0 bg-gradient-to-br from-next-pink/10 via-transparent to-next-cyan/6" />
-        </div>
-        <div className="max-w-3xl mx-auto text-center relative">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}>
-            <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-6">Vamos começar?</p>
-            <h2 className="text-3xl sm:text-5xl font-black mb-4 sm:mb-6 leading-tight">
-              Sua marca está pronta para{" "}
-              <span className="text-next-pink">crescer.</span>
-            </h2>
-            <p className="text-foreground/55 text-lg mb-10">
-              Conte um pouco sobre seu negócio e descubra a estratégia ideal para crescer com a Next.
-            </p>
-            <Link
-              to="/quiz"
-              className="inline-flex items-center gap-3 bg-next-pink hover:bg-next-pink/90 text-white font-bold px-7 py-4 sm:px-10 sm:py-5 rounded-full text-base sm:text-lg transition-all hover:scale-105 shadow-2xl shadow-next-pink/25">
-              Encontrar minha estratégia
-              <ArrowRight className="w-5 h-5" />
-            </Link>
+      <section className="relative overflow-hidden border-t border-border px-4 py-16 sm:py-32">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-next-pink/10 via-transparent to-next-cyan/6" />
+        <div className="relative mx-auto max-w-3xl text-center">
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }}>
+            <p className="mb-6 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Próximo passo</p>
+            <h2 className="mb-5 text-3xl font-black leading-tight sm:text-5xl">Seu marketing pode parar de ser uma dúvida e virar um plano.</h2>
+            <p className="mx-auto mb-9 max-w-2xl text-base leading-relaxed text-foreground/55 sm:text-lg">Conte onde sua empresa está hoje. A gente ajuda a identificar qual solução faz mais sentido para o momento — sem empurrar um pacote maior do que você precisa.</p>
+            <div className="flex flex-col justify-center gap-3 sm:flex-row">
+              <Link to="/quiz" className="inline-flex items-center justify-center gap-3 rounded-full bg-next-pink px-8 py-4 text-base font-bold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90">Encontrar minha estratégia <ArrowRight className="h-5 w-5" /></Link>
+              <a href="https://wa.me/5598991733625" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center rounded-full border border-border bg-card px-8 py-4 text-base font-semibold text-foreground transition-colors hover:border-foreground/20">Falar com a Next</a>
+            </div>
           </motion.div>
         </div>
       </section>
