@@ -5,24 +5,29 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
   const pieces = [];
-  const addMany = (quantity, prefix, type) => {
-    for (let index = 1; index <= Number(quantity || 0); index += 1) {
+  const addMany = (quantity, prefix, type, duration = 0) => {
+    const total = Number(quantity || 0);
+    for (let index = 1; index <= total; index += 1) {
       pieces.push({
-        nome_peca: `${prefix} ${String(index).padStart(2, "0")}`,
+        nome_peca: total === 1 ? prefix : `${prefix} ${String(index).padStart(2, "0")}`,
         tipo_de_peca: type,
+        duracao_max_segundos: Number(duration || 0),
       });
     }
   };
 
-  addMany(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels");
+  if (Array.isArray(product.entregaveis) && product.entregaveis.length > 0) {
+    for (const item of product.entregaveis) {
+      addMany(item?.quantidade, item?.nome || "Entregável", item?.tipo || "outro", item?.duracao_max_segundos);
+    }
+    return pieces;
+  }
+
+  // Compatibilidade somente para produtos legados já vinculados a ciclos/projetos antigos.
+  addMany(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
   addMany(product.qtd_cards, "Card", "carrossel");
-  addMany(product.qtd_artes_ia, "Arte", "arte_estatica");
   addMany(product.qtd_stories, "Story", "stories");
-
-  if (product.inclui_story_sazonal) pieces.push({ nome_peca: "Story sazonal", tipo_de_peca: "stories" });
-  if (product.tem_trafego) pieces.push({ nome_peca: "Consultoria de campanha / Planejamento de tráfego", tipo_de_peca: "outro" });
   addMany(product.qtd_pecas_extras, "Peça extra", "outro");
-
   return pieces;
 }
 
@@ -63,6 +68,7 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
       ordem_da_peca: nextOrder + index,
       canal: "Instagram",
       tema_titulo: "",
+      duracao_max_segundos: blueprint.duracao_max_segundos || 0,
       legenda_pronta: "",
       link_do_arquivo: "",
     }, { deferProductionSync: true });
