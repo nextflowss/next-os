@@ -164,7 +164,7 @@ export default function Contato() {
                 <Sparkles className="w-8 h-8 text-next-pink" />
               </div>
               <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-2">Atendimento estratégico</p>
-              <p className="text-foreground font-bold text-base mb-2 leading-snug">Vamos entender o melhor caminho para sua marca.</p>
+              <p className="text-foreground font-bold text-base mb-2 leading-snug">Vamos entender o melhor caminho para sua marca e para você.</p>
               <p className="text-foreground/50 text-xs leading-relaxed mb-5">
                 Nossa equipe analisa seu cenário e indica a direção mais coerente para o seu momento.
               </p>
