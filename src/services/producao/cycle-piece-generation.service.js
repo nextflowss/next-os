@@ -6,7 +6,8 @@ export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
   const pieces = [];
   const addDeliverable = (quantity, prefix, type, duration = 0, control = "lote") => {
-    const total = Math.max(1, Number(quantity || 0));
+    const total = Number(quantity || 0);
+    if (total <= 0) return;
     if (control !== "individual") {
       pieces.push({
         nome_peca: prefix,
