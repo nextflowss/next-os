@@ -3,23 +3,41 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { Link } from "react-router-dom";
 
-function formatMetric(value) {
-  return Number(value || 0).toLocaleString("pt-BR");
+function formatMetric(value, available = true) {
+  return available ? Number(value || 0).toLocaleString("pt-BR") : "—";
+}
+
+function parseMediaDiagnostics(media) {
+  try {
+    return JSON.parse(media?.metricas_json || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function isMetricAvailable(media, metric) {
+  if (!media || media.tipo_vinculo === "colaboracao") return true;
+  return parseMediaDiagnostics(media).available?.[metric] !== false;
 }
 
 function getMediaMetrics(media) {
   if (!media) return [];
 
+  const diagnostics = parseMediaDiagnostics(media);
   const interactions = Number(media.total_interactions || 0)
     || Number(media.likes || 0)
       + Number(media.comments || 0)
       + Number(media.saved || 0)
       + Number(media.shares || 0);
+  const interactionsAvailable = media.tipo_vinculo === "colaboracao"
+    || diagnostics.available?.total_interactions !== false
+    || diagnostics.available?.likes === true
+    || diagnostics.available?.comments === true;
 
   return [
-    { label: "Views", value: Number(media.views || 0) },
-    { label: "Alcance", value: Number(media.reach || 0) },
-    { label: "Interações", value: interactions },
+    { label: "Views", value: Number(media.views || 0), available: isMetricAvailable(media, "views") },
+    { label: "Alcance", value: Number(media.reach || 0), available: isMetricAvailable(media, "reach") },
+    { label: "Interações", value: interactions, available: interactionsAvailable },
   ];
 }
 
@@ -179,7 +197,7 @@ export default function WorkDetailPanel({ work, onClose }) {
                   <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white/30">
                     {currentMedia ? `Conteúdo ${mediaIndex + 1} de ${mediaItems.length}` : "Apresentação do case"}
                   </p>
-                  <p className="text-sm leading-relaxed text-white/55">
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-white/55">
                     {currentMedia?.legenda || work.solucao || work.resumo || work.desafio}
                   </p>
                 </div>
@@ -196,7 +214,7 @@ export default function WorkDetailPanel({ work, onClose }) {
                           className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-2 py-3 text-center"
                         >
                           <div className="text-base font-black leading-none text-next-pink sm:text-lg">
-                            {formatMetric(metric.value)}
+                            {formatMetric(metric.value, metric.available)}
                           </div>
                           <div className="mt-1 text-[8px] uppercase tracking-wide text-white/30 sm:text-[9px]">
                             {metric.label}
@@ -207,13 +225,13 @@ export default function WorkDetailPanel({ work, onClose }) {
 
                     <div className="mt-3 grid grid-cols-4 gap-2 text-center">
                       {[
-                        ["Curtidas", currentMedia.likes],
-                        ["Comentários", currentMedia.comments],
-                        ["Salvos", currentMedia.saved],
-                        ["Compart.", currentMedia.shares],
-                      ].map(([label, value]) => (
+                        ["Curtidas", currentMedia.likes, "likes"],
+                        ["Comentários", currentMedia.comments, "comments"],
+                        ["Salvos", currentMedia.saved, "saved"],
+                        ["Compart.", currentMedia.shares, "shares"],
+                      ].map(([label, value, metric]) => (
                         <div key={label} className="rounded-lg bg-white/[0.025] px-1.5 py-2">
-                          <div className="text-xs font-bold text-white/70">{formatMetric(value)}</div>
+                          <div className="text-xs font-bold text-white/70">{formatMetric(value, isMetricAvailable(currentMedia, metric))}</div>
                           <div className="mt-0.5 text-[7px] uppercase tracking-wide text-white/25">{label}</div>
                         </div>
                       ))}
