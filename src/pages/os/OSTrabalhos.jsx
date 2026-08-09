@@ -174,6 +174,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
                   <Metric label="Interações" value={metricInteractions} />
                   <Metric label="Score" value={Number(media.score_portfolio || 0)} />
                 </div>
+                <MediaMetricStatus media={media} />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block">
@@ -213,6 +214,97 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
 function Metric({ label, value }) {
   const formatted = Number(value || 0).toLocaleString("pt-BR");
   return <div className="rounded-xl bg-secondary px-2 py-2"><div className="text-sm font-black text-foreground">{formatted}</div><div className="mt-0.5 text-[9px] uppercase tracking-wide text-muted-foreground">{label}</div></div>;
+}
+
+function MediaMetricStatus({ media }) {
+  let diagnostics = {};
+  try { diagnostics = JSON.parse(media.metricas_json || "{}"); } catch { diagnostics = {}; }
+  const errorEntries = Object.entries(diagnostics?.errors || {});
+  const isCollab = media.tipo_vinculo === "colaboracao";
+  const source = media.metricas_origem === "instagram_insights"
+    ? "Instagram Insights"
+    : media.metricas_origem === "publico_validado"
+      ? "Métrica pública validada"
+      : "Métrica manual";
+  return (
+    <div className={`rounded-xl border px-3 py-2 text-xs ${errorEntries.length > 0 && !isCollab ? "border-amber-500/20 bg-amber-500/5 text-amber-300" : "border-border bg-secondary/50 text-muted-foreground"}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span>{isCollab ? `Colaboração · ${media.autor_original || "autor externo"}` : "Publicação própria"}</span>
+        <span className="font-semibold">{source}</span>
+      </div>
+      {errorEntries.length > 0 && !isCollab && <p className="mt-1 line-clamp-2">Insights parciais: {errorEntries.slice(0, 2).map(([metric, message]) => `${metric}: ${message}`).join(" · ")}</p>}
+    </div>
+  );
+}
+
+function CollaborationModal({ trabalhos, onClose, onSave }) {
+  const [form, setForm] = useState({
+    permalink: "", autor_original: "", legenda: "", thumbnail_url: "",
+    views: "", likes: "", comments: "", trabalho_id: "", formato: "9:16",
+  });
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (!/^https?:\/\/(www\.)?instagram\.com\//i.test(form.permalink.trim())) return;
+    setSaving(true);
+    const views = Number(form.views || 0);
+    const likes = Number(form.likes || 0);
+    const comments = Number(form.comments || 0);
+    const trabalho = trabalhos.find((item) => item.id === form.trabalho_id);
+    await onSave({
+      origem: "instagram",
+      tipo_vinculo: "colaboracao",
+      metricas_origem: "publico_validado",
+      autor_original: form.autor_original.trim(),
+      instagram_product_type: "REELS",
+      tipo_midia: "video",
+      formato: form.formato,
+      permalink: form.permalink.trim(),
+      thumbnail_url: form.thumbnail_url.trim(),
+      legenda: form.legenda.trim(),
+      username: form.autor_original.trim().replace(/^@/, ""),
+      views,
+      likes,
+      comments,
+      reach: 0,
+      saved: 0,
+      shares: 0,
+      total_interactions: likes + comments,
+      score_portfolio: Math.round((views * 0.02) + likes + (comments * 3)),
+      trabalho_id: form.trabalho_id,
+      cliente_id: trabalho?.cliente_id || "",
+      visivel_no_site: false,
+      destaque: false,
+      ordem_exibicao: 0,
+      metricas_json: JSON.stringify({ source: "publico_validado", note: "Métricas visíveis na publicação e validadas manualmente." }),
+      sincronizado_em: new Date().toISOString(),
+    });
+    setSaving(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-5 flex items-center justify-between">
+          <div><h2 className="text-xl font-black text-foreground">Adicionar colaboração</h2><p className="mt-1 text-xs text-muted-foreground">Para conteúdo publicado por outra conta em que a Next participou da produção.</p></div>
+          <button onClick={onClose}><X className="h-5 w-5 text-foreground/40" /></button>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <Field label="Link da publicação *"><input value={form.permalink} onChange={(e) => setForm((c) => ({ ...c, permalink: e.target.value }))} placeholder="https://instagram.com/reel/..." className={inputClass} /></Field>
+          <Field label="Autor original"><input value={form.autor_original} onChange={(e) => setForm((c) => ({ ...c, autor_original: e.target.value }))} placeholder="@zephones.slz" className={inputClass} /></Field>
+          <Field label="Visualizações públicas"><input type="number" value={form.views} onChange={(e) => setForm((c) => ({ ...c, views: e.target.value }))} className={inputClass} /></Field>
+          <Field label="Curtidas públicas"><input type="number" value={form.likes} onChange={(e) => setForm((c) => ({ ...c, likes: e.target.value }))} className={inputClass} /></Field>
+          <Field label="Comentários públicos"><input type="number" value={form.comments} onChange={(e) => setForm((c) => ({ ...c, comments: e.target.value }))} className={inputClass} /></Field>
+          <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
+          <Field label="Vincular ao case"><select value={form.trabalho_id} onChange={(e) => setForm((c) => ({ ...c, trabalho_id: e.target.value }))} className={inputClass}><option value="">Sem case</option>{trabalhos.map((item) => <option key={item.id} value={item.id}>{item.nome_do_trabalho}</option>)}</select></Field>
+          <Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
+        </div>
+        <div className="mt-3"><Field label="Descrição / contexto"><textarea rows={3} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
+        <div className="mt-5 rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-relaxed text-muted-foreground">A Meta não entrega Insights privados de uma mídia pertencente a outra conta. Esses números ficam marcados como <strong className="text-foreground">métrica pública validada</strong>, separados dos Insights automáticos da Next.</div>
+        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Adicionar colaboração"}</button></div>
+      </div>
+    </div>
+  );
 }
 
 function TrabalhoModal({ item, clientes, onClose, onSave }) {
