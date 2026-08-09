@@ -282,16 +282,16 @@ export default function Produtos() {
           <motion.div initial={{ opacity: 0, y: 36 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-5 flex items-center gap-3">
               <span className="w-6 h-px bg-next-pink" />
-              Soluções
+              Preços e soluções
             </p>
             <h1 className="text-5xl sm:text-6xl lg:text-8xl font-black leading-[0.95] tracking-tight mb-5">
-              Soluções para<br />
+              Encontre a solução<br />
               <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">
-                cada objetivo.
+                para o seu momento.
               </span>
             </h1>
             <p className="text-foreground/70 text-lg sm:text-xl max-w-2xl leading-relaxed">
-              Recorrência, projetos ou produção sob demanda — cada solução é pensada para gerar resultado real e mensurável.
+              Compare planos mensais, produções One-Demand e projetos fechados. Veja o que está incluído e escolha com clareza o próximo passo para o seu negócio.
             </p>
           </motion.div>
         </div>
