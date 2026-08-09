@@ -53,11 +53,11 @@ export default function Home() {
         <motion.div variants={{ show: { transition: { staggerChildren: 0.11 } } }} initial="hidden" animate="show" className="relative mx-auto mt-8 flex max-w-5xl flex-col items-center gap-6 text-center sm:mt-0">
           <motion.p variants={fadeUp} className="text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Marketing precisa gerar movimento no negócio</motion.p>
           <motion.h1 variants={fadeUp} className="text-[2.15rem] font-black leading-tight tracking-tight sm:text-5xl lg:text-8xl">
-            Sua empresa não precisa<br />
-            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">de mais posts.</span>
+            Mais que posts.<br />
+            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">Sua marca precisa vender.</span>
           </motion.h1>
-          <motion.p variants={fadeUp} className="max-w-2xl text-base leading-relaxed text-foreground/60 sm:text-xl">
-            Precisa de uma comunicação que faça o cliente entender seu valor, lembrar da sua marca e dar o próximo passo. A Next conecta estratégia, conteúdo e mídia para fazer isso acontecer.
+          <motion.p variants={fadeUp} className="max-w-2xl text-base font-bold leading-relaxed text-foreground/60 sm:text-xl">
+            A Next conecta estratégia, conteúdo e tráfego<br className="hidden sm:block" /> para transformar atenção em cliente.
           </motion.p>
           <motion.div variants={fadeUp} className="mt-2 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link to="/quiz" className="inline-flex items-center justify-center gap-2 rounded-full bg-next-pink px-7 py-3.5 text-sm font-semibold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90 sm:px-9 sm:py-4 sm:text-base">
