@@ -3,6 +3,7 @@ import handleManageContractDocumentRequest from "./compat/manageContractDocument
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
 import handleNextosAIRequest from "./compat/nextosAI.ts";
+import handleSyncInstagramPortfolioRequest from "../syncInstagramPortfolio/handler.ts";
 
 type RequestHandler = (request: Request) => Promise<Response>;
 
@@ -12,6 +13,7 @@ export type CompatibilityRouteHandlers = {
   manageNextOSAccess: RequestHandler;
   nextosAuthorizedData: RequestHandler;
   nextosAI: RequestHandler;
+  syncInstagramPortfolio: RequestHandler;
 };
 
 const defaultHandlers: CompatibilityRouteHandlers = {
@@ -20,6 +22,7 @@ const defaultHandlers: CompatibilityRouteHandlers = {
   manageNextOSAccess: handleManageNextOSAccessRequest,
   nextosAuthorizedData: handleNextOSAuthorizedDataRequest,
   nextosAI: handleNextosAIRequest,
+  syncInstagramPortfolio: handleSyncInstagramPortfolioRequest,
 };
 
 export async function routeRequest(
@@ -56,6 +59,9 @@ export async function routeRequest(
   }
   if (logicalFunction === "nextosAI") {
     return handlers.nextosAI(request);
+  }
+  if (logicalFunction === "syncInstagramPortfolio") {
+    return handlers.syncInstagramPortfolio(request);
   }
 
   return Response.json(
