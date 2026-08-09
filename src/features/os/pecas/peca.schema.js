@@ -64,10 +64,17 @@ export const pecaFormSchema = z.object({
     ordem_da_peca: z.coerce.number().min(0, "Informe uma ordem válida.").default(0),
     responsavel_id: z.string().trim().min(1, "Selecione o responsável."),
     produto: z.string().trim().optional().default(""),
+    controle_entregavel: z.enum(["lote", "individual"]).default("individual"),
+    quantidade_total: z.coerce.number().int().min(1, "Informe ao menos 1 item.").default(1),
+    quantidade_concluida: z.coerce.number().int().min(0, "Informe uma quantidade válida.").default(0),
+    link_brutos: z.string().trim().optional().default(""),
     link_do_arquivo: z.string().trim().optional().default(""),
     legenda_pronta: z.string().trim().optional().default(""),
     publicado: z.boolean().default(false),
 }).superRefine((value, ctx) => {
+    if (value.quantidade_concluida > value.quantidade_total) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["quantidade_concluida"], message: "A quantidade concluída não pode superar o total." });
+    }
     if (!value.ciclo_mensal_id && !value.projeto_id) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ciclo_mensal_id"], message: "Selecione um ciclo ou projeto." });
     }
@@ -89,6 +96,10 @@ export function getPecaDefaultValues(peca) {
         ordem_da_peca: Number(peca?.ordem_da_peca ?? 0),
         responsavel_id: peca?.responsavel_id ?? "",
         produto: peca?.produto ?? "",
+        controle_entregavel: peca?.controle_entregavel ?? (Number(peca?.quantidade_total || 1) > 1 ? "lote" : "individual"),
+        quantidade_total: Math.max(1, Number(peca?.quantidade_total ?? 1)),
+        quantidade_concluida: Math.max(0, Number(peca?.quantidade_concluida ?? 0)),
+        link_brutos: peca?.link_brutos ?? "",
         link_do_arquivo: peca?.link_do_arquivo ?? "",
         legenda_pronta: peca?.legenda_pronta ?? "",
         publicado: normalizePecaStatus(peca?.status_da_peca) === "publicado",
