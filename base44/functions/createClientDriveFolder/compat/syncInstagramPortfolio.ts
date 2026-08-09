@@ -2,10 +2,21 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
 
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
+const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSIGHT_METRICS = [
   "views", "plays", "ig_reels_aggregated_all_plays_count", "reach",
   "likes", "comments", "saved", "shares", "total_interactions",
 ];
+
+type GraphContext = {
+  mode: "facebook_pages" | "instagram_login";
+  host: "https://graph.facebook.com" | "https://graph.instagram.com";
+  token: string;
+  igUserId?: string;
+  username?: string;
+  pageId?: string;
+  pageName?: string;
+};
 
 export type SyncInstagramPortfolioDependencies = {
   createClient: (request: Request) => any;
@@ -16,11 +27,15 @@ export type SyncInstagramPortfolioDependencies = {
 const defaultDependencies: SyncInstagramPortfolioDependencies = { createClient: createClientFromRequest };
 
 class InstagramPortfolioError extends Error {
-  constructor(public status: number, message: string, public code: string) { super(message); }
+  details?: Record<string, unknown>;
+  constructor(public status: number, message: string, public code: string, details?: Record<string, unknown>) {
+    super(message);
+    this.details = details;
+  }
 }
 
 function jsonError(error: InstagramPortfolioError) {
-  return Response.json({ error: error.message, code: error.code }, { status: error.status });
+  return Response.json({ error: error.message, code: error.code, details: error.details }, { status: error.status });
 }
 
 function asNumber(value: unknown) {
@@ -49,78 +64,124 @@ async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = payload?.error?.message || "Instagram indisponível no momento.";
-    throw new InstagramPortfolioError(response.status || 502, message, "INSTAGRAM_API_ERROR");
+    const type = payload?.error?.type || "";
+    const providerCode = payload?.error?.code;
+    throw new InstagramPortfolioError(
+      response.status || 502,
+      message,
+      "INSTAGRAM_API_ERROR",
+      { providerType: type, providerCode, url: url.replace(/access_token=[^&]+/g, "access_token=***") },
+    );
   }
   return payload;
 }
 
-async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: string, graphHost = "https://graph.instagram.com") {
+async function collectPages(fetchImpl: typeof fetch, firstUrl: string, token: string, maxPages = 20) {
+  const rows: any[] = [];
+  let nextUrl: string | null = firstUrl;
+  let pages = 0;
+  while (nextUrl && pages < maxPages) {
+    const payload = await graphJson(fetchImpl, nextUrl, token);
+    if (Array.isArray(payload?.data)) rows.push(...payload.data);
+    nextUrl = typeof payload?.paging?.next === "string" ? payload.paging.next : null;
+    pages += 1;
+  }
+  return rows;
+}
+
+async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch, desiredUsername = "nextflowss"): Promise<GraphContext | null> {
+  const connection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
+  const userToken = String(connection?.accessToken || "").trim();
+  if (!userToken) return null;
+
+  const accountsUrl = "https://graph.facebook.com/me/accounts?fields=id,name,access_token,instagram_business_account&limit=100";
+  const pages = await collectPages(fetchImpl, accountsUrl, userToken).catch(() => []);
+  const candidates: GraphContext[] = [];
+
+  for (const page of pages) {
+    const igUserId = String(page?.instagram_business_account?.id || "").trim();
+    if (!igUserId) continue;
+    const pageToken = String(page?.access_token || userToken).trim();
+    let username = "";
+    try {
+      const igPayload = await graphJson(fetchImpl, `https://graph.facebook.com/${encodeURIComponent(igUserId)}?fields=id,username`, pageToken);
+      username = String(igPayload?.username || "").trim();
+    } catch {
+      // Keep candidate without username metadata.
+    }
+    candidates.push({
+      mode: "facebook_pages",
+      host: "https://graph.facebook.com",
+      token: pageToken,
+      igUserId,
+      username,
+      pageId: String(page?.id || ""),
+      pageName: String(page?.name || ""),
+    });
+  }
+
+  if (!candidates.length) return null;
+  return candidates.find((item) => item.username.toLowerCase() === desiredUsername.toLowerCase()) || candidates[0];
+}
+
+async function resolveInstagramLoginContext(base44: any): Promise<GraphContext | null> {
+  const connection = await base44.asServiceRole.connectors.getConnection("instagram").catch(() => null);
+  const token = String(connection?.accessToken || "").trim();
+  if (!token) return null;
+  return { mode: "instagram_login", host: "https://graph.instagram.com", token };
+}
+
+async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promise<{ context: GraphContext; fallbacks: string[] }> {
+  const fallbacks: string[] = [];
+  try {
+    const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
+    if (facebook) return { context: facebook, fallbacks };
+    fallbacks.push("Facebook Pages não conectado ou sem Página vinculada a uma conta profissional do Instagram.");
+  } catch (caught) {
+    fallbacks.push(caught instanceof Error ? `Facebook Pages: ${caught.message}` : "Facebook Pages indisponível.");
+  }
+
+  const instagram = await resolveInstagramLoginContext(base44);
+  if (instagram) return { context: instagram, fallbacks };
+  throw new InstagramPortfolioError(409, "Conecte Instagram Business ou Facebook Pages antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED", { fallbacks });
+}
+
+async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: GraphContext) {
   const metrics: Record<string, number> = {
     views: 0, plays: 0, ig_reels_aggregated_all_plays_count: 0,
     reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
   };
   const raw: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
+  const available: Record<string, boolean> = {};
 
-  // Query one by one because Instagram exposes different metrics by media type.
-  // We keep the provider error instead of silently converting every failure to zero.
   for (const metric of INSIGHT_METRICS) {
     try {
-      const url = `${graphHost}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
-      const payload = await graphJson(fetchImpl, url, token);
+      const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
+      const payload = await graphJson(fetchImpl, url, context.token);
       const item = Array.isArray(payload?.data) ? payload.data[0] : null;
       const value = item?.values?.[0]?.value ?? item?.total_value?.value;
-      if (value !== undefined && value !== null) metrics[metric] = asNumber(value);
       raw[metric] = item || null;
+      if (item && value !== undefined && value !== null) {
+        metrics[metric] = asNumber(value);
+        available[metric] = true;
+      } else {
+        available[metric] = false;
+        errors[metric] = "A Meta não retornou dado para esta métrica.";
+      }
     } catch (caught) {
+      available[metric] = false;
       errors[metric] = caught instanceof Error ? caught.message : "Métrica indisponível";
     }
   }
 
-  metrics.views = Math.max(
-    metrics.views,
-    metrics.plays,
-    metrics.ig_reels_aggregated_all_plays_count,
-  );
-  return { metrics, raw, errors };
-}
-
-async function resolveInstagramSource(base44: any, fetchImpl: typeof fetch) {
-  const facebookConnection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
-  const facebookToken = String(facebookConnection?.accessToken || "").trim();
-  if (facebookToken) {
-    const accounts = await graphJson(
-      fetchImpl,
-      "https://graph.facebook.com/me/accounts?fields=name,access_token,tasks,instagram_business_account&limit=100",
-      facebookToken,
-    );
-    const pages = Array.isArray(accounts?.data) ? accounts.data : [];
-    const page = pages.find((item: any) => item?.instagram_business_account?.id);
-    if (page?.instagram_business_account?.id) {
-      return {
-        provider: "facebook_login",
-        token: String(page.access_token || facebookToken),
-        igUserId: String(page.instagram_business_account.id),
-        graphHost: "https://graph.facebook.com",
-        mediaUrl: `https://graph.facebook.com/${encodeURIComponent(String(page.instagram_business_account.id))}/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`,
-        pageName: String(page.name || ""),
-      };
-    }
+  const viewCandidates = ["views", "plays", "ig_reels_aggregated_all_plays_count"].filter((metric) => available[metric]);
+  if (viewCandidates.length) {
+    metrics.views = Math.max(...viewCandidates.map((metric) => metrics[metric]));
+    available.views = true;
   }
 
-  const instagramConnection = await base44.asServiceRole.connectors.getConnection("instagram").catch(() => null);
-  const instagramToken = String(instagramConnection?.accessToken || "").trim();
-  if (!instagramToken) {
-    throw new InstagramPortfolioError(409, "Conecte o Instagram Business ou a Página do Facebook vinculada ao Instagram.", "INSTAGRAM_NOT_CONNECTED");
-  }
-  return {
-    provider: "instagram_login",
-    token: instagramToken,
-    igUserId: "me",
-    graphHost: "https://graph.instagram.com",
-    mediaUrl: `https://graph.instagram.com/me/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`,
-    pageName: "",
-  };
+  return { metrics, raw, errors, available };
 }
 
 async function upsertMedia(entities: any, record: Record<string, unknown>) {
@@ -128,7 +189,6 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
   const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId }, "-updated_date", 2);
   const current = Array.isArray(existing) ? existing[0] : null;
   if (current?.id) {
-    // Preserve human curation fields while refreshing Instagram metadata.
     const preserved = {
       trabalho_id: current.trabalho_id,
       cliente_id: current.cliente_id,
@@ -136,10 +196,33 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
       visivel_no_site: current.visivel_no_site === true,
       destaque: current.destaque === true,
       ordem_exibicao: Number(current.ordem_exibicao || 0),
+      tipo_vinculo: current.tipo_vinculo === "colaboracao" ? "colaboracao" : record.tipo_vinculo,
+      metricas_origem: current.tipo_vinculo === "colaboracao" ? current.metricas_origem : record.metricas_origem,
+      autor_original: current.autor_original || record.autor_original,
     };
     return entities.MidiaPortfolio.update(current.id, { ...record, ...preserved });
   }
   return entities.MidiaPortfolio.create(record);
+}
+
+async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
+  const owner = context.mode === "facebook_pages" ? context.igUserId : "me";
+  if (!owner) throw new InstagramPortfolioError(409, "Conta profissional do Instagram não encontrada na Página conectada.", "INSTAGRAM_ACCOUNT_NOT_LINKED");
+
+  async function run(fields: string) {
+    const rows: any[] = [];
+    let nextUrl: string | null = `${context.host}/${encodeURIComponent(owner)}/media?fields=${encodeURIComponent(fields)}&limit=100`;
+    let pages = 0;
+    while (nextUrl && pages < 20) {
+      const payload = await graphJson(fetchImpl, nextUrl, context.token);
+      if (Array.isArray(payload?.data)) rows.push(...payload.data);
+      nextUrl = typeof payload?.paging?.next === "string" ? payload.paging.next : null;
+      pages += 1;
+    }
+    return rows;
+  }
+
+  try { return await run(MEDIA_FIELDS); } catch { return run(STABLE_MEDIA_FIELDS); }
 }
 
 export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDependencies = defaultDependencies) {
@@ -150,53 +233,30 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     const user = await base44.auth.me().catch(() => null);
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: true });
-    if (!access.allowed || !access.profile) {
-      throw new InstagramPortfolioError(403, "Acesso negado.", "FORBIDDEN");
-    }
+    if (!access.allowed || !access.profile) throw new InstagramPortfolioError(403, "Acesso negado.", "FORBIDDEN");
     if (normalizeRole(access.profile.papel) !== "admin" && !canAccessModule(access.profile, "trabalhos")) {
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
     }
 
-    const source = await resolveInstagramSource(base44, fetchImpl);
-    const token = source.token;
-    const mediaUrl = source.mediaUrl;
-    const mediaList: any[] = [];
-    let nextUrl: string | null = mediaUrl;
-    let retriedWithStableFields = false;
-    let pages = 0;
-
-    while (nextUrl && pages < 20) {
-      let payload;
-      try {
-        payload = await graphJson(fetchImpl, nextUrl, token);
-      } catch (error) {
-        if (pages === 0 && !retriedWithStableFields) {
-          const stableFields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
-          nextUrl = source.provider === "facebook_login"
-            ? `https://graph.facebook.com/${encodeURIComponent(source.igUserId)}/media?fields=${encodeURIComponent(stableFields)}&limit=100`
-            : `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
-          retriedWithStableFields = true;
-          continue;
-        }
-        throw error;
-      }
-      if (Array.isArray(payload?.data)) mediaList.push(...payload.data);
-      nextUrl = typeof payload?.paging?.next === "string" ? payload.paging.next : null;
-      pages += 1;
-    }
+    const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl);
+    const mediaList = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
 
     for (const media of mediaList) {
       if (!media?.id) continue;
-      const { metrics, raw, errors } = await readInsights(fetchImpl, String(media.id), token, source.graphHost);
+      const { metrics, raw, errors, available } = await readInsights(fetchImpl, String(media.id), context);
       metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
       metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
+      if (media.like_count !== undefined) available.likes = true;
+      if (media.comments_count !== undefined) available.comments = true;
+      if (!available.total_interactions) metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
+
       const record = {
         origem: "instagram",
         tipo_vinculo: "proprio",
         metricas_origem: "instagram_insights",
-        autor_original: String(media.username || ""),
+        autor_original: String(media.username || context.username || ""),
         instagram_media_id: String(media.id),
         instagram_product_type: String(media.media_product_type || ""),
         tipo_midia: mediaType(media.media_type),
@@ -206,7 +266,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         permalink: String(media.permalink || ""),
         legenda: String(media.caption || ""),
         data_publicacao: media.timestamp || undefined,
-        username: String(media.username || ""),
+        username: String(media.username || context.username || ""),
         views: metrics.views,
         reach: metrics.reach,
         likes: metrics.likes,
@@ -214,7 +274,13 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         saved: metrics.saved,
         shares: metrics.shares,
         total_interactions: metrics.total_interactions,
-        metricas_json: JSON.stringify({ insights: raw, errors, provider: source.provider, page_name: source.pageName }),
+        metricas_json: JSON.stringify({
+          connection: { mode: context.mode, username: context.username || String(media.username || ""), pageId: context.pageId || null, pageName: context.pageName || null },
+          available,
+          insights: raw,
+          errors,
+          fallbacks,
+        }),
         score_portfolio: portfolioScore(metrics),
         sincronizado_em: synchronizedAt,
       };
@@ -223,23 +289,24 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
 
     return Response.json({
       ok: true,
-      username: synced[0]?.username || "",
+      connectionMode: context.mode,
+      username: context.username || synced[0]?.username || "",
       total: synced.length,
-      items: synced
-        .sort((a, b) => Number(b.score_portfolio || 0) - Number(a.score_portfolio || 0))
-        .map((item) => ({
-          id: item.id,
-          instagram_media_id: item.instagram_media_id,
-          permalink: item.permalink,
-          score_portfolio: item.score_portfolio,
-        })),
-      provider: source.provider,
+      fallbacks,
+      items: synced.sort((a, b) => Number(b.score_portfolio || 0) - Number(a.score_portfolio || 0)).map((item) => ({
+        id: item.id,
+        instagram_media_id: item.instagram_media_id,
+        permalink: item.permalink,
+        views: item.views,
+        reach: item.reach,
+        score_portfolio: item.score_portfolio,
+      })),
       synchronizedAt,
     });
   } catch (caught) {
     const error = caught instanceof InstagramPortfolioError
       ? caught
-      : new InstagramPortfolioError(503, "Não foi possível sincronizar o Instagram agora.", "INSTAGRAM_SYNC_UNAVAILABLE");
+      : new InstagramPortfolioError(503, "Não foi possível sincronizar o Instagram agora.", "INSTAGRAM_SYNC_UNAVAILABLE", { reason: caught instanceof Error ? caught.message : "Erro desconhecido" });
     return jsonError(error);
   } finally {
     base44.cleanup?.();
