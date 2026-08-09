@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, X, ChevronRight, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -32,19 +33,17 @@ function getTabKey(tipo) {
 }
 
 function adaptItem(item) {
-  const preco =
-    item.faixa_preco_publica ||
-    item.preco_publico_resumo ||
-    (item.preco ? `R$ ${Number(item.preco).toLocaleString("pt-BR", { minimumFractionDigits: 0 })}` : "");
+  const preco = formatPriceLabel(item);
+  const services = normalizeServices(item).map(serviceLabel);
   return {
     id: item.id,
     nome: item.nome_produto,
     subtitulo: item.linha || item.tipo_contrato || "",
     preco,
     preco_visible: Boolean(preco),
-    resumo: item.resumo_comercial || "",
-    entrega: item.entrega_padrao || "",
-    inclui: splitItems(item.inclui),
+    resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
+    entrega: formatDeliverablesSummary(item),
+    inclui: services.length > 0 ? services : splitItems(item.inclui),
     nao_inclui: splitItems(item.nao_inclui),
     ajustes: item.ajustes || "",
     aprovacao: item.aprovacao || "",
