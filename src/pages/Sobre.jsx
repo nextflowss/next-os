@@ -65,7 +65,7 @@ export default function Sobre() {
         <div className="mx-auto max-w-5xl">
           <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-12 max-w-3xl">
             <p className="mb-4 text-xs font-bold uppercase tracking-widest text-next-pink">O que fazemos diferente</p>
-            <h2 className="text-3xl font-black leading-tight sm:text-5xl">A gente olha para o marketing como parte do negócio — não como uma vitrine separada.</h2>
+            <h2 className="text-3xl font-black leading-tight sm:text-5xl">Marketing é parte do negócio.</h2>
           </motion.div>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {principles.map((item, index) => (
@@ -82,18 +82,18 @@ export default function Sobre() {
       <section className="border-t border-border px-4 py-16 sm:py-24">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
           <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
-            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Nossa história continua com cada cliente</p>
-            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Crescemos transformando complexidade em clareza.</h2>
+            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Quando o marketing vira esforço sem direção</p>
+            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Fazer mais não adianta quando você não sabe o que está funcionando.</h2>
             <div className="space-y-4 text-base leading-relaxed text-foreground/60">
-              <p>Hoje reunimos audiovisual, estratégia, mídia e tecnologia em uma operação integrada.</p>
-              <p>Não para fazer tudo, mas para combinar a solução certa para cada problema.</p>
-              <p>Planos recorrentes, One-Demand ou projetos fechados: o formato muda. A lógica é a mesma — entender, organizar, executar e evoluir.</p>
+              <p>Post, anúncio, vídeo, campanha. A empresa investe, a equipe executa — mas o resultado continua difícil de enxergar.</p>
+              <p>O problema nem sempre é falta de ação. Muitas vezes é falta de prioridade, conexão e direção.</p>
+              <p>É aí que a Next entra: organiza o cenário, define o que vem primeiro e conecta estratégia, criação, mídia e execução em torno do que precisa gerar resultado.</p>
             </div>
           </motion.div>
           <motion.div initial={{ opacity: 0, scale: 0.96 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} className="rounded-3xl border border-next-pink/20 bg-gradient-to-br from-next-pink/10 via-card to-next-cyan/5 p-8">
-            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-next-pink">No fim, é simples</p>
-            <p className="text-2xl font-black leading-tight">Queremos que o seu cliente entenda por que sua empresa merece ser escolhida.</p>
-            <p className="mt-4 text-sm leading-relaxed text-foreground/55">E que você tenha mais clareza sobre o papel do marketing no crescimento do negócio.</p>
+            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-next-pink">O que precisa mudar</p>
+            <p className="text-2xl font-black leading-tight">Seu marketing precisa parar de consumir energia sem mostrar para onde está levando.</p>
+            <p className="mt-4 text-sm leading-relaxed text-foreground/55">Menos ações soltas. Mais clareza sobre o que fazer, por que fazer e o que precisa melhorar.</p>
           </motion.div>
         </div>
       </section>
