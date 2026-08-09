@@ -5,10 +5,10 @@ import NextLogo from "./NextLogo";
 
 const navLinks = [
   { label: "Início", to: "/" },
-  { label: "Sobre", to: "/sobre" },
+  { label: "Sobre nós", to: "/sobre" },
   { label: "Clientes", to: "/clientes" },
-  { label: "Trabalhos", to: "/trabalhos" },
-  { label: "Produtos", to: "/produtos" },
+  { label: "Cases", to: "/trabalhos" },
+  { label: "Preços", to: "/produtos" },
   { label: "Contato", to: "/contato" },
 ];
 
