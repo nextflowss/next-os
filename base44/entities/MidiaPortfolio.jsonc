@@ -21,6 +21,31 @@
       ],
       "default": "instagram"
     },
+    "tipo_vinculo": {
+      "type": "string",
+      "title": "Tipo de v\u00ednculo",
+      "enum": [
+        "proprio",
+        "colaboracao",
+        "externo"
+      ],
+      "default": "proprio"
+    },
+    "metricas_origem": {
+      "type": "string",
+      "title": "Origem das m\u00e9tricas",
+      "enum": [
+        "instagram_insights",
+        "publico_validado",
+        "manual",
+        "indisponivel"
+      ],
+      "default": "instagram_insights"
+    },
+    "autor_original": {
+      "type": "string",
+      "title": "Autor original"
+    },
     "instagram_media_id": {
       "type": "string",
       "title": "Instagram Media ID"
