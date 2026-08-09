@@ -104,8 +104,23 @@ export function formatDeliverablesSummary(product) {
   const deliverables = normalizeDeliverables(product);
   if (deliverables.length === 0) return "Escopo definido no projeto";
   return deliverables.map((item) => {
+    const quantity = Math.max(1, Number(item.quantidade || 1));
     const duration = item.duracao_max_segundos > 0 ? ` (até ${item.duracao_max_segundos}s)` : "";
-    return `${item.quantidade} ${item.nome}${item.quantidade > 1 ? "s" : ""}${duration}`;
+    const name = String(item.nome || deliverableTypeLabel(item.tipo));
+    if (item.tipo === "foto" && item.controle === "lote") return `${name} · ${quantity} fotos`;
+    if (item.tipo === "reels" && name.toLowerCase().includes("pacote")) return `${name} · ${quantity} vídeos${duration}`;
+    const unitByType = {
+      reels: ["Reel", "Reels"],
+      storytelling: ["Storytelling", "Storytellings"],
+      criativo_campanha: ["Criativo de campanha", "Criativos de campanha"],
+      video_institucional: ["Vídeo principal", "Vídeos principais"],
+      stories: ["Story", "Stories"],
+      carrossel: ["Carrossel", "Carrosséis"],
+      foto: ["Foto", "Fotos"],
+    };
+    const units = unitByType[item.tipo];
+    const label = units ? units[quantity === 1 ? 0 : 1] : name;
+    return `${quantity} ${label}${duration}`;
   }).join(" + ");
 }
 
