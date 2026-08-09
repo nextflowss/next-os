@@ -129,7 +129,7 @@ export function arquivarTrabalho(id, motivo = "", auditOptions = {}) {
     async () => {
       before = await trabalhoService.getById(id);
       const arquivadoPor = await getAvailableUserIdentifier();
-      return trabalhoService.update(id, {
+      return trabalhoService.archive(id, {
         arquivado: true,
         arquivado_em: new Date().toISOString(),
         arquivado_por: arquivadoPor,
@@ -161,7 +161,7 @@ export function restaurarTrabalho(id, auditOptions = {}) {
     context,
     async () => {
       before = await trabalhoService.getById(id);
-      return trabalhoService.update(id, {
+      return trabalhoService.restore(id, {
         arquivado: false,
         arquivado_em: "",
         arquivado_por: "",
