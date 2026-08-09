@@ -565,7 +565,7 @@ async function buildCentralContext(entities: any, profile: any) {
   const operational = {
     usuario_atual_id: String(profile?.id || ""),
     tarefas: tarefas.map((item) => pick(item, ["id", "titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "concluida", "status", "tipo", "prazo", "prioridade", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "dependencias"])),
-    pecas: pecas.map((item) => pick(item, ["id", "nome_peca", "ciclo_mensal_id", "cliente_id", "canal", "tipo_de_peca", "status_da_peca", "prazo", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "tema_titulo", "link_do_arquivo"])),
+    pecas: pecas.map((item) => pick(item, ["id", "nome_peca", "ciclo_mensal_id", "projeto_id", "cliente_id", "canal", "tipo_de_peca", "controle_entregavel", "quantidade_total", "quantidade_concluida", "status_da_peca", "prazo", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "tema_titulo", "link_brutos", "link_do_arquivo"])),
     ciclos: ciclos.map((item) => pick(item, ["id", "nome_ciclo", "cliente_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "responsavel_id", "responsavel_nome_snapshot"])),
     clientes: clientes.map((item) => pick(item, ["id", "nome", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot"])),
     usuarios_responsaveis: usuarios.filter((item) => item.status === "ativo" && item.user_id).map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"])),
