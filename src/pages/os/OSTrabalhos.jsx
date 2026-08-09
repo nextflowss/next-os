@@ -122,6 +122,87 @@ export default function OSTrabalhos() {
   );
 }
 
+function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
+  if (mediaItems.length === 0) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-10 text-center">
+        <Instagram className="mx-auto mb-3 h-8 w-8 text-next-pink" />
+        <h2 className="font-bold text-foreground">Nenhuma publicação sincronizada</h2>
+        <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">Use “Sincronizar Instagram” para importar as publicações do perfil conectado. Depois, vincule apenas as melhores aos seus cases.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-5 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4 text-sm text-foreground/65">
+        <strong className="text-foreground">Curadoria do portfólio.</strong> O ranking usa as métricas disponíveis do Instagram. Vincular uma mídia a um case não publica nada: apenas organiza o conteúdo para uso no site e no SaaS.
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+        {mediaItems.map((media, index) => {
+          const preview = media.thumbnail_url || media.media_url;
+          const metricViews = Number(media.views || 0);
+          const metricReach = Number(media.reach || 0);
+          const metricInteractions = Number(media.total_interactions || 0) || Number(media.likes || 0) + Number(media.comments || 0) + Number(media.saved || 0) + Number(media.shares || 0);
+          return (
+            <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
+              <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
+                {preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
+                <div className="absolute left-3 top-3 flex gap-2">
+                  <span className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">#{index + 1} ranking</span>
+                  <span className="rounded-full bg-next-pink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">{media.instagram_product_type || media.tipo_midia}</span>
+                </div>
+              </div>
+
+              <div className="space-y-4 p-4">
+                <p className="line-clamp-2 min-h-10 text-sm leading-relaxed text-foreground/65">{media.legenda || "Publicação sem legenda."}</p>
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  <Metric label="Views" value={metricViews} />
+                  <Metric label="Alcance" value={metricReach} />
+                  <Metric label="Interações" value={metricInteractions} />
+                  <Metric label="Score" value={Number(media.score_portfolio || 0)} />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Vincular ao case</span>
+                    <select value={media.trabalho_id || ""} onChange={(e) => {
+                      const trabalho = trabalhos.find((item) => item.id === e.target.value);
+                      onUpdate(media.id, { trabalho_id: e.target.value, cliente_id: trabalho?.cliente_id || "" });
+                    }} className={inputClass}>
+                      <option value="">Sem case</option>
+                      {trabalhos.map((trabalho) => <option key={trabalho.id} value={trabalho.id}>{trabalho.nome_do_trabalho}</option>)}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Formato no site</span>
+                    <select value={media.formato || "auto"} onChange={(e) => onUpdate(media.id, { formato: e.target.value })} className={inputClass}>
+                      {["auto", "9:16", "16:9", "4:5", "1:1", "outro"].map((format) => <option key={format} value={format}>{format}</option>)}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                  <label className="flex items-center gap-2 text-sm text-foreground/70">
+                    <input type="checkbox" checked={media.visivel_no_site === true} disabled={!media.trabalho_id} onChange={(e) => onUpdate(media.id, { visivel_no_site: e.target.checked })} className="accent-pink-500" />
+                    Mostrar no site
+                  </label>
+                  {media.permalink && <a href={media.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-next-pink hover:text-next-cyan">Ver no Instagram <ExternalLink className="h-3.5 w-3.5" /></a>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value }) {
+  const formatted = Number(value || 0).toLocaleString("pt-BR");
+  return <div className="rounded-xl bg-secondary px-2 py-2"><div className="text-sm font-black text-foreground">{formatted}</div><div className="mt-0.5 text-[9px] uppercase tracking-wide text-muted-foreground">{label}</div></div>;
+}
+
 function TrabalhoModal({ item, clientes, onClose, onSave }) {
   const [form, setForm] = useState(item || { nome_do_trabalho: "", categoria: "", visivel_no_site: true, destaque_home: false });
   const [saving, setSaving] = useState(false);
