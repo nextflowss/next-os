@@ -189,18 +189,15 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
     const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
     if (facebook) return { context: facebook, fallbacks };
   } catch (caught) {
-    // Facebook is the preferred source because it is the route that can provide
-    // Page-linked Instagram Insights. If it is connected but misconfigured,
-    // fail visibly instead of silently presenting weaker Instagram Login data.
-    if (caught instanceof InstagramPortfolioError) throw caught;
-    throw new InstagramPortfolioError(
-      409,
-      caught instanceof Error ? caught.message : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.",
-      "FACEBOOK_PAGE_DISCOVERY_FAILED",
-    );
+    const reason = caught instanceof Error
+      ? caught.message
+      : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.";
+    fallbacks.push(`Facebook Pages indisponível para Insights: ${reason} Usando Instagram Login como fonte secundária.`);
   }
 
-  fallbacks.push("Facebook Pages não conectado; usando Instagram Login como fonte secundária.");
+  if (fallbacks.length === 0) {
+    fallbacks.push("Facebook Pages não conectado; usando Instagram Login como fonte secundária.");
+  }
   const instagram = await resolveInstagramLoginContext(base44);
   if (instagram) return { context: instagram, fallbacks };
   throw new InstagramPortfolioError(409, "Conecte Instagram Business ou Facebook Pages antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED", { fallbacks });
@@ -241,18 +238,18 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
       available[metric] = false;
       errors[metric] = message;
     }
+  }
 
-    // Critical fallback: never let an optional metric prevent Views/Reach.
+  // A Meta pode rejeitar o lote inteiro por causa de uma única métrica.
+  // Repetir somente as indisponíveis, uma a uma, preserva Views ou Reach
+  // quando apenas uma delas não é autorizada para a mídia.
+  for (const metric of INSIGHT_METRICS.filter((item) => available[item] !== true)) {
     try {
-      const criticalMetrics = ["views", "reach"];
-      const criticalUrl = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(criticalMetrics.join(","))}`;
-      applyPayload(await graphJson(fetchImpl, criticalUrl, context.token), criticalMetrics);
-    } catch (criticalCaught) {
-      const criticalMessage = criticalCaught instanceof Error ? criticalCaught.message : "Views/Reach indisponíveis";
-      errors.views = criticalMessage;
-      errors.reach = criticalMessage;
-      available.views = false;
-      available.reach = false;
+      const url = `${context.host}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
+      applyPayload(await graphJson(fetchImpl, url, context.token), [metric]);
+    } catch (caught) {
+      available[metric] = false;
+      errors[metric] = caught instanceof Error ? caught.message : "Métrica indisponível";
     }
   }
 
@@ -472,6 +469,11 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       : new InstagramPortfolioError(503, "Não foi possível sincronizar o Instagram agora.", "INSTAGRAM_SYNC_UNAVAILABLE", {
           reason: caught instanceof Error ? caught.message : "Erro desconhecido",
         });
+    console.error("[syncInstagramPortfolio]", {
+      status: error.status,
+      code: error.code,
+      details: error.details,
+    });
     return jsonError(error);
   } finally {
     base44.cleanup?.();
