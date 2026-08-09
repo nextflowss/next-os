@@ -71,6 +71,9 @@ export default function OSTrabalhos() {
           <button onClick={syncInstagram} disabled={syncingInstagram} className="flex items-center gap-2 border border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/15 px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${syncingInstagram ? "animate-spin" : ""}`} /> {syncingInstagram ? "Sincronizando..." : "Sincronizar Instagram"}
           </button>
+          <button onClick={() => setShowCollabModal(true)} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
+            <Link2 className="w-4 h-4" /> Adicionar colaboração
+          </button>
           {activeTab === "cases" && <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
             {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
           </button>}
@@ -126,6 +129,7 @@ export default function OSTrabalhos() {
       )}
 
       {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} />}
+      {showCollabModal && <CollaborationModal trabalhos={displayedItems} onClose={() => setShowCollabModal(false)} onSave={createCollaboration} />}
     </div>
   );
 }
