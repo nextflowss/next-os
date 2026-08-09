@@ -340,17 +340,46 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     // Falhar cedo evita consultar dezenas de mídias quando o token inteiro
     // não possui acesso a Views/Alcance e mantém a função dentro do timeout.
     if (firstInsights && !firstInsights.available.views && !firstInsights.available.reach) {
+      const diagnosticDetails = {
+        connectionMode: context.mode,
+        username: context.username || String(firstMedia?.username || ""),
+        pageId: context.pageId || null,
+        pageName: context.pageName || null,
+        errors: [...new Set([firstInsights.errors.views, firstInsights.errors.reach].filter(Boolean))].slice(0, 3),
+        fallbacks,
+        synchronizedAt,
+      };
+
+      // Persiste apenas o diagnóstico da tentativa; as métricas atuais não são
+      // sobrescritas enquanto a Meta não devolver valores confiáveis.
+      const matchingRows = await entities.MidiaPortfolio
+        .filter({ instagram_media_id: String(firstMedia?.id || "") }, "-updated_date", 1)
+        .catch(() => []);
+      const diagnosticTarget = Array.isArray(matchingRows) ? matchingRows[0] : null;
+      if (diagnosticTarget?.id) {
+        await entities.MidiaPortfolio.update(diagnosticTarget.id, {
+          metricas_json: JSON.stringify({
+            connection: {
+              mode: context.mode,
+              username: diagnosticDetails.username,
+              pageId: diagnosticDetails.pageId,
+              pageName: diagnosticDetails.pageName,
+            },
+            available: firstInsights.available,
+            insights: firstInsights.raw,
+            errors: firstInsights.errors,
+            fallbacks,
+            diagnostic_only: true,
+          }),
+          sincronizado_em: synchronizedAt,
+        }).catch(() => null);
+      }
+
       throw new InstagramPortfolioError(
         424,
-        "Instagram conectado, mas Views e Alcance não foram autorizados. Renove as permissões de Insights do conector.",
+        "Instagram conectado, mas Views e Alcance não foram autorizados. Veja o diagnóstico da publicação e renove somente o conector indicado.",
         "INSTAGRAM_CRITICAL_INSIGHTS_UNAVAILABLE",
-        {
-          connectionMode: context.mode,
-          pageId: context.pageId || null,
-          pageName: context.pageName || null,
-          errors: [...new Set([firstInsights.errors.views, firstInsights.errors.reach].filter(Boolean))].slice(0, 3),
-          synchronizedAt,
-        },
+        diagnosticDetails,
       );
     }
 
