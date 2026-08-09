@@ -70,8 +70,19 @@ function useProdutosPublicos() {
     queryFn: async () => {
       const all = await base44.entities.Catalogo.list("ordem_exibicao_site", 200);
       return sortCatalogByPrice(
-        all.filter((p) => p.visivel_no_site && p.status === "ativo" && p.arquivado !== true)
-      ).map(adaptItem);
+        all.filter((p) => {
+          const nomeNormalizado = String(p.nome_produto || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .trim()
+            .toLowerCase();
+
+          return p.visivel_no_site
+            && p.status === "ativo"
+            && p.arquivado !== true
+            && nomeNormalizado !== "gestao estrategica";
+        })
+      ).map
     },
     staleTime: 0,
     refetchOnMount: "always",
