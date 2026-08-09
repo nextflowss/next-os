@@ -36,6 +36,7 @@
       "title": "Origem das m\u00e9tricas",
       "enum": [
         "instagram_insights",
+        "instagram_public",
         "publico_validado",
         "manual",
         "indisponivel"
