@@ -156,6 +156,9 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
       const record = {
         origem: "instagram",
+        tipo_vinculo: "proprio",
+        metricas_origem: "instagram_insights",
+        autor_original: String(media.username || ""),
         instagram_media_id: String(media.id),
         instagram_product_type: String(media.media_product_type || ""),
         tipo_midia: mediaType(media.media_type),
