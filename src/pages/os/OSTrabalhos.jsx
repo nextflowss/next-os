@@ -190,7 +190,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
               </div>
 
               <div className="space-y-4 p-4">
-                <p className="line-clamp-2 min-h-10 text-sm leading-relaxed text-foreground/65">{media.legenda || "Publicação sem legenda."}</p>
+                <p className="line-clamp-2 min-h-10 whitespace-pre-line text-sm leading-relaxed text-foreground/65">{media.legenda || "Publicação sem legenda."}</p>
                 <div className="grid grid-cols-4 gap-2 text-center">
                   <Metric label="Views" value={metricViews} available={viewsAvailable} />
                   <Metric label="Alcance" value={metricReach} available={reachAvailable} />
