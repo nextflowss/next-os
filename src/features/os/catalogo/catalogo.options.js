@@ -97,7 +97,21 @@ export function formatDeliverablesSummary(product) {
 }
 
 export function resolvePriceType(product) {
- 
+  if (["fixo", "a_partir", "sob_consulta"].includes(product?.preco_tipo)) return product.preco_tipo;
+  const legacyLabel = String(product?.faixa_preco_publica || product?.preco_publico_resumo || "").trim().toLowerCase();
+  if (legacyLabel.includes("sob consulta")) return "sob_consulta";
+  if (legacyLabel.includes("a partir")) return "a_partir";
+  return Number(product?.preco || 0) > 0 ? "fixo" : "sob_consulta";
+}
+
+export function formatPriceLabel(product) {
+  const priceType = resolvePriceType(product);
+  if (priceType === "sob_consulta") return "Sob consulta";
+  const value = Number(product?.preco || 0);
+  if (!value) return "Sob consulta";
+  const formatted = `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return priceType === "a_partir" ? `A partir de ${formatted}` : formatted;
+}
 
 export function categoryToContractType(category) {
   if (category === "recorrente") return "recorrencia";
