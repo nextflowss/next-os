@@ -83,8 +83,8 @@ function useProdutosPublicos() {
 
 const TABS = [
   { key: "recorrencia", label: "Assinatura", desc: "Gestão mensal" },
-  { key: "projetos", label: "Projetos", desc: "Escopo fechado" },
   { key: "onedemand", label: "One-Demand", desc: "Sob demanda" },
+  { key: "projetos", label: "Projetos", desc: "Escopo fechado" },
 ];
 
 // ─── ProductCard ──────────────────────────────────────────────────────────────
