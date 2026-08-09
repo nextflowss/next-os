@@ -229,9 +229,13 @@ function MediaMetricStatus({ media }) {
   const isCollab = media.tipo_vinculo === "colaboracao";
   const source = media.metricas_origem === "instagram_insights"
     ? "Instagram Insights"
-    : media.metricas_origem === "publico_validado"
-      ? "Métrica pública validada"
-      : "Métrica manual";
+    : media.metricas_origem === "instagram_public"
+      ? "Dados públicos do Instagram"
+      : media.metricas_origem === "publico_validado"
+        ? "Métrica pública validada"
+        : media.metricas_origem === "indisponivel"
+          ? "Métrica indisponível"
+          : "Métrica manual";
   const connectionMode = diagnostics?.connection?.mode;
   const connectionLabel = connectionMode === "facebook_pages"
     ? "Facebook Pages"
