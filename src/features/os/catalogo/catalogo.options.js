@@ -1,0 +1,111 @@
+export const PRODUCT_CATEGORIES = [
+  { value: "recorrente", label: "Recorrente" },
+  { value: "avulso", label: "Avulso" },
+  { value: "projeto", label: "Projeto" },
+];
+
+export const PRICE_TYPES = [
+  { value: "fixo", label: "Preço fixo" },
+  { value: "a_partir", label: "A partir de" },
+  { value: "sob_consulta", label: "Sob consulta" },
+];
+
+export const SERVICE_OPTIONS = [
+  { value: "calendario_editorial", label: "Calendário editorial" },
+  { value: "coleta_pautas", label: "Coleta de pautas" },
+  { value: "roteiros_personalizados", label: "Roteiros personalizados" },
+  { value: "captacao_lote", label: "Captação em lote" },
+  { value: "edicao_profissional", label: "Edição profissional" },
+  { value: "publicacao_conteudos", label: "Publicação dos conteúdos" },
+  { value: "gestao_trafego_meta", label: "Gestão de tráfego local (Meta Ads)" },
+  { value: "criativos_campanhas", label: "Desenvolvimento de criativos para campanhas" },
+  { value: "planejamento_campanhas", label: "Planejamento das campanhas" },
+  { value: "planejamento_estrategico", label: "Planejamento estratégico de marketing" },
+  { value: "consultoria_marketing", label: "Consultoria de marketing" },
+  { value: "otimizacao_campanhas", label: "Otimização contínua das campanhas" },
+  { value: "funil_campanhas", label: "Funil de campanhas" },
+  { value: "remarketing", label: "Remarketing" },
+  { value: "recuperacao_leads", label: "Recuperação de leads" },
+  { value: "testes_ab", label: "Testes A/B de campanhas" },
+  { value: "relatorio_organico_mensal", label: "Relatório mensal de desempenho orgânico" },
+  { value: "relatorio_trafego_mensal", label: "Relatório mensal de tráfego e resultados" },
+  { value: "relatorio_completo", label: "Relatório completo de desempenho" },
+  { value: "reuniao_mensal", label: "Reunião estratégica mensal" },
+  { value: "reuniao_quinzenal", label: "Reunião estratégica quinzenal" },
+  { value: "reuniao_semanal", label: "Reunião estratégica semanal" },
+];
+
+export const DELIVERABLE_TYPES = [
+  { value: "reels", label: "Reel", defaultName: "Reel" },
+  { value: "storytelling", label: "Storytelling", defaultName: "Storytelling" },
+  { value: "criativo_campanha", label: "Criativo de campanha", defaultName: "Criativo de campanha" },
+  { value: "video_institucional", label: "Vídeo institucional", defaultName: "Vídeo institucional" },
+  { value: "stories", label: "Story", defaultName: "Story" },
+  { value: "carrossel", label: "Carrossel", defaultName: "Carrossel" },
+  { value: "foto", label: "Foto", defaultName: "Foto" },
+  { value: "outro", label: "Outro", defaultName: "Entregável" },
+];
+
+export function serviceLabel(value) {
+  return SERVICE_OPTIONS.find((item) => item.value === value)?.label || String(value || "");
+}
+
+export function deliverableTypeLabel(value) {
+  return DELIVERABLE_TYPES.find((item) => item.value === value)?.label || String(value || "Entregável");
+}
+
+export function normalizeDeliverables(product) {
+  if (Array.isArray(product?.entregaveis) && product.entregaveis.length > 0) {
+    return product.entregaveis
+      .map((item) => ({
+        tipo: String(item?.tipo || "outro"),
+        nome: String(item?.nome || deliverableTypeLabel(item?.tipo)).trim(),
+        quantidade: Math.max(0, Number(item?.quantidade || 0)),
+        duracao_max_segundos: Math.max(0, Number(item?.duracao_max_segundos || 0)),
+      }))
+      .filter((item) => item.quantidade > 0);
+  }
+
+  const legacy = [];
+  const add = (quantity, tipo, nome, duration = 0) => {
+    const count = Number(quantity || 0);
+    if (count > 0) legacy.push({ tipo, nome, quantidade: count, duracao_max_segundos: Number(duration || 0) });
+  };
+  add(product?.qtd_videos, Number(product?.qtd_videos || 0) === 1 ? "reels" : "reels", "Reel", product?.duracao_max_segundos);
+  add(product?.qtd_cards, "carrossel", "Carrossel");
+  add(product?.qtd_stories, "stories", "Story");
+  return legacy;
+}
+
+export function normalizeServices(product) {
+  if (Array.isArray(product?.servicos_incluidos)) return product.servicos_incluidos.filter(Boolean);
+  const services = [];
+  if (product?.tem_trafego) services.push("gestao_trafego_meta");
+  if (product?.inclui_consultoria) services.push("consultoria_marketing");
+  if (product?.tem_relatorio) services.push(product?.relatorio_tipo === "Completo" ? "relatorio_completo" : "relatorio_organico_mensal");
+  if (product?.tem_check_semanal) services.push("reuniao_semanal");
+  return services;
+}
+
+export function formatDeliverablesSummary(product) {
+  const deliverables = normalizeDeliverables(product);
+  if (deliverables.length === 0) return "Escopo definido no projeto";
+  return deliverables.map((item) => {
+    const duration = item.duracao_max_segundos > 0 ? ` (até ${item.duracao_max_segundos}s)` : "";
+    return `${item.quantidade} ${item.nome}${item.quantidade > 1 ? "s" : ""}${duration}`;
+  }).join(" + ");
+}
+
+export function formatPriceLabel(product) {
+  if (product?.preco_tipo === "sob_consulta") return "Sob consulta";
+  const value = Number(product?.preco || 0);
+  if (!value) return product?.faixa_preco_publica || product?.preco_publico_resumo || "Sob consulta";
+  const formatted = `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return product?.preco_tipo === "a_partir" ? `A partir de ${formatted}` : formatted;
+}
+
+export function categoryToContractType(category) {
+  if (category === "recorrente") return "recorrencia";
+  if (category === "projeto") return "projeto";
+  return "one-demand";
+}
