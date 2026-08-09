@@ -15,8 +15,8 @@ export function CatalogoModal({ open, onOpenChange, item }) {
   const archiveCatalogo = useArchiveCatalogoMutation();
   const restoreCatalogo = useRestoreCatalogoMutation();
   const { register, handleSubmit, reset, control, setValue, watch, formState: { errors } } = useForm({
-    resolver: zodResolver(catalogoFormSchema),
-    defaultValues: getCatalogoDefaultValues(item),
+    resolver: /** @type {any} */ (zodResolver(catalogoFormSchema)),
+    defaultValues: /** @type {any} */ (getCatalogoDefaultValues(item)),
   });
   const { fields, append, remove } = useFieldArray({ control, name: "entregaveis" });
   const precoTipo = watch("preco_tipo");
