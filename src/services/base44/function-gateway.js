@@ -102,14 +102,14 @@ function enqueueCompatibilityRoute(functionName, payload) {
 }
 
 async function invokeNextOSBackendFunctionNow(functionName, payload) {
-  try {
-    return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
-  } catch (error) {
-    if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
-      return enqueueCompatibilityRoute(functionName, payload);
-    }
-    throw error;
+  // These logical routes are intentionally hosted inside createClientDriveFolder.
+  // Calling the standalone Function first can hit an older deployed copy and bypass
+  // the current compatibility implementation, so route them deterministically.
+  if (COMPATIBLE_FUNCTIONS.has(functionName)) {
+    return enqueueCompatibilityRoute(functionName, payload);
   }
+
+  return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
 }
 
 export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
