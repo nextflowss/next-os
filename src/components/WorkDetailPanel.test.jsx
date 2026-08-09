@@ -1,0 +1,58 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+
+import WorkDetailPanel from "./WorkDetailPanel";
+
+function renderPanel(media) {
+  return render(
+    <MemoryRouter>
+      <WorkDetailPanel
+        work={{
+          id: "case-1",
+          nome_do_trabalho: "Case Instagram",
+          categoria: "Audiovisual",
+          capa: "https://example.com/capa.jpg",
+          media: [media],
+        }}
+        onClose={() => {}}
+      />
+    </MemoryRouter>,
+  );
+}
+
+describe("WorkDetailPanel", () => {
+  it("preserva parágrafos da legenda e não transforma métricas indisponíveis em zero", () => {
+    renderPanel({
+      id: "media-1",
+      tipo_midia: "imagem",
+      tipo_vinculo: "proprio",
+      media_url: "https://example.com/media.jpg",
+      legenda: "Primeiro parágrafo.\n\nSegundo parágrafo.\n#next",
+      views: 0,
+      reach: 0,
+      likes: 10,
+      comments: 2,
+      saved: 0,
+      shares: 0,
+      total_interactions: 12,
+      metricas_json: JSON.stringify({
+        available: {
+          views: false,
+          reach: false,
+          likes: true,
+          comments: true,
+          saved: false,
+          shares: false,
+          total_interactions: false,
+        },
+      }),
+    });
+
+    const caption = screen.getByText(/Primeiro parágrafo/);
+    expect(caption).toHaveClass("whitespace-pre-wrap");
+    expect(caption.textContent).toContain("\n\nSegundo parágrafo.");
+    expect(screen.getAllByText("—")).toHaveLength(4);
+    expect(screen.getByText("12")).toBeInTheDocument();
+  });
+});
