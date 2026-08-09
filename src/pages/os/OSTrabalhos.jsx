@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Plus, X } from "lucide-react";
+import { ExternalLink, Instagram, Link2, Plus, RefreshCw, X } from "lucide-react";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 export default function OSTrabalhos() {
   const [items, setItems] = useState([]);
@@ -11,15 +12,20 @@ export default function OSTrabalhos() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [mediaItems, setMediaItems] = useState([]);
+  const [activeTab, setActiveTab] = useState("cases");
+  const [syncingInstagram, setSyncingInstagram] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const data = await authorizedDataService.listResources(["Trabalho", "Cliente"]);
+      const data = await authorizedDataService.listResources(["Trabalho", "Cliente", "MidiaPortfolio"]);
       const trabalhosData = data.Trabalho || [];
       const clientesData = data.Cliente || [];
+      const mediasData = data.MidiaPortfolio || [];
       setItems(trabalhosData);
       setClientes(clientesData);
+      setMediaItems(mediasData.sort((a, b) => Number(b.score_portfolio || 0) - Number(a.score_portfolio || 0)));
     } finally {
       setLoading(false);
     }
@@ -29,6 +35,22 @@ export default function OSTrabalhos() {
 
   const getClient = (id) => clientes.find((item) => item.id === id);
   const displayedItems = items.filter((item) => showArchived || item.arquivado !== true);
+
+  const syncInstagram = async () => {
+    setSyncingInstagram(true);
+    try {
+      await invokeNextOSBackendFunction("syncInstagramPortfolio", {});
+      await load();
+      setActiveTab("instagram");
+    } finally {
+      setSyncingInstagram(false);
+    }
+  };
+
+  const updateMedia = async (id, patch) => {
+    await authorizedDataService.command("MidiaPortfolio", "update", { id, data: patch });
+    setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
 
   return (
     <div>
