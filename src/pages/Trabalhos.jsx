@@ -17,16 +17,16 @@ export default function Trabalhos() {
         >
           <p className="text-next-pink text-[10px] font-bold tracking-[0.28em] uppercase mb-5 flex items-center gap-3">
             <span className="w-6 h-px bg-next-pink" />
-            Portfólio
+            Cases
           </p>
           <h1 className="text-5xl sm:text-6xl lg:text-8xl font-black leading-none tracking-tight mb-6">
-            Trabalhos que<br />
+            Cases que mostram<br />
             <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">
-              geram resultado.
+              como pensamos.
             </span>
           </h1>
           <p className="text-foreground/55 text-lg max-w-xl leading-relaxed">
-            Cases reais com estratégia, criatividade e foco em performance. Selecione um projeto para ver toda a história.
+            Projetos reais para você entender o problema, a estratégia e como a solução ganhou forma. Selecione um case para ver a história completa.
           </p>
         </motion.div>
       </section>
@@ -53,9 +53,9 @@ export default function Trabalhos() {
           viewport={{ once: true }}
           className="relative max-w-xl mx-auto"
         >
-          <p className="text-foreground/40 text-sm mb-3">Quer ser o próximo case de sucesso?</p>
+          <p className="text-foreground/40 text-sm mb-3">Viu algum desafio parecido com o seu?</p>
           <h2 className="text-3xl sm:text-4xl font-black mb-8 leading-tight">
-            Sua marca merece resultados assim.
+            Vamos pensar no próximo case juntos.
           </h2>
           <Link
             to="/quiz"
