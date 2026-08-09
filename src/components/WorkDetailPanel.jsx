@@ -1,8 +1,21 @@
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { X, ArrowRight, ExternalLink, TrendingUp } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function WorkDetailPanel({ work, onClose }) {
+  useEffect(() => {
+    if (!work) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+    };
+  }, [work]);
+
   if (!work) return null;
 
   return (
@@ -10,8 +23,8 @@ export default function WorkDetailPanel({ work, onClose }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.2 } }}
-      className="fixed inset-0 z-[300] flex items-end md:items-center justify-center p-0 md:p-6"
-      style={{ backgroundColor: "rgba(0,0,0,0.8)", backdropFilter: "blur(16px)" }}
+      className="fixed inset-0 z-[300] flex items-end justify-center overflow-hidden overscroll-none p-0 md:items-center md:p-6"
+      style={{ backgroundColor: "rgba(0,0,0,0.8)", backdropFilter: "blur(16px)", touchAction: "manipulation" }}
       onClick={onClose}
     >
       <motion.div
@@ -19,8 +32,8 @@ export default function WorkDetailPanel({ work, onClose }) {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 60, opacity: 0, scale: 0.97 }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
-        className="force-dark-surface relative w-full md:max-w-2xl rounded-t-3xl md:rounded-3xl overflow-hidden flex flex-col border border-white/[0.08]"
-        style={{ maxHeight: "92dvh", background: "#080808" }}
+        className="force-dark-surface relative flex h-[92dvh] min-h-0 w-full flex-col overflow-hidden rounded-t-3xl border border-white/[0.08] md:h-auto md:max-h-[92dvh] md:max-w-2xl md:rounded-3xl"
+        style={{ background: "#080808" }}
         onClick={e => e.stopPropagation()}
       >
         {/* Hero */}
@@ -56,7 +69,10 @@ export default function WorkDetailPanel({ work, onClose }) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-7 py-5 space-y-6" style={{ scrollbarWidth: "none" }}>
+        <div
+          className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 py-5 space-y-6 sm:px-7"
+          style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}
+        >
           {work.media?.length > 0 && (
             <div>
               <Label accent="text-white/30">Conteúdos do case</Label>
@@ -112,7 +128,7 @@ export default function WorkDetailPanel({ work, onClose }) {
         </div>
 
         {/* CTA */}
-        <div className="flex-shrink-0 px-7 py-5 border-t border-white/[0.05] flex gap-3">
+        <div className="flex flex-shrink-0 gap-3 border-t border-white/[0.05] px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-5">
           <Link
             to="/quiz"
             onClick={onClose}
