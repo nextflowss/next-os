@@ -4,8 +4,7 @@ import { canAccessModule, normalizeRole, resolveAccessProfile } from "../../shar
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSIGHT_METRICS = [
-  "views", "plays", "ig_reels_aggregated_all_plays_count", "reach",
-  "likes", "comments", "saved", "shares", "total_interactions",
+  "views", "reach", "likes", "comments", "saved", "shares", "total_interactions",
 ];
 
 type GraphContext = {
@@ -91,24 +90,64 @@ async function collectPages(fetchImpl: typeof fetch, firstUrl: string, token: st
 
 async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch, desiredUsername = "nextflowss"): Promise<GraphContext | null> {
   const connection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
-  const userToken = String(connection?.accessToken || "").trim();
-  if (!userToken) return null;
+  const connectorToken = String(connection?.accessToken || "").trim();
+  if (!connectorToken) return null;
 
-  const accountsUrl = "https://graph.facebook.com/me/accounts?fields=id,name,access_token,instagram_business_account&limit=100";
-  const pages = await collectPages(fetchImpl, accountsUrl, userToken).catch(() => []);
+  const discoveryErrors: string[] = [];
+  const pages: any[] = [];
+  const fields = "id,name,access_token,tasks,instagram_business_account,connected_instagram_account";
+
+  // Shared Facebook connectors can expose either a Facebook User token or a Page token.
+  // First try the documented /me/accounts flow for User tokens.
+  try {
+    const accountsUrl = `https://graph.facebook.com/me/accounts?fields=${encodeURIComponent(fields)}&limit=100`;
+    pages.push(...await collectPages(fetchImpl, accountsUrl, connectorToken));
+  } catch (caught) {
+    discoveryErrors.push(caught instanceof Error ? `/me/accounts: ${caught.message}` : "/me/accounts indisponível");
+  }
+
+  // If the connector already returned a Page Access Token, /me is the Page itself.
+  // Probe it directly so we do not incorrectly fall back to Instagram Login.
+  if (!pages.length) {
+    try {
+      const me = await graphJson(fetchImpl, `https://graph.facebook.com/me?fields=${encodeURIComponent(fields)}`, connectorToken);
+      if (me?.id) pages.push(me);
+    } catch (caught) {
+      discoveryErrors.push(caught instanceof Error ? `/me: ${caught.message}` : "/me indisponível");
+    }
+  }
+
   const candidates: GraphContext[] = [];
-
   for (const page of pages) {
-    const igUserId = String(page?.instagram_business_account?.id || "").trim();
+    const linkedInstagram = page?.instagram_business_account || page?.connected_instagram_account;
+    let igUserId = String(linkedInstagram?.id || "").trim();
+    let pageToken = String(page?.access_token || connectorToken).trim();
+
+    // Some /me/accounts responses omit nested Instagram data. Re-query the Page explicitly.
+    if (!igUserId && page?.id) {
+      try {
+        const pageDetail = await graphJson(
+          fetchImpl,
+          `https://graph.facebook.com/${encodeURIComponent(String(page.id))}?fields=${encodeURIComponent(fields)}`,
+          connectorToken,
+        );
+        const directInstagram = pageDetail?.instagram_business_account || pageDetail?.connected_instagram_account;
+        igUserId = String(directInstagram?.id || "").trim();
+        pageToken = String(pageDetail?.access_token || pageToken).trim();
+      } catch (caught) {
+        discoveryErrors.push(caught instanceof Error ? `Página ${page.id}: ${caught.message}` : `Página ${page.id}: indisponível`);
+      }
+    }
+
     if (!igUserId) continue;
-    const pageToken = String(page?.access_token || userToken).trim();
     let username = "";
     try {
       const igPayload = await graphJson(fetchImpl, `https://graph.facebook.com/${encodeURIComponent(igUserId)}?fields=id,username`, pageToken);
       username = String(igPayload?.username || "").trim();
-    } catch {
-      // Keep the candidate even if username metadata is temporarily unavailable.
+    } catch (caught) {
+      discoveryErrors.push(caught instanceof Error ? `Instagram ${igUserId}: ${caught.message}` : `Instagram ${igUserId}: metadados indisponíveis`);
     }
+
     candidates.push({
       mode: "facebook_pages",
       host: "https://graph.facebook.com",
@@ -120,7 +159,15 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
     });
   }
 
-  if (!candidates.length) return null;
+  if (!candidates.length) {
+    throw new InstagramPortfolioError(
+      409,
+      "Facebook Pages está conectado, mas nenhuma Página acessível está vinculada a uma conta profissional do Instagram.",
+      "INSTAGRAM_PAGE_LINK_MISSING",
+      { discoveryErrors },
+    );
+  }
+
   return candidates.find((item) => item.username.toLowerCase() === desiredUsername.toLowerCase()) || candidates[0];
 }
 
@@ -152,8 +199,7 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
 
 async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: GraphContext) {
   const metrics: Record<string, number> = {
-    views: 0, plays: 0, ig_reels_aggregated_all_plays_count: 0,
-    reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
+    views: 0, reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
   };
   const raw: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
@@ -177,13 +223,6 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
       available[metric] = false;
       errors[metric] = caught instanceof Error ? caught.message : "Métrica indisponível";
     }
-  }
-
-  const viewCandidates = ["views", "plays", "ig_reels_aggregated_all_plays_count"]
-    .filter((metric) => available[metric]);
-  if (viewCandidates.length) {
-    metrics.views = Math.max(...viewCandidates.map((metric) => metrics[metric]));
-    available.views = true;
   }
 
   return { metrics, raw, errors, available };
