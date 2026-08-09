@@ -5,29 +5,43 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
   const pieces = [];
-  const addMany = (quantity, prefix, type, duration = 0) => {
-    const total = Number(quantity || 0);
+  const addDeliverable = (quantity, prefix, type, duration = 0, control = "lote") => {
+    const total = Math.max(1, Number(quantity || 0));
+    if (control !== "individual") {
+      pieces.push({
+        nome_peca: prefix,
+        tipo_de_peca: type,
+        duracao_max_segundos: Number(duration || 0),
+        controle_entregavel: "lote",
+        quantidade_total: total,
+        quantidade_concluida: 0,
+      });
+      return;
+    }
     for (let index = 1; index <= total; index += 1) {
       pieces.push({
         nome_peca: total === 1 ? prefix : `${prefix} ${String(index).padStart(2, "0")}`,
         tipo_de_peca: type,
         duracao_max_segundos: Number(duration || 0),
+        controle_entregavel: "individual",
+        quantidade_total: 1,
+        quantidade_concluida: 0,
       });
     }
   };
 
   if (Array.isArray(product.entregaveis) && product.entregaveis.length > 0) {
     for (const item of product.entregaveis) {
-      addMany(item?.quantidade, item?.nome || "Entregável", item?.tipo || "outro", item?.duracao_max_segundos);
+      addDeliverable(item?.quantidade, item?.nome || "Entregável", item?.tipo || "outro", item?.duracao_max_segundos, item?.controle || "lote");
     }
     return pieces;
   }
 
   // Compatibilidade somente para produtos legados já vinculados a ciclos/projetos antigos.
-  addMany(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
-  addMany(product.qtd_cards, "Card", "carrossel");
-  addMany(product.qtd_stories, "Story", "stories");
-  addMany(product.qtd_pecas_extras, "Peça extra", "outro");
+  addDeliverable(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos, "individual");
+  addDeliverable(product.qtd_cards, "Card", "carrossel", 0, "individual");
+  addDeliverable(product.qtd_stories, "Story", "stories", 0, "individual");
+  addDeliverable(product.qtd_pecas_extras, "Peça extra", "outro", 0, "individual");
   return pieces;
 }
 
@@ -69,6 +83,10 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
       canal: "Instagram",
       tema_titulo: "",
       duracao_max_segundos: blueprint.duracao_max_segundos || 0,
+      controle_entregavel: blueprint.controle_entregavel || "individual",
+      quantidade_total: Number(blueprint.quantidade_total || 1),
+      quantidade_concluida: Number(blueprint.quantidade_concluida || 0),
+      link_brutos: "",
       legenda_pronta: "",
       link_do_arquivo: "",
     }, { deferProductionSync: true });
