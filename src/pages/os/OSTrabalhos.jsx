@@ -15,6 +15,7 @@ export default function OSTrabalhos() {
   const [mediaItems, setMediaItems] = useState([]);
   const [activeTab, setActiveTab] = useState("cases");
   const [syncingInstagram, setSyncingInstagram] = useState(false);
+  const [showCollabModal, setShowCollabModal] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -50,6 +51,13 @@ export default function OSTrabalhos() {
   const updateMedia = async (id, patch) => {
     await authorizedDataService.command("MidiaPortfolio", "update", { id, data: patch });
     setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
+
+  const createCollaboration = async (payload) => {
+    await authorizedDataService.command("MidiaPortfolio", "create", { data: payload });
+    await load();
+    setActiveTab("instagram");
+    setShowCollabModal(false);
   };
 
   return (
