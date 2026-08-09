@@ -97,6 +97,18 @@ export default function OSTrabalhos() {
         <button onClick={() => setActiveTab("instagram")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "instagram" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Instagram className="h-4 w-4" /> Instagram <span className="text-xs text-muted-foreground">{mediaItems.length}</span></button>
       </div>
 
+      {activeTab === "instagram" && instagramSyncError && (
+        <div className="mb-5 rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-200">
+          <strong className="block text-red-100">Instagram não sincronizado corretamente.</strong>
+          <span className="mt-1 block">{instagramSyncError}</span>
+        </div>
+      )}
+      {activeTab === "instagram" && instagramSyncInfo && !instagramSyncError && (
+        <div className="mb-5 rounded-2xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-200">
+          Sincronização concluída via <strong>{instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center h-48">
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
