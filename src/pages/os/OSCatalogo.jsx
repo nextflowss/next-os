@@ -4,8 +4,8 @@ import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageSt
 import { CatalogoModal } from "@/features/os/catalogo/CatalogoModal";
 import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibilityMutation } from "@/hooks/next-os/useNextOS";
 import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
-import { formatCurrencyBRL } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
 export default function OSCatalogo() {
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
@@ -108,24 +108,22 @@ export default function OSCatalogo() {
                 <div className="mb-3 grid grid-cols-2 gap-2 text-xs text-foreground/50">
                   <div className="rounded-xl border border-border bg-secondary p-3">
                     <p className="mb-1 text-muted-foreground">Preço</p>
-                    <p className="font-medium text-foreground">{item.faixa_preco_publica || formatCurrencyBRL(item.preco ?? 0)}</p>
+                    <p className="font-medium text-foreground">{formatPriceLabel(item)}</p>
                   </div>
                   <div className="rounded-xl border border-border bg-secondary p-3">
                     <p className="mb-1 text-muted-foreground">Entrega</p>
-                    <p className="line-clamp-2 text-foreground">{item.entrega_padrao || "—"}</p>
+                    <p className="line-clamp-2 text-foreground">{formatDeliverablesSummary(item)}</p>
                   </div>
                 </div>
 
                 <div className="mb-4 flex flex-wrap gap-2 text-xs">
                   <span className={`rounded-full border px-2 py-0.5 capitalize ${item.status === "ativo" ? "border-green-400/20 bg-green-400/10 text-green-400" : "border-border text-muted-foreground"}`}>{item.status}</span>
                   {item.arquivado === true ? <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-amber-400">Arquivado</span> : null}
-                  {item.tem_trafego ? <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">Tráfego</span> : null}
-                  {item.tem_relatorio ? <span className="rounded-full border border-next-purple/20 bg-next-purple/10 px-2 py-0.5 text-next-purple">Relatório</span> : null}
-                  {item.tem_check_semanal ? <span className="rounded-full border border-yellow-500/20 bg-yellow-500/10 px-2 py-0.5 text-yellow-400">Check semanal</span> : null}
+                  {normalizeServices(item).slice(0, 3).map((service) => <span key={service} className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">{serviceLabel(service)}</span>)}
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <div className="text-xs text-muted-foreground">Vídeos {item.qtd_videos || 0} • Artes IA {item.qtd_artes_ia || 0}</div>
+                  <div className="text-xs text-muted-foreground">{item.ideal_para ? `Ideal para: ${item.ideal_para}` : item.categoria_produto || item.linha || "Produto"}</div>
                   <button type="button" onClick={() => handleEdit(item)} className="text-xs text-foreground/40 transition-colors hover:text-foreground">Editar</button>
                 </div>
               </div>);
