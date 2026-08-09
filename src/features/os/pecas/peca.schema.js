@@ -54,7 +54,7 @@ export const pecaFormSchema = z.object({
         .enum(["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"])
         .default("Instagram"),
     tipo_de_peca: z
-        .enum(["video_curto", "reels", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "outro"])
+        .enum(["video_curto", "reels", "storytelling", "criativo_campanha", "video_institucional", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "foto", "outro"])
         .default("reels"),
     status_da_peca: z
         .enum(PECA_STATUS_VALUES)
