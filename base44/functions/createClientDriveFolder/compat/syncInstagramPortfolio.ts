@@ -97,6 +97,7 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
   const discoveryErrors: string[] = [];
   const pages: any[] = [];
   const fields = "id,name,access_token,tasks,instagram_business_account,connected_instagram_account";
+  const pageFields = "id,name,instagram_business_account,connected_instagram_account";
 
   // Shared Facebook connectors can expose either a Facebook User token or a Page token.
   // First try the documented /me/accounts flow for User tokens.
@@ -111,7 +112,7 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
   // Probe it directly so we do not incorrectly fall back to Instagram Login.
   if (!pages.length) {
     try {
-      const me = await graphJson(fetchImpl, `https://graph.facebook.com/me?fields=${encodeURIComponent(fields)}`, connectorToken);
+      const me = await graphJson(fetchImpl, `https://graph.facebook.com/me?fields=${encodeURIComponent(pageFields)}`, connectorToken);
       if (me?.id) pages.push(me);
     } catch (caught) {
       discoveryErrors.push(caught instanceof Error ? `/me: ${caught.message}` : "/me indisponível");
@@ -129,8 +130,8 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
       try {
         const pageDetail = await graphJson(
           fetchImpl,
-          `https://graph.facebook.com/${encodeURIComponent(String(page.id))}?fields=${encodeURIComponent(fields)}`,
-          connectorToken,
+          `https://graph.facebook.com/${encodeURIComponent(String(page.id))}?fields=${encodeURIComponent(pageFields)}`,
+          pageToken,
         );
         const directInstagram = pageDetail?.instagram_business_account || pageDetail?.connected_instagram_account;
         igUserId = String(directInstagram?.id || "").trim();
