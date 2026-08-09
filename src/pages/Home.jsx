@@ -163,11 +163,15 @@ export default function Home() {
 
       <section className="relative overflow-hidden border-t border-border px-4 py-16 sm:py-32">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-next-pink/10 via-transparent to-next-cyan/6" />
-        <div className="relative mx-auto max-w-3xl text-center">
+        <div className="relative mx-auto max-w-5xl text-center">
           <motion.div initial={{ opacity: 0, scale: 0.95 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }}>
             <p className="mb-6 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Próximo passo</p>
-            <h2 className="mb-5 text-3xl font-black leading-tight sm:text-5xl">Seu marketing pode parar de ser uma dúvida e virar um plano.</h2>
-            <p className="mx-auto mb-9 max-w-2xl text-base leading-relaxed text-foreground/55 sm:text-lg">Conte onde sua empresa está hoje. A gente ajuda a identificar qual solução faz mais sentido para o momento — sem empurrar um pacote maior do que você precisa.</p>
+            <h2 className="mx-auto mb-5 max-w-4xl text-3xl font-black leading-tight sm:text-4xl lg:text-5xl">
+              Seu marketing pode parar de ser<span className="hidden sm:inline"><br /></span> uma dúvida e virar um plano.
+            </h2>
+            <p className="mx-auto mb-9 max-w-4xl text-base leading-relaxed text-foreground/55 lg:text-lg">
+              Conte onde sua empresa está hoje. A gente ajuda a identificar qual solução faz mais sentido<span className="hidden sm:inline"><br /></span> para o momento — sem empurrar um pacote maior do que você precisa.
+            </p>
             <div className="flex flex-col justify-center gap-3 sm:flex-row">
               <Link to="/quiz" className="inline-flex items-center justify-center gap-3 rounded-full bg-next-pink px-8 py-4 text-base font-bold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90">Encontrar minha estratégia <ArrowRight className="h-5 w-5" /></Link>
               <a href="https://wa.me/5598991733625" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center rounded-full border border-border bg-card px-8 py-4 text-base font-semibold text-foreground transition-colors hover:border-foreground/20">Falar com a Next</a>
