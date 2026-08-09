@@ -7,7 +7,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
   const [assignments, setAssignments] = useState({ gravacao: "", edicao: "" });
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
-  const templates = useMemo(() => normalizeTaskTemplates(produto?.qtd_videos || 4), [produto?.qtd_videos]);
+  const templates = useMemo(() => normalizeTaskTemplates(produto || 4), [produto]);
 
   const handleGenerate = async () => {
     setSaving(true);
