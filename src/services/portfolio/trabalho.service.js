@@ -22,7 +22,15 @@ export const trabalhoService = {
   },
 
   update(id, payload) {
-    return executeTrabalhoWrite("update", () => authorizedDataService.command("Trabalho", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
+    return executeTrabalhoWrite("update", () => authorizedDataService.command("Trabalho", "update", { id, data: payload }));
+  },
+
+  archive(id, payload) {
+    return executeTrabalhoWrite("archive", () => authorizedDataService.command("Trabalho", "archive", { id, data: payload, reason: payload?.motivo_arquivamento }));
+  },
+
+  restore(id, payload) {
+    return executeTrabalhoWrite("restore", () => authorizedDataService.command("Trabalho", "restore", { id, data: payload }));
   },
 
   hardDelete(id) {
