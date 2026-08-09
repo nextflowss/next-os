@@ -79,6 +79,15 @@
           "duracao_max_segundos": {
             "type": "number",
             "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
+          },
+          "controle": {
+            "type": "string",
+            "title": "Controle",
+            "enum": [
+              "lote",
+              "individual"
+            ],
+            "default": "lote"
           }
         },
         "required": [
