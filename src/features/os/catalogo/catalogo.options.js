@@ -96,13 +96,8 @@ export function formatDeliverablesSummary(product) {
   }).join(" + ");
 }
 
-export function formatPriceLabel(product) {
-  if (product?.preco_tipo === "sob_consulta") return "Sob consulta";
-  const value = Number(product?.preco || 0);
-  if (!value) return product?.faixa_preco_publica || product?.preco_publico_resumo || "Sob consulta";
-  const formatted = `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-  return product?.preco_tipo === "a_partir" ? `A partir de ${formatted}` : formatted;
-}
+export function resolvePriceType(product) {
+ 
 
 export function categoryToContractType(category) {
   if (category === "recorrente") return "recorrencia";
