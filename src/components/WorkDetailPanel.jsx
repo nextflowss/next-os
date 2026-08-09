@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { X, ArrowRight, TrendingUp } from "lucide-react";
+import { X, ArrowRight, ExternalLink, TrendingUp } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function WorkDetailPanel({ work, onClose }) {
@@ -57,6 +57,27 @@ export default function WorkDetailPanel({ work, onClose }) {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-7 py-5 space-y-6" style={{ scrollbarWidth: "none" }}>
+          {work.media?.length > 0 && (
+            <div>
+              <Label accent="text-white/30">Conteúdos do case</Label>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {work.media.slice(0, 4).map((media) => {
+                  const vertical = ["9:16", "4:5"].includes(media.formato);
+                  const mediaClass = vertical ? "aspect-[9/16] max-h-[480px]" : media.formato === "1:1" ? "aspect-square" : "aspect-video";
+                  return (
+                    <div key={media.id} className={`relative overflow-hidden rounded-2xl border border-white/[0.08] bg-black ${mediaClass}`}>
+                      {media.tipo_midia === "video" && media.media_url ? (
+                        <video src={media.media_url} poster={media.thumbnail_url || work.capa} controls playsInline preload="metadata" className="h-full w-full object-contain" />
+                      ) : (
+                        <img src={media.media_url || media.thumbnail_url || work.capa} alt={work.nome_do_trabalho} className="h-full w-full object-cover" loading="lazy" />
+                      )}
+                      {media.permalink && <a href={media.permalink} target="_blank" rel="noopener noreferrer" className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-[10px] font-bold text-white/80 backdrop-blur-md hover:text-white">Instagram <ExternalLink className="h-3 w-3" /></a>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {work.desafio && (
             <Block label="Desafio" accent="text-next-pink">{work.desafio}</Block>
           )}
