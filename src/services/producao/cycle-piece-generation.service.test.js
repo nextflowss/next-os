@@ -55,7 +55,7 @@ describe("geração de peças no handoff de edição", () => {
     ]);
   });
 
-  it("usa Entregáveis estruturados e preserva duração/tipo", () => {
+  it("usa Entregáveis estruturados em lote por padrão e preserva quantidade/duração/tipo", () => {
     const authority = {
       entregaveis: [
         { tipo: "reels", nome: "Reel", quantidade: 4, duracao_max_segundos: 50 },
@@ -63,9 +63,19 @@ describe("geração de peças no handoff de edição", () => {
       ],
     };
     const blueprints = buildCyclePieceBlueprints(authority);
-    expect(blueprints).toHaveLength(12);
-    expect(blueprints[0]).toEqual({ nome_peca: "Reel 01", tipo_de_peca: "reels", duracao_max_segundos: 50 });
-    expect(blueprints[11]).toEqual({ nome_peca: "Storytelling 08", tipo_de_peca: "storytelling", duracao_max_segundos: 0 });
+    expect(blueprints).toHaveLength(2);
+    expect(blueprints[0]).toEqual({ nome_peca: "Reel", tipo_de_peca: "reels", duracao_max_segundos: 50, controle_entregavel: "lote", quantidade_total: 4, quantidade_concluida: 0 });
+    expect(blueprints[1]).toEqual({ nome_peca: "Storytelling", tipo_de_peca: "storytelling", duracao_max_segundos: 0, controle_entregavel: "lote", quantidade_total: 8, quantidade_concluida: 0 });
+  });
+
+  it("permite controle individual quando explicitamente configurado", () => {
+    const productIndividual = {
+      entregaveis: [{ tipo: "reels", nome: "Reel", quantidade: 2, duracao_max_segundos: 30, controle: "individual" }],
+    };
+    const blueprints = buildCyclePieceBlueprints(productIndividual);
+    expect(blueprints).toHaveLength(2);
+    expect(blueprints.map((item) => item.nome_peca)).toEqual(["Reel 01", "Reel 02"]);
+    expect(blueprints.every((item) => item.controle_entregavel === "individual" && item.quantidade_total === 1)).toBe(true);
   });
 
   it("cria peças já em edição e não duplica nomes existentes", async () => {
