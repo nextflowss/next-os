@@ -54,7 +54,7 @@ async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
   return payload;
 }
 
-async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: string) {
+async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: string, graphHost = "https://graph.instagram.com") {
   const metrics: Record<string, number> = {
     views: 0, plays: 0, ig_reels_aggregated_all_plays_count: 0,
     reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
@@ -66,7 +66,7 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: str
   // We keep the provider error instead of silently converting every failure to zero.
   for (const metric of INSIGHT_METRICS) {
     try {
-      const url = `https://graph.instagram.com/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
+      const url = `${graphHost}/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
       const payload = await graphJson(fetchImpl, url, token);
       const item = Array.isArray(payload?.data) ? payload.data[0] : null;
       const value = item?.values?.[0]?.value ?? item?.total_value?.value;
@@ -85,6 +85,44 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: str
     metrics.ig_reels_aggregated_all_plays_count,
   );
   return { metrics, raw, errors };
+}
+
+async function resolveInstagramSource(base44: any, fetchImpl: typeof fetch) {
+  const facebookConnection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
+  const facebookToken = String(facebookConnection?.accessToken || "").trim();
+  if (facebookToken) {
+    const accounts = await graphJson(
+      fetchImpl,
+      "https://graph.facebook.com/me/accounts?fields=name,access_token,tasks,instagram_business_account&limit=100",
+      facebookToken,
+    );
+    const pages = Array.isArray(accounts?.data) ? accounts.data : [];
+    const page = pages.find((item: any) => item?.instagram_business_account?.id);
+    if (page?.instagram_business_account?.id) {
+      return {
+        provider: "facebook_login",
+        token: String(page.access_token || facebookToken),
+        igUserId: String(page.instagram_business_account.id),
+        graphHost: "https://graph.facebook.com",
+        mediaUrl: `https://graph.facebook.com/${encodeURIComponent(String(page.instagram_business_account.id))}/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`,
+        pageName: String(page.name || ""),
+      };
+    }
+  }
+
+  const instagramConnection = await base44.asServiceRole.connectors.getConnection("instagram").catch(() => null);
+  const instagramToken = String(instagramConnection?.accessToken || "").trim();
+  if (!instagramToken) {
+    throw new InstagramPortfolioError(409, "Conecte o Instagram Business ou a Página do Facebook vinculada ao Instagram.", "INSTAGRAM_NOT_CONNECTED");
+  }
+  return {
+    provider: "instagram_login",
+    token: instagramToken,
+    igUserId: "me",
+    graphHost: "https://graph.instagram.com",
+    mediaUrl: `https://graph.instagram.com/me/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`,
+    pageName: "",
+  };
 }
 
 async function upsertMedia(entities: any, record: Record<string, unknown>) {
@@ -121,11 +159,9 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
     }
 
-    const connection = await base44.asServiceRole.connectors.getConnection("instagram").catch(() => null);
-    const token = String(connection?.accessToken || "").trim();
-    if (!token) throw new InstagramPortfolioError(409, "Conecte o Instagram Business antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED");
-
-    const mediaUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`;
+    const source = await resolveInstagramSource(base44, fetchImpl);
+    const token = source.token;
+    const mediaUrl = source.mediaUrl;
     const mediaList: any[] = [];
     let nextUrl: string | null = mediaUrl;
     let retriedWithStableFields = false;
@@ -139,7 +175,9 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       } catch (error) {
         if (pages === 0 && !retriedWithStableFields) {
           const stableFields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
-          nextUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
+          nextUrl = source.provider === "facebook_login"
+            ? `https://graph.facebook.com/${encodeURIComponent(source.igUserId)}/media?fields=${encodeURIComponent(stableFields)}&limit=100`
+            : `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
           retriedWithStableFields = true;
           continue;
         }
@@ -154,7 +192,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
 
     for (const media of mediaList) {
       if (!media?.id) continue;
-      const { metrics, raw, errors } = await readInsights(fetchImpl, String(media.id), token);
+      const { metrics, raw, errors } = await readInsights(fetchImpl, String(media.id), token, source.graphHost);
       metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
       metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
       const record = {
@@ -179,7 +217,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         saved: metrics.saved,
         shares: metrics.shares,
         total_interactions: metrics.total_interactions,
-        metricas_json: JSON.stringify({ insights: raw, errors }),
+        metricas_json: JSON.stringify({ insights: raw, errors, provider: source.provider, page_name: source.pageName }),
         score_portfolio: portfolioScore(metrics),
         sincronizado_em: synchronizedAt,
       };
@@ -198,6 +236,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
           permalink: item.permalink,
           score_portfolio: item.score_portfolio,
         })),
+      provider: source.provider,
       synchronizedAt,
     });
   } catch (caught) {
