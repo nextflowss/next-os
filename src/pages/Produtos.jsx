@@ -65,14 +65,9 @@ function useProdutosPublicos() {
     queryKey: ["catalogo-publico"],
     queryFn: async () => {
       const all = await base44.entities.Catalogo.list("ordem_exibicao_site", 200);
-      return all
-        .filter((p) => p.visivel_no_site && p.status === "ativo" && p.arquivado !== true)
-        .sort(
-          (a, b) =>
-            Number(Boolean(b.destaque_site)) - Number(Boolean(a.destaque_site)) ||
-            Number(a.ordem_exibicao_site || 99) - Number(b.ordem_exibicao_site || 99)
-        )
-        .map(adaptItem);
+      return sortCatalogByPrice(
+        all.filter((p) => p.visivel_no_site && p.status === "ativo" && p.arquivado !== true)
+      ).map(adaptItem);
     },
     staleTime: 60_000,
   });
@@ -255,7 +250,6 @@ export default function Produtos() {
       const key = getTabKey(p.tipo_contrato);
       if (map[key]) map[key].push(p);
     }
-    for (const key of Object.keys(map)) map[key] = sortCatalogByPrice(map[key]);
     return map;
   }, [allProducts]);
 
