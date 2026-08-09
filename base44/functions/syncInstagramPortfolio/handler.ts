@@ -187,11 +187,19 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
   try {
     const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
     if (facebook) return { context: facebook, fallbacks };
-    fallbacks.push("Facebook Pages não conectado ou sem Página vinculada a uma conta profissional do Instagram.");
   } catch (caught) {
-    fallbacks.push(caught instanceof Error ? `Facebook Pages: ${caught.message}` : "Facebook Pages indisponível.");
+    // Facebook is the preferred source because it is the route that can provide
+    // Page-linked Instagram Insights. If it is connected but misconfigured,
+    // fail visibly instead of silently presenting weaker Instagram Login data.
+    if (caught instanceof InstagramPortfolioError) throw caught;
+    throw new InstagramPortfolioError(
+      409,
+      caught instanceof Error ? caught.message : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.",
+      "FACEBOOK_PAGE_DISCOVERY_FAILED",
+    );
   }
 
+  fallbacks.push("Facebook Pages não conectado; usando Instagram Login como fonte secundária.");
   const instagram = await resolveInstagramLoginContext(base44);
   if (instagram) return { context: instagram, fallbacks };
   throw new InstagramPortfolioError(409, "Conecte Instagram Business ou Facebook Pages antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED", { fallbacks });
@@ -253,9 +261,9 @@ async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
   const owner = context.mode === "facebook_pages" ? context.igUserId : "me";
   if (!owner) throw new InstagramPortfolioError(409, "Conta profissional do Instagram não encontrada na Página conectada.", "INSTAGRAM_ACCOUNT_NOT_LINKED");
 
-  async function run(fields: string) {
+  async function run(edge: "media" | "tags", fields: string) {
     const rows: any[] = [];
-    let nextUrl: string | null = `${context.host}/${encodeURIComponent(owner)}/media?fields=${encodeURIComponent(fields)}&limit=100`;
+    let nextUrl: string | null = `${context.host}/${encodeURIComponent(owner)}/${edge}?fields=${encodeURIComponent(fields)}&limit=100`;
     let pages = 0;
     while (nextUrl && pages < 20) {
       const payload = await graphJson(fetchImpl, nextUrl, context.token);
@@ -266,11 +274,21 @@ async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
     return rows;
   }
 
-  try {
-    return await run(MEDIA_FIELDS);
-  } catch {
-    return run(STABLE_MEDIA_FIELDS);
+  let owned: any[];
+  try { owned = await run("media", MEDIA_FIELDS); } catch { owned = await run("media", STABLE_MEDIA_FIELDS); }
+
+  // Facebook Login exposes media where the professional account was tagged.
+  // This is the closest official automatic source for collaboration candidates.
+  // It does not guarantee every Instagram Collab post, so manual permalink remains a fallback.
+  let tagged: any[] = [];
+  if (context.mode === "facebook_pages") {
+    try { tagged = await run("tags", MEDIA_FIELDS); }
+    catch {
+      try { tagged = await run("tags", STABLE_MEDIA_FIELDS); } catch { tagged = []; }
+    }
   }
+
+  return { owned, tagged };
 }
 
 export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDependencies = defaultDependencies) {
@@ -287,7 +305,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     }
 
     const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl);
-    const mediaList = await collectMedia(fetchImpl, context);
+    const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
 
@@ -342,11 +360,57 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       synced.push(await upsertMedia(entities, record));
     }
 
+    const ownedIds = new Set(mediaList.map((item) => String(item?.id || "")));
+    const collaborations: any[] = [];
+    for (const media of taggedList) {
+      if (!media?.id || ownedIds.has(String(media.id))) continue;
+      const likes = asNumber(media.like_count);
+      const comments = asNumber(media.comments_count);
+      const collaborationMetrics = {
+        views: 0, reach: 0, likes, comments, saved: 0, shares: 0,
+        total_interactions: likes + comments,
+      };
+      const collaborationRecord = {
+        origem: "instagram",
+        tipo_vinculo: "colaboracao",
+        metricas_origem: "instagram_public",
+        autor_original: String(media.username || ""),
+        instagram_media_id: String(media.id),
+        instagram_product_type: String(media.media_product_type || ""),
+        tipo_midia: mediaType(media.media_type),
+        formato: inferFormat(media),
+        media_url: String(media.media_url || ""),
+        thumbnail_url: String(media.thumbnail_url || media.media_url || ""),
+        permalink: String(media.permalink || ""),
+        legenda: String(media.caption || ""),
+        data_publicacao: media.timestamp || undefined,
+        username: String(media.username || ""),
+        views: 0,
+        reach: 0,
+        likes,
+        comments,
+        saved: 0,
+        shares: 0,
+        total_interactions: likes + comments,
+        metricas_json: JSON.stringify({
+          connection: { mode: context.mode, username: context.username || "", pageId: context.pageId || null, pageName: context.pageName || null },
+          source: "instagram_tags",
+          available: { views: false, reach: false, likes: media.like_count !== undefined, comments: media.comments_count !== undefined },
+          note: "Candidato de colaboração detectado automaticamente em mídia marcada. Insights privados não pertencem à conta Next.",
+        }),
+        score_portfolio: portfolioScore(collaborationMetrics),
+        sincronizado_em: synchronizedAt,
+      };
+      collaborations.push(await upsertMedia(entities, collaborationRecord));
+    }
+
     return Response.json({
       ok: true,
       connectionMode: context.mode,
       username: context.username || synced[0]?.username || "",
-      total: synced.length,
+      total: synced.length + collaborations.length,
+      ownedTotal: synced.length,
+      collaborationCandidates: collaborations.length,
       fallbacks,
       items: synced
         .sort((a, b) => Number(b.score_portfolio || 0) - Number(a.score_portfolio || 0))
