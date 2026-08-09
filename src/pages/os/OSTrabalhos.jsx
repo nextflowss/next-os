@@ -153,9 +153,12 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {mediaItems.map((media, index) => {
           const preview = media.thumbnail_url || media.media_url;
+          const diagnostics = parseMediaDiagnostics(media);
           const metricViews = Number(media.views || 0);
           const metricReach = Number(media.reach || 0);
           const metricInteractions = Number(media.total_interactions || 0) || Number(media.likes || 0) + Number(media.comments || 0) + Number(media.saved || 0) + Number(media.shares || 0);
+          const viewsAvailable = media.tipo_vinculo === "colaboracao" || diagnostics.available?.views !== false;
+          const reachAvailable = media.tipo_vinculo === "colaboracao" || diagnostics.available?.reach !== false;
           return (
             <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
@@ -169,8 +172,8 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
               <div className="space-y-4 p-4">
                 <p className="line-clamp-2 min-h-10 text-sm leading-relaxed text-foreground/65">{media.legenda || "Publicação sem legenda."}</p>
                 <div className="grid grid-cols-4 gap-2 text-center">
-                  <Metric label="Views" value={metricViews} />
-                  <Metric label="Alcance" value={metricReach} />
+                  <Metric label="Views" value={metricViews} available={viewsAvailable} />
+                  <Metric label="Alcance" value={metricReach} available={reachAvailable} />
                   <Metric label="Interações" value={metricInteractions} />
                   <Metric label="Score" value={Number(media.score_portfolio || 0)} />
                 </div>
@@ -211,14 +214,17 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
   );
 }
 
-function Metric({ label, value }) {
-  const formatted = Number(value || 0).toLocaleString("pt-BR");
+function Metric({ label, value, available = true }) {
+  const formatted = available ? Number(value || 0).toLocaleString("pt-BR") : "—";
   return <div className="rounded-xl bg-secondary px-2 py-2"><div className="text-sm font-black text-foreground">{formatted}</div><div className="mt-0.5 text-[9px] uppercase tracking-wide text-muted-foreground">{label}</div></div>;
 }
 
+function parseMediaDiagnostics(media) {
+  try { return JSON.parse(media?.metricas_json || "{}") || {}; } catch { return {}; }
+}
+
 function MediaMetricStatus({ media }) {
-  let diagnostics = {};
-  try { diagnostics = JSON.parse(media.metricas_json || "{}"); } catch { diagnostics = {}; }
+  const diagnostics = parseMediaDiagnostics(media);
   const errorEntries = Object.entries(diagnostics?.errors || {});
   const isCollab = media.tipo_vinculo === "colaboracao";
   const source = media.metricas_origem === "instagram_insights"
@@ -226,10 +232,16 @@ function MediaMetricStatus({ media }) {
     : media.metricas_origem === "publico_validado"
       ? "Métrica pública validada"
       : "Métrica manual";
+  const connectionMode = diagnostics?.connection?.mode;
+  const connectionLabel = connectionMode === "facebook_pages"
+    ? "Facebook Pages"
+    : connectionMode === "instagram_login"
+      ? "Instagram Login"
+      : "";
   return (
     <div className={`rounded-xl border px-3 py-2 text-xs ${errorEntries.length > 0 && !isCollab ? "border-amber-500/20 bg-amber-500/5 text-amber-300" : "border-border bg-secondary/50 text-muted-foreground"}`}>
       <div className="flex items-center justify-between gap-2">
-        <span>{isCollab ? `Colaboração · ${media.autor_original || "autor externo"}` : "Publicação própria"}</span>
+        <span>{isCollab ? `Colaboração · ${media.autor_original || "autor externo"}` : `Publicação própria${connectionLabel ? ` · ${connectionLabel}` : ""}`}</span>
         <span className="font-semibold">{source}</span>
       </div>
       {errorEntries.length > 0 && !isCollab && <p className="mt-1 line-clamp-2">Insights parciais: {errorEntries.slice(0, 2).map(([metric, message]) => `${metric}: ${message}`).join(" · ")}</p>}
