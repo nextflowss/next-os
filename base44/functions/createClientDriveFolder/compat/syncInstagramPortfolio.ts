@@ -2,7 +2,10 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
 
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
-const INSIGHT_METRICS = ["views", "reach", "likes", "comments", "saved", "shares", "total_interactions"];
+const INSIGHT_METRICS = [
+  "views", "plays", "ig_reels_aggregated_all_plays_count", "reach",
+  "likes", "comments", "saved", "shares", "total_interactions",
+];
 
 export type SyncInstagramPortfolioDependencies = {
   createClient: (request: Request) => any;
@@ -53,25 +56,33 @@ async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
 
 async function readInsights(fetchImpl: typeof fetch, mediaId: string, token: string) {
   const metrics: Record<string, number> = {
-    views: 0, reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
+    views: 0, plays: 0, ig_reels_aggregated_all_plays_count: 0,
+    reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0,
   };
   const raw: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
 
-  // Metrics vary by media type and account/API version. Query one by one so an
-  // unsupported metric never blocks the remaining media synchronization.
+  // Query one by one because Instagram exposes different metrics by media type.
+  // We keep the provider error instead of silently converting every failure to zero.
   for (const metric of INSIGHT_METRICS) {
     try {
       const url = `https://graph.instagram.com/${encodeURIComponent(mediaId)}/insights?metric=${encodeURIComponent(metric)}`;
       const payload = await graphJson(fetchImpl, url, token);
       const item = Array.isArray(payload?.data) ? payload.data[0] : null;
-      const value = item?.values?.[0]?.value ?? item?.total_value?.value ?? 0;
-      metrics[metric] = asNumber(value);
+      const value = item?.values?.[0]?.value ?? item?.total_value?.value;
+      if (value !== undefined && value !== null) metrics[metric] = asNumber(value);
       raw[metric] = item || null;
-    } catch {
-      // Unsupported/temporarily unavailable metric: keep zero and continue.
+    } catch (caught) {
+      errors[metric] = caught instanceof Error ? caught.message : "Métrica indisponível";
     }
   }
-  return { metrics, raw };
+
+  metrics.views = Math.max(
+    metrics.views,
+    metrics.plays,
+    metrics.ig_reels_aggregated_all_plays_count,
+  );
+  return { metrics, raw, errors };
 }
 
 async function upsertMedia(entities: any, record: Record<string, unknown>) {
@@ -113,21 +124,34 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     if (!token) throw new InstagramPortfolioError(409, "Conecte o Instagram Business antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED");
 
     const mediaUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(MEDIA_FIELDS)}&limit=100`;
-    let payload;
-    try {
-      payload = await graphJson(fetchImpl, mediaUrl, token);
-    } catch (error) {
-      const stableFields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
-      const fallbackUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
-      payload = await graphJson(fetchImpl, fallbackUrl, token);
+    const mediaList: any[] = [];
+    let nextUrl: string | null = mediaUrl;
+    let retriedWithStableFields = false;
+    let pages = 0;
+
+    while (nextUrl && pages < 20) {
+      let payload;
+      try {
+        payload = await graphJson(fetchImpl, nextUrl, token);
+      } catch (error) {
+        if (pages === 0 && !retriedWithStableFields) {
+          const stableFields = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
+          nextUrl = `https://graph.instagram.com/me/media?fields=${encodeURIComponent(stableFields)}&limit=100`;
+          retriedWithStableFields = true;
+          continue;
+        }
+        throw error;
+      }
+      if (Array.isArray(payload?.data)) mediaList.push(...payload.data);
+      nextUrl = typeof payload?.paging?.next === "string" ? payload.paging.next : null;
+      pages += 1;
     }
-    const mediaList = Array.isArray(payload?.data) ? payload.data : [];
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
 
     for (const media of mediaList) {
       if (!media?.id) continue;
-      const { metrics, raw } = await readInsights(fetchImpl, String(media.id), token);
+      const { metrics, raw, errors } = await readInsights(fetchImpl, String(media.id), token);
       metrics.likes = Math.max(metrics.likes, asNumber(media.like_count));
       metrics.comments = Math.max(metrics.comments, asNumber(media.comments_count));
       const record = {
@@ -149,7 +173,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         saved: metrics.saved,
         shares: metrics.shares,
         total_interactions: metrics.total_interactions,
-        metricas_json: JSON.stringify(raw),
+        metricas_json: JSON.stringify({ insights: raw, errors }),
         score_portfolio: portfolioScore(metrics),
         sincronizado_em: synchronizedAt,
       };
