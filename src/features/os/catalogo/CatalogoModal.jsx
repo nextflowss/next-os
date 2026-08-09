@@ -6,7 +6,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { catalogoFormSchema, getCatalogoDefaultValues, toCatalogPayload } from "@/features/os/catalogo/catalogo.schema";
-import { DELIVERABLE_TYPES, PRICE_TYPES, PRODUCT_CATEGORIES, SERVICE_OPTIONS } from "@/features/os/catalogo/catalogo.options";
+import { DELIVERABLE_CONTROL_OPTIONS, DELIVERABLE_TYPES, PRICE_TYPES, PRODUCT_CATEGORIES, SERVICE_OPTIONS } from "@/features/os/catalogo/catalogo.options";
 import { useArchiveCatalogoMutation, useRestoreCatalogoMutation, useSaveCatalogoMutation } from "@/hooks/next-os/useNextOS";
 
 export function CatalogoModal({ open, onOpenChange, item }) {
@@ -67,17 +67,18 @@ export function CatalogoModal({ open, onOpenChange, item }) {
 
         <section className="space-y-3 rounded-2xl border border-border bg-secondary/30 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h3 className="font-bold text-foreground">Entregáveis</h3><p className="text-xs text-muted-foreground">Somente estes itens serão criados automaticamente no board quando a tarefa de Edição iniciar.</p></div>
-            <button type="button" onClick={() => append({ tipo: "reels", nome: "Reel", quantidade: 1, duracao_max_segundos: 0 })} className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Plus className="h-4 w-4"/> Adicionar entregável</button>
+            <div><h3 className="font-bold text-foreground">Entregáveis</h3><p className="text-xs text-muted-foreground">Somente estes itens serão criados automaticamente no board quando a tarefa de Edição iniciar. Em lote cria um card para controlar toda a quantidade; Individual cria um card por unidade.</p></div>
+            <button type="button" onClick={() => append({ tipo: "reels", nome: "Reel", quantidade: 1, duracao_max_segundos: 0, controle: "lote" })} className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Plus className="h-4 w-4"/> Adicionar entregável</button>
           </div>
           {fields.length === 0 ? <div className="rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">Nenhum entregável configurado. Isso é válido para projetos cujo escopo será definido depois.</div> : null}
           <div className="space-y-3">
             {fields.map((field, index) => (
-              <div key={field.id} className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-3 md:grid-cols-[1.2fr_1.3fr_.7fr_.8fr_auto] md:items-end">
+              <div key={field.id} className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-3 md:grid-cols-[1.1fr_1.2fr_.65fr_.75fr_.8fr_auto] md:items-end">
                 <FormField label="Tipo" error={errors.entregaveis?.[index]?.tipo?.message}><select {...register(`entregaveis.${index}.tipo`)} onChange={(event) => { const next = event.target.value; setValue(`entregaveis.${index}.tipo`, next); const option = DELIVERABLE_TYPES.find((item) => item.value === next); if (option) setValue(`entregaveis.${index}.nome`, option.defaultName); }} className={formControlClassName}>{DELIVERABLE_TYPES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
                 <FormField label="Nome" error={errors.entregaveis?.[index]?.nome?.message}><input {...register(`entregaveis.${index}.nome`)} className={formControlClassName}/></FormField>
                 <FormField label="Qtd." error={errors.entregaveis?.[index]?.quantidade?.message}><input type="number" min="1" {...register(`entregaveis.${index}.quantidade`)} className={formControlClassName}/></FormField>
                 <FormField label="Até (seg.)" error={errors.entregaveis?.[index]?.duracao_max_segundos?.message}><input type="number" min="0" placeholder="—" {...register(`entregaveis.${index}.duracao_max_segundos`)} className={formControlClassName}/></FormField>
+                <FormField label="Controle" error={errors.entregaveis?.[index]?.controle?.message}><select {...register(`entregaveis.${index}.controle`)} className={formControlClassName}>{DELIVERABLE_CONTROL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
                 <button type="button" onClick={() => remove(index)} title="Remover entregável" className="mb-1 rounded-xl border border-red-500/20 p-2.5 text-red-400 hover:bg-red-500/10"><Trash2 className="h-4 w-4"/></button>
               </div>
             ))}
