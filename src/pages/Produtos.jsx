@@ -73,7 +73,9 @@ function useProdutosPublicos() {
         all.filter((p) => p.visivel_no_site && p.status === "ativo" && p.arquivado !== true)
       ).map(adaptItem);
     },
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 }
 
