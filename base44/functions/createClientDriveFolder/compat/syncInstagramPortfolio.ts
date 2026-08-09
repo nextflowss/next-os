@@ -3,9 +3,7 @@ import { canAccessModule, normalizeRole, resolveAccessProfile } from "../lib/nex
 
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
-const INSIGHT_METRICS = [
-  "views", "reach", "likes", "comments", "saved", "shares", "total_interactions",
-];
+const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interactions"];
 
 type GraphContext = {
   mode: "facebook_pages" | "instagram_login";
