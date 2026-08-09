@@ -57,9 +57,11 @@ function WorkThumb({ work, isActive, onClick }) {
 
 // ─── Expanded panel ───────────────────────────────────────────────────────────
 function ExpandedPanel({ work, onClose }) {
+  const featuredMedia = work.media?.[0] || null;
   const videoSrc = work.videoId
     ? `https://www.youtube.com/embed/${work.videoId}?autoplay=1&rel=0&modestbranding=1`
     : null;
+  const mediaIsVertical = ["9:16", "4:5"].includes(featuredMedia?.formato);
 
   return (
     <motion.div
@@ -82,8 +84,23 @@ function ExpandedPanel({ work, onClose }) {
         {/* Content split layout */}
         <div className="flex flex-col md:flex-row">
           {/* Left: Video (65%) */}
-          <div className="md:w-[65%] bg-black">
-            {videoSrc ? (
+          <div className="md:w-[65%] bg-black flex items-center justify-center">
+            {featuredMedia?.tipo_midia === "video" && featuredMedia.media_url ? (
+              <div className={`relative w-full bg-black ${mediaIsVertical ? "h-[68vh] max-h-[720px]" : "aspect-video"}`}>
+                <video
+                  src={featuredMedia.media_url}
+                  poster={featuredMedia.thumbnail_url || work.capa}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className={`absolute inset-0 w-full h-full ${mediaIsVertical ? "object-contain" : "object-cover"}`}
+                />
+              </div>
+            ) : featuredMedia?.media_url ? (
+              <div className={`relative w-full ${mediaIsVertical ? "h-[68vh] max-h-[720px]" : "aspect-video"}`}>
+                <img src={featuredMedia.media_url} alt={work.nome_do_trabalho} className={`absolute inset-0 w-full h-full ${mediaIsVertical ? "object-contain" : "object-cover"}`} />
+              </div>
+            ) : videoSrc ? (
               <div className="relative w-full" style={{ paddingBottom: "56.25%" }}>
                 <iframe
                   src={videoSrc}
@@ -101,14 +118,6 @@ function ExpandedPanel({ work, onClose }) {
                   alt={work.nome_do_trabalho}
                   className="absolute inset-0 w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                  <div className="text-center">
-                    <div className="w-16 h-16 rounded-full border-2 border-white/20 flex items-center justify-center mx-auto mb-3">
-                      <Play className="w-6 h-6 text-white/40 fill-white/40 ml-1" />
-                    </div>
-                    <p className="text-white/30 text-xs">Vídeo em breve</p>
-                  </div>
-                </div>
               </div>
             )}
           </div>
@@ -159,12 +168,15 @@ function ExpandedPanel({ work, onClose }) {
             </div>
 
             {/* CTA */}
-            <Link
-              to="/quiz"
-              className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-5 py-3 rounded-xl text-sm transition-all hover:scale-[1.02] w-fit"
-            >
-              Quero resultado assim <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/quiz"
+                className="inline-flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-5 py-3 rounded-xl text-sm transition-all hover:scale-[1.02] w-fit"
+              >
+                Quero resultado assim <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              {featuredMedia?.permalink && <a href={featuredMedia.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 border border-white/10 bg-white/[0.04] px-5 py-3 rounded-xl text-sm font-semibold text-white/70 hover:text-white hover:border-white/20 transition-colors">Ver no Instagram <ArrowRight className="w-3.5 h-3.5" /></a>}
+            </div>
           </div>
         </div>
       </div>
