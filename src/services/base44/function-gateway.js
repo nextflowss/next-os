@@ -1,6 +1,7 @@
 import { base44 } from "@/api/base44Client";
 import {
   Base44FunctionError,
+  normalizeBase44FunctionError,
   unwrapBase44FunctionResponse,
 } from "@/services/ai/aiResponse";
 
@@ -108,7 +109,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
     if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
       return enqueueCompatibilityRoute(functionName, payload);
     }
-    throw error;
+    throw normalizeBase44FunctionError(error);
   }
 }
 
