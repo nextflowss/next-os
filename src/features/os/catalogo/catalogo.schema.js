@@ -6,6 +6,7 @@ const deliverableSchema = z.object({
   nome: z.string().trim().min(1, "Informe o nome do entregável."),
   quantidade: z.coerce.number().int().min(1, "Informe ao menos 1."),
   duracao_max_segundos: z.coerce.number().min(0).default(0),
+  controle: z.enum(["lote", "individual"]).default("lote"),
 });
 
 export const catalogoFormSchema = z.object({
