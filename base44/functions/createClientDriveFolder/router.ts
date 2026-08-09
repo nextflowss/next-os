@@ -3,7 +3,7 @@ import handleManageContractDocumentRequest from "./compat/manageContractDocument
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
 import handleNextosAIRequest from "./compat/nextosAI.ts";
-import handleSyncInstagramPortfolioRequest from "../syncInstagramPortfolio/handler.ts";
+import handleSyncInstagramPortfolioRequest from "./compat/syncInstagramPortfolio.ts";
 
 type RequestHandler = (request: Request) => Promise<Response>;
 
