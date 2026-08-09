@@ -3,9 +3,7 @@ import { canAccessModule, normalizeRole, resolveAccessProfile } from "../../shar
 
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
-const INSIGHT_METRICS = [
-  "views", "reach", "likes", "comments", "saved", "shares", "total_interactions",
-];
+const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interactions"];
 
 type GraphContext = {
   mode: "facebook_pages" | "instagram_login";
@@ -59,7 +57,10 @@ function portfolioScore(metrics: Record<string, number>) {
 }
 
 async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
-  const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
+  const response = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(12_000),
+  });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = payload?.error?.message || "Instagram indisponível no momento.";
@@ -188,18 +189,15 @@ async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promis
     const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
     if (facebook) return { context: facebook, fallbacks };
   } catch (caught) {
-    // Facebook is the preferred source because it is the route that can provide
-    // Page-linked Instagram Insights. If it is connected but misconfigured,
-    // fail visibly instead of silently presenting weaker Instagram Login data.
-    if (caught instanceof InstagramPortfolioError) throw caught;
-    throw new InstagramPortfolioError(
-      409,
-      caught instanceof Error ? caught.message : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.",
-      "FACEBOOK_PAGE_DISCOVERY_FAILED",
-    );
+    const reason = caught instanceof Error
+      ? caught.message
+      : "Não foi possível resolver a Página do Facebook vinculada ao Instagram.";
+    fallbacks.push(`Facebook Pages indisponível para Insights: ${reason} Usando Instagram Login como fonte secundária.`);
   }
 
-  fallbacks.push("Facebook Pages não conectado; usando Instagram Login como fonte secundária.");
+  if (fallbacks.length === 0) {
+    fallbacks.push("Facebook Pages não conectado; usando Instagram Login como fonte secundária.");
+  }
   const instagram = await resolveInstagramLoginContext(base44);
   if (instagram) return { context: instagram, fallbacks };
   throw new InstagramPortfolioError(409, "Conecte Instagram Business ou Facebook Pages antes de sincronizar.", "INSTAGRAM_NOT_CONNECTED", { fallbacks });
@@ -430,6 +428,11 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       : new InstagramPortfolioError(503, "Não foi possível sincronizar o Instagram agora.", "INSTAGRAM_SYNC_UNAVAILABLE", {
           reason: caught instanceof Error ? caught.message : "Erro desconhecido",
         });
+    console.error("[syncInstagramPortfolio]", {
+      status: error.status,
+      code: error.code,
+      details: error.details,
+    });
     return jsonError(error);
   } finally {
     base44.cleanup?.();
