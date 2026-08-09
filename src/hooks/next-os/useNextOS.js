@@ -232,7 +232,7 @@ export function useSaveCatalogoMutation() {
             return unwrapCommandResult(result);
         },
         onSuccess: async (_, variables) => {
-            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success(variables.id ? "Produto atualizado com sucesso." : "Produto criado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -243,7 +243,7 @@ export function useSeedCatalogoMutation() {
     return useMutation({
         mutationFn: async () => seedCatalogDefaults(),
         onSuccess: async (result) => {
-            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success(`Catálogo sincronizado. ${result.created.length} criados e ${result.updated.length} atualizados.`);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -254,7 +254,7 @@ export function useArchiveCatalogoMutation() {
     return useMutation({
         mutationFn: async (/** @type {{ id: string, motivo?: string }} */ archive) => unwrapCommandResult(await arquivarProdutoOferta(archive.id, archive.motivo)),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto arquivado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -265,7 +265,7 @@ export function useRestoreCatalogoMutation() {
     return useMutation({
         mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await restaurarProdutoOferta(catalogoId)),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto restaurado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -276,7 +276,7 @@ export function useToggleCatalogoVisibilityMutation() {
     return useMutation({
         mutationFn: async (/** @type {ToggleCatalogoVisibilityMutationVariables} */ item) => unwrapCommandResult(await atualizarProdutoOferta(item.id, { visivel_no_site: !item.visivel_no_site })),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo()]);
+            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Visibilidade atualizada.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
