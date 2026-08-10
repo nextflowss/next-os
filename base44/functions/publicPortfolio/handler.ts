@@ -96,8 +96,19 @@ function publicMedia(media: Record<string, unknown>) {
   };
 }
 
-export async function handleRequest(request: Request) {
-  const base44 = createClientFromRequest(request);
+export type PublicPortfolioDependencies = {
+  createClient: (request: Request) => any;
+};
+
+const defaultDependencies: PublicPortfolioDependencies = {
+  createClient: createClientFromRequest,
+};
+
+export async function handleRequest(
+  request: Request,
+  deps: PublicPortfolioDependencies = defaultDependencies,
+) {
+  const base44 = deps.createClient(request);
 
   try {
     const entities = base44.asServiceRole.entities;
