@@ -7,7 +7,7 @@ const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interaction
 const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
 
 type GraphContext = {
-  mode: "facebook_pages" | "instagram_login";
+  mode: "next_meta_app" | "facebook_pages" | "instagram_login";
   host: "https://graph.facebook.com" | "https://graph.instagram.com";
   token: string;
   igUserId?: string;
@@ -20,6 +20,7 @@ export type SyncInstagramPortfolioDependencies = {
   createClient: (request: Request) => any;
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  envGet?: (name: string) => string | undefined;
 };
 
 const defaultDependencies: SyncInstagramPortfolioDependencies = { createClient: createClientFromRequest };
@@ -88,6 +89,49 @@ async function collectPages(fetchImpl: typeof fetch, firstUrl: string, token: st
     pages += 1;
   }
   return rows;
+}
+
+async function resolveNextMetaAppContext(
+  fetchImpl: typeof fetch,
+  envGet: (name: string) => string | undefined,
+  desiredUsername = "nextflowss",
+): Promise<GraphContext | null> {
+  const token = String(envGet("NEXT_META_INSTAGRAM_TOKEN") || "").trim();
+  if (!token) return null;
+
+  let profile: any;
+  try {
+    profile = await graphJson(
+      fetchImpl,
+      "https://graph.instagram.com/me?fields=user_id,username",
+      token,
+    );
+  } catch (caught) {
+    throw new InstagramPortfolioError(
+      424,
+      "O token do Meta App da Next foi configurado, mas a Meta recusou sua validação.",
+      "NEXT_META_APP_TOKEN_INVALID",
+      { reason: caught instanceof Error ? caught.message : "Token inválido ou expirado." },
+    );
+  }
+
+  const profileData = Array.isArray(profile?.data) ? profile.data[0] : profile;
+  const username = String(profileData?.username || "").trim();
+  if (username && username.toLowerCase() !== desiredUsername.toLowerCase()) {
+    throw new InstagramPortfolioError(
+      409,
+      `O token configurado pertence a @${username}, não a @${desiredUsername}.`,
+      "NEXT_META_APP_ACCOUNT_MISMATCH",
+    );
+  }
+
+  return {
+    mode: "next_meta_app",
+    host: "https://graph.instagram.com",
+    token,
+    igUserId: String(profileData?.user_id || profileData?.id || "").trim() || undefined,
+    username: username || desiredUsername,
+  };
 }
 
 async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch, desiredUsername = "nextflowss"): Promise<GraphContext | null> {
@@ -253,8 +297,14 @@ async function resolveInstagramLoginContext(base44: any): Promise<GraphContext |
   };
 }
 
-async function resolveGraphContext(base44: any, fetchImpl: typeof fetch): Promise<{ context: GraphContext; fallbacks: string[] }> {
+async function resolveGraphContext(
+  base44: any,
+  fetchImpl: typeof fetch,
+  envGet: (name: string) => string | undefined,
+): Promise<{ context: GraphContext; fallbacks: string[] }> {
   const fallbacks: string[] = [];
+  const ownedApp = await resolveNextMetaAppContext(fetchImpl, envGet);
+  if (ownedApp) return { context: ownedApp, fallbacks };
   try {
     const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
     if (facebook) return { context: facebook, fallbacks };
@@ -388,6 +438,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
   const base44 = deps.createClient(req);
   const fetchImpl = deps.fetchImpl || fetch;
   const now = deps.now || (() => new Date());
+  const envGet = deps.envGet || Deno.env.get;
   try {
     const user = await base44.auth.me().catch(() => null);
     const entities = base44.asServiceRole.entities;
@@ -397,7 +448,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
     }
 
-    const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl);
+    const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
     const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
     const synced: any[] = [];
