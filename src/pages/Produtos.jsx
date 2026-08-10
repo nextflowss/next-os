@@ -70,7 +70,7 @@ function useProdutosPublicos() {
     queryKey: ["catalogo-publico"],
     queryFn: async () => {
       const payload = unwrapBase44FunctionResponse(
-        await base44.functions.invoke("publicSite", { operation: "catalog" }),
+        await base44.functions.invoke("publicPortfolio", { operation: "catalog" }),
       );
       const all = Array.isArray(payload?.products) ? payload.products : [];
       return sortCatalogByPrice(
