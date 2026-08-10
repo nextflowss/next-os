@@ -3,7 +3,6 @@ import { motion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
-import { WORKS } from "../data/worksData";
 import { usePublicPortfolio } from "../hooks/usePublicPortfolio";
 
 const fadeUp = {
@@ -40,8 +39,7 @@ const clients = [
 ];
 
 export default function Home() {
-  const { works: syncedWorks } = usePublicPortfolio();
-  const works = syncedWorks.length > 0 ? syncedWorks : WORKS;
+  const { works, isLoading, error } = usePublicPortfolio();
   const homeWorks = works.filter((work) => work.destaque_home === true);
   const showcasedWorks = (homeWorks.length > 0 ? homeWorks : works).slice(0, 4);
 
@@ -162,7 +160,17 @@ export default function Home() {
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Veja como estratégia, criação e execução ganham forma em projetos reais.</p>
           </motion.div>
         </div>
-        <WorksShowcaseSection works={showcasedWorks} showDetail={false} />
+        {showcasedWorks.length > 0 ? (
+          <WorksShowcaseSection works={showcasedWorks} showDetail={false} />
+        ) : (
+          <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-muted-foreground">
+            {isLoading
+              ? "Carregando cases..."
+              : error
+                ? "Os cases estão temporariamente indisponíveis."
+                : "Novos cases serão publicados em breve."}
+          </div>
+        )}
         <div className="mt-8 text-center sm:mt-12"><Link to="/trabalhos" className="inline-flex items-center gap-2 text-sm font-medium text-foreground transition-colors hover:text-next-pink">Ver todos os cases <ChevronRight className="h-4 w-4" /></Link></div>
       </section>
 
