@@ -542,7 +542,23 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
     setSaving(true);
     setSaveError("");
     try {
-      const payload = { ...form, ordem_exibicao: Number(form.ordem_exibicao || 0) };
+      const payload = {
+        cliente_id: String(form.cliente_id || ""),
+        nome_do_trabalho: String(form.nome_do_trabalho || "").trim(),
+        slug: String(form.slug || "").trim(),
+        categoria: String(form.categoria || "").trim(),
+        resumo: String(form.resumo || ""),
+        desafio: String(form.desafio || ""),
+        solucao: String(form.solucao || ""),
+        servicos_prestados: String(form.servicos_prestados || ""),
+        materiais_produzidos: String(form.materiais_produzidos || ""),
+        resultados: String(form.resultados || ""),
+        capa: String(form.capa || "").trim(),
+        galeria: String(form.galeria || "").trim(),
+        destaque_home: form.destaque_home === true,
+        visivel_no_site: form.visivel_no_site === true,
+        ordem_exibicao: Number(form.ordem_exibicao || 0),
+      };
       const result = form.id
         ? await atualizarTrabalho(form.id, payload)
         : await criarTrabalho(payload);
