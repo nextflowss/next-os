@@ -1,9 +1,9 @@
 // @ts-nocheck
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho } from "@/commands/portfolio/trabalho.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { ExternalLink, Instagram, Link2, Plus, RefreshCw, X } from "lucide-react";
+import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 export default function OSTrabalhos() {
@@ -18,6 +18,7 @@ export default function OSTrabalhos() {
   const [instagramSyncError, setInstagramSyncError] = useState("");
   const [instagramSyncInfo, setInstagramSyncInfo] = useState(null);
   const [showCollabModal, setShowCollabModal] = useState(false);
+  const [editingCollaboration, setEditingCollaboration] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -61,17 +62,35 @@ export default function OSTrabalhos() {
     setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
   };
 
-  const createCollaboration = async (payload) => {
-    const result = await invokeNextOSBackendFunction("syncInstagramPortfolio", {
-      operation: "import_collaboration",
-      collaboration: payload,
-    });
+  const resolveCollaboration = (payload) => invokeNextOSBackendFunction("syncInstagramPortfolio", {
+    operation: "resolve_collaboration",
+    collaboration: payload,
+  });
+
+  const saveCollaboration = async (payload, existingItem) => {
+    let result;
+    if (existingItem?.id) {
+      const record = await authorizedDataService.command("MidiaPortfolio", "update", { id: existingItem.id, data: payload });
+      result = { ok: true, operation: "update_collaboration", total: 1, item: record, connectionMode: "next_meta_app" };
+    } else {
+      result = await invokeNextOSBackendFunction("syncInstagramPortfolio", {
+        operation: "import_collaboration",
+        collaboration: payload,
+      });
+    }
     setInstagramSyncError("");
     setInstagramSyncInfo({ ...(result || {}), collaborationImport: true });
     await load();
     setActiveTab("instagram");
     setShowCollabModal(false);
+    setEditingCollaboration(null);
     return result;
+  };
+
+  const deleteCollaboration = async (media) => {
+    if (!media?.id || !window.confirm("Excluir esta colaboração do portfólio?")) return;
+    await authorizedDataService.command("MidiaPortfolio", "delete", { id: media.id });
+    await load();
   };
 
   return (
@@ -85,7 +104,7 @@ export default function OSTrabalhos() {
           <button onClick={syncInstagram} disabled={syncingInstagram} className="flex items-center gap-2 border border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/15 px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${syncingInstagram ? "animate-spin" : ""}`} /> {syncingInstagram ? "Sincronizando..." : "Sincronizar Instagram"}
           </button>
-          <button onClick={() => setShowCollabModal(true)} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
+          <button onClick={() => { setEditingCollaboration(null); setShowCollabModal(true); }} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
             <Link2 className="w-4 h-4" /> Adicionar colaboração
           </button>
           {activeTab === "cases" && <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
@@ -120,7 +139,7 @@ export default function OSTrabalhos() {
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
         </div>
       ) : activeTab === "instagram" ? (
-        <InstagramMediaLibrary mediaItems={mediaItems} trabalhos={displayedItems} onUpdate={updateMedia} />
+        <InstagramMediaLibrary mediaItems={mediaItems} trabalhos={displayedItems} onUpdate={updateMedia} onEdit={(media) => { setEditingCollaboration(media); setShowCollabModal(true); }} onDelete={deleteCollaboration} />
       ) : displayedItems.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum case cadastrado. Você pode criar um case e depois vincular as melhores publicações do Instagram.</div>
       ) : (
@@ -155,12 +174,12 @@ export default function OSTrabalhos() {
       )}
 
       {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} />}
-      {showCollabModal && <CollaborationModal trabalhos={displayedItems} onClose={() => setShowCollabModal(false)} onSave={createCollaboration} />}
+      {showCollabModal && <CollaborationModal initialItem={editingCollaboration} trabalhos={displayedItems} onClose={() => { setShowCollabModal(false); setEditingCollaboration(null); }} onResolve={resolveCollaboration} onSave={saveCollaboration} />}
     </div>
   );
 }
 
-function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
+function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate, onEdit, onDelete }) {
   if (mediaItems.length === 0) {
     return (
       <div className="rounded-2xl border border-border bg-card p-10 text-center">
@@ -188,7 +207,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
           return (
             <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
-                {preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
+                {media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
                 <div className="absolute left-3 top-3 flex gap-2">
                   <span className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">#{index + 1} ranking</span>
                   <span className="rounded-full bg-next-pink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">{media.instagram_product_type || media.tipo_midia}</span>
@@ -229,7 +248,11 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
                     <input type="checkbox" checked={media.visivel_no_site === true} disabled={!media.trabalho_id} onChange={(e) => onUpdate(media.id, { visivel_no_site: e.target.checked })} className="accent-pink-500" />
                     Mostrar no site
                   </label>
-                  {media.permalink && <a href={media.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-next-pink hover:text-next-cyan">Ver no Instagram <ExternalLink className="h-3.5 w-3.5" /></a>}
+                  <div className="flex items-center gap-3">
+                    {media.tipo_vinculo === "colaboracao" && <button type="button" onClick={() => onEdit(media)} className="inline-flex items-center gap-1 text-xs font-semibold text-foreground/55 hover:text-foreground"><Pencil className="h-3.5 w-3.5" /> Editar</button>}
+                    {media.tipo_vinculo === "colaboracao" && <button type="button" onClick={() => onDelete(media)} className="inline-flex items-center gap-1 text-xs font-semibold text-red-300/70 hover:text-red-300"><Trash2 className="h-3.5 w-3.5" /> Excluir</button>}
+                    {media.permalink && <a href={media.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-next-pink hover:text-next-cyan">Ver no Instagram <ExternalLink className="h-3.5 w-3.5" /></a>}
+                  </div>
                 </div>
               </div>
             </article>
