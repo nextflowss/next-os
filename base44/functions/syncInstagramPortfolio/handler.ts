@@ -108,6 +108,43 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
     discoveryErrors.push(caught instanceof Error ? `/me/accounts: ${caught.message}` : "/me/accounts indisponível");
   }
 
+  // Usuários com acesso via Portfólio Empresarial podem não receber nada em
+  // /me/accounts. Com business_management, descubra as Páginas pelo negócio.
+  if (!pages.length) {
+    try {
+      const businesses = await collectPages(
+        fetchImpl,
+        "https://graph.facebook.com/me/businesses?fields=id,name&limit=100",
+        connectorToken,
+        5,
+      );
+      const pageRequests = businesses.slice(0, 20).flatMap((business) => (
+        ["owned_pages", "client_pages"].map(async (edge) => {
+          const businessId = String(business?.id || "").trim();
+          if (!businessId) return [];
+          try {
+            return await collectPages(
+              fetchImpl,
+              `https://graph.facebook.com/${encodeURIComponent(businessId)}/${edge}?fields=${encodeURIComponent(pageFields)}&limit=100`,
+              connectorToken,
+              5,
+            );
+          } catch (caught) {
+            const businessName = String(business?.name || businessId);
+            discoveryErrors.push(caught instanceof Error
+              ? `Negócio ${businessName} /${edge}: ${caught.message}`
+              : `Negócio ${businessName} /${edge}: indisponível`);
+            return [];
+          }
+        })
+      ));
+      const businessPageGroups = await Promise.all(pageRequests);
+      for (const group of businessPageGroups) pages.push(...group);
+    } catch (caught) {
+      discoveryErrors.push(caught instanceof Error ? `/me/businesses: ${caught.message}` : "/me/businesses indisponível");
+    }
+  }
+
   // If the connector already returned a Page Access Token, /me is the Page itself.
   // Probe it directly so we do not incorrectly fall back to Instagram Login.
   if (!pages.length) {
