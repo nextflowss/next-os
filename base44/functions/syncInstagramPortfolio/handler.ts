@@ -541,8 +541,12 @@ async function importCollaboration(
     throw new InstagramPortfolioError(400, "Informe um link válido de publicação do Instagram.", "INVALID_INSTAGRAM_PERMALINK");
   }
   const key = instagramPermalinkKey(permalink);
+  const existingRows = await entities.MidiaPortfolio
+    .filter({ permalink }, "-updated_date", 1)
+    .catch(() => []);
+  const existingMedia = Array.isArray(existingRows) ? existingRows[0] : null;
   const ownedMatch = collected.owned.find((item: any) => instagramPermalinkKey(item?.permalink) === key);
-  if (ownedMatch) {
+  if (ownedMatch || existingMedia?.tipo_vinculo === "proprio") {
     throw new InstagramPortfolioError(409, "Essa publicação já foi sincronizada como conteúdo próprio da Next.", "COLLABORATION_IS_OWN_MEDIA");
   }
 
@@ -688,7 +692,6 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     }
 
     const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
-    const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
 
     if (operation === "import_collaboration") {
@@ -697,7 +700,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         context,
         entities,
         body?.collaboration || {},
-        { owned: mediaList, tagged: taggedList },
+        { owned: [], tagged: [] },
         synchronizedAt,
       );
       return Response.json({
@@ -714,6 +717,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       });
     }
 
+    const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synced: any[] = [];
     let ownMediaWithCriticalInsights = 0;
     const criticalInsightErrors: string[] = [];
