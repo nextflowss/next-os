@@ -131,11 +131,24 @@ export default function WorkDetailPanel({ work, onClose }) {
                         className="h-full w-full object-contain"
                       />
                     ) : (
-                      <img
-                        src={currentMedia?.media_url || currentMedia?.thumbnail_url || work.capa}
-                        alt={work.nome_do_trabalho}
-                        className="h-full w-full object-cover"
-                      />
+                      <>
+                        <img
+                          src={currentMedia?.thumbnail_url || currentMedia?.media_url || work.capa}
+                          alt={work.nome_do_trabalho}
+                          className="h-full w-full object-cover"
+                        />
+                        {currentMedia?.permalink && (
+                          <a
+                            href={currentMedia.permalink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Ver este conteúdo no Instagram"
+                            className="absolute inset-x-5 bottom-5 inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-black/75 px-4 py-3 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:border-next-pink/60 hover:bg-black/90"
+                          >
+                            Ver no Instagram <ExternalLink className="h-4 w-4" />
+                          </a>
+                        )}
+                      </>
                     )}
                   </motion.div>
                 </AnimatePresence>
