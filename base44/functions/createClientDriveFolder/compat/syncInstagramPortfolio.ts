@@ -427,7 +427,7 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
 }
 
 async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
-  const owner = context.mode === "facebook_pages" ? context.igUserId : "me";
+  const owner = context.host === "https://graph.facebook.com" ? context.igUserId : "me";
   if (!owner) throw new InstagramPortfolioError(409, "Conta profissional do Instagram não encontrada na Página conectada.", "INSTAGRAM_ACCOUNT_NOT_LINKED");
 
   async function run(edge: "media" | "tags", fields: string) {
@@ -450,7 +450,7 @@ async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
   // This is the closest official automatic source for collaboration candidates.
   // It does not guarantee every Instagram Collab post, so manual permalink remains a fallback.
   let tagged: any[] = [];
-  if (context.mode === "facebook_pages") {
+  if (context.host === "https://graph.facebook.com") {
     try { tagged = await run("tags", MEDIA_FIELDS); }
     catch {
       try { tagged = await run("tags", STABLE_MEDIA_FIELDS); } catch { tagged = []; }
