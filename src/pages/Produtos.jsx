@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, X, ChevronRight, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
 import { sortCatalogByPrice } from "@/features/site/catalogo-publico";
 
@@ -68,7 +69,10 @@ function useProdutosPublicos() {
   return useQuery({
     queryKey: ["catalogo-publico"],
     queryFn: async () => {
-      const all = await base44.entities.Catalogo.list("ordem_exibicao_site", 200);
+      const payload = unwrapBase44FunctionResponse(
+        await base44.functions.invoke("publicSite", { operation: "catalog" }),
+      );
+      const all = Array.isArray(payload?.products) ? payload.products : [];
       return sortCatalogByPrice(
         all.filter((p) => {
           const nomeNormalizado = String(p.nome_produto || "")
