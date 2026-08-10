@@ -56,4 +56,23 @@ describe("WorkDetailPanel", () => {
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.getByText("12")).toBeTruthy();
   });
+
+  it("exibe a capa e um botão para o Instagram quando a colaboração não tem vídeo reproduzível", () => {
+    const { container } = renderPanel({
+      id: "collab-1",
+      tipo_midia: "video",
+      tipo_vinculo: "colaboracao",
+      media_url: "",
+      thumbnail_url: "https://example.com/reel-cover.jpg",
+      permalink: "https://www.instagram.com/reel/DaNxvEiO4NT/",
+      legenda: "Reel colaborativo",
+      metricas_json: JSON.stringify({ available: {} }),
+    });
+
+    const cover = screen.getByAltText("Case Instagram");
+    expect(cover.getAttribute("src")).toBe("https://example.com/reel-cover.jpg");
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByRole("link", { name: "Ver este conteúdo no Instagram" }).getAttribute("href"))
+      .toBe("https://www.instagram.com/reel/DaNxvEiO4NT/");
+  });
 });
