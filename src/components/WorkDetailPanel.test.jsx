@@ -22,6 +22,20 @@ function renderPanel(media) {
 }
 
 describe("WorkDetailPanel", () => {
+  it("usa o embed oficial do Instagram quando o Reel não tem media_url", () => {
+    renderPanel({
+      id: "media-reel",
+      tipo_midia: "video",
+      media_url: "",
+      thumbnail_url: "https://example.com/capa-reel.jpg",
+      permalink: "https://www.instagram.com/reel/DaAsrtZuqO8/?utm_source=share",
+      metricas_json: JSON.stringify({ available: {} }),
+    });
+
+    const player = screen.getByTitle("Reel do Instagram: Case Instagram");
+    expect(player.getAttribute("src")).toBe("https://www.instagram.com/reel/DaAsrtZuqO8/embed/");
+  });
+
   it("preserva parágrafos da legenda e não transforma métricas indisponíveis em zero", () => {
     renderPanel({
       id: "media-1",
