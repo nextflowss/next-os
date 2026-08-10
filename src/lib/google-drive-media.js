@@ -24,6 +24,13 @@ export function getGoogleDrivePreviewUrl(value) {
   return fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview` : "";
 }
 
+export function getGoogleDriveThumbnailUrl(value, size = "w1600") {
+  const fileId = getGoogleDriveFileId(value);
+  return fileId
+    ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=${encodeURIComponent(size)}`
+    : "";
+}
+
 export function isGoogleDrivePreviewUrl(value) {
   return Boolean(getGoogleDrivePreviewUrl(value));
 }
