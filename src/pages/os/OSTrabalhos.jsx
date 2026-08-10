@@ -324,26 +324,27 @@ function MediaMetricStatus({ media }) {
 }
 
 function collaborationForm(item = {}) {
+  const source = item || {};
   return {
-    permalink: item.permalink || "",
-    autor_original: item.autor_original || "",
-    legenda: item.legenda || "",
-    media_url: item.media_url || "",
-    thumbnail_url: item.thumbnail_url || "",
-    views: item.views ?? "",
-    reach: item.reach ?? "",
-    likes: item.likes ?? "",
-    comments: item.comments ?? "",
-    saved: item.saved ?? "",
-    shares: item.shares ?? "",
-    trabalho_id: item.trabalho_id || "",
-    formato: item.formato || "9:16",
-    instagram_media_id: item.instagram_media_id || "",
-    instagram_product_type: item.instagram_product_type || "REELS",
-    tipo_midia: item.tipo_midia || "video",
-    metricas_origem: item.metricas_origem || "indisponivel",
-    metricas_json: item.metricas_json || "",
-    data_publicacao: item.data_publicacao || "",
+    permalink: source.permalink || "",
+    autor_original: source.autor_original || "",
+    legenda: source.legenda || "",
+    media_url: source.media_url || "",
+    thumbnail_url: source.thumbnail_url || "",
+    views: source.views ?? "",
+    reach: source.reach ?? "",
+    likes: source.likes ?? "",
+    comments: source.comments ?? "",
+    saved: source.saved ?? "",
+    shares: source.shares ?? "",
+    trabalho_id: source.trabalho_id || "",
+    formato: source.formato || "9:16",
+    instagram_media_id: source.instagram_media_id || "",
+    instagram_product_type: source.instagram_product_type || "REELS",
+    tipo_midia: source.tipo_midia || "video",
+    metricas_origem: source.metricas_origem || "indisponivel",
+    metricas_json: source.metricas_json || "",
+    data_publicacao: source.data_publicacao || "",
   };
 }
 
