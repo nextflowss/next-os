@@ -722,6 +722,151 @@ async function importCollaboration(
   return { saved, metricSource, available, attempts, resolved: Boolean(media || oembed) };
 }
 
+function googleDriveFileId(value: unknown) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    if (host !== "drive.google.com" && host !== "docs.google.com") return "";
+    const fileMatch = url.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (fileMatch?.[1]) return fileMatch[1];
+    const id = url.searchParams.get("id");
+    return id && /^[a-zA-Z0-9_-]{10,}$/.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
+
+function googleDrivePreviewUrl(fileId: string) {
+  return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+}
+
+async function importDriveCollaboration(
+  entities: any,
+  input: any,
+  synchronizedAt: string,
+  persist = true,
+) {
+  const rawPermalink = String(input?.permalink || "").trim();
+  const permalink = rawPermalink ? normalizeInstagramPermalink(rawPermalink) : "";
+  if (rawPermalink && !permalink) {
+    throw new InstagramPortfolioError(
+      400,
+      "O link do Instagram é opcional, mas precisa ser válido quando informado.",
+      "INVALID_INSTAGRAM_PERMALINK",
+    );
+  }
+
+  let suppliedDiagnostics: any = {};
+  try { suppliedDiagnostics = JSON.parse(String(input?.metricas_json || "{}")); } catch { suppliedDiagnostics = {}; }
+
+  const driveSourceUrl = String(
+    input?.drive_url
+      || suppliedDiagnostics?.drive?.source_url
+      || (String(input?.media_url || "").includes("drive.google.com") ? input.media_url : ""),
+  ).trim();
+  const fileId = googleDriveFileId(driveSourceUrl);
+  if (!fileId) {
+    throw new InstagramPortfolioError(
+      400,
+      "Informe um link público válido de arquivo do Google Drive.",
+      "INVALID_GOOGLE_DRIVE_LINK",
+    );
+  }
+
+  const previewUrl = googleDrivePreviewUrl(fileId);
+  const metricNames = ["views", "reach", "likes", "comments", "saved", "shares"];
+  const manual = Object.fromEntries(metricNames.map((metric) => [
+    metric,
+    String(input?.[metric] ?? "").trim() !== "",
+  ]));
+  const metrics = {
+    views: Math.max(0, asNumber(input?.views)),
+    reach: Math.max(0, asNumber(input?.reach)),
+    likes: Math.max(0, asNumber(input?.likes)),
+    comments: Math.max(0, asNumber(input?.comments)),
+    saved: Math.max(0, asNumber(input?.saved)),
+    shares: Math.max(0, asNumber(input?.shares)),
+    total_interactions: 0,
+  };
+  metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
+  const anyManualMetric = Object.values(manual).some(Boolean);
+  const available = {
+    views: manual.views,
+    reach: manual.reach,
+    likes: manual.likes,
+    comments: manual.comments,
+    saved: manual.saved,
+    shares: manual.shares,
+    total_interactions: manual.likes || manual.comments || manual.saved || manual.shares,
+  };
+  const metricSource = anyManualMetric ? "manual" : "indisponivel";
+  const author = String(input?.autor_original || input?.username || "").trim();
+  const mediaId = String(input?.instagram_media_id || `collab:drive:${fileId}`);
+  const record = {
+    origem: "drive",
+    tipo_vinculo: "colaboracao",
+    metricas_origem: metricSource,
+    autor_original: author,
+    instagram_media_id: mediaId,
+    instagram_product_type: String(input?.instagram_product_type || "REELS"),
+    tipo_midia: "video",
+    formato: String(input?.formato || "9:16"),
+    media_url: previewUrl,
+    thumbnail_url: String(input?.thumbnail_url || ""),
+    permalink,
+    legenda: String(input?.legenda || ""),
+    data_publicacao: input?.data_publicacao || undefined,
+    username: cleanInstagramUsername(author),
+    views: metrics.views,
+    reach: metrics.reach,
+    likes: metrics.likes,
+    comments: metrics.comments,
+    saved: metrics.saved,
+    shares: metrics.shares,
+    total_interactions: metrics.total_interactions,
+    metricas_json: JSON.stringify({
+      ...suppliedDiagnostics,
+      connection: { mode: "google_drive_public" },
+      source: metricSource,
+      drive: {
+        file_id: fileId,
+        source_url: driveSourceUrl,
+        preview_url: previewUrl,
+        sharing_required: "anyone_with_link",
+      },
+      resolution: {
+        attempts: ["google_drive_public_link"],
+        permalink: permalink || null,
+        resolved: true,
+        author: author || null,
+      },
+      available,
+      manual,
+      errors: {},
+      note: anyManualMetric
+        ? "Vídeo fornecido pelo Google Drive e métricas informadas manualmente."
+        : "Vídeo fornecido por link público do Google Drive; métricas disponíveis para preenchimento manual.",
+    }),
+    score_portfolio: portfolioScore(metrics),
+    trabalho_id: String(input?.trabalho_id || ""),
+    cliente_id: String(input?.cliente_id || ""),
+    visivel_no_site: input?.visivel_no_site === true,
+    destaque: input?.destaque === true,
+    ordem_exibicao: Math.max(0, asNumber(input?.ordem_exibicao)),
+    sincronizado_em: synchronizedAt,
+  };
+  const saved = persist ? await upsertMedia(entities, record) : record;
+  return {
+    saved,
+    metricSource,
+    available,
+    attempts: ["google_drive_public_link"],
+    resolved: true,
+  };
+}
+
 function createTimedFetch(fetchImpl: typeof fetch, timeoutMs = 8_000): typeof fetch {
   return ((input: RequestInfo | URL, init: RequestInit = {}) => {
     const controller = new AbortController();
@@ -755,25 +900,19 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
     }
 
-    const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
-    const appSecret = String(envGet("NEXT_META_APP_SECRET") || "").trim();
-    if (appSecret) context.oembedToken = `${NEXT_META_APP_ID}|${appSecret}`;
     const synchronizedAt = now().toISOString();
 
     if (operation === "import_collaboration" || operation === "resolve_collaboration") {
-      const imported = await importCollaboration(
-        fetchImpl,
-        context,
+      const imported = await importDriveCollaboration(
         entities,
         body?.collaboration || {},
-        { owned: [], tagged: [] },
         synchronizedAt,
         operation === "import_collaboration",
       );
       return Response.json({
         ok: true,
         operation,
-        connectionMode: context.mode,
+        connectionMode: "google_drive_public",
         total: operation === "import_collaboration" ? 1 : 0,
         metricSource: imported.metricSource,
         available: imported.available,
@@ -783,6 +922,10 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         synchronizedAt,
       });
     }
+
+    const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
+    const appSecret = String(envGet("NEXT_META_APP_SECRET") || "").trim();
+    if (appSecret) context.oembedToken = `${NEXT_META_APP_ID}|${appSecret}`;
 
     const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synced: any[] = [];
