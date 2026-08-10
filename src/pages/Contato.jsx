@@ -18,7 +18,7 @@ export default function Contato() {
     setSubmitError("");
     try {
       const result = unwrapBase44FunctionResponse(
-        await base44.functions.invoke("publicSite", { operation: "contact", ...form }),
+        await base44.functions.invoke("capturePublicLead", { operation: "contact", ...form }),
       );
       if (result?.sent !== true) throw new Error("A mensagem não foi confirmada.");
       setSent(true);
