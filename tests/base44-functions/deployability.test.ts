@@ -9,6 +9,7 @@ const EXPECTED_FUNCTIONS = [
   "nextosAI",
   "nextosAuthorizedData",
   "publicPortfolio",
+  "publicSite",
   "saveRoteiroPdfToDrive",
   "syncProductionState",
   "transcribeAudio",
