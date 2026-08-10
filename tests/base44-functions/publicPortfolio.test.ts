@@ -58,6 +58,10 @@ function setup(options: { fail?: boolean } = {}) {
         entities: {
           Trabalho: { list: async () => { if (options.fail) throw new Error("private-database-error"); return works; } },
           MidiaPortfolio: { list: async () => media },
+          Catalogo: { list: async () => [
+            { id: "plan-visible", nome_produto: "Plano Authority", visivel_no_site: true, status: "ativo", ordem_exibicao_site: 1, internal_secret: "private" },
+            { id: "plan-hidden", nome_produto: "Plano interno", visivel_no_site: false, status: "ativo" },
+          ] },
         },
       },
       cleanup: () => { cleaned = true; },
@@ -82,6 +86,21 @@ Deno.test("portfolio público retorna somente registros visíveis e campos sanit
   assertEquals(JSON.parse(response.body.media[0].metricas_json), {
     available: { views: true, reach: false },
   });
+  assert(state.wasCleaned());
+});
+
+Deno.test("catálogo público usa a função já publicada e remove campos privados", async () => {
+  const state = setup();
+  const request = new Request("http://nextos.test/publicPortfolio", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ operation: "catalog" }),
+  });
+  const response = await result(await handleRequest(request, state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.products.length, 1);
+  assertEquals(response.body.products[0].nome_produto, "Plano Authority");
+  assert(!("internal_secret" in response.body.products[0]));
   assert(state.wasCleaned());
 });
 
