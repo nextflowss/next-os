@@ -304,56 +304,125 @@ function MediaMetricStatus({ media }) {
   );
 }
 
-function CollaborationModal({ trabalhos, onClose, onSave }) {
-  const [form, setForm] = useState({
-    permalink: "", autor_original: "", legenda: "", thumbnail_url: "",
-    views: "", likes: "", comments: "", trabalho_id: "", formato: "9:16",
-  });
+function collaborationForm(item = {}) {
+  return {
+    permalink: item.permalink || "",
+    autor_original: item.autor_original || "",
+    legenda: item.legenda || "",
+    media_url: item.media_url || "",
+    thumbnail_url: item.thumbnail_url || "",
+    views: item.views ?? "",
+    reach: item.reach ?? "",
+    likes: item.likes ?? "",
+    comments: item.comments ?? "",
+    saved: item.saved ?? "",
+    shares: item.shares ?? "",
+    trabalho_id: item.trabalho_id || "",
+    formato: item.formato || "9:16",
+    instagram_media_id: item.instagram_media_id || "",
+    instagram_product_type: item.instagram_product_type || "REELS",
+    tipo_midia: item.tipo_midia || "video",
+    metricas_origem: item.metricas_origem || "indisponivel",
+    metricas_json: item.metricas_json || "",
+    data_publicacao: item.data_publicacao || "",
+  };
+}
+
+function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave }) {
+  const [form, setForm] = useState(() => collaborationForm(initialItem));
   const [saving, setSaving] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [resolveMessage, setResolveMessage] = useState("");
+  const lastResolvedLink = useRef("");
+
+  const validPermalink = (value) => /^https?:\/\/(www\.)?instagram\.com\/(reel|p|tv)\//i.test(String(value || "").trim());
+
+  const resolveLink = async (link = form.permalink.trim()) => {
+    if (!validPermalink(link) || resolving) return;
+    lastResolvedLink.current = link;
+    setResolving(true);
+    setSaveError("");
+    setResolveMessage("");
+    try {
+      const result = await onResolve({ ...form, permalink: link });
+      const resolved = result?.item || {};
+      setForm((current) => ({
+        ...current,
+        ...collaborationForm({ ...current, ...resolved }),
+        views: Math.max(Number(current.views || 0), Number(resolved.views || 0)),
+        reach: Math.max(Number(current.reach || 0), Number(resolved.reach || 0)),
+        likes: Math.max(Number(current.likes || 0), Number(resolved.likes || 0)),
+        comments: Math.max(Number(current.comments || 0), Number(resolved.comments || 0)),
+        saved: Math.max(Number(current.saved || 0), Number(resolved.saved || 0)),
+        shares: Math.max(Number(current.shares || 0), Number(resolved.shares || 0)),
+      }));
+      setResolveMessage(result?.resolved
+        ? "Dados encontrados e preenchidos automaticamente."
+        : "Link reconhecido, mas a Meta não liberou os dados. Informe o @autor original ou complete manualmente.");
+    } catch (error) {
+      setSaveError(error?.message || "Não foi possível consultar esta publicação.");
+    } finally {
+      setResolving(false);
+    }
+  };
+
+  useEffect(() => {
+    const link = form.permalink.trim();
+    if (!validPermalink(link) || lastResolvedLink.current === link) return undefined;
+    const timer = window.setTimeout(() => resolveLink(link), 700);
+    return () => window.clearTimeout(timer);
+  }, [form.permalink]);
 
   const save = async () => {
-    if (!/^https?:\/\/(www\.)?instagram\.com\//i.test(form.permalink.trim())) {
+    if (!validPermalink(form.permalink)) {
       setSaveError("Informe um link válido de publicação do Instagram.");
       return;
     }
     setSaving(true);
     setSaveError("");
     const views = Number(form.views || 0);
+    const reach = Number(form.reach || 0);
     const likes = Number(form.likes || 0);
     const comments = Number(form.comments || 0);
+    const saved = Number(form.saved || 0);
+    const shares = Number(form.shares || 0);
     const trabalho = trabalhos.find((item) => item.id === form.trabalho_id);
+    const totalInteractions = likes + comments + saved + shares;
     try {
       await onSave({
-      origem: "instagram",
-      tipo_vinculo: "colaboracao",
-      metricas_origem: "publico_validado",
-      autor_original: form.autor_original.trim(),
-      instagram_product_type: "REELS",
-      tipo_midia: "video",
-      formato: form.formato,
-      permalink: form.permalink.trim(),
-      thumbnail_url: form.thumbnail_url.trim(),
-      legenda: form.legenda.trim(),
-      username: form.autor_original.trim().replace(/^@/, ""),
-      views,
-      likes,
-      comments,
-      reach: 0,
-      saved: 0,
-      shares: 0,
-      total_interactions: likes + comments,
-      score_portfolio: Math.round((views * 0.02) + likes + (comments * 3)),
-      trabalho_id: form.trabalho_id,
-      cliente_id: trabalho?.cliente_id || "",
-      visivel_no_site: false,
-      destaque: false,
-      ordem_exibicao: 0,
-      metricas_json: JSON.stringify({ source: "publico_validado", note: "Métricas visíveis na publicação e validadas manualmente." }),
-      sincronizado_em: new Date().toISOString(),
-      });
+        origem: "instagram",
+        tipo_vinculo: "colaboracao",
+        metricas_origem: form.metricas_origem || (views || likes || comments ? "publico_validado" : "indisponivel"),
+        autor_original: form.autor_original.trim(),
+        instagram_media_id: form.instagram_media_id || initialItem?.instagram_media_id || "",
+        instagram_product_type: form.instagram_product_type || "REELS",
+        tipo_midia: form.tipo_midia || "video",
+        formato: form.formato,
+        permalink: form.permalink.trim(),
+        media_url: form.media_url.trim(),
+        thumbnail_url: form.thumbnail_url.trim(),
+        legenda: form.legenda.trim(),
+        data_publicacao: form.data_publicacao || undefined,
+        username: form.autor_original.trim().replace(/^@/, ""),
+        views,
+        reach,
+        likes,
+        comments,
+        saved,
+        shares,
+        total_interactions: totalInteractions,
+        score_portfolio: Math.round((views * 0.02) + (reach * 0.04) + likes + (comments * 3) + (saved * 4) + (shares * 5)),
+        trabalho_id: form.trabalho_id,
+        cliente_id: trabalho?.cliente_id || initialItem?.cliente_id || "",
+        visivel_no_site: initialItem?.visivel_no_site === true,
+        destaque: initialItem?.destaque === true,
+        ordem_exibicao: Number(initialItem?.ordem_exibicao || 0),
+        metricas_json: form.metricas_json || JSON.stringify({ source: "manual", available: { views: views > 0, reach: reach > 0, likes: likes > 0, comments: comments > 0, saved: saved > 0, shares: shares > 0, total_interactions: totalInteractions > 0 } }),
+        sincronizado_em: new Date().toISOString(),
+      }, initialItem);
     } catch (error) {
-      setSaveError(error?.message || "Não foi possível importar esta colaboração.");
+      setSaveError(error?.message || "Não foi possível salvar esta colaboração.");
     } finally {
       setSaving(false);
     }
@@ -361,25 +430,40 @@ function CollaborationModal({ trabalhos, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
-          <div><h2 className="text-xl font-black text-foreground">Adicionar colaboração</h2><p className="mt-1 text-xs text-muted-foreground">Para conteúdo publicado por outra conta em que a Next participou da produção.</p></div>
+          <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Cole o link para preencher automaticamente o que a Meta disponibilizar.</p></div>
           <button onClick={onClose}><X className="h-5 w-5 text-foreground/40" /></button>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label="Link da publicação *"><input value={form.permalink} onChange={(e) => setForm((c) => ({ ...c, permalink: e.target.value }))} placeholder="https://instagram.com/reel/..." className={inputClass} /></Field>
-          <Field label="Autor original"><input value={form.autor_original} onChange={(e) => setForm((c) => ({ ...c, autor_original: e.target.value }))} placeholder="@zephones.slz" className={inputClass} /></Field>
-          <Field label="Visualizações públicas"><input type="number" value={form.views} onChange={(e) => setForm((c) => ({ ...c, views: e.target.value }))} className={inputClass} /></Field>
-          <Field label="Curtidas públicas"><input type="number" value={form.likes} onChange={(e) => setForm((c) => ({ ...c, likes: e.target.value }))} className={inputClass} /></Field>
-          <Field label="Comentários públicos"><input type="number" value={form.comments} onChange={(e) => setForm((c) => ({ ...c, comments: e.target.value }))} className={inputClass} /></Field>
-          <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
-          <Field label="Vincular ao case"><select value={form.trabalho_id} onChange={(e) => setForm((c) => ({ ...c, trabalho_id: e.target.value }))} className={inputClass}><option value="">Sem case</option>{trabalhos.map((item) => <option key={item.id} value={item.id}>{item.nome_do_trabalho}</option>)}</select></Field>
-          <Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <Field label="Link da publicação *"><input value={form.permalink} onChange={(e) => setForm((c) => ({ ...c, permalink: e.target.value }))} placeholder="https://instagram.com/reel/..." className={inputClass} /></Field>
+              <button type="button" onClick={() => resolveLink()} disabled={resolving || !validPermalink(form.permalink)} className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-next-cyan disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${resolving ? "animate-spin" : ""}`} /> {resolving ? "Buscando dados..." : "Buscar dados novamente"}</button>
+            </div>
+            <Field label="Autor original"><input value={form.autor_original} onBlur={() => resolveLink()} onChange={(e) => { lastResolvedLink.current = ""; setForm((c) => ({ ...c, autor_original: e.target.value })); }} placeholder="@vargemgrandemaranhao" className={inputClass} /></Field>
+            <Field label="Vincular ao case"><select value={form.trabalho_id} onChange={(e) => setForm((c) => ({ ...c, trabalho_id: e.target.value }))} className={inputClass}><option value="">Sem case</option>{trabalhos.map((item) => <option key={item.id} value={item.id}>{item.nome_do_trabalho}</option>)}</select></Field>
+            <Field label="Visualizações"><input type="number" value={form.views} onChange={(e) => setForm((c) => ({ ...c, views: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Alcance"><input type="number" value={form.reach} onChange={(e) => setForm((c) => ({ ...c, reach: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Curtidas"><input type="number" value={form.likes} onChange={(e) => setForm((c) => ({ ...c, likes: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Comentários"><input type="number" value={form.comments} onChange={(e) => setForm((c) => ({ ...c, comments: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Salvos"><input type="number" value={form.saved} onChange={(e) => setForm((c) => ({ ...c, saved: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Compartilhamentos"><input type="number" value={form.shares} onChange={(e) => setForm((c) => ({ ...c, shares: e.target.value }))} className={inputClass} /></Field>
+            <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
+            <Field label="URL do vídeo"><input value={form.media_url} onChange={(e) => setForm((c) => ({ ...c, media_url: e.target.value }))} placeholder="Preenchida automaticamente quando disponível" className={inputClass} /></Field>
+            <Field label="Thumbnail"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
+          </div>
+
+          <div className="aspect-[9/16] overflow-hidden rounded-xl border border-border bg-black">
+            {form.media_url ? <video src={form.media_url} poster={form.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : form.thumbnail_url ? <img src={form.thumbnail_url} alt="Prévia da colaboração" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">O vídeo aparecerá aqui quando a Meta fornecer a URL da mídia.</div>}
+          </div>
         </div>
-        <div className="mt-3"><Field label="Descrição / contexto"><textarea rows={3} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
-        <div className="mt-5 rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-relaxed text-muted-foreground">A Meta App da Next tenta localizar a publicação por marcação, oEmbed e Business Discovery. Insights privados só aparecem quando a Meta autoriza; os demais dados ficam identificados como públicos ou indisponíveis.</div>
+
+        <div className="mt-3"><Field label="Legenda"><textarea rows={5} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
+        {resolveMessage && <div className="mt-4 rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-3 text-sm text-next-cyan">{resolveMessage}</div>}
         {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
-        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Adicionar colaboração"}</button></div>
+        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
       </div>
     </div>
   );
