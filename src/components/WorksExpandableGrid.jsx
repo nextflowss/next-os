@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Play, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { getGoogleDrivePreviewUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 
 // ─── Thumbnail card ───────────────────────────────────────────────────────────
 function WorkThumb({ work, isActive, onClick }) {
@@ -89,7 +90,15 @@ function ExpandedPanel({ work, onClose }) {
               <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2" style={{ scrollbarWidth: "thin" }}>
                 {caseMedia.map((media) => (
                   <div key={media.id} className="relative aspect-[9/16] w-[78%] min-w-[78%] sm:w-[48%] sm:min-w-[48%] lg:w-[42%] lg:min-w-[42%] max-h-[720px] snap-start overflow-hidden rounded-xl border border-white/[0.08] bg-black">
-                    {media.tipo_midia === "video" && media.media_url ? (
+                    {media.tipo_midia === "video" && media.media_url && isGoogleDrivePreviewUrl(media.media_url) ? (
+                      <iframe
+                        src={getGoogleDrivePreviewUrl(media.media_url)}
+                        title={`Vídeo: ${work.nome_do_trabalho}`}
+                        allow="autoplay; fullscreen"
+                        allowFullScreen
+                        className="absolute inset-0 h-full w-full border-0"
+                      />
+                    ) : media.tipo_midia === "video" && media.media_url ? (
                       <video
                         src={media.media_url}
                         poster={media.thumbnail_url || work.capa}
@@ -100,7 +109,7 @@ function ExpandedPanel({ work, onClose }) {
                       />
                     ) : (
                       <img
-                        src={media.media_url || media.thumbnail_url || work.capa}
+                        src={media.thumbnail_url || (isGoogleDrivePreviewUrl(media.media_url) ? work.capa : media.media_url) || work.capa}
                         alt={work.nome_do_trabalho}
                         className="absolute inset-0 h-full w-full object-cover"
                         loading="lazy"
