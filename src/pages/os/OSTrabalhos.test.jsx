@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import OSTrabalhos from "./OSTrabalhos";
 import { authorizedDataService } from "@/services/access/access.service";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { atualizarTrabalho } from "@/commands/portfolio/trabalho.commands";
 
 vi.mock("@/services/access/access.service", () => ({
   authorizedDataService: {
@@ -67,6 +68,44 @@ describe("OSTrabalhos colaboração", () => {
       }
       return Promise.resolve({ ok: true });
     });
+  });
+
+  it("salva visibilidade e destaque sem enviar o id como campo editável", async () => {
+    authorizedDataService.listResources.mockResolvedValue({
+      Trabalho: [{
+        id: "case-123",
+        nome_do_trabalho: "Maranhão visto do alto",
+        cliente_id: "",
+        visivel_no_site: false,
+        destaque_home: false,
+        ordem_exibicao: 2,
+      }],
+      Cliente: [],
+      MidiaPortfolio: [],
+    });
+    atualizarTrabalho.mockResolvedValue({ ok: true });
+
+    render(<OSTrabalhos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    fireEvent.click(screen.getByLabelText("Visível no site"));
+    fireEvent.click(screen.getByLabelText("Destaque na home"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => {
+      expect(atualizarTrabalho).toHaveBeenCalledWith(
+        "case-123",
+        expect.objectContaining({
+          visivel_no_site: true,
+          destaque_home: true,
+          ordem_exibicao: 2,
+        }),
+      );
+    });
+    const payload = atualizarTrabalho.mock.calls[0][1];
+    expect(payload).not.toHaveProperty("id");
+    expect(payload).not.toHaveProperty("created_date");
+    expect(payload).not.toHaveProperty("updated_date");
   });
 
   it("abre o formulário ao clicar em Adicionar colaboração", async () => {
