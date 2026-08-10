@@ -134,9 +134,18 @@ async function resolveNextMetaAppContext(
   };
 }
 
-async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch, desiredUsername = "nextflowss"): Promise<GraphContext | null> {
-  const connection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
-  const connectorToken = String(connection?.accessToken || "").trim();
+async function resolveFacebookPagesContext(
+  base44: any,
+  fetchImpl: typeof fetch,
+  desiredUsername = "nextflowss",
+  explicitToken = "",
+  connectionMode: "facebook_pages" | "next_meta_app" = "facebook_pages",
+): Promise<GraphContext | null> {
+  let connectorToken = String(explicitToken || "").trim();
+  if (!connectorToken) {
+    const connection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
+    connectorToken = String(connection?.accessToken || "").trim();
+  }
   if (!connectorToken) return null;
 
   const discoveryErrors: string[] = [];
@@ -255,7 +264,7 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
     }
 
     candidates.push({
-      mode: "facebook_pages",
+      mode: connectionMode,
       host: "https://graph.facebook.com",
       token: pageToken,
       igUserId,
@@ -303,6 +312,23 @@ async function resolveGraphContext(
   envGet: (name: string) => string | undefined,
 ): Promise<{ context: GraphContext; fallbacks: string[] }> {
   const fallbacks: string[] = [];
+  const ownedFacebookToken = String(envGet("NEXT_META_FACEBOOK_TOKEN") || "").trim();
+  if (ownedFacebookToken) {
+    const ownedFacebook = await resolveFacebookPagesContext(
+      base44,
+      fetchImpl,
+      "nextflowss",
+      ownedFacebookToken,
+      "next_meta_app",
+    );
+    if (ownedFacebook) return { context: ownedFacebook, fallbacks };
+    throw new InstagramPortfolioError(
+      424,
+      "O token do Meta App da Next não expôs a Página vinculada ao Instagram.",
+      "NEXT_META_APP_PAGE_UNAVAILABLE",
+    );
+  }
+
   const ownedApp = await resolveNextMetaAppContext(fetchImpl, envGet);
   if (ownedApp) return { context: ownedApp, fallbacks };
   try {
