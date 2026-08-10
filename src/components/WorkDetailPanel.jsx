@@ -16,8 +16,19 @@ function parseMediaDiagnostics(media) {
 }
 
 function isMetricAvailable(media, metric) {
-  if (!media || media.tipo_vinculo === "colaboracao") return true;
+  if (!media) return true;
   return parseMediaDiagnostics(media).available?.[metric] !== false;
+}
+
+function getInstagramEmbedUrl(permalink) {
+  try {
+    const url = new URL(String(permalink || ""));
+    if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return "";
+    const match = url.pathname.match(/^\/(reel|p|tv)\/([^/]+)/i);
+    return match ? `https://www.instagram.com/${match[1].toLowerCase()}/${match[2]}/embed/` : "";
+  } catch {
+    return "";
+  }
 }
 
 function getMediaMetrics(media) {
@@ -29,8 +40,7 @@ function getMediaMetrics(media) {
       + Number(media.comments || 0)
       + Number(media.saved || 0)
       + Number(media.shares || 0);
-  const interactionsAvailable = media.tipo_vinculo === "colaboracao"
-    || diagnostics.available?.total_interactions !== false
+  const interactionsAvailable = diagnostics.available?.total_interactions !== false
     || diagnostics.available?.likes === true
     || diagnostics.available?.comments === true;
 
@@ -46,6 +56,9 @@ export default function WorkDetailPanel({ work, onClose }) {
   const mediaItems = useMemo(() => (Array.isArray(work?.media) ? work.media : []), [work]);
   const currentMedia = mediaItems[mediaIndex] || null;
   const mediaMetrics = getMediaMetrics(currentMedia);
+  const instagramEmbedUrl = currentMedia?.tipo_midia === "video" && !currentMedia?.media_url
+    ? getInstagramEmbedUrl(currentMedia?.permalink)
+    : "";
 
   useEffect(() => {
     setMediaIndex(0);
@@ -129,6 +142,17 @@ export default function WorkDetailPanel({ work, onClose }) {
                         playsInline
                         preload="metadata"
                         className="h-full w-full object-contain"
+                      />
+                    ) : instagramEmbedUrl ? (
+                      <iframe
+                        key={currentMedia.id}
+                        src={instagramEmbedUrl}
+                        title={`Reel do Instagram: ${work.nome_do_trabalho}`}
+                        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                        allowFullScreen
+                        loading="lazy"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        className="h-full w-full border-0 bg-black"
                       />
                     ) : (
                       <img
