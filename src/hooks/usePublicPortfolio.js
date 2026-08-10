@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { getGoogleDriveThumbnailUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 
 function parseList(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
@@ -30,12 +31,15 @@ function adaptWork(work, media) {
     compactMetric(interactions, "Interações"),
   ].filter(Boolean);
   const services = parseList(work.servicos_prestados);
+  const isDriveFeatured = featured?.origem === "drive" || isGoogleDrivePreviewUrl(featured?.media_url);
+  const generatedDriveCover = isDriveFeatured ? getGoogleDriveThumbnailUrl(featured?.media_url) : "";
+  const featuredCover = generatedDriveCover || featured?.thumbnail_url || (!isDriveFeatured ? featured?.media_url : "") || "";
 
   return {
     ...work,
     id: work.id,
     cliente: work.nome_do_trabalho,
-    capa: work.capa || featured?.thumbnail_url || featured?.media_url || "",
+    capa: isDriveFeatured ? featuredCover || work.capa || "" : work.capa || featuredCover || "",
     cor: "from-next-pink/35 via-next-purple/20 to-black",
     tags: services.slice(0, 4),
     servicos_prestados: services,
