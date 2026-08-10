@@ -20,16 +20,6 @@ function isMetricAvailable(media, metric) {
   return parseMediaDiagnostics(media).available?.[metric] !== false;
 }
 
-function getInstagramEmbedUrl(permalink) {
-  try {
-    const url = new URL(String(permalink || ""));
-    if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return "";
-    const match = url.pathname.match(/^\/(reel|p|tv)\/([^/]+)/i);
-    return match ? `https://www.instagram.com/${match[1].toLowerCase()}/${match[2]}/embed/` : "";
-  } catch {
-    return "";
-  }
-}
 
 function getMediaMetrics(media) {
   if (!media) return [];
@@ -56,9 +46,6 @@ export default function WorkDetailPanel({ work, onClose }) {
   const mediaItems = useMemo(() => (Array.isArray(work?.media) ? work.media : []), [work]);
   const currentMedia = mediaItems[mediaIndex] || null;
   const mediaMetrics = getMediaMetrics(currentMedia);
-  const instagramEmbedUrl = currentMedia?.tipo_midia === "video" && !currentMedia?.media_url
-    ? getInstagramEmbedUrl(currentMedia?.permalink)
-    : "";
 
   useEffect(() => {
     setMediaIndex(0);
@@ -142,17 +129,6 @@ export default function WorkDetailPanel({ work, onClose }) {
                         playsInline
                         preload="metadata"
                         className="h-full w-full object-contain"
-                      />
-                    ) : instagramEmbedUrl ? (
-                      <iframe
-                        key={currentMedia.id}
-                        src={instagramEmbedUrl}
-                        title={`Reel do Instagram: ${work.nome_do_trabalho}`}
-                        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
-                        allowFullScreen
-                        loading="lazy"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        className="h-full w-full border-0 bg-black"
                       />
                     ) : (
                       <img
