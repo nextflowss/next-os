@@ -427,7 +427,7 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
   const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId }, "-updated_date", 2);
   const current = Array.isArray(existing) ? existing[0] : null;
   if (current?.id) {
-    const preserved = {
+    const preserved: Record<string, unknown> = {
       trabalho_id: current.trabalho_id,
       cliente_id: current.cliente_id,
       formato: current.formato || record.formato,
@@ -438,6 +438,30 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
       metricas_origem: current.tipo_vinculo === "colaboracao" ? current.metricas_origem : record.metricas_origem,
       autor_original: current.autor_original || record.autor_original,
     };
+
+    if (current.tipo_vinculo === "colaboracao") {
+      let diagnostics: any = {};
+      try { diagnostics = JSON.parse(String(current.metricas_json || "{}")); } catch { diagnostics = {}; }
+      const preserveAllManual = current.metricas_origem === "publico_validado" || current.metricas_origem === "manual";
+      const manual = diagnostics?.manual || {};
+      for (const metric of ["views", "reach", "likes", "comments", "saved", "shares"]) {
+        if (preserveAllManual || manual[metric] === true) preserved[metric] = Math.max(0, asNumber(current[metric]));
+      }
+      if (preserveAllManual || Object.values(manual).some((value) => value === true)) {
+        const merged = { ...record, ...preserved } as any;
+        preserved.total_interactions = asNumber(merged.likes) + asNumber(merged.comments) + asNumber(merged.saved) + asNumber(merged.shares);
+        preserved.score_portfolio = portfolioScore({
+          views: asNumber(merged.views),
+          reach: asNumber(merged.reach),
+          likes: asNumber(merged.likes),
+          comments: asNumber(merged.comments),
+          saved: asNumber(merged.saved),
+          shares: asNumber(merged.shares),
+        });
+        preserved.metricas_json = current.metricas_json;
+      }
+    }
+
     return entities.MidiaPortfolio.update(current.id, { ...record, ...preserved });
   }
   return entities.MidiaPortfolio.create(record);
