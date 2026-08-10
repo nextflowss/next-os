@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { Link } from "react-router-dom";
+import { getGoogleDrivePreviewUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 
 function formatMetric(value, available = true) {
   return available ? Number(value || 0).toLocaleString("pt-BR") : "—";
@@ -120,7 +121,16 @@ export default function WorkDetailPanel({ work, onClose }) {
                     className="relative h-full max-h-[72dvh] w-full max-w-[430px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#050505] shadow-2xl shadow-black/50"
                     style={{ aspectRatio: "9 / 16" }}
                   >
-                    {currentMedia?.tipo_midia === "video" && currentMedia?.media_url ? (
+                    {currentMedia?.tipo_midia === "video" && currentMedia?.media_url && isGoogleDrivePreviewUrl(currentMedia.media_url) ? (
+                      <iframe
+                        key={currentMedia.id}
+                        src={getGoogleDrivePreviewUrl(currentMedia.media_url)}
+                        title={`Vídeo: ${work.nome_do_trabalho}`}
+                        allow="autoplay; fullscreen"
+                        allowFullScreen
+                        className="h-full w-full border-0"
+                      />
+                    ) : currentMedia?.tipo_midia === "video" && currentMedia?.media_url ? (
                       <video
                         key={currentMedia.id}
                         src={currentMedia.media_url}
@@ -190,7 +200,7 @@ export default function WorkDetailPanel({ work, onClose }) {
                       aria-label={`Abrir conteúdo ${index + 1}`}
                     >
                       <img
-                        src={media.thumbnail_url || media.media_url || work.capa}
+                        src={media.thumbnail_url || (isGoogleDrivePreviewUrl(media.media_url) ? work.capa : media.media_url) || work.capa}
                         alt=""
                         className="h-full w-full object-cover"
                         loading="lazy"
