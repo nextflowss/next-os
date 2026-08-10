@@ -663,6 +663,8 @@ async function importCollaboration(
         : "indisponivel";
   const mediaId = String(media?.id || oembed?.media_id || `collab:${key}`);
   const resolvedAuthor = cleanInstagramUsername(media?.username || author || oembed?.author_name || "");
+  let suppliedDiagnostics: any = {};
+  try { suppliedDiagnostics = JSON.parse(String(input?.metricas_json || "{}")); } catch { suppliedDiagnostics = {}; }
   const record = {
     origem: "instagram",
     tipo_vinculo: "colaboracao",
@@ -695,6 +697,7 @@ async function importCollaboration(
       source: metricSource,
       resolution: { attempts, permalink, resolved: Boolean(media || oembed), author: resolvedAuthor || null },
       available,
+      manual: suppliedDiagnostics?.manual || {},
       insights: insightResult.raw,
       errors: insightResult.errors,
       note: hasPrivateInsights
