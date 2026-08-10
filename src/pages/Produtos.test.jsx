@@ -53,7 +53,7 @@ describe("Produtos", () => {
     renderPage();
 
     expect(await screen.findByText("Plano Authority")).toBeTruthy();
-    expect(mocks.invoke).toHaveBeenCalledWith("publicSite", { operation: "catalog" });
+    expect(mocks.invoke).toHaveBeenCalledWith("publicPortfolio", { operation: "catalog" });
     expect(screen.queryByText(/Não foi possível carregar/)).toBeNull();
   });
 });
