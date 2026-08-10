@@ -96,6 +96,44 @@ function publicMedia(media: Record<string, unknown>) {
   };
 }
 
+function publicProduct(item: Record<string, unknown>) {
+  return {
+    id: safeText(item.id, 100),
+    nome_produto: safeText(item.nome_produto, 240),
+    slug: safeText(item.slug, 240),
+    linha: safeText(item.linha, 240),
+    categoria_produto: safeText(item.categoria_produto, 80),
+    tipo_contrato: safeText(item.tipo_contrato, 80),
+    preco: Number.isFinite(Number(item.preco)) ? Number(item.preco) : 0,
+    preco_tipo: safeText(item.preco_tipo, 40),
+    ideal_para: safeText(item.ideal_para, 2000),
+    servicos_incluidos: Array.isArray(item.servicos_incluidos)
+      ? item.servicos_incluidos.map((value) => safeText(value, 240)).filter(Boolean).slice(0, 100)
+      : [],
+    entregaveis: Array.isArray(item.entregaveis)
+      ? item.entregaveis.slice(0, 100).map((entry: Record<string, unknown>) => ({
+        tipo: safeText(entry?.tipo, 80),
+        nome: safeText(entry?.nome, 240),
+        quantidade: Math.max(0, Number(entry?.quantidade) || 0),
+        duracao_max_segundos: Math.max(0, Number(entry?.duracao_max_segundos) || 0),
+        controle: safeText(entry?.controle, 40),
+      }))
+      : [],
+    preco_publico_resumo: safeText(item.preco_publico_resumo, 500),
+    faixa_preco_publica: safeText(item.faixa_preco_publica, 500),
+    entrega_padrao: safeText(item.entrega_padrao, 2000),
+    inclui: safeText(item.inclui, 5000),
+    nao_inclui: safeText(item.nao_inclui, 5000),
+    minimo_meses: Math.max(0, Number(item.minimo_meses) || 0),
+    resumo_comercial: safeText(item.resumo_comercial, 3000),
+    destaque_site: item.destaque_site === true,
+    ordem_exibicao_site: Math.max(0, Number(item.ordem_exibicao_site) || 0),
+    imagem_capa_site: safeText(item.imagem_capa_site, 5000),
+    status: "ativo",
+    visivel_no_site: true,
+  };
+}
+
 export type PublicPortfolioDependencies = {
   createClient: (request: Request) => any;
 };
@@ -112,6 +150,33 @@ export async function handleRequest(
 
   try {
     const entities = base44.asServiceRole.entities;
+    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+
+    if (safeText(body.operation, 40) === "catalog") {
+      const rows = await entities.Catalogo.list("ordem_exibicao_site", 200);
+      const products = rows
+        .filter((item: Record<string, unknown>) => (
+          item.visivel_no_site === true
+          && item.status === "ativo"
+          && item.arquivado !== true
+        ))
+        .sort((a: Record<string, unknown>, b: Record<string, unknown>) => (
+          Number(a.ordem_exibicao_site || 0) - Number(b.ordem_exibicao_site || 0)
+        ))
+        .map(publicProduct);
+
+      return Response.json(
+        { products },
+        {
+          status: 200,
+          headers: {
+            "cache-control": "public, max-age=30, stale-while-revalidate=120",
+            "x-content-type-options": "nosniff",
+          },
+        },
+      );
+    }
+
     const [works, media] = await Promise.all([
       entities.Trabalho.list("ordem_exibicao", 100),
       entities.MidiaPortfolio.list("ordem_exibicao", 300),
