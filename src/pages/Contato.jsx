@@ -1,15 +1,32 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, Instagram, MessageCircle, Sparkles } from "lucide-react";
+import { ArrowRight, Instagram, Loader2, MessageCircle, Sparkles } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 export default function Contato() {
-  const [form, setForm] = useState({ nome: "", email: "", mensagem: "" });
+  const [form, setForm] = useState({ nome: "", email: "", mensagem: "", website: "" });
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSent(true);
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const result = unwrapBase44FunctionResponse(
+        await base44.functions.invoke("publicSite", { operation: "contact", ...form }),
+      );
+      if (result?.sent !== true) throw new Error("A mensagem não foi confirmada.");
+      setSent(true);
+    } catch (error) {
+      setSubmitError(error?.response?.data?.error || error?.message || "Não foi possível enviar sua mensagem agora.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -103,12 +120,16 @@ export default function Contato() {
                   />
                 </div>
 
+                <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden"><label>Website<input type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} /></label></div>
+
+                {submitError && <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">{submitError}</p>}
+
                 <button
                   type="submit"
-                  className="group w-full bg-next-pink hover:bg-next-pink/90 text-white font-bold px-6 py-4 rounded-2xl transition-all hover:scale-[1.01] shadow-xl shadow-next-pink/20 flex items-center justify-center gap-2 text-sm"
+                  disabled={submitting}
+                  className="group w-full bg-next-pink hover:bg-next-pink/90 disabled:cursor-wait disabled:opacity-60 text-white font-bold px-6 py-4 rounded-2xl transition-all hover:scale-[1.01] shadow-xl shadow-next-pink/20 flex items-center justify-center gap-2 text-sm"
                 >
-                  Enviar mensagem
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  {submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Enviando...</> : <>Enviar mensagem <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" /></>}
                 </button>
               </form>
             )}
