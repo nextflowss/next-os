@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 function parseList(value) {
   if (Array.isArray(value)) return value.filter(Boolean);
@@ -48,18 +49,16 @@ export function usePublicPortfolio() {
   const query = useQuery({
     queryKey: ["portfolio-publico"],
     queryFn: async () => {
-      const [works, media] = await Promise.all([
-        base44.entities.Trabalho.list("ordem_exibicao", 100),
-        base44.entities.MidiaPortfolio.list("ordem_exibicao", 300),
-      ]);
-      const visibleWorks = works
-        .filter((work) => work.visivel_no_site === true && work.arquivado !== true)
-        .sort((a, b) => Number(a.ordem_exibicao || 0) - Number(b.ordem_exibicao || 0));
-      return visibleWorks.map((work) => adaptWork(work, media));
+      const payload = unwrapBase44FunctionResponse(
+        await base44.functions.invoke("publicPortfolio", {}),
+      );
+      const works = Array.isArray(payload?.works) ? payload.works : [];
+      const media = Array.isArray(payload?.media) ? payload.media : [];
+      return works.map((work) => adaptWork(work, media));
     },
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    retry: 1,
+    retry: 2,
   });
 
   return {
