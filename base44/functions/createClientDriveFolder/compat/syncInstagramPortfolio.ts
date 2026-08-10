@@ -596,25 +596,33 @@ async function importCollaboration(
         available: { views: false, reach: false, saved: false, shares: false, total_interactions: false },
       };
 
-  const manualViews = Math.max(0, asNumber(input?.views));
-  const manualLikes = Math.max(0, asNumber(input?.likes));
-  const manualComments = Math.max(0, asNumber(input?.comments));
+  const manualMetrics = {
+    views: Math.max(0, asNumber(input?.views)),
+    reach: Math.max(0, asNumber(input?.reach)),
+    likes: Math.max(0, asNumber(input?.likes)),
+    comments: Math.max(0, asNumber(input?.comments)),
+    saved: Math.max(0, asNumber(input?.saved)),
+    shares: Math.max(0, asNumber(input?.shares)),
+  };
   const metrics = { ...insightResult.metrics };
-  metrics.views = Math.max(metrics.views, manualViews);
-  metrics.likes = Math.max(metrics.likes, asNumber(media?.like_count), manualLikes);
-  metrics.comments = Math.max(metrics.comments, asNumber(media?.comments_count), manualComments);
+  metrics.views = Math.max(metrics.views, manualMetrics.views);
+  metrics.reach = Math.max(metrics.reach, manualMetrics.reach);
+  metrics.likes = Math.max(metrics.likes, asNumber(media?.like_count), manualMetrics.likes);
+  metrics.comments = Math.max(metrics.comments, asNumber(media?.comments_count), manualMetrics.comments);
+  metrics.saved = Math.max(metrics.saved, manualMetrics.saved);
+  metrics.shares = Math.max(metrics.shares, manualMetrics.shares);
   if (!insightResult.available.total_interactions) {
     metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
   }
 
   const available = {
     ...insightResult.available,
-    views: insightResult.available.views === true || manualViews > 0,
-    reach: insightResult.available.reach === true,
-    likes: media?.like_count !== undefined || manualLikes > 0,
-    comments: media?.comments_count !== undefined || manualComments > 0,
-    saved: insightResult.available.saved === true,
-    shares: insightResult.available.shares === true,
+    views: insightResult.available.views === true || manualMetrics.views > 0,
+    reach: insightResult.available.reach === true || manualMetrics.reach > 0,
+    likes: media?.like_count !== undefined || manualMetrics.likes > 0,
+    comments: media?.comments_count !== undefined || manualMetrics.comments > 0,
+    saved: insightResult.available.saved === true || manualMetrics.saved > 0,
+    shares: insightResult.available.shares === true || manualMetrics.shares > 0,
     total_interactions: insightResult.available.total_interactions === true || metrics.total_interactions > 0,
   };
   const hasPrivateInsights = insightResult.available.views === true
@@ -637,14 +645,14 @@ async function importCollaboration(
     metricas_origem: metricSource,
     autor_original: resolvedAuthor ? `@${resolvedAuthor}` : String(input?.autor_original || "").trim(),
     instagram_media_id: mediaId,
-    instagram_product_type: String(media?.media_product_type || "REELS"),
-    tipo_midia: media ? mediaType(media.media_type) : "video",
+    instagram_product_type: String(media?.media_product_type || input?.instagram_product_type || "REELS"),
+    tipo_midia: media ? mediaType(media.media_type) : String(input?.tipo_midia || "video"),
     formato: String(input?.formato || inferFormat(media) || "9:16"),
-    media_url: String(media?.media_url || ""),
+    media_url: String(media?.media_url || input?.media_url || ""),
     thumbnail_url: String(media?.thumbnail_url || media?.media_url || oembed?.thumbnail_url || input?.thumbnail_url || ""),
     permalink,
     legenda: String(media?.caption || oembed?.title || input?.legenda || ""),
-    data_publicacao: media?.timestamp || undefined,
+    data_publicacao: media?.timestamp || input?.data_publicacao || undefined,
     username: resolvedAuthor,
     views: metrics.views,
     reach: metrics.reach,
