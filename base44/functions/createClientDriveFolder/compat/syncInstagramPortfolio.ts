@@ -5,6 +5,7 @@ const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,ti
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interactions"];
 const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
+const NEXT_META_APP_ID = "1384767436954840";
 
 type GraphContext = {
   mode: "next_meta_app" | "facebook_pages" | "instagram_login";
@@ -14,6 +15,7 @@ type GraphContext = {
   username?: string;
   pageId?: string;
   pageName?: string;
+  oembedToken?: string;
 };
 
 export type SyncInstagramPortfolioDependencies = {
@@ -485,12 +487,12 @@ function cleanInstagramUsername(value: unknown) {
 }
 
 async function readInstagramOEmbed(fetchImpl: typeof fetch, context: GraphContext, permalink: string) {
-  if (context.host !== "https://graph.facebook.com") return null;
+  if (!context.oembedToken) return null;
   try {
     return await graphJson(
       fetchImpl,
-      `${context.host}/instagram_oembed?url=${encodeURIComponent(permalink)}&omitscript=true`,
-      context.token,
+      `https://graph.facebook.com/instagram_oembed?url=${encodeURIComponent(permalink)}&omitscript=true`,
+      context.oembedToken,
     );
   } catch {
     return null;
@@ -535,6 +537,7 @@ async function importCollaboration(
   input: any,
   collected: { owned: any[]; tagged: any[] },
   synchronizedAt: string,
+  persist = true,
 ) {
   const permalink = normalizeInstagramPermalink(input?.permalink);
   if (!permalink) {
@@ -554,6 +557,12 @@ async function importCollaboration(
   let media = collected.tagged.find((item: any) => instagramPermalinkKey(item?.permalink) === key) || null;
   if (media) attempts.push("instagram_tags");
 
+  const inputAuthor = cleanInstagramUsername(input?.autor_original || input?.username || "");
+  if (!media && inputAuthor) {
+    media = await discoverProfessionalMedia(fetchImpl, context, inputAuthor, permalink);
+    if (media) attempts.push("business_discovery");
+  }
+
   const oembed = media ? null : await readInstagramOEmbed(fetchImpl, context, permalink);
   if (oembed) attempts.push("instagram_oembed");
 
@@ -571,9 +580,9 @@ async function importCollaboration(
   }
 
   const author = cleanInstagramUsername(
-    media?.username || input?.autor_original || oembed?.author_name || "",
+    media?.username || inputAuthor || oembed?.author_name || "",
   );
-  if (!media && author) {
+  if (!media && author && author !== inputAuthor) {
     media = await discoverProfessionalMedia(fetchImpl, context, author, permalink);
     if (media) attempts.push("business_discovery");
   }
@@ -668,7 +677,7 @@ async function importCollaboration(
     ordem_exibicao: 0,
     sincronizado_em: synchronizedAt,
   };
-  const saved = await upsertMedia(entities, record);
+  const saved = persist ? await upsertMedia(entities, record) : record;
   return { saved, metricSource, available, attempts, resolved: Boolean(media || oembed) };
 }
 
@@ -694,7 +703,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
   try {
     const body = await req.json().catch(() => ({}));
     const operation = String(body?.operation || "sync");
-    if (!["sync", "import_collaboration"].includes(operation)) {
+    if (!["sync", "import_collaboration", "resolve_collaboration"].includes(operation)) {
       throw new InstagramPortfolioError(400, "Operação de Instagram não permitida.", "OPERATION_NOT_ALLOWED");
     }
     const user = await base44.auth.me().catch(() => null);
@@ -706,9 +715,11 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     }
 
     const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
+    const appSecret = String(envGet("NEXT_META_APP_SECRET") || "").trim();
+    if (appSecret) context.oembedToken = `${NEXT_META_APP_ID}|${appSecret}`;
     const synchronizedAt = now().toISOString();
 
-    if (operation === "import_collaboration") {
+    if (operation === "import_collaboration" || operation === "resolve_collaboration") {
       const imported = await importCollaboration(
         fetchImpl,
         context,
@@ -716,12 +727,13 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         body?.collaboration || {},
         { owned: [], tagged: [] },
         synchronizedAt,
+        operation === "import_collaboration",
       );
       return Response.json({
         ok: true,
         operation,
         connectionMode: context.mode,
-        total: 1,
+        total: operation === "import_collaboration" ? 1 : 0,
         metricSource: imported.metricSource,
         available: imported.available,
         attempts: imported.attempts,
