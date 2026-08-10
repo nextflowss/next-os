@@ -742,6 +742,10 @@ function googleDrivePreviewUrl(fileId: string) {
   return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
 }
 
+function googleDriveThumbnailUrl(fileId: string) {
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`;
+}
+
 async function importDriveCollaboration(
   entities: any,
   input: any,
@@ -817,7 +821,7 @@ async function importDriveCollaboration(
     tipo_midia: "video",
     formato: String(input?.formato || "9:16"),
     media_url: previewUrl,
-    thumbnail_url: String(input?.thumbnail_url || ""),
+    thumbnail_url: String(input?.thumbnail_url || googleDriveThumbnailUrl(fileId)),
     permalink,
     legenda: String(input?.legenda || ""),
     data_publicacao: input?.data_publicacao || undefined,
