@@ -68,9 +68,9 @@ describe("OSTrabalhos colaboração", () => {
     const button = await screen.findByRole("button", { name: "Adicionar colaboração" });
     fireEvent.click(button);
 
-    expect(screen.getByRole("dialog", { name: "Adicionar colaboração" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Visualizações/)).toHaveValue(null);
-    expect(screen.getByLabelText(/Alcance/)).toHaveAttribute("placeholder", "Informe se disponível");
+    expect(screen.getByRole("dialog", { name: "Adicionar colaboração" })).toBeTruthy();
+    expect(screen.getByLabelText(/Visualizações/).value).toBe("");
+    expect(screen.getByLabelText(/Alcance/).getAttribute("placeholder")).toBe("Informe se disponível");
   });
 
   it("preenche o que a Meta retorna e salva manualmente somente as métricas ausentes", async () => {
@@ -82,8 +82,8 @@ describe("OSTrabalhos colaboração", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Buscar dados novamente" }));
 
-    await waitFor(() => expect(screen.getByLabelText(/Curtidas/)).toHaveValue(42));
-    expect(screen.getByLabelText(/Alcance/)).toHaveValue(null);
+    await waitFor(() => expect(screen.getByLabelText(/Curtidas/).value).toBe("42"));
+    expect(screen.getByLabelText(/Alcance/).value).toBe("");
 
     fireEvent.change(screen.getByLabelText(/Alcance/), { target: { value: "321" } });
     fireEvent.change(screen.getByLabelText(/Salvos/), { target: { value: "17" } });
