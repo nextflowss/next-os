@@ -277,9 +277,24 @@ async function resolveFacebookPagesContext(
   }
 
   if (!candidates.length) {
+    const tokenFailure = discoveryErrors.find((message) => /access token|token expirado|session has expired|oauth/i.test(message));
+    if (tokenFailure) {
+      const isOwnedApp = connectionMode === "next_meta_app";
+      throw new InstagramPortfolioError(
+        424,
+        isOwnedApp
+          ? "O token NEXT_META_FACEBOOK_TOKEN expirou ou foi revogado. Gere um novo token na Meta e atualize o segredo no Base44."
+          : "A autorização do Facebook Pages expirou ou foi revogada. Reconecte o Facebook Pages.",
+        isOwnedApp ? "NEXT_META_APP_TOKEN_EXPIRED" : "FACEBOOK_PAGES_TOKEN_EXPIRED",
+        { discoveryErrors },
+      );
+    }
+
     throw new InstagramPortfolioError(
       409,
-      "Facebook Pages está conectado, mas nenhuma Página acessível está vinculada a uma conta profissional do Instagram.",
+      connectionMode === "next_meta_app"
+        ? "O Meta App da Next acessou o Facebook, mas a Página Next Flowss não expôs a conta profissional do Instagram."
+        : "Facebook Pages está conectado, mas nenhuma Página acessível está vinculada a uma conta profissional do Instagram.",
       "INSTAGRAM_PAGE_LINK_MISSING",
       {
         discoveryErrors,
@@ -703,7 +718,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
   try {
     const body = await req.json().catch(() => ({}));
     const operation = String(body?.operation || "sync");
-    if (!["sync", "import_collaboration", "resolve_collaboration"].includes(operation)) {
+    if (!["sync", "import_collaboration", "resolve_collaboration", "delete_collaboration"].includes(operation)) {
       throw new InstagramPortfolioError(400, "Operação de Instagram não permitida.", "OPERATION_NOT_ALLOWED");
     }
     const user = await base44.auth.me().catch(() => null);
@@ -712,6 +727,24 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     if (!access.allowed || !access.profile) throw new InstagramPortfolioError(403, "Acesso negado.", "FORBIDDEN");
     if (normalizeRole(access.profile.papel) !== "admin" && !canAccessModule(access.profile, "trabalhos")) {
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
+    }
+
+    if (operation === "delete_collaboration") {
+      if (normalizeRole(access.profile.papel) !== "admin") {
+        throw new InstagramPortfolioError(403, "Somente o Admin pode excluir uma colaboração.", "FORBIDDEN");
+      }
+      const id = String(body?.collaboration?.id || body?.id || "").trim();
+      if (!id) throw new InstagramPortfolioError(400, "Colaboração não informada.", "COLLABORATION_ID_REQUIRED");
+      const current = await entities.MidiaPortfolio.get(id).catch(() => null);
+      if (!current) throw new InstagramPortfolioError(404, "Colaboração não encontrada.", "COLLABORATION_NOT_FOUND");
+      if (current.tipo_vinculo !== "colaboracao") {
+        throw new InstagramPortfolioError(409, "Somente registros de colaboração podem ser excluídos por esta operação.", "COLLABORATION_DELETE_RESTRICTED");
+      }
+      const deletion = await entities.MidiaPortfolio.delete(id);
+      if (deletion?.success === false) {
+        throw new InstagramPortfolioError(500, "A Base44 não confirmou a exclusão da colaboração.", "COLLABORATION_DELETE_FAILED");
+      }
+      return Response.json({ ok: true, operation, total: 1, deletedId: id });
     }
 
     const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
