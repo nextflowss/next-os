@@ -332,19 +332,19 @@ export default function Produtos() {
           {!isLoading && !isError && (
             <>
               {/* Tab selector */}
-              <div className="flex gap-3 mb-12 overflow-x-auto pb-2">
+              <div className="grid grid-cols-3 gap-2 mb-12 sm:flex sm:gap-3 overflow-visible sm:overflow-x-auto pb-2">
                 {(visibleTabs.length > 0 ? visibleTabs : TABS).map((tab) => (
                   <button
                     key={tab.key}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`flex-shrink-0 flex flex-col items-start gap-0.5 px-6 py-4 rounded-2xl border backdrop-blur-sm transition-all ${
+                    className={`min-w-0 flex flex-col items-center sm:items-start gap-0.5 px-2 py-3.5 sm:flex-shrink-0 sm:px-6 sm:py-4 rounded-2xl border backdrop-blur-sm transition-all ${
                       activeTab === tab.key
                         ? "border-next-pink/55 bg-next-pink/14 text-foreground shadow-lg shadow-next-pink/10"
                         : "border-white/[0.08] bg-card/70 text-foreground/62 hover:text-foreground hover:border-next-pink/25 hover:bg-card"
                     }`}
                   >
-                    <span className="font-black text-sm">{tab.label}</span>
-                    <span className={`text-[10px] ${activeTab === tab.key ? "text-next-pink" : "text-muted-foreground"}`}>{tab.desc}</span>
+                    <span className="font-black text-[11px] sm:text-sm whitespace-nowrap">{tab.label}</span>
+                    <span className={`max-w-full truncate whitespace-nowrap text-[8px] sm:text-[10px] ${activeTab === tab.key ? "text-next-pink" : "text-muted-foreground"}`}>{tab.desc}</span>
                   </button>
                 ))}
               </div>
