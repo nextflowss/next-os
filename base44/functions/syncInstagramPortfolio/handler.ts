@@ -460,12 +460,222 @@ async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
   return { owned, tagged };
 }
 
+
+function normalizeInstagramPermalink(value: unknown) {
+  try {
+    const parsed = new URL(String(value || "").trim());
+    if (!/(^|\.)instagram\.com$/i.test(parsed.hostname)) return "";
+    const match = parsed.pathname.match(/^\/(reel|p|tv)\/([^/]+)/i);
+    if (!match) return "";
+    return `https://www.instagram.com/${match[1].toLowerCase()}/${match[2]}/`;
+  } catch {
+    return "";
+  }
+}
+
+function instagramPermalinkKey(value: unknown) {
+  const normalized = normalizeInstagramPermalink(value);
+  const match = normalized.match(/^https:\/\/www\.instagram\.com\/(?:reel|p|tv)\/([^/]+)/i);
+  return String(match?.[1] || "").toLowerCase();
+}
+
+function cleanInstagramUsername(value: unknown) {
+  const username = String(value || "").trim().replace(/^@/, "");
+  return /^[a-z0-9._]+$/i.test(username) ? username : "";
+}
+
+async function readInstagramOEmbed(fetchImpl: typeof fetch, context: GraphContext, permalink: string) {
+  if (context.host !== "https://graph.facebook.com") return null;
+  try {
+    return await graphJson(
+      fetchImpl,
+      `${context.host}/instagram_oembed?url=${encodeURIComponent(permalink)}&omitscript=true`,
+      context.token,
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function discoverProfessionalMedia(
+  fetchImpl: typeof fetch,
+  context: GraphContext,
+  username: string,
+  permalink: string,
+) {
+  if (context.host !== "https://graph.facebook.com" || !context.igUserId || !username) return null;
+  const key = instagramPermalinkKey(permalink);
+  async function run(fields: string) {
+    const expression = `business_discovery.username(${username}){username,media.limit(100){${fields}}}`;
+    const payload = await graphJson(
+      fetchImpl,
+      `${context.host}/${encodeURIComponent(context.igUserId || "")}?fields=${encodeURIComponent(expression)}`,
+      context.token,
+    );
+    const rows = payload?.business_discovery?.media?.data;
+    return Array.isArray(rows) ? rows : [];
+  }
+  try {
+    const rows = await run(MEDIA_FIELDS);
+    return rows.find((item: any) => instagramPermalinkKey(item?.permalink) === key) || null;
+  } catch {
+    try {
+      const rows = await run(STABLE_MEDIA_FIELDS);
+      return rows.find((item: any) => instagramPermalinkKey(item?.permalink) === key) || null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function importCollaboration(
+  fetchImpl: typeof fetch,
+  context: GraphContext,
+  entities: any,
+  input: any,
+  collected: { owned: any[]; tagged: any[] },
+  synchronizedAt: string,
+) {
+  const permalink = normalizeInstagramPermalink(input?.permalink);
+  if (!permalink) {
+    throw new InstagramPortfolioError(400, "Informe um link válido de publicação do Instagram.", "INVALID_INSTAGRAM_PERMALINK");
+  }
+  const key = instagramPermalinkKey(permalink);
+  const ownedMatch = collected.owned.find((item: any) => instagramPermalinkKey(item?.permalink) === key);
+  if (ownedMatch) {
+    throw new InstagramPortfolioError(409, "Essa publicação já foi sincronizada como conteúdo próprio da Next.", "COLLABORATION_IS_OWN_MEDIA");
+  }
+
+  const attempts: string[] = [];
+  let media = collected.tagged.find((item: any) => instagramPermalinkKey(item?.permalink) === key) || null;
+  if (media) attempts.push("instagram_tags");
+
+  const oembed = media ? null : await readInstagramOEmbed(fetchImpl, context, permalink);
+  if (oembed) attempts.push("instagram_oembed");
+
+  if (!media && oembed?.media_id && context.host === "https://graph.facebook.com") {
+    try {
+      media = await graphJson(
+        fetchImpl,
+        `${context.host}/${encodeURIComponent(String(oembed.media_id))}?fields=${encodeURIComponent(MEDIA_FIELDS)}`,
+        context.token,
+      );
+      attempts.push("instagram_media");
+    } catch {
+      media = null;
+    }
+  }
+
+  const author = cleanInstagramUsername(
+    media?.username || input?.autor_original || oembed?.author_name || "",
+  );
+  if (!media && author) {
+    media = await discoverProfessionalMedia(fetchImpl, context, author, permalink);
+    if (media) attempts.push("business_discovery");
+  }
+
+  const insightResult = media?.id
+    ? await readInsights(fetchImpl, String(media.id), context, false)
+    : {
+        metrics: { views: 0, reach: 0, likes: 0, comments: 0, saved: 0, shares: 0, total_interactions: 0 },
+        raw: {},
+        errors: {},
+        available: { views: false, reach: false, saved: false, shares: false, total_interactions: false },
+      };
+
+  const manualViews = Math.max(0, asNumber(input?.views));
+  const manualLikes = Math.max(0, asNumber(input?.likes));
+  const manualComments = Math.max(0, asNumber(input?.comments));
+  const metrics = { ...insightResult.metrics };
+  metrics.views = Math.max(metrics.views, manualViews);
+  metrics.likes = Math.max(metrics.likes, asNumber(media?.like_count), manualLikes);
+  metrics.comments = Math.max(metrics.comments, asNumber(media?.comments_count), manualComments);
+  if (!insightResult.available.total_interactions) {
+    metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
+  }
+
+  const available = {
+    ...insightResult.available,
+    views: insightResult.available.views === true || manualViews > 0,
+    reach: insightResult.available.reach === true,
+    likes: media?.like_count !== undefined || manualLikes > 0,
+    comments: media?.comments_count !== undefined || manualComments > 0,
+    saved: insightResult.available.saved === true,
+    shares: insightResult.available.shares === true,
+    total_interactions: insightResult.available.total_interactions === true || metrics.total_interactions > 0,
+  };
+  const hasPrivateInsights = available.views || available.reach || available.saved || available.shares;
+  const hasPublicData = Boolean(media || oembed || available.likes || available.comments || available.views);
+  const metricSource = hasPrivateInsights
+    ? "instagram_insights"
+    : media || oembed
+      ? "instagram_public"
+      : hasPublicData
+        ? "publico_validado"
+        : "indisponivel";
+  const mediaId = String(media?.id || oembed?.media_id || `collab:${key}`);
+  const resolvedAuthor = cleanInstagramUsername(media?.username || author || oembed?.author_name || "");
+  const record = {
+    origem: "instagram",
+    tipo_vinculo: "colaboracao",
+    metricas_origem: metricSource,
+    autor_original: resolvedAuthor ? `@${resolvedAuthor}` : String(input?.autor_original || "").trim(),
+    instagram_media_id: mediaId,
+    instagram_product_type: String(media?.media_product_type || "REELS"),
+    tipo_midia: media ? mediaType(media.media_type) : "video",
+    formato: String(input?.formato || inferFormat(media) || "9:16"),
+    media_url: String(media?.media_url || ""),
+    thumbnail_url: String(media?.thumbnail_url || media?.media_url || oembed?.thumbnail_url || input?.thumbnail_url || ""),
+    permalink,
+    legenda: String(media?.caption || oembed?.title || input?.legenda || ""),
+    data_publicacao: media?.timestamp || undefined,
+    username: resolvedAuthor,
+    views: metrics.views,
+    reach: metrics.reach,
+    likes: metrics.likes,
+    comments: metrics.comments,
+    saved: metrics.saved,
+    shares: metrics.shares,
+    total_interactions: metrics.total_interactions,
+    metricas_json: JSON.stringify({
+      connection: {
+        mode: context.mode,
+        username: context.username || "",
+        pageId: context.pageId || null,
+        pageName: context.pageName || null,
+      },
+      source: metricSource,
+      resolution: { attempts, permalink, resolved: Boolean(media || oembed), author: resolvedAuthor || null },
+      available,
+      insights: insightResult.raw,
+      errors: insightResult.errors,
+      note: hasPrivateInsights
+        ? "Insights disponibilizados pela Meta para a mídia colaborativa."
+        : "A Meta não liberou Insights privados desta mídia; foram preservadas apenas métricas públicas ou validadas.",
+    }),
+    score_portfolio: portfolioScore(metrics),
+    trabalho_id: String(input?.trabalho_id || ""),
+    cliente_id: String(input?.cliente_id || ""),
+    visivel_no_site: false,
+    destaque: false,
+    ordem_exibicao: 0,
+    sincronizado_em: synchronizedAt,
+  };
+  const saved = await upsertMedia(entities, record);
+  return { saved, metricSource, available, attempts, resolved: Boolean(media || oembed) };
+}
+
 export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDependencies = defaultDependencies) {
   const base44 = deps.createClient(req);
   const fetchImpl = deps.fetchImpl || fetch;
   const now = deps.now || (() => new Date());
   const envGet = deps.envGet || Deno.env.get;
   try {
+    const body = await req.json().catch(() => ({}));
+    const operation = String(body?.operation || "sync");
+    if (!["sync", "import_collaboration"].includes(operation)) {
+      throw new InstagramPortfolioError(400, "Operação de Instagram não permitida.", "OPERATION_NOT_ALLOWED");
+    }
     const user = await base44.auth.me().catch(() => null);
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: true });
@@ -477,6 +687,30 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     const { context, fallbacks } = await resolveGraphContext(base44, fetchImpl, envGet);
     const { owned: mediaList, tagged: taggedList } = await collectMedia(fetchImpl, context);
     const synchronizedAt = now().toISOString();
+
+    if (operation === "import_collaboration") {
+      const imported = await importCollaboration(
+        fetchImpl,
+        context,
+        entities,
+        body?.collaboration || {},
+        { owned: mediaList, tagged: taggedList },
+        synchronizedAt,
+      );
+      return Response.json({
+        ok: true,
+        operation,
+        connectionMode: context.mode,
+        total: 1,
+        metricSource: imported.metricSource,
+        available: imported.available,
+        attempts: imported.attempts,
+        resolved: imported.resolved,
+        item: imported.saved,
+        synchronizedAt,
+      });
+    }
+
     const synced: any[] = [];
     let ownMediaWithCriticalInsights = 0;
     const criticalInsightErrors: string[] = [];
