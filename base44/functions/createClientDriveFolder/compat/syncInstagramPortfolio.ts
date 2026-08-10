@@ -777,9 +777,12 @@ async function importDriveCollaboration(
 
   const previewUrl = googleDrivePreviewUrl(fileId);
   const metricNames = ["views", "reach", "likes", "comments", "saved", "shares"];
+  const suppliedManual = suppliedDiagnostics?.manual && typeof suppliedDiagnostics.manual === "object"
+    ? suppliedDiagnostics.manual
+    : null;
   const manual = Object.fromEntries(metricNames.map((metric) => [
     metric,
-    String(input?.[metric] ?? "").trim() !== "",
+    suppliedManual ? suppliedManual[metric] === true : String(input?.[metric] ?? "").trim() !== "",
   ]));
   const metrics = {
     views: Math.max(0, asNumber(input?.views)),
