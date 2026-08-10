@@ -352,7 +352,7 @@ function collaborationForm(item = {}) {
 
 function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave }) {
   const [form, setForm] = useState(() => collaborationForm(initialItem));
-  const [automaticMetrics, setAutomaticMetrics] = useState(() => parseMediaDiagnostics(initialItem).available || {});
+  const [automaticMetrics, setAutomaticMetrics] = useState(() => initialItem?.origem === "drive" ? {} : parseMediaDiagnostics(initialItem).available || {});
   const [saving, setSaving] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -375,7 +375,9 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         drive_url: driveLink,
       });
       const resolved = result?.item || {};
-      const available = result?.available || parseMediaDiagnostics(resolved).available || {};
+      const available = result?.connectionMode === "google_drive_public"
+        ? {}
+        : result?.available || parseMediaDiagnostics(resolved).available || {};
       setAutomaticMetrics(available);
       setForm((current) => {
         const next = collaborationForm({ ...current, ...resolved });
