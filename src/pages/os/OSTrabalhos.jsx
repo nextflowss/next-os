@@ -62,10 +62,16 @@ export default function OSTrabalhos() {
   };
 
   const createCollaboration = async (payload) => {
-    await authorizedDataService.command("MidiaPortfolio", "create", { data: payload });
+    const result = await invokeNextOSBackendFunction("syncInstagramPortfolio", {
+      operation: "import_collaboration",
+      collaboration: payload,
+    });
+    setInstagramSyncError("");
+    setInstagramSyncInfo({ ...(result || {}), collaborationImport: true });
     await load();
     setActiveTab("instagram");
     setShowCollabModal(false);
+    return result;
   };
 
   return (
@@ -105,7 +111,7 @@ export default function OSTrabalhos() {
       )}
       {activeTab === "instagram" && instagramSyncInfo && !instagramSyncError && (
         <div className="mb-5 rounded-2xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-200">
-          Sincronização concluída via <strong>{instagramSyncInfo.connectionMode === "next_meta_app" ? "Meta App da Next" : instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
+          {instagramSyncInfo.collaborationImport ? "Colaboração importada" : "Sincronização concluída"} via <strong>{instagramSyncInfo.connectionMode === "next_meta_app" ? "Meta App da Next" : instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
         </div>
       )}
 
@@ -177,8 +183,8 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate }) {
           const metricViews = Number(media.views || 0);
           const metricReach = Number(media.reach || 0);
           const metricInteractions = Number(media.total_interactions || 0) || Number(media.likes || 0) + Number(media.comments || 0) + Number(media.saved || 0) + Number(media.shares || 0);
-          const viewsAvailable = media.tipo_vinculo === "colaboracao" || diagnostics.available?.views !== false;
-          const reachAvailable = media.tipo_vinculo === "colaboracao" || diagnostics.available?.reach !== false;
+          const viewsAvailable = diagnostics.available?.views !== false;
+          const reachAvailable = diagnostics.available?.reach !== false;
           return (
             <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
@@ -281,15 +287,21 @@ function CollaborationModal({ trabalhos, onClose, onSave }) {
     views: "", likes: "", comments: "", trabalho_id: "", formato: "9:16",
   });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const save = async () => {
-    if (!/^https?:\/\/(www\.)?instagram\.com\//i.test(form.permalink.trim())) return;
+    if (!/^https?:\/\/(www\.)?instagram\.com\//i.test(form.permalink.trim())) {
+      setSaveError("Informe um link válido de publicação do Instagram.");
+      return;
+    }
     setSaving(true);
+    setSaveError("");
     const views = Number(form.views || 0);
     const likes = Number(form.likes || 0);
     const comments = Number(form.comments || 0);
     const trabalho = trabalhos.find((item) => item.id === form.trabalho_id);
-    await onSave({
+    try {
+      await onSave({
       origem: "instagram",
       tipo_vinculo: "colaboracao",
       metricas_origem: "publico_validado",
@@ -316,8 +328,12 @@ function CollaborationModal({ trabalhos, onClose, onSave }) {
       ordem_exibicao: 0,
       metricas_json: JSON.stringify({ source: "publico_validado", note: "Métricas visíveis na publicação e validadas manualmente." }),
       sincronizado_em: new Date().toISOString(),
-    });
-    setSaving(false);
+      });
+    } catch (error) {
+      setSaveError(error?.message || "Não foi possível importar esta colaboração.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -338,7 +354,8 @@ function CollaborationModal({ trabalhos, onClose, onSave }) {
           <Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
         </div>
         <div className="mt-3"><Field label="Descrição / contexto"><textarea rows={3} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
-        <div className="mt-5 rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-relaxed text-muted-foreground">A Meta não entrega Insights privados de uma mídia pertencente a outra conta. Esses números ficam marcados como <strong className="text-foreground">métrica pública validada</strong>, separados dos Insights automáticos da Next.</div>
+        <div className="mt-5 rounded-xl border border-border bg-secondary/60 p-3 text-xs leading-relaxed text-muted-foreground">A Meta App da Next tenta localizar a publicação por marcação, oEmbed e Business Discovery. Insights privados só aparecem quando a Meta autoriza; os demais dados ficam identificados como públicos ou indisponíveis.</div>
+        {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
         <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Adicionar colaboração"}</button></div>
       </div>
     </div>
@@ -348,17 +365,24 @@ function CollaborationModal({ trabalhos, onClose, onSave }) {
 function TrabalhoModal({ item, clientes, onClose, onSave }) {
   const [form, setForm] = useState(item || { nome_do_trabalho: "", categoria: "", visivel_no_site: true, destaque_home: false });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const handleSave = async () => {
     setSaving(true);
-    const payload = { ...form, ordem_exibicao: Number(form.ordem_exibicao || 0) };
-    const result = form.id
-      ? await atualizarTrabalho(form.id, payload)
-      : await criarTrabalho(payload);
-    unwrapCommandResult(result);
-    setSaving(false);
-    onSave();
-    onClose();
+    setSaveError("");
+    try {
+      const payload = { ...form, ordem_exibicao: Number(form.ordem_exibicao || 0) };
+      const result = form.id
+        ? await atualizarTrabalho(form.id, payload)
+        : await criarTrabalho(payload);
+      unwrapCommandResult(result);
+      await onSave();
+      onClose();
+    } catch (error) {
+      setSaveError(error?.message || "Não foi possível salvar o case.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleArchive = async () => {
@@ -411,6 +435,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
             <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70"><input type="checkbox" checked={!!form.destaque_home} onChange={(e) => setForm((c) => ({ ...c, destaque_home: e.target.checked }))} className="accent-pink-500" /> Destaque na home</label>
           </div>
         </div>
+        {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
         <div className="flex items-center justify-between mt-6 gap-3">
           <div>{form.id && (form.arquivado === true
             ? <button onClick={handleRestore} className="text-sm text-next-cyan hover:text-next-cyan/80 transition-colors">Restaurar trabalho</button>
