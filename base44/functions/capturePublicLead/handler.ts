@@ -83,7 +83,7 @@ async function sendContact(base44: any, body: Record<string, unknown>) {
   const safeName = escapeHtml(nome);
   const safeEmail = escapeHtml(email);
   const safeMessage = escapeHtml(mensagem).replaceAll("\n", "<br />");
-  await base44.integrations.Core.SendEmail({
+  await base44.asServiceRole.integrations.Core.SendEmail({
     to: recipient,
     subject: `Novo contato pelo site — ${nome}`,
     body: `<h2>Novo contato pelo site da Next</h2><p><strong>Nome:</strong> ${safeName}</p><p><strong>E-mail:</strong> ${safeEmail}</p><p><strong>Mensagem:</strong><br />${safeMessage}</p>`,
@@ -92,7 +92,7 @@ async function sendContact(base44: any, body: Record<string, unknown>) {
 
   let confirmationSent = false;
   try {
-    await base44.integrations.Core.SendEmail({
+    await base44.asServiceRole.integrations.Core.SendEmail({
       to: email,
       subject: "Recebemos sua mensagem — Next Agência",
       body: `<p>Olá, ${safeName}.</p><p>Recebemos sua mensagem e nossa equipe responderá em breve.</p><p><strong>Sua mensagem:</strong><br />${safeMessage}</p>`,
@@ -177,7 +177,7 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
   } catch (caught) {
     const error = caught instanceof PublicLeadError
       ? caught
-      : new PublicLeadError(503, "Não foi possível concluir o cadastro agora.", "PUBLIC_LEAD_UNAVAILABLE");
+      : new PublicLeadError(503, "Não foi possível enviar sua mensagem agora.", "CONTACT_EMAIL_UNAVAILABLE");
     deps.log?.({ function: "capturePublicLead", status: error.status, code: error.code });
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   } finally {
