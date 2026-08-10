@@ -672,9 +672,23 @@ async function importCollaboration(
   return { saved, metricSource, available, attempts, resolved: Boolean(media || oembed) };
 }
 
+function createTimedFetch(fetchImpl: typeof fetch, timeoutMs = 8_000): typeof fetch {
+  return ((input: RequestInfo | URL, init: RequestInit = {}) => {
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    if (init.signal?.aborted) controller.abort();
+    else init.signal?.addEventListener("abort", forwardAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetchImpl(input, { ...init, signal: controller.signal }).finally(() => {
+      clearTimeout(timer);
+      init.signal?.removeEventListener("abort", forwardAbort);
+    });
+  }) as typeof fetch;
+}
+
 export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDependencies = defaultDependencies) {
   const base44 = deps.createClient(req);
-  const fetchImpl = deps.fetchImpl || fetch;
+  const fetchImpl = createTimedFetch(deps.fetchImpl || fetch);
   const now = deps.now || (() => new Date());
   const envGet = deps.envGet || Deno.env.get;
   try {
