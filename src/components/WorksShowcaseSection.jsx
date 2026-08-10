@@ -43,7 +43,7 @@ function FeaturedWorkCard({ work, onClick }) {
 
         {/* Bottom: identity */}
         <div className="absolute bottom-0 left-0 right-0 p-7">
-          <h3 className="text-white font-black text-3xl md:text-4xl leading-none mb-3">
+          <h3 className="mb-3 whitespace-nowrap text-[clamp(1.15rem,6vw,1.75rem)] font-black leading-none tracking-[-0.035em] text-white sm:text-3xl sm:tracking-normal md:text-4xl">
             {work.nome_do_trabalho}
           </h3>
           <p className="text-white/50 text-sm leading-relaxed max-w-md line-clamp-2">{work.resumo}</p>
