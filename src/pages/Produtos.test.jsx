@@ -23,6 +23,11 @@ function renderPage() {
 describe("Produtos", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("IntersectionObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
   });
 
   it("carrega os planos pelo backend público", async () => {
