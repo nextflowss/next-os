@@ -75,4 +75,23 @@ describe("WorkDetailPanel", () => {
     expect(screen.getByRole("link", { name: "Ver este conteúdo no Instagram" }).getAttribute("href"))
       .toBe("https://www.instagram.com/reel/DaNxvEiO4NT/");
   });
+
+  it("reproduz a colaboração pelo player público do Google Drive", () => {
+    const { container } = renderPanel({
+      id: "collab-drive-1",
+      origem: "drive",
+      tipo_midia: "video",
+      tipo_vinculo: "colaboracao",
+      media_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview",
+      thumbnail_url: "",
+      permalink: "",
+      legenda: "Vídeo colaborativo",
+      metricas_json: JSON.stringify({ available: {}, drive: { file_id: "1AbCdEfGhIjKlMnOpQrStUv" } }),
+    });
+
+    const player = container.querySelector("iframe");
+    expect(player).toBeTruthy();
+    expect(player.getAttribute("src")).toBe("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview");
+    expect(container.querySelector("video")).toBeNull();
+  });
 });
