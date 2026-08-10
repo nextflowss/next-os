@@ -105,7 +105,7 @@ export default function OSTrabalhos() {
       )}
       {activeTab === "instagram" && instagramSyncInfo && !instagramSyncError && (
         <div className="mb-5 rounded-2xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-200">
-          Sincronização concluída via <strong>{instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
+          Sincronização concluída via <strong>{instagramSyncInfo.connectionMode === "next_meta_app" ? "Meta App da Next" : instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
         </div>
       )}
 
@@ -257,11 +257,13 @@ function MediaMetricStatus({ media }) {
           ? "Métrica indisponível"
           : "Métrica manual";
   const connectionMode = diagnostics?.connection?.mode;
-  const connectionLabel = connectionMode === "facebook_pages"
-    ? "Facebook Pages"
-    : connectionMode === "instagram_login"
-      ? "Instagram Login"
-      : "";
+  const connectionLabel = connectionMode === "next_meta_app"
+    ? "Meta App da Next"
+    : connectionMode === "facebook_pages"
+      ? "Facebook Pages"
+      : connectionMode === "instagram_login"
+        ? "Instagram Login"
+        : "";
   return (
     <div className={`rounded-xl border px-3 py-2 text-xs ${errorEntries.length > 0 && !isCollab ? "border-amber-500/20 bg-amber-500/5 text-amber-300" : "border-border bg-secondary/50 text-muted-foreground"}`}>
       <div className="flex items-center justify-between gap-2">
