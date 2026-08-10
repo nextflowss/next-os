@@ -499,7 +499,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
           </div>
 
           <div className="aspect-[9/16] overflow-hidden rounded-xl border border-border bg-black">
-            {form.media_url ? <video src={form.media_url} poster={form.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : form.thumbnail_url ? <img src={form.thumbnail_url} alt="Prévia da colaboração" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">O vídeo aparecerá aqui quando a Meta fornecer a URL da mídia.</div>}
+            {form.media_url ? <video src={form.media_url} poster={form.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : form.thumbnail_url ? <div className="relative h-full w-full"><img src={form.thumbnail_url} alt="Capa da colaboração" className="h-full w-full object-cover" /><div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/75 px-3 py-2 text-center text-xs font-semibold text-white">A capa será exibida no site com o botão “Ver no Instagram”.</div></div> : <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">A Meta não liberou o vídeo nem a capa. Você pode informar a URL da capa manualmente; o link para abrir no Instagram continuará disponível.</div>}
           </div>
         </div>
 
