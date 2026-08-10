@@ -604,7 +604,10 @@ async function importCollaboration(
     shares: insightResult.available.shares === true,
     total_interactions: insightResult.available.total_interactions === true || metrics.total_interactions > 0,
   };
-  const hasPrivateInsights = available.views || available.reach || available.saved || available.shares;
+  const hasPrivateInsights = insightResult.available.views === true
+    || insightResult.available.reach === true
+    || insightResult.available.saved === true
+    || insightResult.available.shares === true;
   const hasPublicData = Boolean(media || oembed || available.likes || available.comments || available.views);
   const metricSource = hasPrivateInsights
     ? "instagram_insights"
