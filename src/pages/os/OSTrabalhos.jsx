@@ -62,6 +62,12 @@ export default function OSTrabalhos() {
     setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
   };
 
+  const openCollaborationModal = (item = null) => {
+    setInstagramSyncError("");
+    setEditingCollaboration(item);
+    setShowCollabModal(true);
+  };
+
   const resolveCollaboration = (payload) => invokeNextOSBackendFunction("syncInstagramPortfolio", {
     operation: "resolve_collaboration",
     collaboration: payload,
@@ -115,7 +121,7 @@ export default function OSTrabalhos() {
           <button onClick={syncInstagram} disabled={syncingInstagram} className="flex items-center gap-2 border border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/15 px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
             <RefreshCw className={`w-4 h-4 ${syncingInstagram ? "animate-spin" : ""}`} /> {syncingInstagram ? "Sincronizando..." : "Sincronizar Instagram"}
           </button>
-          <button onClick={() => { setEditingCollaboration(null); setShowCollabModal(true); }} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
+          <button type="button" aria-haspopup="dialog" onClick={() => openCollaborationModal()} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
             <Link2 className="w-4 h-4" /> Adicionar colaboração
           </button>
           {activeTab === "cases" && <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
@@ -152,7 +158,7 @@ export default function OSTrabalhos() {
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
         </div>
       ) : activeTab === "instagram" ? (
-        <InstagramMediaLibrary mediaItems={mediaItems} trabalhos={displayedItems} onUpdate={updateMedia} onEdit={(media) => { setEditingCollaboration(media); setShowCollabModal(true); }} onDelete={deleteCollaboration} />
+        <InstagramMediaLibrary mediaItems={mediaItems} trabalhos={displayedItems} onUpdate={updateMedia} onEdit={openCollaborationModal} onDelete={deleteCollaboration} />
       ) : displayedItems.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhum case cadastrado. Você pode criar um case e depois vincular as melhores publicações do Instagram.</div>
       ) : (
@@ -187,7 +193,7 @@ export default function OSTrabalhos() {
       )}
 
       {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} />}
-      {showCollabModal && <CollaborationModal initialItem={editingCollaboration} trabalhos={displayedItems} onClose={() => { setShowCollabModal(false); setEditingCollaboration(null); }} onResolve={resolveCollaboration} onSave={saveCollaboration} />}
+      {showCollabModal && <CollaborationModal key={editingCollaboration?.id || "new-collaboration"} initialItem={editingCollaboration} trabalhos={displayedItems} onClose={() => { setShowCollabModal(false); setEditingCollaboration(null); }} onResolve={resolveCollaboration} onSave={saveCollaboration} />}
     </div>
   );
 }
