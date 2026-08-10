@@ -151,6 +151,7 @@ describe("OSTrabalhos colaboração", () => {
             permalink: "",
             drive_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing",
             media_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview",
+            thumbnail_url: "https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOpQrStUv&sz=w1600",
           }),
         }),
       );
