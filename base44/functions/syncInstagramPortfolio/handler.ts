@@ -4,6 +4,7 @@ import { canAccessModule, normalizeRole, resolveAccessProfile } from "../../shar
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interactions"];
+const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
 
 type GraphContext = {
   mode: "facebook_pages" | "instagram_login";
@@ -142,6 +143,28 @@ async function resolveFacebookPagesContext(base44: any, fetchImpl: typeof fetch,
       for (const group of businessPageGroups) pages.push(...group);
     } catch (caught) {
       discoveryErrors.push(caught instanceof Error ? `/me/businesses: ${caught.message}` : "/me/businesses indisponível");
+    }
+  }
+
+  // Fallback restrito à Página pública conhecida da agência. O resultado só é
+  // aceito quando a Meta confirma o nome Next Flowss.
+  if (!pages.length) {
+    try {
+      const directPage = await graphJson(
+        fetchImpl,
+        `https://graph.facebook.com/${NEXT_FLOWSS_FACEBOOK_PAGE_ID}?fields=${encodeURIComponent(pageFields)}`,
+        connectorToken,
+      );
+      const normalizedName = String(directPage?.name || "").trim().toLowerCase();
+      if (directPage?.id && normalizedName === "next flowss") {
+        pages.push(directPage);
+      } else {
+        discoveryErrors.push(`Página direta ${NEXT_FLOWSS_FACEBOOK_PAGE_ID}: identidade não confirmada.`);
+      }
+    } catch (caught) {
+      discoveryErrors.push(caught instanceof Error
+        ? `Página direta ${NEXT_FLOWSS_FACEBOOK_PAGE_ID}: ${caught.message}`
+        : `Página direta ${NEXT_FLOWSS_FACEBOOK_PAGE_ID}: indisponível`);
     }
   }
 
