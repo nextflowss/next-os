@@ -5,6 +5,7 @@ import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho }
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { getGoogleDrivePreviewUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 
 export default function OSTrabalhos() {
   const [items, setItems] = useState([]);
@@ -226,7 +227,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate, onEdit, onDele
           return (
             <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
-                {media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
+                {media.tipo_midia === "video" && media.media_url && isGoogleDrivePreviewUrl(media.media_url) ? <iframe src={getGoogleDrivePreviewUrl(media.media_url)} title={`Vídeo da colaboração ${index + 1}`} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" /> : media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
                 <div className="absolute left-3 top-3 flex gap-2">
                   <span className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">#{index + 1} ranking</span>
                   <span className="rounded-full bg-next-pink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">{media.instagram_product_type || media.tipo_midia}</span>
@@ -327,6 +328,7 @@ function collaborationForm(item = {}) {
   const source = item || {};
   return {
     permalink: source.permalink || "",
+    drive_url: getStoredGoogleDriveUrl(source),
     autor_original: source.autor_original || "",
     legenda: source.legenda || "",
     media_url: source.media_url || "",
@@ -357,24 +359,20 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
   const [resolveMessage, setResolveMessage] = useState("");
   const lastResolvedLink = useRef("");
 
-  const validPermalink = (value) => /^https?:\/\/(www\.)?instagram\.com\/(reel|p|tv)\//i.test(String(value || "").trim());
+  const validPermalink = (value) => !String(value || "").trim() || /^https?:\/\/(www\.)?instagram\.com\/(reel|p|tv)\//i.test(String(value || "").trim());
+  const validDriveLink = (value) => Boolean(getGoogleDrivePreviewUrl(value));
 
-  const resolveLink = async (link = form.permalink.trim()) => {
-    if (!validPermalink(link) || resolving) return;
-    lastResolvedLink.current = link;
+  const resolveLink = async (driveLink = form.drive_url.trim()) => {
+    if (!validDriveLink(driveLink) || resolving) return;
+    lastResolvedLink.current = driveLink;
     setResolving(true);
     setSaveError("");
     setResolveMessage("");
     try {
       const result = await onResolve({
         ...form,
-        permalink: link,
-        views: "",
-        reach: "",
-        likes: "",
-        comments: "",
-        saved: "",
-        shares: "",
+        permalink: form.permalink.trim(),
+        drive_url: driveLink,
       });
       const resolved = result?.item || {};
       const available = result?.available || parseMediaDiagnostics(resolved).available || {};
@@ -387,8 +385,8 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         return next;
       });
       setResolveMessage(result?.resolved
-        ? "Dados encontrados e preenchidos automaticamente."
-        : "Link reconhecido, mas a Meta não liberou os dados. Informe o @autor original ou complete manualmente.");
+        ? "Vídeo do Drive validado e pronto para reprodução. As métricas continuam disponíveis para preenchimento manual."
+        : "Não foi possível preparar este vídeo do Drive.");
     } catch (error) {
       setSaveError(error?.message || "Não foi possível consultar esta publicação.");
     } finally {
@@ -397,17 +395,22 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
   };
 
   useEffect(() => {
-    const link = form.permalink.trim();
-    if (!validPermalink(link) || lastResolvedLink.current === link) return undefined;
+    const link = form.drive_url.trim();
+    if (!validDriveLink(link) || lastResolvedLink.current === link) return undefined;
     const timer = window.setTimeout(() => resolveLink(link), 700);
     return () => window.clearTimeout(timer);
-  }, [form.permalink]);
+  }, [form.drive_url]);
 
   const save = async () => {
-    if (!validPermalink(form.permalink)) {
-      setSaveError("Informe um link válido de publicação do Instagram.");
+    if (!validDriveLink(form.drive_url)) {
+      setSaveError("Informe um link público válido de arquivo do Google Drive.");
       return;
     }
+    if (!validPermalink(form.permalink)) {
+      setSaveError("O link do Instagram é opcional, mas precisa ser válido quando informado.");
+      return;
+    }
+    const drivePreviewUrl = getGoogleDrivePreviewUrl(form.drive_url);
     setSaving(true);
     setSaveError("");
     const views = Number(form.views || 0);
@@ -419,7 +422,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
     const trabalho = trabalhos.find((item) => item.id === form.trabalho_id);
     const totalInteractions = likes + comments + saved + shares;
     const hasPublicMetrics = views > 0 || reach > 0 || totalInteractions > 0;
-    const metricSource = form.metricas_origem === "indisponivel" && hasPublicMetrics ? "publico_validado" : form.metricas_origem || (hasPublicMetrics ? "publico_validado" : "indisponivel");
+    const metricSource = hasPublicMetrics ? "manual" : "indisponivel";
     const previousDiagnostics = parseMediaDiagnostics(form);
     const manualMetrics = Object.fromEntries(["views", "reach", "likes", "comments", "saved", "shares"].map((metric) => [metric, automaticMetrics[metric] !== true && String(form[metric] ?? "").trim() !== ""]));
     const availableMetrics = Object.fromEntries(["views", "reach", "likes", "comments", "saved", "shares"].map((metric) => [metric, automaticMetrics[metric] === true || manualMetrics[metric] === true]));
@@ -428,13 +431,18 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
       source: metricSource,
       available: { ...previousDiagnostics.available, ...availableMetrics, total_interactions: totalInteractions > 0 },
       manual: manualMetrics,
+      drive: {
+        ...(previousDiagnostics.drive || {}),
+        source_url: form.drive_url.trim(),
+        preview_url: drivePreviewUrl,
+      },
       note: Object.values(manualMetrics).some(Boolean)
-        ? "Métricas ausentes na Meta foram complementadas manualmente nesta colaboração."
-        : previousDiagnostics.note,
+        ? "Métricas desta colaboração foram informadas manualmente."
+        : "Vídeo colaborativo fornecido por link público do Google Drive.",
     });
     try {
       await onSave({
-        origem: "instagram",
+        origem: "drive",
         tipo_vinculo: "colaboracao",
         metricas_origem: metricSource,
         autor_original: form.autor_original.trim(),
@@ -443,7 +451,8 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         tipo_midia: form.tipo_midia || "video",
         formato: form.formato,
         permalink: form.permalink.trim(),
-        media_url: form.media_url.trim(),
+        drive_url: form.drive_url.trim(),
+        media_url: drivePreviewUrl,
         thumbnail_url: form.thumbnail_url.trim(),
         legenda: form.legenda.trim(),
         data_publicacao: form.data_publicacao || undefined,
@@ -475,16 +484,18 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
     <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
-          <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Cole o link para preencher automaticamente o que a Meta disponibilizar.</p></div>
+          <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Use um vídeo público do Google Drive e preencha as métricas manualmente. O Instagram é opcional.</p></div>
           <button onClick={onClose}><X className="h-5 w-5 text-foreground/40" /></button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="md:col-span-2">
-              <Field label="Link da publicação *"><input value={form.permalink} onChange={(e) => setForm((c) => ({ ...c, permalink: e.target.value }))} placeholder="https://instagram.com/reel/..." className={inputClass} /></Field>
-              <button type="button" onClick={() => resolveLink()} disabled={resolving || !validPermalink(form.permalink)} className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-next-cyan disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${resolving ? "animate-spin" : ""}`} /> {resolving ? "Buscando dados..." : "Buscar dados novamente"}</button>
+              <Field label="Link público do vídeo no Google Drive *"><input value={form.drive_url} onChange={(e) => { lastResolvedLink.current = ""; setForm((c) => ({ ...c, drive_url: e.target.value })); }} placeholder="https://drive.google.com/file/d/.../view" className={inputClass} /></Field>
+              <p className="mt-1 text-[11px] text-muted-foreground">No Drive, compartilhe o arquivo como “Qualquer pessoa com o link”.</p>
+              <button type="button" onClick={() => resolveLink()} disabled={resolving || !validDriveLink(form.drive_url)} className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-next-cyan disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${resolving ? "animate-spin" : ""}`} /> {resolving ? "Validando vídeo..." : "Validar vídeo do Drive"}</button>
             </div>
+            <div className="md:col-span-2"><Field label="Link do Instagram (opcional)"><input value={form.permalink} onChange={(e) => setForm((c) => ({ ...c, permalink: e.target.value }))} placeholder="https://instagram.com/reel/..." className={inputClass} /></Field></div>
             <Field label="Autor original"><input value={form.autor_original} onBlur={() => resolveLink()} onChange={(e) => { lastResolvedLink.current = ""; setForm((c) => ({ ...c, autor_original: e.target.value })); }} placeholder="@vargemgrandemaranhao" className={inputClass} /></Field>
             <Field label="Vincular ao case"><select value={form.trabalho_id} onChange={(e) => setForm((c) => ({ ...c, trabalho_id: e.target.value }))} className={inputClass}><option value="">Sem case</option>{trabalhos.map((item) => <option key={item.id} value={item.id}>{item.nome_do_trabalho}</option>)}</select></Field>
             <CollaborationMetricField label="Visualizações" metric="views" form={form} setForm={setForm} automatic={automaticMetrics.views === true} />
@@ -494,19 +505,19 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
             <CollaborationMetricField label="Salvos" metric="saved" form={form} setForm={setForm} automatic={automaticMetrics.saved === true} />
             <CollaborationMetricField label="Compartilhamentos" metric="shares" form={form} setForm={setForm} automatic={automaticMetrics.shares === true} />
             <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
-            <Field label="URL do vídeo"><input value={form.media_url} onChange={(e) => setForm((c) => ({ ...c, media_url: e.target.value }))} placeholder="Preenchida automaticamente quando disponível" className={inputClass} /></Field>
-            <Field label="Thumbnail"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
+            <Field label="URL do player"><input value={getGoogleDrivePreviewUrl(form.drive_url)} readOnly placeholder="Gerada automaticamente pelo link do Drive" className={`${inputClass} opacity-70`} /></Field>
+            <Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} placeholder="https://..." className={inputClass} /></Field>
           </div>
 
           <div className="aspect-[9/16] overflow-hidden rounded-xl border border-border bg-black">
-            {form.media_url ? <video src={form.media_url} poster={form.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : form.thumbnail_url ? <div className="relative h-full w-full"><img src={form.thumbnail_url} alt="Capa da colaboração" className="h-full w-full object-cover" /><div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/75 px-3 py-2 text-center text-xs font-semibold text-white">A capa será exibida no site com o botão “Ver no Instagram”.</div></div> : <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">A Meta não liberou o vídeo nem a capa. Você pode informar a URL da capa manualmente; o link para abrir no Instagram continuará disponível.</div>}
+            {validDriveLink(form.drive_url) ? <iframe src={getGoogleDrivePreviewUrl(form.drive_url)} title="Prévia do vídeo da colaboração" allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" /> : form.thumbnail_url ? <img src={form.thumbnail_url} alt="Capa da colaboração" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">Cole um link público de arquivo do Google Drive para visualizar e testar o vídeo.</div>}
           </div>
         </div>
 
         <div className="mt-3"><Field label="Legenda"><textarea rows={5} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
         {resolveMessage && <div className="mt-4 rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-3 text-sm text-next-cyan">{resolveMessage}</div>}
         {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
-        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
+        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !validDriveLink(form.drive_url)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
       </div>
     </div>
   );
