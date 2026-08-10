@@ -25,7 +25,7 @@ describe("Contato", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     expect(await screen.findByText("Mensagem enviada!")).toBeTruthy();
-    expect(mocks.invoke).toHaveBeenCalledWith("publicSite", {
+    expect(mocks.invoke).toHaveBeenCalledWith("capturePublicLead", {
       operation: "contact",
       nome: "Jacob Moraes",
       email: "jacob@example.com",
