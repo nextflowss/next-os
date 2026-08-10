@@ -526,16 +526,22 @@ function cleanInstagramUsername(value: unknown) {
 }
 
 async function readInstagramOEmbed(fetchImpl: typeof fetch, context: GraphContext, permalink: string) {
-  if (!context.oembedToken) return null;
-  try {
-    return await graphJson(
-      fetchImpl,
-      `https://graph.facebook.com/instagram_oembed?url=${encodeURIComponent(permalink)}&omitscript=true`,
-      context.oembedToken,
-    );
-  } catch {
-    return null;
+  const tokens = [...new Set([context.oembedToken, context.token].filter(Boolean))];
+  for (const token of tokens) {
+    try {
+      const payload = await graphJson(
+        fetchImpl,
+        `https://graph.facebook.com/v26.0/instagram_oembed?url=${encodeURIComponent(permalink)}&omitscript=true`,
+        String(token),
+      );
+      if (payload?.thumbnail_url || payload?.media_id || payload?.title || payload?.author_name) {
+        return payload;
+      }
+    } catch {
+      // Some Meta apps authorize oEmbed with the user token while others require the app token.
+    }
   }
+  return null;
 }
 
 async function discoverProfessionalMedia(
