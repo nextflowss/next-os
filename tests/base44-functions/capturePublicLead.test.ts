@@ -6,19 +6,22 @@ function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(a
 function setup(options: { fail?: boolean; auditFail?: boolean } = {}) {
   const clients: any[] = [];
   const events: any[] = [];
+  const emails: any[] = [];
   const deps = {
     createClient: () => ({
       asServiceRole: { entities: {
         Cliente: { create: async (data: any) => { if (options.fail) throw new Error("secret-database-error"); const row = { id: "client-1", ...data }; clients.push(row); return row; } },
         EventoSistema: { create: async (data: any) => { if (options.auditFail) throw new Error("audit-private-error"); events.push(data); return data; } },
+        AppConfig: { list: async () => [{ config_key: "next_legal_contracting_party", email: "next@example.com" }] },
       } },
+      integrations: { Core: { SendEmail: async (data: any) => { emails.push(data); return { ok: true }; } } },
       cleanup: () => undefined,
     }),
     now: () => new Date("2027-01-01T00:00:00Z"),
     uuid: () => "public-correlation",
     log: () => undefined,
   };
-  return { clients, events, deps };
+  return { clients, events, emails, deps };
 }
 
 function request(body: Record<string, unknown>) {
@@ -37,6 +40,22 @@ Deno.test("captura publica aceita apenas payload minimo e fixa metadados interno
   const serializedEvent = JSON.stringify(state.events[0]);
   assert(!serializedEvent.includes("lead@example.com"));
   assert(!serializedEvent.includes("11999999999"));
+});
+
+Deno.test("formulário de contato envia e-mail real e confirmação", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(request({
+    operation: "contact",
+    nome: "Jacob Moraes",
+    email: "jacob@example.com",
+    mensagem: "Quero conversar sobre um projeto.",
+    website: "",
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.sent, true);
+  assertEquals(state.emails.length, 2);
+  assertEquals(state.emails[0].to, "next@example.com");
+  assertEquals(state.emails[1].to, "jacob@example.com");
 });
 
 Deno.test("captura publica rejeita campo interno e nao grava", async () => {
