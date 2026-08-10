@@ -43,6 +43,69 @@ function optionalText(value: unknown, maxLength: number) {
   return normalized;
 }
 
+function safeText(value: unknown, maxLength: number) {
+  return String(value ?? "").trim().slice(0, maxLength);
+}
+
+function escapeHtml(value: unknown) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+}
+
+async function sendContact(base44: any, body: Record<string, unknown>) {
+  if (safeText(body.website, 200)) {
+    return Response.json({ sent: true }, { status: 200 });
+  }
+
+  const nome = safeText(body.nome, 160);
+  const email = safeText(body.email, 254).toLowerCase();
+  const mensagem = safeText(body.mensagem, 5000);
+  if (nome.length < 2 || !isValidEmail(email) || mensagem.length < 5) {
+    throw new PublicLeadError(400, "Preencha nome, e-mail e mensagem corretamente.", "INVALID_CONTACT_FORM");
+  }
+
+  const configs = await base44.asServiceRole.entities.AppConfig.list(undefined, 20);
+  const config = configs.find((item: Record<string, unknown>) => item.config_key === "next_legal_contracting_party")
+    || configs.find((item: Record<string, unknown>) => isValidEmail(safeText(item.email, 254)));
+  const recipient = safeText(config?.email, 254).toLowerCase();
+  if (!isValidEmail(recipient)) {
+    throw new PublicLeadError(503, "Não foi possível enviar sua mensagem agora.", "CONTACT_RECIPIENT_NOT_CONFIGURED");
+  }
+
+  const safeName = escapeHtml(nome);
+  const safeEmail = escapeHtml(email);
+  const safeMessage = escapeHtml(mensagem).replaceAll("\n", "<br />");
+  await base44.integrations.Core.SendEmail({
+    to: recipient,
+    subject: `Novo contato pelo site — ${nome}`,
+    body: `<h2>Novo contato pelo site da Next</h2><p><strong>Nome:</strong> ${safeName}</p><p><strong>E-mail:</strong> ${safeEmail}</p><p><strong>Mensagem:</strong><br />${safeMessage}</p>`,
+    from_name: "Next Agência",
+  });
+
+  let confirmationSent = false;
+  try {
+    await base44.integrations.Core.SendEmail({
+      to: email,
+      subject: "Recebemos sua mensagem — Next Agência",
+      body: `<p>Olá, ${safeName}.</p><p>Recebemos sua mensagem e nossa equipe responderá em breve.</p><p><strong>Sua mensagem:</strong><br />${safeMessage}</p>`,
+      from_name: "Next Agência",
+    });
+    confirmationSent = true;
+  } catch {
+    confirmationSent = false;
+  }
+
+  return Response.json({ sent: true, confirmationSent }, { status: 200 });
+}
+
 function normalizePayload(payload: unknown) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new PublicLeadError(400, "Cadastro inválido.", "INVALID_PUBLIC_LEAD");
@@ -78,6 +141,14 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
   const uuid = deps.uuid || (() => crypto.randomUUID());
   try {
     const body = await req.json().catch(() => null);
+    if (
+      body
+      && typeof body === "object"
+      && !Array.isArray(body)
+      && (body as Record<string, unknown>).operation === "contact"
+    ) {
+      return await sendContact(base44, body as Record<string, unknown>);
+    }
     const payload = normalizePayload(body);
     const entities = base44.asServiceRole.entities;
     const created = await entities.Cliente.create(payload);
