@@ -2,12 +2,10 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
-import { WORKS } from "../data/worksData";
 import { usePublicPortfolio } from "../hooks/usePublicPortfolio";
 
 export default function Trabalhos() {
-  const { works: syncedWorks } = usePublicPortfolio();
-  const works = syncedWorks.length > 0 ? syncedWorks : WORKS;
+  const { works, isLoading, error } = usePublicPortfolio();
 
   return (
     <div className="bg-background text-foreground min-h-screen">
@@ -42,7 +40,17 @@ export default function Trabalhos() {
           animate={{ opacity: 1 }}
           transition={{ delay: 0.3, duration: 0.6 }}
         >
-          <WorksShowcaseSection works={works} showDetail={false} />
+          {works.length > 0 ? (
+            <WorksShowcaseSection works={works} showDetail={false} />
+          ) : (
+            <div className="mx-auto max-w-5xl px-6 py-16 text-center text-sm text-muted-foreground">
+              {isLoading
+                ? "Carregando cases..."
+                : error
+                  ? "Os cases estão temporariamente indisponíveis."
+                  : "Novos cases serão publicados em breve."}
+            </div>
+          )}
         </motion.div>
       </section>
 
