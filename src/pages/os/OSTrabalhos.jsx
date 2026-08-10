@@ -349,6 +349,7 @@ function collaborationForm(item = {}) {
 
 function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave }) {
   const [form, setForm] = useState(() => collaborationForm(initialItem));
+  const [automaticMetrics, setAutomaticMetrics] = useState(() => parseMediaDiagnostics(initialItem).available || {});
   const [saving, setSaving] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -364,18 +365,26 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
     setSaveError("");
     setResolveMessage("");
     try {
-      const result = await onResolve({ ...form, permalink: link });
+      const result = await onResolve({
+        ...form,
+        permalink: link,
+        views: "",
+        reach: "",
+        likes: "",
+        comments: "",
+        saved: "",
+        shares: "",
+      });
       const resolved = result?.item || {};
-      setForm((current) => ({
-        ...current,
-        ...collaborationForm({ ...current, ...resolved }),
-        views: Math.max(Number(current.views || 0), Number(resolved.views || 0)),
-        reach: Math.max(Number(current.reach || 0), Number(resolved.reach || 0)),
-        likes: Math.max(Number(current.likes || 0), Number(resolved.likes || 0)),
-        comments: Math.max(Number(current.comments || 0), Number(resolved.comments || 0)),
-        saved: Math.max(Number(current.saved || 0), Number(resolved.saved || 0)),
-        shares: Math.max(Number(current.shares || 0), Number(resolved.shares || 0)),
-      }));
+      const available = result?.available || parseMediaDiagnostics(resolved).available || {};
+      setAutomaticMetrics(available);
+      setForm((current) => {
+        const next = collaborationForm({ ...current, ...resolved });
+        for (const metric of ["views", "reach", "likes", "comments", "saved", "shares"]) {
+          next[metric] = available[metric] === true ? Number(resolved[metric] || 0) : current[metric];
+        }
+        return next;
+      });
       setResolveMessage(result?.resolved
         ? "Dados encontrados e preenchidos automaticamente."
         : "Link reconhecido, mas a Meta não liberou os dados. Informe o @autor original ou complete manualmente.");
@@ -410,9 +419,18 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
     const totalInteractions = likes + comments + saved + shares;
     const hasPublicMetrics = views > 0 || reach > 0 || totalInteractions > 0;
     const metricSource = form.metricas_origem === "indisponivel" && hasPublicMetrics ? "publico_validado" : form.metricas_origem || (hasPublicMetrics ? "publico_validado" : "indisponivel");
-    const metricDiagnostics = metricSource === form.metricas_origem && form.metricas_json
-      ? form.metricas_json
-      : JSON.stringify({ source: metricSource, available: { views: views > 0, reach: reach > 0, likes: likes > 0, comments: comments > 0, saved: saved > 0, shares: shares > 0, total_interactions: totalInteractions > 0 } });
+    const previousDiagnostics = parseMediaDiagnostics(form);
+    const manualMetrics = Object.fromEntries(["views", "reach", "likes", "comments", "saved", "shares"].map((metric) => [metric, automaticMetrics[metric] !== true && String(form[metric] ?? "").trim() !== ""]));
+    const availableMetrics = Object.fromEntries(["views", "reach", "likes", "comments", "saved", "shares"].map((metric) => [metric, automaticMetrics[metric] === true || manualMetrics[metric] === true]));
+    const metricDiagnostics = JSON.stringify({
+      ...previousDiagnostics,
+      source: metricSource,
+      available: { ...previousDiagnostics.available, ...availableMetrics, total_interactions: totalInteractions > 0 },
+      manual: manualMetrics,
+      note: Object.values(manualMetrics).some(Boolean)
+        ? "Métricas ausentes na Meta foram complementadas manualmente nesta colaboração."
+        : previousDiagnostics.note,
+    });
     try {
       await onSave({
         origem: "instagram",
@@ -453,7 +471,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Cole o link para preencher automaticamente o que a Meta disponibilizar.</p></div>
@@ -468,12 +486,12 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
             </div>
             <Field label="Autor original"><input value={form.autor_original} onBlur={() => resolveLink()} onChange={(e) => { lastResolvedLink.current = ""; setForm((c) => ({ ...c, autor_original: e.target.value })); }} placeholder="@vargemgrandemaranhao" className={inputClass} /></Field>
             <Field label="Vincular ao case"><select value={form.trabalho_id} onChange={(e) => setForm((c) => ({ ...c, trabalho_id: e.target.value }))} className={inputClass}><option value="">Sem case</option>{trabalhos.map((item) => <option key={item.id} value={item.id}>{item.nome_do_trabalho}</option>)}</select></Field>
-            <Field label="Visualizações"><input type="number" value={form.views} onChange={(e) => setForm((c) => ({ ...c, views: e.target.value }))} className={inputClass} /></Field>
-            <Field label="Alcance"><input type="number" value={form.reach} onChange={(e) => setForm((c) => ({ ...c, reach: e.target.value }))} className={inputClass} /></Field>
-            <Field label="Curtidas"><input type="number" value={form.likes} onChange={(e) => setForm((c) => ({ ...c, likes: e.target.value }))} className={inputClass} /></Field>
-            <Field label="Comentários"><input type="number" value={form.comments} onChange={(e) => setForm((c) => ({ ...c, comments: e.target.value }))} className={inputClass} /></Field>
-            <Field label="Salvos"><input type="number" value={form.saved} onChange={(e) => setForm((c) => ({ ...c, saved: e.target.value }))} className={inputClass} /></Field>
-            <Field label="Compartilhamentos"><input type="number" value={form.shares} onChange={(e) => setForm((c) => ({ ...c, shares: e.target.value }))} className={inputClass} /></Field>
+            <CollaborationMetricField label="Visualizações" metric="views" form={form} setForm={setForm} automatic={automaticMetrics.views === true} />
+            <CollaborationMetricField label="Alcance" metric="reach" form={form} setForm={setForm} automatic={automaticMetrics.reach === true} />
+            <CollaborationMetricField label="Curtidas" metric="likes" form={form} setForm={setForm} automatic={automaticMetrics.likes === true} />
+            <CollaborationMetricField label="Comentários" metric="comments" form={form} setForm={setForm} automatic={automaticMetrics.comments === true} />
+            <CollaborationMetricField label="Salvos" metric="saved" form={form} setForm={setForm} automatic={automaticMetrics.saved === true} />
+            <CollaborationMetricField label="Compartilhamentos" metric="shares" form={form} setForm={setForm} automatic={automaticMetrics.shares === true} />
             <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
             <Field label="URL do vídeo"><input value={form.media_url} onChange={(e) => setForm((c) => ({ ...c, media_url: e.target.value }))} placeholder="Preenchida automaticamente quando disponível" className={inputClass} /></Field>
             <Field label="Thumbnail"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} className={inputClass} /></Field>
@@ -490,6 +508,14 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !form.permalink} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
       </div>
     </div>
+  );
+}
+
+function CollaborationMetricField({ label, metric, form, setForm, automatic }) {
+  return (
+    <Field label={<span className="flex items-center justify-between gap-2"><span>{label}</span><span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold normal-case tracking-normal ${automatic ? "bg-green-500/10 text-green-300" : "bg-amber-500/10 text-amber-300"}`}>{automatic ? "Preenchido pela Meta" : "Preenchimento manual"}</span></span>}>
+      <input type="number" min="0" inputMode="numeric" value={form[metric]} onChange={(e) => setForm((current) => ({ ...current, [metric]: e.target.value }))} placeholder={automatic ? "0" : "Informe se disponível"} className={inputClass} />
+    </Field>
   );
 }
 
