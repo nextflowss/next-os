@@ -389,11 +389,16 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
     const shares = Number(form.shares || 0);
     const trabalho = trabalhos.find((item) => item.id === form.trabalho_id);
     const totalInteractions = likes + comments + saved + shares;
+    const hasPublicMetrics = views > 0 || reach > 0 || totalInteractions > 0;
+    const metricSource = form.metricas_origem === "indisponivel" && hasPublicMetrics ? "publico_validado" : form.metricas_origem || (hasPublicMetrics ? "publico_validado" : "indisponivel");
+    const metricDiagnostics = metricSource === form.metricas_origem && form.metricas_json
+      ? form.metricas_json
+      : JSON.stringify({ source: metricSource, available: { views: views > 0, reach: reach > 0, likes: likes > 0, comments: comments > 0, saved: saved > 0, shares: shares > 0, total_interactions: totalInteractions > 0 } });
     try {
       await onSave({
         origem: "instagram",
         tipo_vinculo: "colaboracao",
-        metricas_origem: form.metricas_origem || (views || likes || comments ? "publico_validado" : "indisponivel"),
+        metricas_origem: metricSource,
         autor_original: form.autor_original.trim(),
         instagram_media_id: form.instagram_media_id || initialItem?.instagram_media_id || "",
         instagram_product_type: form.instagram_product_type || "REELS",
@@ -418,7 +423,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         visivel_no_site: initialItem?.visivel_no_site === true,
         destaque: initialItem?.destaque === true,
         ordem_exibicao: Number(initialItem?.ordem_exibicao || 0),
-        metricas_json: form.metricas_json || JSON.stringify({ source: "manual", available: { views: views > 0, reach: reach > 0, likes: likes > 0, comments: comments > 0, saved: saved > 0, shares: shares > 0, total_interactions: totalInteractions > 0 } }),
+        metricas_json: metricDiagnostics,
         sincronizado_em: new Date().toISOString(),
       }, initialItem);
     } catch (error) {
