@@ -89,8 +89,19 @@ export default function OSTrabalhos() {
 
   const deleteCollaboration = async (media) => {
     if (!media?.id || !window.confirm("Excluir esta colaboração do portfólio?")) return;
-    await authorizedDataService.command("MidiaPortfolio", "delete", { id: media.id });
-    await load();
+    setInstagramSyncError("");
+    try {
+      await invokeNextOSBackendFunction("syncInstagramPortfolio", {
+        operation: "delete_collaboration",
+        collaboration: { id: media.id },
+      });
+      setMediaItems((current) => current.filter((item) => item.id !== media.id));
+      setInstagramSyncInfo({ ok: true, collaborationImport: true, collaborationDeleted: true, total: 1 });
+    } catch (error) {
+      setInstagramSyncInfo(null);
+      setInstagramSyncError(error?.message || "Não foi possível excluir esta colaboração.");
+      setActiveTab("instagram");
+    }
   };
 
   return (
@@ -130,7 +141,9 @@ export default function OSTrabalhos() {
       )}
       {activeTab === "instagram" && instagramSyncInfo && !instagramSyncError && (
         <div className="mb-5 rounded-2xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-200">
-          {instagramSyncInfo.collaborationImport ? "Colaboração importada" : "Sincronização concluída"} via <strong>{instagramSyncInfo.connectionMode === "next_meta_app" ? "Meta App da Next" : instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).
+          {instagramSyncInfo.collaborationDeleted
+            ? "Colaboração excluída do portfólio."
+            : <>{instagramSyncInfo.collaborationImport ? "Colaboração importada" : "Sincronização concluída"} via <strong>{instagramSyncInfo.connectionMode === "next_meta_app" ? "Meta App da Next" : instagramSyncInfo.connectionMode === "facebook_pages" ? "Facebook Pages" : "Instagram Login"}</strong>. {Number(instagramSyncInfo.total || 0)} mídia(s) processada(s).</>}
         </div>
       )}
 
