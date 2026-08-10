@@ -43,16 +43,22 @@ describe("OSTrabalhos colaboração", () => {
           available: {
             views: false,
             reach: false,
-            likes: true,
+            likes: false,
             comments: false,
             saved: false,
             shares: false,
           },
           item: {
             permalink: payload.collaboration.permalink,
-            likes: 42,
-            metricas_origem: "instagram_public",
-            metricas_json: JSON.stringify({ available: { likes: true } }),
+            media_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview",
+            metricas_origem: "indisponivel",
+            metricas_json: JSON.stringify({
+              available: {},
+              drive: {
+                source_url: payload.collaboration.drive_url,
+                preview_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview",
+              },
+            }),
           },
         });
       }
@@ -72,18 +78,20 @@ describe("OSTrabalhos colaboração", () => {
     expect(screen.getByRole("dialog", { name: "Adicionar colaboração" })).toBeTruthy();
     expect(screen.getByLabelText(/Visualizações/).value).toBe("");
     expect(screen.getByLabelText(/Alcance/).getAttribute("placeholder")).toBe("Informe se disponível");
+    expect(screen.getByLabelText("Link do Instagram (opcional)").value).toBe("");
+    expect(screen.getByLabelText("Link público do vídeo no Google Drive *")).toBeTruthy();
   });
 
-  it("preenche o que a Meta retorna e salva manualmente somente as métricas ausentes", async () => {
+  it("aceita Instagram opcional, valida o Drive e salva as métricas manualmente", async () => {
     render(<OSTrabalhos />);
     fireEvent.click(await screen.findByRole("button", { name: "Adicionar colaboração" }));
 
-    fireEvent.change(screen.getByLabelText("Link da publicação *"), {
-      target: { value: "https://www.instagram.com/reel/DaNxvEiO4NT/" },
+    fireEvent.change(screen.getByLabelText("Link público do vídeo no Google Drive *"), {
+      target: { value: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Buscar dados novamente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Validar vídeo do Drive" }));
 
-    await waitFor(() => expect(screen.getByLabelText(/Curtidas/).value).toBe("42"));
+    await waitFor(() => expect(screen.getByTitle("Prévia do vídeo da colaboração")).toBeTruthy());
     expect(screen.getByLabelText(/Alcance/).value).toBe("");
 
     fireEvent.change(screen.getByLabelText(/Alcance/), { target: { value: "321" } });
@@ -97,9 +105,13 @@ describe("OSTrabalhos colaboração", () => {
           operation: "import_collaboration",
           collaboration: expect.objectContaining({
             reach: 321,
-            likes: 42,
+            likes: 0,
             saved: 17,
             tipo_vinculo: "colaboracao",
+            origem: "drive",
+            permalink: "",
+            drive_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing",
+            media_url: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/preview",
           }),
         }),
       );
