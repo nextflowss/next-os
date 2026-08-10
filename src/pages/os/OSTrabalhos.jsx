@@ -5,7 +5,7 @@ import { arquivarTrabalho, atualizarTrabalho, criarTrabalho, restaurarTrabalho }
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
-import { getGoogleDrivePreviewUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
+import { getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 
 export default function OSTrabalhos() {
   const [items, setItems] = useState([]);
@@ -455,7 +455,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         permalink: form.permalink.trim(),
         drive_url: form.drive_url.trim(),
         media_url: drivePreviewUrl,
-        thumbnail_url: form.thumbnail_url.trim(),
+        thumbnail_url: form.thumbnail_url.trim() || getGoogleDriveThumbnailUrl(form.drive_url),
         legenda: form.legenda.trim(),
         data_publicacao: form.data_publicacao || undefined,
         username: form.autor_original.trim().replace(/^@/, ""),
@@ -508,7 +508,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
             <CollaborationMetricField label="Compartilhamentos" metric="shares" form={form} setForm={setForm} automatic={automaticMetrics.shares === true} />
             <Field label="Formato"><select value={form.formato} onChange={(e) => setForm((c) => ({ ...c, formato: e.target.value }))} className={inputClass}>{["9:16", "16:9", "4:5", "1:1", "auto"].map((item) => <option key={item}>{item}</option>)}</select></Field>
             <Field label="URL do player"><input value={getGoogleDrivePreviewUrl(form.drive_url)} readOnly placeholder="Gerada automaticamente pelo link do Drive" className={`${inputClass} opacity-70`} /></Field>
-            <Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} placeholder="https://..." className={inputClass} /></Field>
+            <div><Field label="Thumbnail (opcional)"><input value={form.thumbnail_url} onChange={(e) => setForm((c) => ({ ...c, thumbnail_url: e.target.value }))} placeholder="Gerada automaticamente pelo Drive" className={inputClass} /></Field><p className="mt-1 text-[11px] text-muted-foreground">Se ficar vazio, a capa será gerada automaticamente pelo Drive.</p></div>
           </div>
 
           <div className="aspect-[9/16] overflow-hidden rounded-xl border border-border bg-black">
