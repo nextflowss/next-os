@@ -56,7 +56,7 @@ export default function SiteFooter() {
             <Instagram className="h-4 w-4 text-next-pink" />
             Instagram
           </a>
-          <p className="pt-4 text-sm text-foreground/45">© 2026 Next Agência. Todos os direitos reservados.</p>
+          <p className="pt-4 text-sm text-foreground/45">© 2026 Next. Todos os direitos reservados.</p>
         </div>
       </div>
     </footer>
