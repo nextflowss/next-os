@@ -748,6 +748,78 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
       });
     }
 
+    if (["preview_consolidated", "issue_consolidated"].includes(operation)) {
+      requireAdmin(profile, "contratos");
+      const contractIds = normalizedContractIds(body?.contractIds);
+      if (operation === "preview_consolidated") {
+        const timestamp = now();
+        const { snapshot } = await buildConsolidatedSnapshot(entities, {
+          contractIds,
+          user,
+          profile,
+          generatedAt: timestamp.toISOString(),
+          documentVersion: "preview-consolidated-current",
+          status: "rascunho",
+        });
+        return Response.json({ snapshot, warnings: [] });
+      }
+
+      const documentVersion = issueDocumentVersion(body?.idempotencyKey);
+      const { snapshot: previewSnapshot, consolidationKey } = await buildConsolidatedSnapshot(entities, {
+        contractIds,
+        user,
+        profile,
+        generatedAt: now().toISOString(),
+        documentVersion,
+        status: "rascunho",
+      });
+      return await withIssuanceLock(`consolidated:${consolidationKey}`, async () => {
+        const timestamp = now();
+        const currentDocuments = await entities.ContratoDocumento.filter({
+          consolidacao_chave: consolidationKey,
+          status_documento: "emitido",
+        }, "-generated_at", 100);
+        const attemptDocuments = await entities.ContratoDocumento.filter({
+          consolidacao_chave: consolidationKey,
+          document_version: documentVersion,
+        }, "generated_at", 10);
+        if (Array.isArray(attemptDocuments) && attemptDocuments.length > 1) {
+          throw new ContractDocumentError(409, "Há mais de uma versão para a mesma tentativa de emissão consolidada.", "DUPLICATE_DOCUMENT_VERSION");
+        }
+        let document = Array.isArray(attemptDocuments) ? attemptDocuments[0] : null;
+        if (!document) {
+          const rebuilt = await buildConsolidatedSnapshot(entities, {
+            contractIds,
+            user,
+            profile,
+            generatedAt: timestamp.toISOString(),
+            documentVersion,
+            status: "rascunho",
+          });
+          document = await entities.ContratoDocumento.create(rebuilt.snapshot);
+        }
+        if (document.status_documento !== "emitido") {
+          document = await entities.ContratoDocumento.update(document.id, { status_documento: "emitido" });
+        }
+        for (const previous of Array.isArray(currentDocuments) ? currentDocuments : []) {
+          if (text(previous.id) !== text(document.id) && previous.status_documento === "emitido") {
+            await entities.ContratoDocumento.update(previous.id, { status_documento: "substituido" }).catch(() => undefined);
+          }
+        }
+        await appendContractEvent(entities, {
+          action: "consolidated_contract_issued",
+          contractId: text(previewSnapshot.contrato_id),
+          clientId: text(previewSnapshot.cliente_id),
+          documentId: text(document.id),
+          templateVersion: text(document.template_version),
+          actor: actorId(user),
+          timestamp: text(document.generated_at) || timestamp.toISOString(),
+          result: "success",
+        }).catch(() => undefined);
+        return Response.json({ document, emissionCompleted: true, retryRequired: false, warnings: [] });
+      });
+    }
+
     const contractId = text(body?.contractId);
     if (!contractId) throw new ContractDocumentError(400, "Contrato não informado.", "CONTRACT_ID_REQUIRED");
 
