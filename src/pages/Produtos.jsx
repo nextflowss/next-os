@@ -50,7 +50,7 @@ function adaptItem(item) {
     preco_value: precoValue,
     preco_visible: Boolean(preco),
     resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
-    care: /^Next AI Care/i.test(String(item.beneficios_comerciais || "")) ? String(item.beneficios_comerciais) : "",
+    care: /^(Next AI Care|Suporte de desenvolvimento)/i.test(String(item.beneficios_comerciais || "")) ? String(item.beneficios_comerciais) : "",
     entrega: formatDeliverablesSummary(item),
     inclui: includes,
     nao_inclui: splitItems(item.nao_inclui),
@@ -231,7 +231,7 @@ function ProductModal({ product, onClose }) {
             <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
               <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Suporte desenvolvimento</p>
               <p className="text-white font-semibold text-sm leading-relaxed">{product.care}</p>
-              <p className="mt-2 text-white/50 text-xs leading-relaxed">Depois da implantação, o projeto precisa de acompanhamento para ajustes, atualizações e evolução contínua conforme a operação real do cliente.</p>
+              <p className="mt-2 text-white/50 text-xs leading-relaxed">Sem suporte ativo, novas solicitações são avaliadas e orçadas separadamente. Quando a infraestrutura permanecer sob gestão da Next, as condições de suporte são definidas no escopo contratado.</p>
             </div>
           )}
 
