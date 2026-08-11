@@ -160,7 +160,7 @@ function buildPropostaPrompt(ctx, searchContext) {
     ? `\n\n${searchContext}`
     : "";
 
-  return `Você é o Assistente de Propostas IA da Next Agência. Atue como consultor comercial, estrategista de marketing e copywriter especialista em propostas.
+  return `Você é o Assistente de Propostas IA da Next. Atue como consultor comercial, estrategista de crescimento e copywriter especialista em propostas.
 
 IDENTIFICAÇÃO JURÍDICA DA NEXT:
 - ${companyLabel}
