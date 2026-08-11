@@ -18,6 +18,34 @@
       "type": "string",
       "title": "Nome do Contrato"
     },
+    "tipo_documento": {
+      "type": "string",
+      "title": "Tipo do Documento",
+      "enum": [
+        "individual",
+        "consolidado"
+      ],
+      "default": "individual"
+    },
+    "contratos_ids": {
+      "type": "array",
+      "title": "Contratos vinculados",
+      "items": {
+        "type": "string"
+      }
+    },
+    "consolidacao_chave": {
+      "type": "string",
+      "title": "Chave da Consolida\u00e7\u00e3o"
+    },
+    "contratos_snapshot": {
+      "type": "array",
+      "title": "Snapshots dos Contratos",
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
     "document_version": {
       "type": "string",
       "title": "Vers\u00e3o do Documento"
