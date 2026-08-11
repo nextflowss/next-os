@@ -1,8 +1,5 @@
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
-import {
-  ACTIVE_CONTRACT_TEMPLATE_VERSION,
-  CONTRACT_TEMPLATE_REGISTRY,
-} from "../../../../base44/shared/contract-template-registry";
+import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/shared/contract-template-registry";
 
 export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 
