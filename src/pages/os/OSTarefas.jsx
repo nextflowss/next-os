@@ -424,7 +424,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
               {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
             </select>
           </Field>
-          <Field label="Projeto avulso">
+          <Field label="Projeto One-Demand">
             <select value={form.projeto_id || ""} onChange={(event) => {
               const project = projetos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, projeto_id: event.target.value, ciclo_mensal_id: event.target.value ? "" : current.ciclo_mensal_id, cliente_id: project?.cliente_id || current.cliente_id }));
