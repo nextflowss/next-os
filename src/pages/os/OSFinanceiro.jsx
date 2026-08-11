@@ -87,6 +87,15 @@ function normalizeFinancial(item) {
   };
 }
 
+function isCashLedgerItem(item) {
+  const nature = item.natureza || "";
+  if (["entrada_avulsa", "saida_avulsa"].includes(nature)) return true;
+  const observations = String(item.observacoes || "");
+  return item.status_pagamento === "pago"
+    && ["conta_receber", "conta_pagar"].includes(nature)
+    && !observations.includes("[CAIXA_BAIXA_SEPARADA]");
+}
+
 function sortFinancialItems(list) {
   return [...list].map(normalizeFinancial).sort((a, b) => {
     const aDate = a.data_pagamento || a.data_vencimento || "9999-12-31";
@@ -161,7 +170,7 @@ export default function OSFinanceiro() {
   useEffect(() => { void load(); }, []);
 
   const totals = useMemo(() => {
-    const paid = items.filter((item) => item.status_pagamento === "pago");
+    const paid = items.filter((item) => item.status_pagamento === "pago" && isCashLedgerItem(item));
     const entradas = paid.filter((item) => item.tipo_movimento === "entrada")
       .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     const saidas = paid.filter((item) => item.tipo_movimento === "saida")
@@ -185,7 +194,7 @@ export default function OSFinanceiro() {
   ), [items]);
 
   const filtered = useMemo(() => items.filter((item) => {
-    if (view === "caixa" && item.status_pagamento !== "pago") return false;
+    if (view === "caixa" && (item.status_pagamento !== "pago" || !isCashLedgerItem(item))) return false;
     if (view === "receber" && item.natureza !== "conta_receber") return false;
     if (view === "pagar" && item.natureza !== "conta_pagar") return false;
     if (view === "relatorios") return false;
@@ -390,11 +399,11 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
 
 function Relatorios({ items, totals }) {
   const byRevenueOrigin = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada"),
+    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada" && isCashLedgerItem(item)),
     (item) => item.origem_lancamento || "manual",
   ), [items]);
   const byExpenseCategory = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida"),
+    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida" && isCashLedgerItem(item)),
     (item) => item.categoria || "Sem categoria",
   ), [items]);
 
