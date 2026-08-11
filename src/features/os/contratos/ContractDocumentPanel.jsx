@@ -184,7 +184,7 @@ export function ContractDocumentPanel({ contractId }) {
           {documents.slice(0, 5).map((document) => (
             <button key={document.id} type="button" onClick={() => void openVersion(document)} disabled={Boolean(action) || document.integrity_status === "invalid"} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2 text-left disabled:opacity-50">
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-foreground">Versão {document.document_version}</span>
+                <span className="block truncate text-xs font-semibold text-foreground">{document.tipo_documento === "consolidado" ? `Consolidado · ${document.contratos_ids?.length || 0} contratos` : `Versão ${document.document_version}`}</span>
                 <span className="block text-[10px] text-muted-foreground">{formatDateTime(document.generated_at)} · {document.generated_by_name || "Responsável não identificado"}</span>
               </span>
               <span className="flex-shrink-0 text-[10px] uppercase tracking-wide text-next-purple">{document.integrity_status === "invalid" ? "integridade inválida" : document.status_documento} · {document.template_version}</span>
