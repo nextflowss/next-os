@@ -41,6 +41,12 @@ function adaptItem(item) {
   const isRecorrencia = item.tipo_contrato === "recorrencia" || item.tipo_contrato === "assinatura";
   const services = normalizeServices(item).map(serviceLabel);
   const includes = services.length > 0 ? services : splitItems(item.inclui);
+  const careText = /^(Next AI Care|Suporte de desenvolvimento)/i.test(String(item.beneficios_comerciais || ""))
+    ? String(item.beneficios_comerciais).trim()
+    : "";
+  const careMatch = careText.match(/^Suporte de desenvolvimento disponível\s+(a partir de R\$\s*[\d.]+\/mês)\.\s*(.*)$/i);
+  const careTitle = careMatch ? `Suporte de desenvolvimento · ${careMatch[1]}` : (careText ? "Suporte de desenvolvimento" : "");
+  const careDescription = careMatch ? careMatch[2] : careText;
   return {
     id: item.id,
     nome: item.nome_produto,
@@ -50,7 +56,9 @@ function adaptItem(item) {
     preco_value: precoValue,
     preco_visible: Boolean(preco),
     resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
-    care: /^(Next AI Care|Suporte de desenvolvimento)/i.test(String(item.beneficios_comerciais || "")) ? String(item.beneficios_comerciais) : "",
+    care: careText,
+    care_titulo: careTitle,
+    care_descricao: careDescription,
     entrega: formatDeliverablesSummary(item),
     inclui: includes,
     nao_inclui: splitItems(item.nao_inclui),
@@ -206,14 +214,6 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
-          {product.care && (
-            <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
-              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Suporte desenvolvimento</p>
-              <p className="text-white font-semibold text-sm leading-relaxed">{product.care}</p>
-              <p className="mt-2 text-white/50 text-xs leading-relaxed">Sem suporte ativo, novas solicitações são avaliadas e orçadas separadamente. Quando a infraestrutura permanecer sob gestão da Next, as condições de suporte são definidas no escopo contratado.</p>
-            </div>
-          )}
-
           {product.inclui?.length > 0 && (
             <div>
               <p className="text-white/38 text-[10px] uppercase tracking-widest mb-3 font-bold">Inclui</p>
@@ -239,6 +239,14 @@ function ProductModal({ product, onClose }) {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {product.care && (
+            <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
+              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">{product.care_titulo}</p>
+              <p className="text-white font-semibold text-sm leading-relaxed">{product.care_descricao}</p>
+              <p className="mt-2 text-white/50 text-xs leading-relaxed">Sem suporte ativo, novas solicitações são avaliadas e orçadas separadamente. Quando a infraestrutura permanecer sob gestão da Next, as condições de suporte são definidas no escopo contratado.</p>
             </div>
           )}
 
