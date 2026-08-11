@@ -6,7 +6,7 @@ import { queryClientInstance } from "@/lib/query-client";
 import PageNotFound from "./lib/PageNotFound";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import UserNotRegisteredError from "@/components/UserNotRegisteredError";
-import AppThemeProvider from "@/components/ThemeProvider";
+import { OSLoginThemeProvider, OSUserThemeProvider, SiteThemeProvider } from "@/components/ThemeProvider";
 import SiteLayout from "./components/SiteLayout";
 import OSLayout from "./components/os/OSLayout";
 import Home from "./pages/Home";
@@ -79,7 +79,7 @@ function OSHome() {
 const AuthenticatedApp = () => {
   return (
     <Routes>
-      <Route element={<SiteLayout />}>
+      <Route element={<SiteThemeProvider><SiteLayout /></SiteThemeProvider>}>
         <Route path="/" element={<Home />} />
         <Route path="/sobre" element={<Sobre />} />
         <Route path="/clientes" element={<Clientes />} />
@@ -89,12 +89,14 @@ const AuthenticatedApp = () => {
         <Route path="/quiz" element={<Quiz />} />
       </Route>
 
-      <Route path="/login" element={<EntrarOS />} />
+      <Route path="/login" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
 
       <Route
         element={
           <PrivateRoute>
-            <OSLayout />
+            <OSUserThemeProvider>
+              <OSLayout />
+            </OSUserThemeProvider>
           </PrivateRoute>
         }
       >
@@ -128,16 +130,14 @@ const AuthenticatedApp = () => {
 
 function App() {
   return (
-    <AppThemeProvider>
-      <AuthProvider>
-        <QueryClientProvider client={queryClientInstance}>
-          <Router>
-            <AuthenticatedApp />
-          </Router>
-          <Toaster position="top-right" richColors closeButton />
-        </QueryClientProvider>
-      </AuthProvider>
-    </AppThemeProvider>
+    <AuthProvider>
+      <QueryClientProvider client={queryClientInstance}>
+        <Router>
+          <AuthenticatedApp />
+        </Router>
+        <Toaster position="top-right" richColors closeButton />
+      </QueryClientProvider>
+    </AuthProvider>
   );
 }
 
