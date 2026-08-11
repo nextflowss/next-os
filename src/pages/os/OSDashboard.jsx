@@ -70,7 +70,7 @@ export default function OSDashboard() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-foreground sm:text-3xl">Visão Geral</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Como está a operação da agência · saúde, capacidade e gargalos</p>
+          <p className="mt-1 text-sm text-muted-foreground">Como está a operação da empresa · saúde, capacidade e gargalos</p>
         </div>
         <button type="button" onClick={() => void refetchAll()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition hover:opacity-80 disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Atualizar
