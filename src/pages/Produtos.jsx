@@ -145,7 +145,7 @@ function ProductCard({ product, onSelect }) {
 
       {product.care && (
         <div className="relative z-10 mt-5 rounded-2xl border border-next-cyan/25 bg-next-cyan/[0.07] p-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-next-cyan mb-1.5">Continuidade pós-implantação</p>
+          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-next-cyan mb-1.5">Suporte desenvolvimento</p>
           <p className="text-xs leading-relaxed text-foreground/72">{product.care}</p>
         </div>
       )}
@@ -229,7 +229,7 @@ function ProductModal({ product, onClose }) {
 
           {product.care && (
             <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
-              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Continuidade pós-implantação</p>
+              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Suporte desenvolvimento</p>
               <p className="text-white font-semibold text-sm leading-relaxed">{product.care}</p>
               <p className="mt-2 text-white/50 text-xs leading-relaxed">Depois da implantação, o projeto precisa de acompanhamento para ajustes, atualizações e evolução contínua conforme a operação real do cliente.</p>
             </div>
