@@ -122,7 +122,7 @@ function renderConsolidatedContractV1(snapshot) {
   const client = snapshot.contratante_snapshot || {};
   const options = snapshot.clauses_options_snapshot || {};
   const items = Array.isArray(snapshot.contratos_snapshot) ? snapshot.contratos_snapshot : [];
-  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />`;
+  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next" />`;
   const title = snapshot.nome_contrato || "Contrato consolidado de prestação de serviços";
 
   const servicesHtml = items.map((item, index) => {
@@ -177,7 +177,7 @@ function renderNextContractV1(snapshot) {
   const revisions = options.revisoes
     ? `As revisões observarão a regra cadastrada no escopo comercial: ${escapeHtml(options.revisoes)}.`
     : "As revisões seguirão exclusivamente o escopo comercial contratado, sem quantidade presumida por este instrumento.";
-  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />`;
+  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next" />`;
 
   const clauses = [
     section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
