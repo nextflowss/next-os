@@ -121,7 +121,59 @@ const CSS = `
   .template-meta { margin-top: 28px; color: #77717d; font-size: 8.5px; text-align: center; }
 `;
 
+function renderConsolidatedContractV1(snapshot) {
+  const contractor = snapshot.contratada_snapshot || {};
+  const client = snapshot.contratante_snapshot || {};
+  const options = snapshot.clauses_options_snapshot || {};
+  const items = Array.isArray(snapshot.contratos_snapshot) ? snapshot.contratos_snapshot : [];
+  const registeredWordmark = CONTRACT_TEMPLATE_REGISTRY.next_contract_v1.wordmark;
+  const wordmark = contractor.logo_asset_snapshot?.strategy === "wordmark_v1"
+    ? contractor.logo_asset_snapshot.label || registeredWordmark
+    : registeredWordmark;
+  const wordmarkStem = String(wordmark).endsWith(".") ? String(wordmark).slice(0, -1) : String(wordmark);
+  const logo = `<div class="brand">${escapeHtml(wordmarkStem)}<span>.</span></div>`;
+  const title = snapshot.nome_contrato || "Contrato consolidado de prestação de serviços";
+
+  const servicesHtml = items.map((item, index) => {
+    const scope = item.scope_snapshot || {};
+    return `<div class="intro" data-pdf-block><p><strong>${index + 1}. ${escapeHtml(item.nome_contrato || scope.servico_principal || "Serviço")}</strong>${item.numero_contrato ? ` — referência ${escapeHtml(item.numero_contrato)}` : ""}</p><p>${escapeHtml(scope.objeto || scope.entrega_padrao || scope.escopo_personalizado || "Escopo conforme cadastro.")}</p><table data-pdf-block data-pdf-split><thead><tr><th>Serviço</th><th>Entregável</th><th>Quantidade/regra</th></tr></thead><tbody>${renderScopeRows(scope)}</tbody></table>${Array.isArray(scope.nao_inclui) && scope.nao_inclui.length ? `<p><strong>Não incluído:</strong></p><ul data-pdf-block data-pdf-split>${scope.nao_inclui.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>` : ""}${scope.escopo_personalizado ? `<div class="note"><strong>Escopo customizado:</strong> ${escapeHtml(scope.escopo_personalizado)}</div>` : ""}</div>`;
+  }).join("");
+
+  const termsRows = items.map((item) => {
+    const term = item.term_snapshot || {};
+    const endText = term.data_fim ? formatDate(term.data_fim) : "Sem data final cadastrada";
+    const duration = term.duracao_minima_meses ? `${term.duracao_minima_meses} mês(es)` : "Conforme datas cadastradas";
+    return `<tr><td>${escapeHtml(item.nome_contrato)}</td><td>${formatDate(term.data_inicio)}</td><td>${endText}</td><td>${escapeHtml(duration)}</td></tr>`;
+  }).join("");
+
+  const financialRows = items.map((item) => {
+    const financial = item.financial_snapshot || {};
+    return `<tr><td>${escapeHtml(item.nome_contrato)}</td><td>${financial.tipo_valor === "mensal" ? "Mensal" : "Total"}</td><td><strong>${formatCurrency(financial.valor)}</strong></td><td>${escapeHtml(financial.condicoes_pagamento || "Conforme cadastro")}</td></tr>`;
+  }).join("");
+
+  const clauses = [
+    section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
+    section(2, "Serviços que compõem esta contratação", `<p>Este instrumento consolida <strong>${items.length}</strong> contratos operacionais da mesma CONTRATANTE. Cada serviço permanece independente no controle operacional, financeiro e de entregáveis da CONTRATADA, mas integra este único instrumento jurídico.</p>${servicesHtml}`),
+    section(3, "Prazo e vigência por serviço", `<table data-pdf-block data-pdf-split><thead><tr><th>Serviço</th><th>Início</th><th>Fim</th><th>Prazo mínimo</th></tr></thead><tbody>${termsRows}</tbody></table><p>O encerramento ou alteração de um serviço não extingue automaticamente os demais, salvo acordo expresso entre as partes.</p>`),
+    section(4, "Valores e condições de pagamento", `<table data-pdf-block data-pdf-split><thead><tr><th>Serviço</th><th>Natureza</th><th>Valor contratado</th><th>Condição</th></tr></thead><tbody>${financialRows}</tbody></table><p>Cada cobrança seguirá exclusivamente a condição financeira cadastrada para o respectivo serviço. Valores mensais e valores de implantação não se confundem.</p>`),
+    section(5, "Obrigações da contratada", `<p>Executar cada serviço com diligência profissional, conforme seus respectivos escopos, prazos e condições cadastradas; comunicar impedimentos relevantes; e disponibilizar os entregáveis previstos.</p>`),
+    section(6, "Obrigações do contratante", "<p>Fornecer informações, acessos, materiais e aprovações necessários; assegurar direitos sobre os conteúdos fornecidos; e pagar cada serviço conforme sua condição financeira específica.</p>"),
+    section(7, "Alterações de escopo e serviços", "<p>Alterações de escopo, preço, prazo, início de recorrência ou condição essencial de qualquer serviço deverão ser registradas expressamente. A inclusão ou exclusão de um serviço poderá ser formalizada por aditivo sem necessidade de substituir os controles operacionais dos demais contratos.</p>"),
+    section(8, "Propriedade intelectual", `<p>${escapeHtml(intellectualPropertyClause(options))}</p>`),
+    section(9, "Autorização de uso de imagem e portfólio", `<p>${escapeHtml(portfolioClause(options))}</p>`),
+    section(10, "Confidencialidade", "<p>As partes tratarão como confidenciais as informações não públicas recebidas em razão desta contratação e limitarão seu uso à execução dos serviços.</p>"),
+    section(11, "Proteção de dados pessoais — LGPD", "<p>As partes tratarão dados pessoais apenas para finalidades relacionadas à execução dos serviços, em extensão necessária e com acesso limitado, observando as responsabilidades efetivamente assumidas em cada operação.</p>"),
+    section(12, "Rescisão e cancelamento", "<p>A rescisão poderá atingir um ou mais serviços, conforme comunicação e condições aplicáveis a cada contrato operacional. O cancelamento de um serviço não cancela automaticamente os demais.</p>"),
+    section(13, "Disposições gerais", "<p>A consolidação documental não elimina a autonomia operacional e financeira dos contratos que a compõem. Em caso de divergência específica de escopo, preço ou vigência, prevalecerão os dados expressamente identificados para o serviço correspondente neste instrumento.</p>"),
+    section(14, "Foro", `<p>Fica eleito o foro de <strong>${escapeHtml(options.foro)}</strong>, ressalvadas competências legais inderrogáveis.</p>`),
+    section(15, "Assinaturas", `<p>As partes declaram que leram e compreenderam este instrumento consolidado.</p><div class="signatures" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous><div class="signature"><strong>${escapeHtml(contractor.razao_social)}</strong>${contractor.representante_nome ? `<span>${escapeHtml(contractor.representante_nome)}</span>` : ""}<span>CONTRATADA</span></div><div class="signature"><strong>${escapeHtml(client.nome_legal)}</strong>${client.representante_legal_nome ? `<span>${escapeHtml(client.representante_legal_nome)}</span>` : ""}<span>CONTRATANTE</span></div></div>`, "data-pdf-prefer-page"),
+  ].join("");
+
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato consolidado nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento consolidado reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}.</div></main></body></html>`;
+}
+
 function renderNextContractV1(snapshot) {
+  if (snapshot?.tipo_documento === "consolidado") return renderConsolidatedContractV1(snapshot);
   const contractor = snapshot.contratada_snapshot || {};
   const client = snapshot.contratante_snapshot || {};
   const scope = snapshot.scope_snapshot || {};
