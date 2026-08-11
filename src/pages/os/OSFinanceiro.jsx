@@ -6,6 +6,7 @@ import {
   arquivarRegistroFinanceiro,
   atualizarRegistroFinanceiro,
   criarRegistroFinanceiro,
+  estornarRegistroFinanceiro,
   marcarRegistroFinanceiroComoPago,
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
@@ -20,6 +21,7 @@ import {
   Plus,
   ReceiptText,
   RefreshCw,
+  Undo2,
   WalletCards,
   X,
 } from "lucide-react";
@@ -141,6 +143,7 @@ export default function OSFinanceiro() {
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("todos");
   const [syncingId, setSyncingId] = useState("");
+  const [reversingId, setReversingId] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -174,6 +177,13 @@ export default function OSFinanceiro() {
     return { entradas, saidas, saldo: entradas - saidas, receber, pagar, vencidoReceber, vencidoPagar };
   }, [items]);
 
+  const reversedIds = useMemo(() => new Set(
+    items
+      .filter((item) => String(item.registro_financeiro || "").startsWith("ESTORNO | "))
+      .map((item) => String(item.registro_financeiro).slice("ESTORNO | ".length).trim())
+      .filter(Boolean),
+  ), [items]);
+
   const filtered = useMemo(() => items.filter((item) => {
     if (view === "caixa" && item.status_pagamento !== "pago") return false;
     if (view === "receber" && item.natureza !== "conta_receber") return false;
@@ -196,6 +206,23 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Confirmar ${action} de ${formatCurrencyBRL(item.total_previsto)}?`)) return;
     unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, new Date().toISOString().slice(0, 10)));
     await load();
+  };
+
+  const handleReverse = async (event, item) => {
+    event.stopPropagation();
+    if (reversedIds.has(item.id)) {
+      window.alert("Este lançamento já possui um estorno registrado no caixa.");
+      return;
+    }
+    const direction = item.tipo_movimento === "saida" ? "entrada" : "saída";
+    if (!window.confirm(`Estornar ${formatCurrencyBRL(item.total_previsto)}? O lançamento original será preservado e uma ${direction} de estorno será registrada no caixa.`)) return;
+    setReversingId(item.id);
+    try {
+      unwrapCommandResult(await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10)));
+      await load();
+    } finally {
+      setReversingId("");
+    }
   };
 
   return (
