@@ -35,7 +35,7 @@ function buildPrompt(sections, clienteMap) {
     `- ${t.titulo} | ${clienteMap[t.cliente_id]?.nome || "?"}`
   );
 
-  return `Você é um gerente de operações sênior de uma agência de marketing digital.
+  return `Você é um gerente de operações sênior de uma empresa de crescimento, marketing e tecnologia.
 
 Hoje é ${new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
 
