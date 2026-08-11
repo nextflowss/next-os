@@ -691,6 +691,8 @@ async function documentMetadata(document: any) {
     generated_by_name: text(document?.generated_by_name),
     document_hash: text(document?.document_hash),
     status_documento: text(document?.status_documento),
+    tipo_documento: text(document?.tipo_documento) || "individual",
+    contratos_ids: Array.isArray(document?.contratos_ids) ? document.contratos_ids.map((item: unknown) => text(item)).filter(Boolean) : [],
     integrity_status: await verifyContractDocumentIntegrity(document) ? "valid" : "invalid",
   };
 }
