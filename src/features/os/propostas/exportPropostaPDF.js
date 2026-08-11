@@ -2,7 +2,7 @@
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
- * Exportador de Proposta Comercial IA - Next Agência.
+ * Exportador de Proposta Comercial IA - Next.
  * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
  */
 
@@ -241,7 +241,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     <section class="cover" data-pdf-block>
       <div class="topbar">
         <div class="brand">
-          <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next Agência" /></div>
+          <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next" /></div>
           <div>
             <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
             <div class="company">${escapeHTML(companyLabel)}</div>
@@ -255,7 +255,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     <main class="content">
       ${htmlContent}
       <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous>
-        <p><strong>NEXT.</strong> Agência de Marketing, Desenvolvimento, IA, Design e Impressos.</p>
+        <p><strong>NEXT.</strong> Empresa de crescimento, tecnologia, IA, design e comunicação.</p>
         <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)} | Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
       </div>
       <div class="footer" data-pdf-footer>
