@@ -201,7 +201,7 @@ async function resolveFacebookPagesContext(
     }
   }
 
-  // Fallback restrito à Página pública conhecida da agência. O resultado só é
+  // Fallback restrito à Página pública conhecida da empresa. O resultado só é
   // aceito quando a Meta confirma o nome Next Flowss.
   if (!pages.length) {
     try {
