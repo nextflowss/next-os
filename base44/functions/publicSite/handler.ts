@@ -117,16 +117,16 @@ async function contactResponse(base44: any, body: Record<string, unknown>) {
     to: recipient,
     subject: `Novo contato pelo site — ${nome}`,
     body: `<h2>Novo contato pelo site da Next</h2><p><strong>Nome:</strong> ${safeName}</p><p><strong>E-mail:</strong> ${safeEmail}</p><p><strong>Mensagem:</strong><br />${safeMessage}</p>`,
-    from_name: "Next Agência",
+    from_name: "Next",
   });
 
   let confirmationSent = false;
   try {
     await base44.integrations.Core.SendEmail({
       to: email,
-      subject: "Recebemos sua mensagem — Next Agência",
+      subject: "Recebemos sua mensagem — Next",
       body: `<p>Olá, ${safeName}.</p><p>Recebemos sua mensagem e nossa equipe responderá em breve.</p><p><strong>Sua mensagem:</strong><br />${safeMessage}</p>`,
-      from_name: "Next Agência",
+      from_name: "Next",
     });
     confirmationSent = true;
   } catch {
