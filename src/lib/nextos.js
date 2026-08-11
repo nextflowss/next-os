@@ -215,8 +215,33 @@ export async function syncFinancialRecord(recordId) {
   }));
 }
 
+function prepareFinancialScheduleWrite(installment, current) {
+  const daysToDue = daysBetween(installment.data_vencimento);
+  const preservedStatus = ["pago", "cancelado"].includes(current?.status_pagamento)
+    ? current.status_pagamento
+    : null;
+  const status = preservedStatus
+    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
+  return {
+    ...installment,
+    status_pagamento: status,
+    saude_financeira: deriveFinancialHealth({ status, daysToDue }),
+    dias_para_vencer: status === "pago" ? 0 : daysToDue,
+    ...(status === "pago" && current?.data_pagamento ? { data_pagamento: current.data_pagamento } : {}),
+  };
+}
+
+async function runFinancialWritesInBatches(tasks, batchSize = 4) {
+  const results = [];
+  for (let index = 0; index < tasks.length; index += batchSize) {
+    results.push(...await Promise.all(tasks.slice(index, index + batchSize).map((task) => task())));
+  }
+  return results;
+}
+
 // ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
-// Chamado ao criar contrato novo. Não vincula a ciclo (ciclo_mensal_id vazio).
+// Não vincula a ciclo (ciclo_mensal_id vazio). As gravações são feitas em lotes
+// pequenos para reduzir a espera sem sobrecarregar a API/auditoria da Base44.
 export async function createFinancialScheduleForContract({ contract, client, product }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
   if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
@@ -224,21 +249,20 @@ export async function createFinancialScheduleForContract({ contract, client, pro
 
   const existing = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
   const existingByName = new Map(existing.map((record) => [record.registro_financeiro, record]));
-  let created = 0;
-  let updated = 0;
-
-  for (const installment of installments) {
-    let record;
+  const tasks = installments.map((installment) => async () => {
     const current = existingByName.get(installment.registro_financeiro);
+    const payload = prepareFinancialScheduleWrite(installment, current);
     if (current) {
-      record = unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, installment));
-      updated += 1;
-    } else {
-      record = unwrapCommandResult(await criarRegistroFinanceiro(installment));
-      created += 1;
+      unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, payload));
+      return "updated";
     }
-    await syncFinancialRecord(record.id);
-  }
+    unwrapCommandResult(await criarRegistroFinanceiro(payload));
+    return "created";
+  });
+
+  const results = await runFinancialWritesInBatches(tasks);
+  const created = results.filter((result) => result === "created").length;
+  const updated = results.filter((result) => result === "updated").length;
   return { ...schedule, created, updated };
 }
 
