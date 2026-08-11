@@ -73,7 +73,7 @@ export default function OSProjetos() {
 
   return <div>
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços avulsos e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
+      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços One-Demand e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
       <div className="flex gap-2"><button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0 })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo projeto</button> : null}</div>
     </div>
 
@@ -111,12 +111,12 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
     finally { setSaving(false); }
   };
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
-    <div className="mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, vídeo avulso, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={onClose}><X className="h-5 w-5" /></button></div>
+    <div className="mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, produção One-Demand, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={onClose}><X className="h-5 w-5" /></button></div>
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Nome do projeto *"><input value={form.nome_projeto || ""} onChange={(e) => set("nome_projeto", e.target.value)} className={inputClass} /></Field>
       <Field label="Cliente *"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Selecionar...</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
       <Field label="Serviço"><select value={form.produto_catalogo_id || ""} onChange={(e) => set("produto_catalogo_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Personalizado</option>{catalogo.filter((p) => ["Projeto", "One-demand"].includes(p.linha)).map((p) => <option key={p.id} value={p.id}>{p.nome_produto}</option>)}</select></Field>
-      <Field label="Tipo"><select value={form.tipo_projeto || "servico_avulso"} onChange={(e) => set("tipo_projeto", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="servico_avulso">Serviço avulso</option><option value="projeto">Projeto</option></select></Field>
+      <Field label="Tipo"><select value={form.tipo_projeto || "servico_avulso"} onChange={(e) => set("tipo_projeto", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="servico_avulso">One-Demand</option><option value="projeto">Projeto</option></select></Field>
       <Field label="Status"><select value={form.status || "planejamento"} onChange={(e) => set("status", e.target.value)} className={inputClass}>{STATUS.map((s) => <option key={s} value={s}>{s.replaceAll("_", " ")}</option>)}</select></Field>
       <Field label="Data de início"><input type="date" value={form.data_inicio || ""} onChange={(e) => set("data_inicio", e.target.value)} className={inputClass} /></Field>
       <Field label="Data de gravação"><input type="date" value={form.data_gravacao || ""} onChange={(e) => set("data_gravacao", e.target.value)} className={inputClass} /></Field>
