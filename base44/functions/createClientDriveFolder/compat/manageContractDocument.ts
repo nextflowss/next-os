@@ -4,12 +4,12 @@ import {
   canPerform,
   normalizeRole,
   resolveAccessProfile,
-} from "../lib/nextos-access.ts";
+} from "../nextos-access.ts";
 import {
   ACTIVE_CONTRACT_TEMPLATE_VERSION,
   CONTRACT_TEMPLATE_REGISTRY,
   isSupportedContractTemplateVersion,
-} from "../lib/contract-template-registry.ts";
+} from "../contract-template-registry.ts";
 
 export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 export const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
@@ -19,6 +19,8 @@ const OPERATIONS = new Set([
   "update_company_settings",
   "preview",
   "issue",
+  "preview_consolidated",
+  "issue_consolidated",
   "list_versions",
   "get_version",
   "record_download",
@@ -121,6 +123,7 @@ const INTEGRITY_FIELDS = [
   "document_version", "template_version", "generated_at", "generated_by",
   "generated_by_name", "contratada_snapshot", "contratante_snapshot",
   "scope_snapshot", "financial_snapshot", "term_snapshot", "clauses_options_snapshot",
+  "tipo_documento", "contratos_ids", "consolidacao_chave", "contratos_snapshot",
 ] as const;
 
 export function contractDocumentIntegrityPayload(document: any) {
@@ -470,6 +473,92 @@ async function loadContractGraph(entities: any, contractId: string) {
   return { contract, client, catalog, company };
 }
 
+function normalizedContractIds(value: unknown) {
+  const ids = Array.isArray(value) ? value.map((item) => text(item)).filter(Boolean) : [];
+  return [...new Set(ids)].sort();
+}
+
+async function loadConsolidatedGraphs(entities: any, contractIdsValue: unknown) {
+  const contractIds = normalizedContractIds(contractIdsValue);
+  if (contractIds.length < 2) {
+    throw new ContractDocumentError(400, "Selecione pelo menos dois contratos para consolidar.", "CONSOLIDATED_MIN_CONTRACTS");
+  }
+  if (contractIds.length > 12) {
+    throw new ContractDocumentError(400, "Selecione no máximo 12 contratos por documento consolidado.", "CONSOLIDATED_MAX_CONTRACTS");
+  }
+  const graphs = await Promise.all(contractIds.map((contractId) => loadContractGraph(entities, contractId)));
+  const clientIds = new Set(graphs.map((graph) => text(graph.contract?.cliente_id)));
+  if (clientIds.size !== 1) {
+    throw new ContractDocumentError(422, "Os contratos selecionados precisam pertencer ao mesmo cliente.", "CONSOLIDATED_CLIENT_MISMATCH");
+  }
+  const firstOptions = clausesOptionsSnapshot(graphs[0].contract, graphs[0].catalog, graphs[0].company);
+  for (const graph of graphs.slice(1)) {
+    const options = clausesOptionsSnapshot(graph.contract, graph.catalog, graph.company);
+    const samePortfolio = text(options.autorizacao_uso_portfolio) === text(firstOptions.autorizacao_uso_portfolio)
+      && text(options.texto_personalizado_uso_portfolio) === text(firstOptions.texto_personalizado_uso_portfolio);
+    const sameIp = text(options.regra_propriedade_intelectual) === text(firstOptions.regra_propriedade_intelectual)
+      && text(options.texto_personalizado_propriedade_intelectual) === text(firstOptions.texto_personalizado_propriedade_intelectual);
+    if (!samePortfolio || !sameIp) {
+      throw new ContractDocumentError(422, "Os contratos selecionados possuem regras jurídicas diferentes de portfólio ou propriedade intelectual. Alinhe essas regras antes de consolidar.", "CONSOLIDATED_LEGAL_TERMS_MISMATCH");
+    }
+  }
+  return { contractIds, graphs };
+}
+
+async function buildConsolidatedSnapshot(entities: any, input: {
+  contractIds: unknown;
+  user: any;
+  profile: any;
+  generatedAt: string;
+  documentVersion: string;
+  status: "rascunho" | "emitido";
+}) {
+  const { contractIds, graphs } = await loadConsolidatedGraphs(entities, input.contractIds);
+  const missingFields: string[] = [];
+  graphs.forEach((graph, index) => {
+    validateContractPartyData(graph).forEach((field) => missingFields.push(`Serviço ${index + 1}: ${field}`));
+  });
+  if (missingFields.length > 0) {
+    throw new ContractDocumentError(422, "Não é possível gerar o contrato consolidado ainda.", "CONTRACT_DATA_INCOMPLETE", {
+      missingFields: [...new Set(missingFields)],
+    });
+  }
+  const first = graphs[0];
+  const contractsSnapshot = graphs.map((graph) => ({
+    contrato_id: text(graph.contract?.id),
+    numero_contrato: text(graph.contract?.codigo_contrato),
+    nome_contrato: text(graph.contract?.nome_contrato),
+    scope_snapshot: scopeSnapshot(graph.contract, graph.catalog),
+    financial_snapshot: financialSnapshot(graph.contract),
+    term_snapshot: termSnapshot(graph.contract),
+    clauses_options_snapshot: clausesOptionsSnapshot(graph.contract, graph.catalog, graph.company),
+  }));
+  const consolidationKey = contractIds.join("|");
+  const snapshot: any = {
+    contrato_id: contractIds[0],
+    cliente_id: text(first.client?.id),
+    numero_contrato: `${text(first.contract?.codigo_contrato) || "CONTRATO"}+${contractIds.length - 1}`,
+    nome_contrato: `Contrato consolidado — ${text(first.client?.nome_fantasia || first.client?.nome || first.client?.razao_social)}`,
+    tipo_documento: "consolidado",
+    contratos_ids: contractIds,
+    consolidacao_chave: consolidationKey,
+    contratos_snapshot: contractsSnapshot,
+    document_version: input.documentVersion,
+    template_version: CONTRACT_TEMPLATE_VERSION,
+    generated_at: input.generatedAt,
+    generated_by: actorId(input.user),
+    generated_by_name: text(input.profile?.nome || input.user?.full_name),
+    contratada_snapshot: contractorSnapshot(first.company),
+    contratante_snapshot: clientSnapshot(first.client),
+    scope_snapshot: { servico_principal: "Contratação consolidada", deliverables: [] },
+    financial_snapshot: { valor: contractsSnapshot.reduce((sum, item) => sum + positiveNumber(item.financial_snapshot?.valor), 0) },
+    term_snapshot: {},
+    clauses_options_snapshot: clausesOptionsSnapshot(first.contract, first.catalog, first.company),
+    status_documento: input.status,
+  };
+  return { snapshot: { ...snapshot, document_hash: await calculateContractDocumentHash(snapshot) }, graphs, consolidationKey };
+}
+
 function issueDocumentVersion(value: unknown) {
   const key = text(value);
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(key)) {
@@ -659,6 +748,78 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
       });
     }
 
+    if (["preview_consolidated", "issue_consolidated"].includes(operation)) {
+      requireAdmin(profile, "contratos");
+      const contractIds = normalizedContractIds(body?.contractIds);
+      if (operation === "preview_consolidated") {
+        const timestamp = now();
+        const { snapshot } = await buildConsolidatedSnapshot(entities, {
+          contractIds,
+          user,
+          profile,
+          generatedAt: timestamp.toISOString(),
+          documentVersion: "preview-consolidated-current",
+          status: "rascunho",
+        });
+        return Response.json({ snapshot, warnings: [] });
+      }
+
+      const documentVersion = issueDocumentVersion(body?.idempotencyKey);
+      const { snapshot: previewSnapshot, consolidationKey } = await buildConsolidatedSnapshot(entities, {
+        contractIds,
+        user,
+        profile,
+        generatedAt: now().toISOString(),
+        documentVersion,
+        status: "rascunho",
+      });
+      return await withIssuanceLock(`consolidated:${consolidationKey}`, async () => {
+        const timestamp = now();
+        const currentDocuments = await entities.ContratoDocumento.filter({
+          consolidacao_chave: consolidationKey,
+          status_documento: "emitido",
+        }, "-generated_at", 100);
+        const attemptDocuments = await entities.ContratoDocumento.filter({
+          consolidacao_chave: consolidationKey,
+          document_version: documentVersion,
+        }, "generated_at", 10);
+        if (Array.isArray(attemptDocuments) && attemptDocuments.length > 1) {
+          throw new ContractDocumentError(409, "Há mais de uma versão para a mesma tentativa de emissão consolidada.", "DUPLICATE_DOCUMENT_VERSION");
+        }
+        let document = Array.isArray(attemptDocuments) ? attemptDocuments[0] : null;
+        if (!document) {
+          const rebuilt = await buildConsolidatedSnapshot(entities, {
+            contractIds,
+            user,
+            profile,
+            generatedAt: timestamp.toISOString(),
+            documentVersion,
+            status: "rascunho",
+          });
+          document = await entities.ContratoDocumento.create(rebuilt.snapshot);
+        }
+        if (document.status_documento !== "emitido") {
+          document = await entities.ContratoDocumento.update(document.id, { status_documento: "emitido" });
+        }
+        for (const previous of Array.isArray(currentDocuments) ? currentDocuments : []) {
+          if (text(previous.id) !== text(document.id) && previous.status_documento === "emitido") {
+            await entities.ContratoDocumento.update(previous.id, { status_documento: "substituido" }).catch(() => undefined);
+          }
+        }
+        await appendContractEvent(entities, {
+          action: "consolidated_contract_issued",
+          contractId: text(previewSnapshot.contrato_id),
+          clientId: text(previewSnapshot.cliente_id),
+          documentId: text(document.id),
+          templateVersion: text(document.template_version),
+          actor: actorId(user),
+          timestamp: text(document.generated_at) || timestamp.toISOString(),
+          result: "success",
+        }).catch(() => undefined);
+        return Response.json({ document, emissionCompleted: true, retryRequired: false, warnings: [] });
+      });
+    }
+
     const contractId = text(body?.contractId);
     if (!contractId) throw new ContractDocumentError(400, "Contrato não informado.", "CONTRACT_ID_REQUIRED");
 
@@ -817,4 +978,3 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
 export default async function handler(request: Request) {
   return handleRequest(request);
 }
-
