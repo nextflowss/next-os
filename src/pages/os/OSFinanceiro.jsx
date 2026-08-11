@@ -286,9 +286,12 @@ export default function OSFinanceiro() {
               contratos={contratos}
               projetos={projetos}
               syncingId={syncingId}
+              reversingId={reversingId}
+              reversedIds={reversedIds}
               onOpen={setModal}
               onSync={handleSync}
               onMarkPaid={handleMarkPaid}
+              onReverse={handleReverse}
             />
           )}
         </>
@@ -310,7 +313,7 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, syncingId, onOpen, onSync, onMarkPaid }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, syncingId, reversingId, reversedIds, onOpen, onSync, onMarkPaid, onReverse }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
@@ -357,6 +360,17 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                       {view !== "caixa" && item.status_pagamento !== "pago" ? (
                         <button onClick={(event) => void onMarkPaid(event, item)} className="inline-flex items-center gap-1 text-xs text-green-400" title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}>
                           <CheckCircle2 className="h-4 w-4" /> Baixar
+                        </button>
+                      ) : null}
+                      {view === "caixa" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
+                        <button
+                          onClick={(event) => void onReverse(event, item)}
+                          disabled={reversingId === item.id || reversedIds.has(item.id)}
+                          className="inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                          title={reversedIds.has(item.id) ? "Este lançamento já foi estornado" : "Registrar estorno preservando o lançamento original"}
+                        >
+                          <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
+                          {reversedIds.has(item.id) ? "Estornado" : "Estornar"}
                         </button>
                       ) : null}
                       <button onClick={(event) => { event.stopPropagation(); void onSync(item.id); }} disabled={syncingId === item.id} className="text-next-cyan" title="Sincronizar status">
