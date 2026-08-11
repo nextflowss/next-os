@@ -14,7 +14,7 @@ export function RevisarTarefaIAModal({ open, onClose, tarefa, onSave }) {
     setStep("loading");
     setConfirmingSave(false);
     try {
-      const res = await invokeNextosAI("revisar-tarefa", { prompt: `Você é um gerente de projetos experiente em agências digitais.
+      const res = await invokeNextosAI("revisar-tarefa", { prompt: `Você é um gerente de projetos experiente em empresas de crescimento, marketing e tecnologia.
 
 Analise a tarefa abaixo e avalie se está clara o suficiente para a equipe executar sem precisar perguntar nada.
 
