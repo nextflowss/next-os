@@ -16,7 +16,7 @@ export default function NextLogo({ size = "md", className = "" }) {
   return (
     <img
       src={src}
-      alt="Next Agência"
+      alt="Next"
       className={`${sizes[size] || sizes.md} w-auto object-contain transition-all duration-200 ${className}`}
     />
   );
