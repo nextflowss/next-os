@@ -1,6 +1,7 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 function executeFinanceiroCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
