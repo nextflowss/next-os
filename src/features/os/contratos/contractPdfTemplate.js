@@ -97,8 +97,7 @@ const CSS = `
   .brand-line { height: 6px; background: linear-gradient(90deg,#ff00c8,#7a2cff 52%,#00e5e5); }
   .header { padding: 24px 42px 20px; border-bottom: 1px solid #e7e2ea; background: linear-gradient(135deg,#fff,#fbf7ff); }
   .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-  .brand { font-size: 26px; font-weight: 900; letter-spacing: -1px; }
-  .brand span { color: #ff00c8; }
+  .brand { height: 32px; width: auto; object-fit: contain; }
   .meta { text-align: right; color: #6a6470; font-size: 10px; }
   .header h1 { margin: 22px 0 6px; font-size: 25px; line-height: 1.15; letter-spacing: -.5px; }
   .header .number { color: #7a2cff; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
@@ -126,12 +125,7 @@ function renderConsolidatedContractV1(snapshot) {
   const client = snapshot.contratante_snapshot || {};
   const options = snapshot.clauses_options_snapshot || {};
   const items = Array.isArray(snapshot.contratos_snapshot) ? snapshot.contratos_snapshot : [];
-  const registeredWordmark = CONTRACT_TEMPLATE_REGISTRY.next_contract_v1.wordmark;
-  const wordmark = contractor.logo_asset_snapshot?.strategy === "wordmark_v1"
-    ? contractor.logo_asset_snapshot.label || registeredWordmark
-    : registeredWordmark;
-  const wordmarkStem = String(wordmark).endsWith(".") ? String(wordmark).slice(0, -1) : String(wordmark);
-  const logo = `<div class="brand">${escapeHtml(wordmarkStem)}<span>.</span></div>`;
+  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />`;
   const title = snapshot.nome_contrato || "Contrato consolidado de prestação de serviços";
 
   const servicesHtml = items.map((item, index) => {
@@ -186,12 +180,7 @@ function renderNextContractV1(snapshot) {
   const revisions = options.revisoes
     ? `As revisões observarão a regra cadastrada no escopo comercial: ${escapeHtml(options.revisoes)}.`
     : "As revisões seguirão exclusivamente o escopo comercial contratado, sem quantidade presumida por este instrumento.";
-  const registeredWordmark = CONTRACT_TEMPLATE_REGISTRY.next_contract_v1.wordmark;
-  const wordmark = contractor.logo_asset_snapshot?.strategy === "wordmark_v1"
-    ? contractor.logo_asset_snapshot.label || registeredWordmark
-    : registeredWordmark;
-  const wordmarkStem = String(wordmark).endsWith(".") ? String(wordmark).slice(0, -1) : String(wordmark);
-  const logo = `<div class="brand">${escapeHtml(wordmarkStem)}<span>.</span></div>`;
+  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />`;
 
   const clauses = [
     section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
