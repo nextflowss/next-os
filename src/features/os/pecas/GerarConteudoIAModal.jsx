@@ -18,7 +18,7 @@ const SECTIONS = [
 
 function buildPrompt(peca, ciclo, cliente, contrato, produto) {
   const lines = [
-    `Você é um estrategista de conteúdo especialista em social media para agências digitais.`,
+    `Você é um estrategista de conteúdo especialista em social media para empresas e marcas em crescimento.`,
     `Gere conteúdo completo e detalhado para a seguinte peça de conteúdo:`,
     ``,
     `=== DADOS DA PEÇA ===`,
