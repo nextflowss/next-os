@@ -78,7 +78,7 @@ export function toCatalogPayload(values) {
   return {
     ...values,
     slug: slugify(values.nome_produto),
-    linha: category === "recorrente" ? "Recorrência" : category === "projeto" ? "Projeto" : "Avulso",
+    linha: category === "recorrente" ? "Recorrência" : category === "projeto" ? "Projeto" : "One-Demand",
     tipo_contrato: categoryToContractType(category),
     preco_publico_resumo: priceLabel,
     faixa_preco_publica: priceLabel,
