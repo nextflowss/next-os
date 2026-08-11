@@ -60,7 +60,7 @@ export const PROJECT_COMPONENT_OPTIONS = [
   { value: "seo", label: "SEO" },
   { value: "sistema_app", label: "Sistema / App personalizado" },
   { value: "treinamento", label: "Treinamento" },
-  { value: "care_continuado", label: "Care / Manutenção continuada" },
+  { value: "care_continuado", label: "Suporte de desenvolvimento" },
 ];
 
 export const DELIVERABLE_CONTROL_OPTIONS = [
