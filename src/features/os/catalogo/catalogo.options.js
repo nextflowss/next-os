@@ -25,6 +25,8 @@ export const SERVICE_OPTIONS = [
   { value: "edicao_profissional", label: "Edição profissional" },
   { value: "publicacao_conteudos", label: "Publicação dos conteúdos" },
   { value: "gestao_trafego_meta", label: "Gestão de tráfego local (Meta Ads)" },
+  { value: "gestao_google_ads_local", label: "Google Ads Local" },
+  { value: "gestao_tiktok_ads", label: "TikTok Ads" },
   { value: "criativos_campanhas", label: "Desenvolvimento de criativos para campanhas" },
   { value: "planejamento_campanhas", label: "Planejamento das campanhas" },
   { value: "planejamento_estrategico", label: "Planejamento estratégico de marketing" },
