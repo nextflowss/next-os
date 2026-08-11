@@ -110,7 +110,7 @@ describe("contractDocumentToHtml", () => {
     );
   });
 
-  it("renderiza wordmark reproduzível sem buscar logo remoto", () => {
+  it("renderiza o logotipo oficial local no cabeçalho", () => {
     const html = contractDocumentToHtml(snapshot({
       contratada_snapshot: {
         ...snapshot().contratada_snapshot,
@@ -118,8 +118,7 @@ describe("contractDocumentToHtml", () => {
         logo_asset_snapshot: { strategy: "wordmark_v1", label: "NEXT." },
       },
     }));
-    expect(html).toContain('<div class="brand">NEXT<span>.</span></div>');
-    expect(html).not.toContain("<img");
+    expect(html).toContain('<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />');
     expect(html).not.toContain("indisponivel.example.test");
   });
 });
