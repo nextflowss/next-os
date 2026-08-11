@@ -118,7 +118,7 @@ describe("contractDocumentToHtml", () => {
         logo_asset_snapshot: { strategy: "wordmark_v1", label: "NEXT." },
       },
     }));
-    expect(html).toContain('<img class="brand" src="/next-logo-black.webp" alt="Next Agência" />');
+    expect(html).toContain('<img class="brand" src="/next-logo-black.webp" alt="Next" />');
     expect(html).not.toContain("indisponivel.example.test");
   });
 });
