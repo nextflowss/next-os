@@ -44,6 +44,25 @@ export const SERVICE_OPTIONS = [
   { value: "reuniao_semanal", label: "Reunião estratégica semanal" },
 ];
 
+export const PROJECT_COMPONENT_OPTIONS = [
+  { value: "pagina_vendas", label: "Página de vendas / Landing page" },
+  { value: "site_institucional", label: "Site institucional" },
+  { value: "erp", label: "ERP / Gestão operacional" },
+  { value: "modulo_fiscal", label: "Módulo fiscal" },
+  { value: "whatsapp_bot", label: "Bot / Automação no WhatsApp" },
+  { value: "crm", label: "CRM" },
+  { value: "agente_ia_basico", label: "Agente de IA básico" },
+  { value: "agente_ia_avancado", label: "Agente de IA avançado" },
+  { value: "base_conhecimento", label: "Base de conhecimento" },
+  { value: "automacoes_fluxos", label: "Automações e fluxos" },
+  { value: "integracoes_api", label: "Integrações / APIs" },
+  { value: "analytics_pixel", label: "Analytics / Pixel" },
+  { value: "seo", label: "SEO" },
+  { value: "sistema_app", label: "Sistema / App personalizado" },
+  { value: "treinamento", label: "Treinamento" },
+  { value: "care_continuado", label: "Care / Manutenção continuada" },
+];
+
 export const DELIVERABLE_CONTROL_OPTIONS = [
   { value: "lote", label: "Em lote" },
   { value: "individual", label: "Individual" },
