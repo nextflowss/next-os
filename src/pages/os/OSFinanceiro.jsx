@@ -362,7 +362,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                           <CheckCircle2 className="h-4 w-4" /> Baixar
                         </button>
                       ) : null}
-                      {view === "caixa" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
+                      {view === "receber" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
                         <button
                           onClick={(event) => void onReverse(event, item)}
                           disabled={reversingId === item.id || reversedIds.has(item.id)}
