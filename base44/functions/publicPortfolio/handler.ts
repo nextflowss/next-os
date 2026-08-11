@@ -126,6 +126,7 @@ function publicProduct(item: Record<string, unknown>) {
     nao_inclui: safeText(item.nao_inclui, 5000),
     minimo_meses: Math.max(0, Number(item.minimo_meses) || 0),
     resumo_comercial: safeText(item.resumo_comercial, 3000),
+    beneficios_comerciais: safeText(item.beneficios_comerciais, 5000),
     destaque_site: item.destaque_site === true,
     ordem_exibicao_site: Math.max(0, Number(item.ordem_exibicao_site) || 0),
     imagem_capa_site: safeText(item.imagem_capa_site, 5000),
