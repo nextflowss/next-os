@@ -44,7 +44,7 @@ function adaptItem(item) {
   const careText = /^(Next AI Care|Suporte de desenvolvimento)/i.test(String(item.beneficios_comerciais || ""))
     ? String(item.beneficios_comerciais).trim()
     : "";
-  const careMatch = careText.match(/^Suporte de desenvolvimento disponível\s+(a partir de R\$\s*[\d.]+\/mês)\.\s*(.*)$/i);
+  const careMatch = careText.match(/^Suporte de desenvolvimento disponível\s+(a partir de R\$\s*[\d.]+\/mês|sob orçamento)\.\s*(.*)$/i);
   const careTitle = careMatch ? `Suporte de desenvolvimento · ${careMatch[1]}` : (careText ? "Suporte de desenvolvimento" : "");
   const careDescription = careMatch ? careMatch[2] : careText;
   return {
