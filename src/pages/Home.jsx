@@ -25,7 +25,7 @@ const solutions = [
 
 const paths = [
   { title: "Assinatura", desc: "Para empresas que precisam de consistência, estratégia e produção todos os meses.", cta: "Ver planos mensais" },
-  { title: "One-Demand", desc: "Para uma produção específica, campanha, evento ou necessidade pontual.", cta: "Ver produções avulsas" },
+  { title: "One-Demand", desc: "Para uma produção específica, campanha, evento ou necessidade pontual.", cta: "Ver produções One-Demand" },
   { title: "Projetos", desc: "Para implantações e soluções com escopo, começo, meio e fim.", cta: "Ver projetos" },
 ];
 
