@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { DollarSign, ExternalLink, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
+import { DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
+import { ConsolidarContratosDialog } from "@/features/os/contratos/ConsolidarContratosDialog";
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -38,6 +39,8 @@ export default function OSContratos() {
   const [cicloDialog, setCicloDialog] = useState(null);
   const [cobrancasDialog, setCobrancasDialog] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [selectedContractIds, setSelectedContractIds] = useState([]);
+  const [consolidateOpen, setConsolidateOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
 
@@ -66,6 +69,17 @@ export default function OSContratos() {
       return matchSearch && matchView;
     });
   }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
+
+  const selectedContracts = useMemo(() => contratos.filter((contrato) => selectedContractIds.includes(contrato.id)), [contratos, selectedContractIds]);
+  const selectedClientId = selectedContracts[0]?.cliente_id || "";
+  const toggleContractSelection = (contrato) => {
+    setSelectedContractIds((current) => {
+      if (current.includes(contrato.id)) return current.filter((id) => id !== contrato.id);
+      const first = contratos.find((item) => item.id === current[0]);
+      if (first && first.cliente_id !== contrato.cliente_id) return current;
+      return [...current, contrato.id];
+    });
+  };
 
   const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
@@ -101,6 +115,10 @@ export default function OSContratos() {
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
+          {canCreateContract && selectedContracts.length >= 2 ? <button type="button" onClick={() => setConsolidateOpen(true)}
+            className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/15">
+            <FileStack className="h-4 w-4" /> Consolidar {selectedContracts.length}
+          </button> : null}
           {canCreateContract ? <button type="button" onClick={handleCreateContract}
             className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4" /> Novo Contrato
@@ -154,6 +172,7 @@ export default function OSContratos() {
             <table className="w-full min-w-[520px]">
               <thead>
                 <tr className="border-b border-border">
+                  {canReadDocuments ? <th className="w-10 px-3 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Sel.</th> : null}
                       <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Contrato</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Cliente</th>
                   <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Produto</th>
@@ -178,6 +197,16 @@ export default function OSContratos() {
                       onClick={() => { if (canUpdateContract || canReadDocuments) handleEditContract(contrato); }}
                       style={{ cursor: canUpdateContract || canReadDocuments ? "pointer" : "default" }}
                     >
+                      {canReadDocuments ? <td className="px-3 py-3 align-top" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selectedContractIds.includes(contrato.id)}
+                          disabled={Boolean(selectedClientId && selectedClientId !== contrato.cliente_id)}
+                          onChange={() => toggleContractSelection(contrato)}
+                          aria-label={`Selecionar contrato ${contrato.nome_contrato}`}
+                          className="h-4 w-4 rounded border-border accent-pink-500 disabled:opacity-30"
+                        />
+                      </td> : null}
                       <td className="px-4 py-3 align-top">
                         <p className="text-sm font-semibold text-foreground">{contrato.nome_contrato}</p>
                         <p className="text-xs text-muted-foreground">{contrato.codigo_contrato || "—"}</p>
@@ -251,6 +280,15 @@ export default function OSContratos() {
           onClose={() => setCicloDialog(null)}
         />
       )}
+
+      {consolidateOpen && selectedContracts.length >= 2 ? (
+        <ConsolidarContratosDialog
+          contratos={selectedContracts}
+          getClienteById={getClienteById}
+          getProdutoById={getProdutoById}
+          onClose={() => setConsolidateOpen(false)}
+        />
+      ) : null}
 
       {cobrancasDialog && (
         <GerarCobrancasDialog
