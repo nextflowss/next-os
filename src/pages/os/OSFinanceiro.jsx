@@ -186,13 +186,6 @@ export default function OSFinanceiro() {
     return { entradas, saidas, saldo: entradas - saidas, receber, pagar, vencidoReceber, vencidoPagar };
   }, [items]);
 
-  const reversedIds = useMemo(() => new Set(
-    items
-      .filter((item) => String(item.registro_financeiro || "").startsWith("ESTORNO | "))
-      .map((item) => String(item.registro_financeiro).slice("ESTORNO | ".length).trim())
-      .filter(Boolean),
-  ), [items]);
-
   const filtered = useMemo(() => items.filter((item) => {
     if (view === "caixa" && (item.status_pagamento !== "pago" || !isCashLedgerItem(item))) return false;
     if (view === "receber" && item.natureza !== "conta_receber") return false;
@@ -219,10 +212,6 @@ export default function OSFinanceiro() {
 
   const handleReverse = async (event, item) => {
     event.stopPropagation();
-    if (reversedIds.has(item.id)) {
-      window.alert("Este lançamento já possui um estorno registrado no caixa.");
-      return;
-    }
     const direction = item.tipo_movimento === "saida" ? "entrada" : "saída";
     if (!window.confirm(`Estornar ${formatCurrencyBRL(item.total_previsto)}? O lançamento original será preservado e uma ${direction} de estorno será registrada no caixa.`)) return;
     setReversingId(item.id);
@@ -296,7 +285,6 @@ export default function OSFinanceiro() {
               projetos={projetos}
               syncingId={syncingId}
               reversingId={reversingId}
-              reversedIds={reversedIds}
               onOpen={setModal}
               onSync={handleSync}
               onMarkPaid={handleMarkPaid}
@@ -322,7 +310,7 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, syncingId, reversingId, reversedIds, onOpen, onSync, onMarkPaid, onReverse }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, syncingId, reversingId, onOpen, onSync, onMarkPaid, onReverse }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
@@ -374,12 +362,12 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                       {view === "receber" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
                         <button
                           onClick={(event) => void onReverse(event, item)}
-                          disabled={reversingId === item.id || reversedIds.has(item.id)}
+                          disabled={reversingId === item.id}
                           className="inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-                          title={reversedIds.has(item.id) ? "Este lançamento já foi estornado" : "Registrar estorno preservando o lançamento original"}
+                          title="Registrar estorno, reabrir a conta e preservar entrada/saída no caixa"
                         >
                           <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
-                          {reversedIds.has(item.id) ? "Estornado" : "Estornar"}
+                          Estornar
                         </button>
                       ) : null}
                       <button onClick={(event) => { event.stopPropagation(); void onSync(item.id); }} disabled={syncingId === item.id} className="text-next-cyan" title="Sincronizar status">
