@@ -27,3 +27,35 @@ export function restaurarRegistroFinanceiro(id, auditOptions = {}) { let before;
 export function marcarRegistroFinanceiroComoPago(id, dataPagamento, auditOptions = {}) {
   return atualizarFinanceiro("MarcarRegistroFinanceiroComoPago", id, { status_pagamento: "pago", saude_financeira: "em_dia", data_pagamento: dataPagamento, dias_para_vencer: 0 }, auditOptions);
 }
+
+export async function estornarRegistroFinanceiro(original, dataEstorno, auditOptions = {}) {
+  if (!original?.id) throw new Error("Lançamento original não encontrado.");
+  if (original.status_pagamento !== "pago") throw new Error("Somente lançamentos realizados podem ser estornados.");
+  const movimentoEstorno = original.tipo_movimento === "saida" ? "entrada" : "saida";
+  const payload = {
+    registro_financeiro: `ESTORNO | ${original.id}`,
+    tipo_movimento: movimentoEstorno,
+    natureza: movimentoEstorno === "entrada" ? "entrada_avulsa" : "saida_avulsa",
+    origem_lancamento: original.origem_lancamento || "manual",
+    projeto_id: original.projeto_id || "",
+    ciclo_mensal_id: original.ciclo_mensal_id || "",
+    cliente_id: original.cliente_id || "",
+    contrato_id: original.contrato_id || "",
+    categoria: "Estorno",
+    favorecido: original.favorecido || "",
+    descricao: `Estorno de ${original.registro_financeiro || original.id}`,
+    data_pagamento: dataEstorno,
+    data_vencimento: dataEstorno,
+    dias_para_vencer: 0,
+    observacoes: `Estorno vinculado ao lançamento ${original.id}. O lançamento original permanece preservado no caixa.`,
+    plano: original.plano || "",
+    renovacao: false,
+    saude_financeira: "em_dia",
+    status_pagamento: "pago",
+    total_previsto: Number(original.total_previsto || 0),
+    valor_mensal: 0,
+    verba_anuncio: 0,
+    metodo_pagamento: original.metodo_pagamento || "",
+  };
+  return criarRegistroFinanceiro(payload, { ...auditOptions, causationId: original.id });
+}
