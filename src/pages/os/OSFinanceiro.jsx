@@ -39,7 +39,7 @@ const VIEW_CONFIG = {
   },
   receber: {
     title: "Contas a receber",
-    description: "Valores a receber de contratos, projetos, serviços avulsos e lançamentos manuais.",
+    description: "Valores a receber de contratos, projetos, serviços One-Demand e lançamentos manuais.",
     icon: HandCoins,
   },
   pagar: {
@@ -466,7 +466,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
           <Field label={view === "caixa" ? "Data do movimento" : "Data de vencimento"}>
             <input type="date" value={(view === "caixa" ? form.data_pagamento : form.data_vencimento) || ""} onChange={(e) => set(view === "caixa" ? "data_pagamento" : "data_vencimento", e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Origem"><select value={form.origem_lancamento || "manual"} onChange={(e) => set("origem_lancamento", e.target.value)} className={inputClass}><option value="manual">Manual</option><option value="contrato">Contrato</option><option value="projeto">Projeto</option><option value="servico_avulso">Serviço avulso</option></select></Field>
+          <Field label="Origem"><select value={form.origem_lancamento || "manual"} onChange={(e) => set("origem_lancamento", e.target.value)} className={inputClass}><option value="manual">Manual</option><option value="contrato">Contrato</option><option value="projeto">Projeto</option><option value="servico_avulso">One-Demand</option></select></Field>
           <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => set("categoria", e.target.value)} placeholder="Ex.: imposto, equipe, ferramenta, deslocamento" className={inputClass} /></Field>
           <Field label="Cliente"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} className={inputClass}><option value="">Sem cliente</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
           <Field label="Fornecedor / favorecido"><input value={form.favorecido || ""} onChange={(e) => set("favorecido", e.target.value)} className={inputClass} /></Field>
