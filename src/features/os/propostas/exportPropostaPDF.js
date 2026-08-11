@@ -6,7 +6,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
  * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
  */
 
-const NEXT_LOGO_URL = "https://media.base44.com/images/public/69caf8088ce80d700995055d/1569c4154_15.png";
+const NEXT_LOGO_URL = "/next-logo-black.webp";
 
 export function normalizeProposalCompanyIdentity(identity = {}) {
   return {
