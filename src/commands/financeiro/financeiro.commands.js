@@ -63,7 +63,7 @@ function cashMovementPayload(original, dataPagamento, { reversal = false } = {})
 function reopenedFinancialState(original, dataReferencia) {
   const due = original.data_vencimento ? new Date(`${original.data_vencimento}T12:00:00`) : null;
   const ref = new Date(`${dataReferencia}T12:00:00`);
-  const days = due && !Number.isNaN(due.getTime()) ? Math.ceil((due - ref) / 86400000) : null;
+  const days = due && !Number.isNaN(due.getTime()) ? Math.ceil((due.getTime() - ref.getTime()) / 86400000) : null;
   const status = days !== null && days < 0 ? "atrasado" : "pendente";
   const health = days === null
     ? "atencao"
