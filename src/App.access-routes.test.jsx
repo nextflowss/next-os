@@ -24,7 +24,11 @@ vi.mock("@/lib/AuthContext", () => ({
     canAccessModule: (module) => authState.allowedModules.has(module),
   }),
 }));
-vi.mock("@/components/ThemeProvider", () => ({ default: ({ children }) => children }));
+vi.mock("@/components/ThemeProvider", () => ({
+  SiteThemeProvider: ({ children }) => children,
+  OSLoginThemeProvider: ({ children }) => children,
+  OSUserThemeProvider: ({ children }) => children,
+}));
 vi.mock("@tanstack/react-query", () => ({ QueryClientProvider: ({ children }) => children }));
 vi.mock("@/lib/query-client", () => ({ queryClientInstance: {} }));
 vi.mock("sonner", () => ({ Toaster: () => null }));
