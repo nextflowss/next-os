@@ -40,7 +40,7 @@ export function OrganizarBriefingIAModal({ open, onClose, onSave }) {
     if (!rawText.trim()) return;
     setStep("loading");
     try {
-      const res = await invokeNextosAI("organizar-briefing", { prompt: `Você é um assistente de produção de agência de marketing digital.
+      const res = await invokeNextosAI("organizar-briefing", { prompt: `Você é um assistente de produção de uma empresa de crescimento, marketing e tecnologia.
 
 O cliente ou a equipe enviou a seguinte mensagem bruta. Sua tarefa é transformar esse texto em um briefing estruturado e objetivo para a equipe interna.
 
