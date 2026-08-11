@@ -143,13 +143,6 @@ function ProductCard({ product, onSelect }) {
 
       <p className="relative z-10 text-foreground/72 text-sm leading-relaxed flex-1">{product.resumo}</p>
 
-      {product.care && (
-        <div className="relative z-10 mt-5 rounded-2xl border border-next-cyan/25 bg-next-cyan/[0.07] p-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-next-cyan mb-1.5">Suporte desenvolvimento</p>
-          <p className="text-xs leading-relaxed text-foreground/72">{product.care}</p>
-        </div>
-      )}
-
       <div className="relative z-10 flex items-center justify-between mt-6 pt-4 border-t border-white/[0.06]">
         <span className="text-foreground/55 text-xs max-w-[75%] leading-snug">{product.entrega?.split("+")[0]?.trim()}</span>
         <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/[0.08] group-hover:bg-next-pink/18 group-hover:border-next-pink/40 flex items-center justify-center transition-all">
@@ -213,6 +206,14 @@ function ProductModal({ product, onClose }) {
             </div>
           )}
 
+          {product.care && (
+            <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
+              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Suporte desenvolvimento</p>
+              <p className="text-white font-semibold text-sm leading-relaxed">{product.care}</p>
+              <p className="mt-2 text-white/50 text-xs leading-relaxed">Sem suporte ativo, novas solicitações são avaliadas e orçadas separadamente. Quando a infraestrutura permanecer sob gestão da Next, as condições de suporte são definidas no escopo contratado.</p>
+            </div>
+          )}
+
           {product.inclui?.length > 0 && (
             <div>
               <p className="text-white/38 text-[10px] uppercase tracking-widest mb-3 font-bold">Inclui</p>
@@ -224,14 +225,6 @@ function ProductModal({ product, onClose }) {
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {product.care && (
-            <div className="rounded-2xl border border-next-cyan/30 bg-next-cyan/[0.07] p-5">
-              <p className="text-next-cyan text-[10px] uppercase tracking-widest mb-2 font-black">Suporte desenvolvimento</p>
-              <p className="text-white font-semibold text-sm leading-relaxed">{product.care}</p>
-              <p className="mt-2 text-white/50 text-xs leading-relaxed">Sem suporte ativo, novas solicitações são avaliadas e orçadas separadamente. Quando a infraestrutura permanecer sob gestão da Next, as condições de suporte são definidas no escopo contratado.</p>
             </div>
           )}
 
