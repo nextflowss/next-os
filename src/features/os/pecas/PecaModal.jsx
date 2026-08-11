@@ -130,7 +130,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               </select>
             </FormField>
 
-            <FormField label="Projeto avulso">
+            <FormField label="Projeto One-Demand">
               <select value={projetoId || ""} onChange={(event) => {
                 setValue("projeto_id", event.target.value, { shouldDirty: true });
                 if (event.target.value) setValue("ciclo_mensal_id", "", { shouldDirty: true });
