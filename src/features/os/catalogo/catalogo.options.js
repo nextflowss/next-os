@@ -1,6 +1,6 @@
 export const PRODUCT_CATEGORIES = [
   { value: "recorrente", label: "Recorrente" },
-  { value: "avulso", label: "Avulso" },
+  { value: "avulso", label: "One-Demand" },
   { value: "projeto", label: "Projeto" },
 ];
 
