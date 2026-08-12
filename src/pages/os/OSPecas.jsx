@@ -209,133 +209,39 @@ export default function OSPecas() {
                 <span className="text-xs text-muted-foreground">{grouped[column.key]?.length || 0}</span>
               </div>
               <div className="min-h-24 space-y-3">
-                {(grouped[column.key] || []).map((peca) => {
-                  const ciclo = getCicloById(peca.ciclo_mensal_id);
-                  const projeto = getProjetoById(peca.projeto_id);
-                  const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
-                  const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
-                  const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
-                  const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
-                  const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
-                  const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
-                  const responsible = responsibleIdentity(peca, responsibleDirectory);
-                  const progress = getDeliverableProgress(peca);
-                  const rawMaterialUrl = safeExternalHref(peca.link_brutos);
-                  const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                {(grouped[column.key] || []).map((bundle) => {
+                  const done = bundle.pieces.filter((piece) => ["aprovado", "publicado"].includes(boardStatusForPiece(piece))).length;
+                  const overdue = bundle.pieces.filter((piece) => piece.prazo && piece.prazo < today && !["aprovado", "publicado", "cancelado"].includes(boardStatusForPiece(piece))).length;
+                  const dueDates = bundle.pieces.map((piece) => piece.prazo).filter(Boolean).sort();
+                  const dueDate = dueDates.at(-1) || "";
+                  const contextName = bundle.ciclo?.nome_ciclo || bundle.projeto?.nome_projeto || "Sem contexto operacional";
                   return (
-                    <div key={peca.id} className={`rounded-xl border bg-secondary p-3 ${peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) ? 'border-red-500/30' : 'border-border'}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{peca.nome_peca}</p>
-                          <p className="mt-1 text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
-                          <p className="text-[10px] text-muted-foreground">{ciclo?.nome_ciclo || projeto?.nome_projeto || "Sem contexto operacional"}</p>
-                          <div className="mt-1 text-[10px]"><ResponsibleStatus identity={responsible} compact /></div>
-                          {peca.prazo && peca.prazo < today && !['publicado','cancelado','aprovado'].includes(peca.status_da_peca) && (
-                            <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400">⚠ Prazo vencido</span>
-                          )}
-                        </div>
-                        <button type="button" onClick={() => handleEdit(peca)}
-                          className="text-xs text-foreground/40 hover:text-foreground">
-                          Editar
-                        </button>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-foreground/40">
-                        <span>{peca.tipo_de_peca || "—"}</span>
-                        <span>{peca.canal || "—"}</span>
-                        {progress.isBatch ? (
-                          <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 font-medium text-next-cyan">Em lote</span>
-                        ) : null}
-                        {!responsible.unassigned ? <span>{responsible.name}</span> : null}
-                      </div>
-                      {progress.isBatch ? (
-                        <div className="mt-3 rounded-xl border border-border/70 bg-card/60 p-3">
-                          <div className="flex items-center justify-between gap-3 text-xs">
-                            <span className="font-semibold text-foreground">{progress.summary}</span>
-                            <span className="font-semibold text-next-cyan">{progress.percent}%</span>
+                    <button
+                      type="button"
+                      key={bundle.key}
+                      onClick={() => setSelectedBundleKey(bundle.key)}
+                      className={`w-full rounded-xl border bg-secondary p-3 text-left transition hover:border-next-pink/30 hover:bg-foreground/[0.03] ${overdue ? "border-red-500/30" : "border-border"}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <PackageOpen className="h-4 w-4 shrink-0 text-next-pink" />
+                            <p className="truncate text-sm font-semibold text-foreground">{bundle.cliente?.nome || "Sem cliente"}</p>
                           </div>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70" aria-label={`Progresso do lote: ${progress.percent}%`}>
-                            <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${progress.percent}%` }} />
-                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{contextName}</p>
                         </div>
-                      ) : null}
-                      {(rawMaterialUrl || finalMaterialUrl) ? (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {rawMaterialUrl ? (
-                            <a href={rawMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-next-cyan/30 hover:text-next-cyan">
-                              <FolderOpen className="h-3.5 w-3.5" /> Brutos
-                            </a>
-                          ) : null}
-                          {finalMaterialUrl ? (
-                            <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-next-pink/30 hover:text-next-pink">
-                              <ExternalLink className="h-3.5 w-3.5" /> Final
-                            </a>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <div className="mt-2 text-[11px]">
-                        {peca.status_override_ativo ? (
-                          <div className="rounded-lg border border-orange-500/20 bg-orange-500/10 px-2 py-1.5 text-orange-300">
-                            Override manual ativo
-                            {peca.status_automatico_calculado && peca.status_automatico_calculado !== peca.status_da_peca
-                              ? ` · Sugestão: ${peca.status_automatico_calculado.replaceAll("_", " ")}`
-                              : ""}
-                          </div>
-                        ) : peca.status_source === "automatico" ? (
-                          <span className="text-next-cyan">Atualizado automaticamente</span>
-                        ) : null}
+                        <span className="shrink-0 rounded-full border border-next-pink/20 bg-next-pink/10 px-2 py-0.5 text-[10px] font-semibold text-next-pink">{bundle.pieces.length} entregável(is)</span>
                       </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        {/* Botão de publicação aparece apenas para peças a partir do status Revisão */}
-                        {(["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) && (
-                          <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling}
-                            className={`rounded-lg border px-2 py-1 text-xs ${
-                              peca.status_da_peca === "publicado"
-                                ? "border-green-500/20 bg-green-500/10 text-green-400"
-                                : "border-border text-foreground hover:border-foreground/30"
-                            }`}>
-                            {isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}
-                          </button>
-                        )}
-                        {peca.prazo ? <span className="text-xs text-muted-foreground">{formatDateBR(peca.prazo)}</span> : null}
+                      <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                        <span>{done}/{bundle.pieces.length} finalizados</span>
+                        {dueDate ? <span>{formatDateBR(dueDate)}</span> : null}
                       </div>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => recalculateStatus.mutate(peca.id)}
-                          disabled={isRecalculating || isResuming}
-                          className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
-                        >
-                          {isRecalculating ? "Recalculando..." : "Recalcular status"}
-                        </button>
-                        {peca.status_override_ativo ? (
-                          <button
-                            type="button"
-                            onClick={() => resumeAutomaticStatus.mutate(peca.id)}
-                            disabled={isRecalculating || isResuming}
-                            className="rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2 py-1 text-[11px] font-semibold text-next-cyan disabled:opacity-50"
-                          >
-                            {isResuming ? "Retomando..." : "Retomar status automático"}
-                          </button>
-                        ) : null}
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
+                        <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${bundle.pieces.length ? Math.round((done / bundle.pieces.length) * 100) : 0}%` }} />
                       </div>
-                      {/* O backend determina se deve gerar ou abrir o roteiro existente. */}
-                      {(peca.status_da_peca === "roteiro" || hasRoteiro) && (
-                        <div className="mt-2 pt-2 border-t border-border/50">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRoteiro(peca)}
-                            className={`flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
-                              hasRoteiro
-                                ? "border border-next-pink/30 bg-next-pink/10 text-next-pink"
-                                : "border border-border text-muted-foreground hover:border-next-pink/30 hover:bg-next-pink/5 hover:text-next-pink"
-                            }`}
-                          >
-                            <Sparkles className="h-3 w-3" />
-                            {hasRoteiro ? "Abrir roteiro" : "Gerar Roteiro IA"}
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      {overdue ? <p className="mt-2 text-[11px] font-semibold text-red-400">{overdue} com prazo vencido</p> : null}
+                      <p className="mt-3 text-[11px] font-semibold text-next-cyan">Abrir grupo de entregáveis</p>
+                    </button>
                   );
                 })}
               </div>
