@@ -77,6 +77,13 @@ function daysUntilDue(date) {
   return Math.round((due.getTime() - start.getTime()) / 86400000);
 }
 
+function formatDateBR(date) {
+  if (!date) return "—";
+  const match = String(date).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return String(date);
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
 function normalizeFinancial(item) {
   const contractLinked = Boolean(item.contrato_id);
   return {
@@ -321,7 +328,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
               <th className="px-4 py-3">Lançamento</th>
               <th className="px-4 py-3">Origem</th>
               <th className="px-4 py-3">Valor</th>
-              <th className="px-4 py-3">{view === "caixa" ? "Data" : "Vencimento"}</th>
+              <th className="whitespace-nowrap px-4 py-3">{view === "caixa" ? "Data" : "Vencimento"}</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3" />
             </tr>
@@ -350,7 +357,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                     <p>{projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—"}</p>
                   </td>
                   <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? (item.data_pagamento || item.data_vencimento || "—") : (item.data_vencimento || "—")}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{formatDateBR(view === "caixa" ? (item.data_pagamento || item.data_vencimento) : item.data_vencimento)}</td>
                   <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
