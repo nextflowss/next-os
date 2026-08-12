@@ -1,4 +1,8 @@
+import { useMemo, useState } from "react";
+import { Search, UserRound, X } from "lucide-react";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { isSelectableResponsible } from "@/lib/responsible-users";
 
 const GENERATED_SPECIALIZED_TYPES = [
   { type: "gravacao", category: "gravacao", label: "Tarefas de gravação" },
@@ -8,21 +12,36 @@ const GENERATED_SPECIALIZED_TYPES = [
 export function CycleResponsibilityFields({
   responsibleId,
   onResponsibleChange,
+  responsibleIds = undefined,
+  onResponsibleIdsChange = undefined,
   taskAssignments = {},
   onTaskAssignmentChange = undefined,
   includeTaskAssignments = false,
   disabled = false,
 }) {
+  const multiMode = Array.isArray(responsibleIds) && typeof onResponsibleIdsChange === "function";
+
   return (
     <div className="space-y-4 rounded-2xl border border-border bg-secondary/40 p-4">
-      <ResponsibleUserSelect
-        resource="CicloMensal"
-        value={responsibleId || ""}
-        onChange={onResponsibleChange}
-        required
-        disabled={disabled}
-        label="Responsável operacional do ciclo"
-      />
+      {multiMode ? (
+        <CycleResponsibleMultiSelect
+          value={responsibleIds}
+          onChange={(nextIds) => {
+            onResponsibleIdsChange(nextIds);
+            onResponsibleChange?.(nextIds[0] || "");
+          }}
+          disabled={disabled}
+        />
+      ) : (
+        <ResponsibleUserSelect
+          resource="CicloMensal"
+          value={responsibleId || ""}
+          onChange={onResponsibleChange}
+          required
+          disabled={disabled}
+          label="Responsável operacional do ciclo"
+        />
+      )}
       {includeTaskAssignments ? (
         <div className="space-y-4 border-t border-border pt-4">
           <div>
