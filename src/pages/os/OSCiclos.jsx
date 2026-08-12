@@ -338,7 +338,6 @@ export default function OSCiclos() {
                   <DriveFolderLink
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
                     label={`Pasta mensal ${ciclo.mes_referencia || ""}`.trim()}
-                    description="Link automático e não editável da pasta YYYY-MM."
                     loading={driveSyncingId === ciclo.id}
                     onCreate={ciclo.driveStructureVersion < 2 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
                     createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
@@ -382,11 +381,7 @@ export default function OSCiclos() {
                 <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
 
                 {/* Footer */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-foreground/60">{contrato?.nome_contrato || "Sem contrato"}</p>
-                    <p className="text-xs text-muted-foreground">{produto?.nome_produto || "Sem produto"}</p>
-                  </div>
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Abrir cliente */}
                     {cliente && (
