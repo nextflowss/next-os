@@ -84,7 +84,16 @@
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Respons\u00e1vel ID (usu\u00e1rio)"
+      "title": "Respons\u00e1vel principal ID (usu\u00e1rio)"
+    },
+    "responsaveis_ids": {
+      "type": "array",
+      "title": "Respons\u00e1veis operacionais",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "default": []
     },
     "link_aprovacao": {
       "type": "string",
