@@ -9,7 +9,11 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
   const [monthRef, setMonthRef] = useState(getCurrentMonthRef());
   const [dueDate, setDueDate] = useState(getLastDayOfMonth(getCurrentMonthRef()));
   const [resultado, setResultado] = useState(null);
-  const [responsavelId, setResponsavelId] = useState(cicloExistente?.responsavel_id || "");
+  const [responsaveisIds, setResponsaveisIds] = useState(() => {
+    if (Array.isArray(cicloExistente?.responsaveis_ids) && cicloExistente.responsaveis_ids.length) return cicloExistente.responsaveis_ids.filter(Boolean);
+    return cicloExistente?.responsavel_id ? [cicloExistente.responsavel_id] : [];
+  });
+  const responsavelId = responsaveisIds[0] || "";
 
   const openCycleMutation = useOpenContractCycleMutation();
   const ensureDriveStructure = useEnsureDriveStructureMutation();
@@ -25,6 +29,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       monthRef,
       dueDate,
       responsavelId,
+      responsaveisIds,
     });
     setResultado(result);
   };
@@ -47,11 +52,11 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 text-foreground"
+        className="my-2 max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 text-foreground sm:my-0 sm:max-h-[calc(100dvh-2rem)] sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -125,7 +130,9 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
 
             <CycleResponsibilityFields
               responsibleId={responsavelId}
-              onResponsibleChange={setResponsavelId}
+              onResponsibleChange={() => {}}
+              responsibleIds={responsaveisIds}
+              onResponsibleIdsChange={setResponsaveisIds}
               disabled={openCycleMutation.isPending}
             />
 
@@ -158,7 +165,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             <div className="rounded-xl border border-border bg-secondary/50 p-4 text-xs text-muted-foreground space-y-1">
               <p className="font-semibold text-foreground text-sm mb-2">Nesta etapa o sistema irá:</p>
               <p>✦ Criar ou atualizar o CicloMensal de <strong>{humanMonthRef(monthRef)}</strong></p>
-              <p>✦ Definir o responsável operacional do ciclo</p>
+              <p>✦ Definir os responsáveis operacionais do ciclo</p>
               <p>✦ Preparar/sincronizar a estrutura mensal do Drive</p>
               <p className="pt-2">Tarefas são geradas manualmente no ciclo. Peças nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
             </div>
@@ -173,7 +180,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               </button>
               <button
                 onClick={() => void handleGerar()}
-                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || !responsavelId}
+                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || responsaveisIds.length === 0}
                 className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {openCycleMutation.isPending ? (
