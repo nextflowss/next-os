@@ -29,6 +29,9 @@ function endOfMonth(year, monthIndex) {
   return new Date(year, monthIndex + 1, 0).getDate();
 }
 
+/**
+ * @param {{ preset?: string, referenceMonth?: string, customStart?: string, customEnd?: string }} [options]
+ */
 export function getDrePeriod({ preset = "mes", referenceMonth, customStart, customEnd } = {}) {
   const fallback = new Date();
   const match = String(referenceMonth || "").match(/^(\d{4})-(\d{2})$/);
@@ -100,6 +103,10 @@ function itemDate(item, mode) {
   return raw ? String(raw).slice(0, 10) : "";
 }
 
+/**
+ * @param {any[]} items
+ * @param {{ mode?: string, period?: { start?: string, end?: string } }} [options]
+ */
 export function selectDreItems(items, { mode = "realizado", period } = {}) {
   return (items || []).filter((item) => {
     if (resolveDreClassification(item) === "nao_considerar") return false;
