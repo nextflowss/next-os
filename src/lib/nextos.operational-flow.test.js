@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   atualizarCiclo: vi.fn(),
   criarCiclo: vi.fn(),
   atualizarCliente: vi.fn(),
+  atualizarContrato: vi.fn(),
   atualizarRegistroFinanceiro: vi.fn(),
   criarRegistroFinanceiro: vi.fn(),
   criarTarefa: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock("@/commands/ciclos/ciclo.commands", () => ({
 vi.mock("@/commands/clientes/cliente.commands", () => ({
   atualizarCliente: (...args) => mocks.atualizarCliente(...args),
 }));
+vi.mock("@/commands/contratos/contrato.commands", () => ({
+  atualizarContrato: (...args) => mocks.atualizarContrato(...args),
+}));
 vi.mock("@/commands/financeiro/financeiro.commands", () => ({
   atualizarRegistroFinanceiro: (...args) => mocks.atualizarRegistroFinanceiro(...args),
   criarRegistroFinanceiro: (...args) => mocks.criarRegistroFinanceiro(...args),
@@ -53,6 +57,7 @@ describe("abertura operacional de ciclo", () => {
       cliente_id: "client-1",
       produto_catalogo_id: "product-1",
       nome_contrato: "Contrato",
+      status_contrato: "proposta",
     };
     const client = { id: "client-1", nome: "Cliente" };
     const product = { id: "product-1", nome_produto: "Plano", qtd_videos: 4 };
@@ -79,6 +84,10 @@ describe("abertura operacional de ciclo", () => {
       success: true,
       data: { ...cycle, ...patch },
     }));
+    mocks.atualizarContrato.mockImplementation(async (_id, patch) => ({
+      success: true,
+      data: { ...contract, ...patch },
+    }));
     mocks.recalculateCycleGraph.mockResolvedValue({ ok: true });
     mocks.ensureClientStructure.mockResolvedValue({ ciclo: cycle });
   });
@@ -97,6 +106,7 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.atualizarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.atualizarCliente).not.toHaveBeenCalled();
+    expect(mocks.atualizarContrato).not.toHaveBeenCalled();
     expect(mocks.recalculateCycleGraph).toHaveBeenCalledWith("cycle-1", expect.any(Object));
   });
 
@@ -112,5 +122,6 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.criarPeca).not.toHaveBeenCalled();
     expect(mocks.atualizarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
+    expect(mocks.atualizarContrato).toHaveBeenCalledWith("contract-1", { status_contrato: "ativo" });
   });
 });
