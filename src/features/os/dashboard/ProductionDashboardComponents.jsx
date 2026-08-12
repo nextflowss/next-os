@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Info, UserRound } from "lucide-react";
+import { humanMonthRef } from "@/lib/nextos";
 
 const KPI_TONES = {
   cyan: "border-next-cyan/20 bg-next-cyan/5 text-next-cyan",
@@ -124,7 +125,7 @@ export function CycleHealthList({ items }) {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{item.client?.nome || "Sem cliente"}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {item.cycle.nome_ciclo} · {item.cycle.mes_referencia || "Sem competência"} · {CYCLE_STATUS_LABEL[item.cycle.status_do_ciclo] || item.cycle.status_do_ciclo}
+                  {item.cycle.nome_ciclo} · {item.cycle.mes_referencia ? humanMonthRef(item.cycle.mes_referencia) : "Sem competência"} · {CYCLE_STATUS_LABEL[item.cycle.status_do_ciclo] || item.cycle.status_do_ciclo}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Responsável: <span className={item.responsible?.unassigned || item.responsible?.inactive ? "font-semibold text-orange-400" : "text-foreground"}>{item.responsible?.name || "Sem responsável"}{item.responsible?.inactive ? " · sem acesso ativo" : ""}</span>
