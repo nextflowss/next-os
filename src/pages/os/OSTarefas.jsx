@@ -253,7 +253,7 @@ export default function OSTarefas() {
       ) : (
         <div className="space-y-4">
           {groupedTasks.map((group) => {
-            const open = groupOpenState[group.key] ?? true;
+            const open = groupOpenState[group.key] ?? false;
             const progress = group.tasks.length ? Math.round((group.completed / group.tasks.length) * 100) : 0;
             const title = group.ciclo?.nome_ciclo || group.projeto?.nome_projeto || "Tarefas sem contexto";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
