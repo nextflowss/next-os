@@ -20,7 +20,6 @@ import {
   HandCoins,
   Plus,
   ReceiptText,
-  RefreshCw,
   Undo2,
   WalletCards,
   X,
@@ -167,8 +166,8 @@ export default function OSFinanceiro() {
   const [projetos, setProjetos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
-  const [statusFilter, setStatusFilter] = useState("todos");
-  const [syncingId, setSyncingId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("abertos");
+  const [settlingId, setSettlingId] = useState("");
   const [reversingId, setReversingId] = useState("");
 
   const load = async () => {
@@ -184,7 +183,10 @@ export default function OSFinanceiro() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
+    void load();
+  }, [view]);
 
   const totals = useMemo(() => {
     const paid = items.filter((item) => item.status_pagamento === "pago" && isCashLedgerItem(item));
@@ -208,23 +210,26 @@ export default function OSFinanceiro() {
     if (view === "receber" && item.natureza !== "conta_receber") return false;
     if (view === "pagar" && item.natureza !== "conta_pagar") return false;
     if (view === "relatorios") return false;
+    if (statusFilter === "abertos") return !["pago", "cancelado"].includes(item.status_pagamento);
     if (statusFilter === "vencidos") return !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0;
     if (statusFilter !== "todos" && item.status_pagamento !== statusFilter) return false;
     return true;
   }), [items, view, statusFilter]);
 
-  const handleSync = async (id) => {
-    setSyncingId(id);
-    try { await syncFinancialRecord(id); await load(); }
-    finally { setSyncingId(""); }
-  };
-
   const handleMarkPaid = async (event, item) => {
     event.stopPropagation();
     const action = item.tipo_movimento === "saida" ? "pagamento" : "recebimento";
     if (!window.confirm(`Confirmar ${action} de ${formatCurrencyBRL(item.total_previsto)}?`)) return;
-    unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, new Date().toISOString().slice(0, 10)));
-    await load();
+    setSettlingId(item.id);
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, today));
+      setItems((current) => current.map((record) => record.id === item.id
+        ? { ...record, status_pagamento: "pago", saude_financeira: "em_dia", data_pagamento: today, dias_para_vencer: 0 }
+        : record));
+    } finally {
+      setSettlingId("");
+    }
   };
 
   const handleReverse = async (event, item) => {
@@ -282,7 +287,7 @@ export default function OSFinanceiro() {
           {view !== "caixa" ? (
             <div className="mb-4 flex justify-end">
               <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-                <option value="todos">Todos os status</option>
+                <option value="abertos">Em aberto (vencidos e pendentes)</option>
                 <option value="vencidos">Vencidos</option>
                 <option value="pendente">Pendentes</option>
                 <option value="pago">Baixados</option>
@@ -300,10 +305,9 @@ export default function OSFinanceiro() {
               clientes={clientes}
               contratos={contratos}
               projetos={projetos}
-              syncingId={syncingId}
+              settlingId={settlingId}
               reversingId={reversingId}
               onOpen={setModal}
-              onSync={handleSync}
               onMarkPaid={handleMarkPaid}
               onReverse={handleReverse}
             />
@@ -327,7 +331,7 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, syncingId, reversingId, onOpen, onSync, onMarkPaid, onReverse }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, onOpen, onMarkPaid, onReverse }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
@@ -374,8 +378,13 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
                       {view !== "caixa" && item.status_pagamento !== "pago" ? (
-                        <button onClick={(event) => void onMarkPaid(event, item)} className="inline-flex items-center gap-1 text-xs text-green-400" title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}>
-                          <CheckCircle2 className="h-4 w-4" /> Baixar
+                        <button
+                          onClick={(event) => void onMarkPaid(event, item)}
+                          disabled={settlingId === item.id}
+                          className="inline-flex items-center gap-1 text-xs text-green-400 disabled:cursor-not-allowed disabled:opacity-40"
+                          title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}
+                        >
+                          <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Baixando..." : "Baixar"}
                         </button>
                       ) : null}
                       {view === "receber" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
@@ -389,9 +398,6 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                           Estornar
                         </button>
                       ) : null}
-                      <button onClick={(event) => { event.stopPropagation(); void onSync(item.id); }} disabled={syncingId === item.id} className="text-next-cyan" title="Sincronizar status">
-                        <RefreshCw className={`h-4 w-4 ${syncingId === item.id ? "animate-spin" : ""}`} />
-                      </button>
                     </div>
                   </td>
                 </tr>
