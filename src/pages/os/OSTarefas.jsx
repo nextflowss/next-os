@@ -421,6 +421,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const [saving, setSaving] = useState(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
   const [revisarModalOpen, setRevisarModalOpen] = useState(false);
+  const [autoDriveSyncAttempted, setAutoDriveSyncAttempted] = useState("");
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
   const selectedProject = projetos.find((item) => item.id === form.projeto_id);
@@ -437,6 +438,17 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
     });
     await onSave();
   };
+
+  useEffect(() => {
+    const syncKey = selectedCycle?.id && taskDriveIsUseful(form) && !driveFolder.url
+      ? `${selectedCycle.id}:${form.tipo || ""}`
+      : "";
+    if (!syncKey || !selectedCliente?.id || autoDriveSyncAttempted === syncKey || ensureDrive.isPending) return;
+    setAutoDriveSyncAttempted(syncKey);
+    void handleEnsureDrive().catch((error) => {
+      toast.error(error?.message || "Não foi possível sincronizar as pastas do Drive.");
+    });
+  }, [selectedCycle?.id, selectedCliente?.id, driveFolder.url, form.tipo, form.titulo, autoDriveSyncAttempted, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = async () => {
     setSaving(true);
