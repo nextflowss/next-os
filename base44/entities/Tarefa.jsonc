@@ -73,8 +73,6 @@
       "enum": [
         "pendente",
         "em_andamento",
-        "bloqueada",
-        "revisao",
         "concluida",
         "cancelada"
       ],
