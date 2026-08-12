@@ -430,12 +430,6 @@ export default function OSCiclos() {
                           </Link>
                         )}
                         <button
-                          onClick={() => setModal({ ...ciclo, mode: "edit" })}
-                          className="text-xs text-foreground/50 transition-colors hover:text-foreground"
-                        >
-                          Editar
-                        </button>
-                        <button
                           onClick={() => void handleSync(ciclo.id)}
                           disabled={syncingId === ciclo.id}
                           className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
@@ -449,6 +443,12 @@ export default function OSCiclos() {
                           className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
                         >
                           <Archive className="h-3.5 w-3.5" /> Arquivar ciclo
+                        </button>
+                        <button
+                          onClick={() => setModal({ ...ciclo, mode: "edit" })}
+                          className="text-xs text-foreground/50 transition-colors hover:text-foreground"
+                        >
+                          Editar
                         </button>
                       </>
                     )}
