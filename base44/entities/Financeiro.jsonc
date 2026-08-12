@@ -51,7 +51,7 @@
     },
     "descricao": {
       "type": "string",
-      "title": "Descrição"
+      "title": "Descri\u00e7\u00e3o"
     },
     "ciclo_mensal_id": {
       "type": "string",
@@ -81,7 +81,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observações"
+      "title": "Observa\u00e7\u00f5es"
     },
     "plano": {
       "type": "string",
@@ -89,12 +89,44 @@
     },
     "renovacao": {
       "type": "boolean",
-      "title": "Renovação",
+      "title": "Renova\u00e7\u00e3o autom\u00e1tica",
       "default": false
+    },
+    "tipo_agendamento": {
+      "type": "string",
+      "title": "Tipo da conta",
+      "enum": [
+        "unica",
+        "parcelada",
+        "recorrente"
+      ],
+      "default": "unica"
+    },
+    "recorrencia_grupo_id": {
+      "type": "string",
+      "title": "Grupo de recorr\u00eancia"
+    },
+    "recorrencia_indice": {
+      "type": "number",
+      "title": "\u00cdndice da ocorr\u00eancia"
+    },
+    "recorrencia_total": {
+      "type": "number",
+      "title": "Quantidade gerada"
+    },
+    "recorrencia_periodicidade": {
+      "type": "string",
+      "title": "Periodicidade",
+      "enum": [
+        "semanal",
+        "mensal",
+        "anual"
+      ],
+      "default": "mensal"
     },
     "saude_financeira": {
       "type": "string",
-      "title": "Saúde Financeira",
+      "title": "Sa\u00fade Financeira",
       "enum": [
         "em_dia",
         "atencao",
@@ -124,7 +156,7 @@
     },
     "verba_anuncio": {
       "type": "number",
-      "title": "Verba de Anúncio (R$)"
+      "title": "Verba de An\u00fancio (R$)"
     },
     "link_boleto": {
       "type": "string",
@@ -132,7 +164,7 @@
     },
     "metodo_pagamento": {
       "type": "string",
-      "title": "Método de Pagamento",
+      "title": "M\u00e9todo de Pagamento",
       "enum": [
         "pix",
         "boleto",
