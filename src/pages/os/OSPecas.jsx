@@ -81,15 +81,35 @@ export default function OSPecas() {
     return matchSearch && matchCliente && matchResponsavel;
   }), [pecas, search, clienteFilter, responsavelFilter, getCicloById]);
 
+  const bundles = useMemo(() => {
+    const map = new Map();
+    for (const peca of filteredPecas) {
+      const ciclo = getCicloById(peca.ciclo_mensal_id);
+      const projeto = getProjetoById(peca.projeto_id);
+      const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
+      const key = ciclo?.id ? `cycle:${ciclo.id}` : projeto?.id ? `project:${projeto.id}` : `other:${cliente?.id || peca.cliente_id || "sem-contexto"}`;
+      if (!map.has(key)) {
+        map.set(key, { key, ciclo, projeto, cliente, pieces: [] });
+      }
+      map.get(key).pieces.push(peca);
+    }
+    return [...map.values()].map((bundle) => ({
+      ...bundle,
+      pieces: bundle.pieces.sort((a, b) => Number(a.ordem_da_peca || 0) - Number(b.ordem_da_peca || 0)),
+      status: bundleBoardStatus(bundle.pieces),
+    }));
+  }, [filteredPecas, getCicloById, getProjetoById, getClienteById]);
+
   const grouped = useMemo(() => {
     const map = Object.fromEntries(COLUMNS.map((col) => [col.key, []]));
-    for (const peca of filteredPecas) {
-      const normalizedStatus = normalizePecaStatus(peca.status_da_peca);
-      const key = COLUMNS.some((col) => col.key === normalizedStatus) ? normalizedStatus : "briefing";
-      map[key].push(peca);
+    for (const bundle of bundles) {
+      const key = COLUMNS.some((col) => col.key === bundle.status) ? bundle.status : "producao";
+      map[key].push(bundle);
     }
     return map;
-  }, [filteredPecas]);
+  }, [bundles]);
+
+  const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
 
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
   const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
