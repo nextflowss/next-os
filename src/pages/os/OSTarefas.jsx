@@ -56,7 +56,7 @@ export default function OSTarefas() {
   const [pecas, setPecas] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState("todos");
-  const [statusFilter, setStatusFilter] = useState("todos");
+  const [statusFilter, setStatusFilter] = useState("abertas");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [groupOpenState, setGroupOpenState] = useState({});
   const [loading, setLoading] = useState(true);
@@ -113,8 +113,11 @@ export default function OSTarefas() {
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, identity.name].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
     const matchCycle = cycleFilter === "todos"
       || (cycleFilter.startsWith("project:") ? tarefa.projeto_id === cycleFilter.slice(8) : tarefa.ciclo_mensal_id === cycleFilter);
+    const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
     const matchStatus = statusFilter === "todos"
-      || (statusFilter === "concluidas" ? isTaskComplete(tarefa) : statusFilter === "pendentes" ? !["concluida", "cancelada"].includes(tarefa.status) : getEffectiveTaskStatus(tarefa, tarefas) === statusFilter);
+      || (statusFilter === "abertas" ? !["concluida", "cancelada"].includes(tarefa.status)
+        : statusFilter === "concluidas" ? isTaskComplete(tarefa)
+          : effectiveStatus === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKey(tarefa) === responsavelFilter;
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
     return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
@@ -176,9 +179,9 @@ export default function OSTarefas() {
       const result = isTaskComplete(tarefa)
         ? await reabrirTarefa(tarefa.id)
         : await concluirTarefa(tarefa.id);
-      unwrapCommandResult(result);
+      const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
-      await load();
+      setTarefas((current) => current.map((item) => item.id === tarefa.id ? { ...item, ...updated } : item));
     } catch (error) {
       toast.error(error?.message || "NÃ£o foi possÃ­vel alterar a tarefa.");
     }
@@ -214,10 +217,13 @@ export default function OSTarefas() {
           <optgroup label="Projetos">{projetos.map((projeto) => <option key={projeto.id} value={`project:${projeto.id}`}>{projeto.nome_projeto}</option>)}</optgroup>
         </select>
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os status</option>
-          <option value="pendentes">Pendentes</option>
+          <option value="abertas">Pendentes e em andamento</option>
+          <option value="pendente">Pendentes</option>
+          <option value="em_andamento">Em andamento</option>
+          <option value="bloqueada">Bloqueadas</option>
           <option value="concluidas">Concluídas</option>
-          {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          <option value="cancelada">Canceladas</option>
+          <option value="todos">Todos os status</option>
         </select>
         <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="todos">Todos os responsáveis</option>
