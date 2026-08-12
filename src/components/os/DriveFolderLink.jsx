@@ -25,18 +25,7 @@ export function DriveFolderLink({
         <FolderOpen className="mt-0.5 h-4 w-4 shrink-0 text-next-pink" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-foreground">{label}</p>
-          {url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 block select-text break-all text-xs text-next-cyan underline-offset-2 hover:underline"
-            >
-              {url}
-            </a>
-          ) : (
-            <p className="mt-1 text-xs text-muted-foreground">{emptyMessage}</p>
-          )}
+          {!url ? <p className="mt-1 text-xs text-muted-foreground">{emptyMessage}</p> : null}
           {description ? <p className="mt-1 text-[11px] text-muted-foreground">{description}</p> : null}
         </div>
       </div>
