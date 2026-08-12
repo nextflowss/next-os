@@ -250,6 +250,86 @@ export default function OSPecas() {
         </div>
       )}
 
+      {selectedBundle ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setSelectedBundleKey("")}>
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-card p-5 sm:p-6" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <PackageOpen className="h-5 w-5 text-next-pink" />
+                  <h2 className="truncate text-xl font-black text-foreground">{selectedBundle.cliente?.nome || "Grupo de entregáveis"}</h2>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">{selectedBundle.ciclo?.nome_ciclo || selectedBundle.projeto?.nome_projeto || "Sem contexto operacional"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
+              </div>
+              <button type="button" onClick={() => setSelectedBundleKey("")} className="rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label="Fechar grupo de entregáveis">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {selectedBundle.pieces.map((peca) => {
+                const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
+                const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
+                const responsible = responsibleIdentity(peca, responsibleDirectory);
+                const progress = getDeliverableProgress(peca);
+                const rawMaterialUrl = safeExternalHref(peca.link_brutos);
+                const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                const pieceStatus = boardStatusForPiece(peca);
+                const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
+                const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
+                const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
+                const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
+                return (
+                  <article key={peca.id} className="rounded-xl border border-border bg-secondary p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
+                        <div className="mt-1 text-[11px]"><ResponsibleStatus identity={responsible} compact /></div>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-border bg-card px-2 py-1 text-[10px] font-semibold text-muted-foreground">{pieceStatusLabel}</span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      <span>{peca.tipo_de_peca || "—"}</span>
+                      <span>{peca.canal || "—"}</span>
+                      {peca.prazo ? <span>Prazo {formatDateBR(peca.prazo)}</span> : null}
+                    </div>
+
+                    {progress.isBatch ? (
+                      <div className="mt-3 rounded-lg border border-border/70 bg-card/60 p-3">
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                          <span className="font-semibold text-foreground">{progress.summary}</span>
+                          <span className="font-semibold text-next-cyan">{progress.percent}%</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
+                          <div className="h-full rounded-full bg-next-cyan" style={{ width: `${progress.percent}%` }} />
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {(rawMaterialUrl || finalMaterialUrl) ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {rawMaterialUrl ? <a href={rawMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Brutos</a> : null}
+                        {finalMaterialUrl ? <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-next-pink"><ExternalLink className="h-3.5 w-3.5" /> Final</a> : null}
+                      </div>
+                    ) : null}
+
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                      <button type="button" onClick={() => { setSelectedBundleKey(""); handleEdit(peca); }} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 hover:text-next-pink">Editar</button>
+                      <button type="button" onClick={() => recalculateStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">{isRecalculating ? "Recalculando..." : "Recalcular"}</button>
+                      {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-1.5 text-xs font-semibold text-next-cyan disabled:opacity-50">{isResuming ? "Retomando..." : "Retomar automático"}</button> : null}
+                      {(["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-green-400 disabled:opacity-50">{isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}</button> : null}
+                      {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-1.5 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <PecaModal
         open={modalOpen}
         onOpenChange={handleModalChange}
