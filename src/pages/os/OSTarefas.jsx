@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleStatus, ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
+import { formatDateBR } from "@/lib/date-format";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -244,7 +245,7 @@ export default function OSTarefas() {
                       {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
                       {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
                       <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
-                      {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {tarefa.prazo}{atrasada && " ⚠"}</span>}
+                      {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {formatDateBR(tarefa.prazo)}{atrasada && " ⚠"}</span>}
                       {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
                     </div>
                     {(tarefa.checklist || tarefa.link_arquivo) && (
