@@ -144,8 +144,13 @@ export default function OSTarefas() {
     }
     return [...groups.values()].map((group) => {
       group.tasks.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
-      const completed = group.tasks.filter(isTaskComplete).length;
-      const overdue = group.tasks.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length;
+      const allGroupTasks = tarefas.filter((item) => group.ciclo?.id
+        ? item.ciclo_mensal_id === group.ciclo.id
+        : group.projeto?.id
+          ? item.projeto_id === group.projeto.id
+          : (item.cliente_id || "") === (group.cliente?.id || "") && !item.ciclo_mensal_id && !item.projeto_id);
+      const completed = allGroupTasks.filter(isTaskComplete).length;
+      const overdue = allGroupTasks.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length;
       const responsibleIds = group.ciclo && Array.isArray(group.ciclo.responsaveis_ids) && group.ciclo.responsaveis_ids.length
         ? group.ciclo.responsaveis_ids
         : group.ciclo?.responsavel_id ? [group.ciclo.responsavel_id] : [];
@@ -157,10 +162,11 @@ export default function OSTarefas() {
         completed,
         overdue,
         responsibleNames,
-        dueDate: group.ciclo?.prazo_do_mes || group.projeto?.prazo || group.tasks.map((item) => item.prazo).filter(Boolean).sort().at(-1) || "",
+        total: allGroupTasks.length,
+        dueDate: group.ciclo?.prazo_do_mes || group.projeto?.prazo || allGroupTasks.map((item) => item.prazo).filter(Boolean).sort().at(-1) || "",
       };
     });
-  }, [filtered, ciclos, projetos, clientes, responsibleDirectory]);
+  }, [filtered, tarefas, ciclos, projetos, clientes, responsibleDirectory]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
@@ -253,7 +259,7 @@ export default function OSTarefas() {
         <div className="space-y-4">
           {groupedTasks.map((group) => {
             const open = groupOpenState[group.key] ?? false;
-            const progress = group.tasks.length ? Math.round((group.completed / group.tasks.length) * 100) : 0;
+            const progress = group.total ? Math.round((group.completed / group.total) * 100) : 0;
             const title = group.ciclo?.nome_ciclo || group.projeto?.nome_projeto || "Tarefas sem contexto";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
@@ -271,7 +277,7 @@ export default function OSTarefas() {
                     </div>
                     <p className="mt-1 pl-6 text-sm text-muted-foreground">{title}</p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6 text-xs text-muted-foreground">
-                      <span>{group.completed}/{group.tasks.length} concluídas</span>
+                      <span>{group.completed}/{group.total} concluídas</span>
                       {group.overdue > 0 ? <span className="font-semibold text-red-400">{group.overdue} atrasada(s)</span> : <span>0 atrasadas</span>}
                       {group.dueDate ? <span>Prazo: {formatDateBR(group.dueDate)}</span> : null}
                       {group.responsibleNames.length ? <span>Responsáveis: {group.responsibleNames.join(", ")}</span> : null}
