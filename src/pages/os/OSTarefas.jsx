@@ -24,7 +24,6 @@ const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
   em_andamento: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
   bloqueada: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-  revisao: "bg-next-purple/10 text-next-purple border-next-purple/20",
   concluida: "bg-green-500/10 text-green-400 border-green-500/20",
   cancelada: "bg-red-500/10 text-red-400 border-red-500/20",
 };
