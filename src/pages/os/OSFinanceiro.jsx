@@ -11,6 +11,16 @@ import {
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
+import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
+import {
+  calculateDre,
+  DRE_CLASS_OPTIONS,
+  DRE_PERIOD_OPTIONS,
+  dreBreakdownRows,
+  formatDrePeriod,
+  getDrePeriod,
+  selectDreItems,
+} from "@/features/os/financeiro/dre";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -454,6 +464,11 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
 }
 
 function Relatorios({ items, totals }) {
+  const [dreMode, setDreMode] = useState("realizado");
+  const [periodPreset, setPeriodPreset] = useState("mes");
+  const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
   const byRevenueOrigin = useMemo(() => groupValues(
     items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada" && isCashLedgerItem(item)),
     (item) => item.origem_lancamento || "manual",
@@ -462,6 +477,9 @@ function Relatorios({ items, totals }) {
     items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida" && isCashLedgerItem(item)),
     (item) => item.categoria || "Sem categoria",
   ), [items]);
+  const drePeriod = useMemo(() => getDrePeriod({ preset: periodPreset, referenceMonth, customStart, customEnd }), [periodPreset, referenceMonth, customStart, customEnd]);
+  const dreItems = useMemo(() => selectDreItems(items, { mode: dreMode, period: drePeriod }), [items, dreMode, drePeriod]);
+  const dre = useMemo(() => calculateDre(dreItems), [dreItems]);
 
   return (
     <div className="space-y-6">
@@ -472,12 +490,98 @@ function Relatorios({ items, totals }) {
         <Metric label="A receber" value={formatCurrencyBRL(totals.receber)} />
         <Metric label="A pagar" value={formatCurrencyBRL(totals.pagar)} />
       </div>
+
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-cyan">DRE gerencial</p>
+            <h2 className="mt-1 text-xl font-black">Demonstração do Resultado</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Acompanhe receita, custos, despesas, lucro ou prejuízo no período selecionado.</p>
+          </div>
+          <button type="button" onClick={() => void exportDrePDF({ dre, period: drePeriod, mode: dreMode, itemCount: dreItems.length })} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
+            <Download className="h-4 w-4" /> Baixar DRE em PDF
+          </button>
+        </div>
+
+        <div className="mt-5 grid gap-3 lg:grid-cols-5">
+          <Field label="Visão">
+            <select value={dreMode} onChange={(event) => setDreMode(event.target.value)} className={inputClass}>
+              <option value="realizado">Realizado</option>
+              <option value="previsto">Previsto</option>
+            </select>
+          </Field>
+          <Field label="Período">
+            <select value={periodPreset} onChange={(event) => setPeriodPreset(event.target.value)} className={inputClass}>
+              {DRE_PERIOD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </Field>
+          {periodPreset === "personalizado" ? (
+            <>
+              <Field label="Data inicial"><input type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className={inputClass} /></Field>
+              <Field label="Data final"><input type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className={inputClass} /></Field>
+            </>
+          ) : (
+            <Field label="Referência"><input type="month" value={referenceMonth} onChange={(event) => setReferenceMonth(event.target.value)} className={inputClass} /></Field>
+          )}
+          <div className="flex items-end"><div className="w-full rounded-xl border border-border bg-secondary px-3 py-3 text-sm"><span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Período apurado</span><strong>{formatDrePeriod(drePeriod)}</strong></div></div>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric label="Receita líquida" value={formatCurrencyBRL(dre.receita_liquida)} />
+          <Metric label="Lucro bruto" value={formatCurrencyBRL(dre.lucro_bruto)} />
+          <Metric label="Lucro / prejuízo" value={formatCurrencyBRL(dre.resultado_final)} />
+          <Metric label="Margem líquida" value={`${Number(dre.margem_liquida || 0).toFixed(1)}%`} />
+        </div>
+
+        <div className="mt-5 overflow-x-auto rounded-xl border border-border">
+          <table className="min-w-full text-sm">
+            <tbody>
+              <DreLine label="Receita bruta" value={dre.receita_bruta} strong />
+              <DreDetails rows={dreBreakdownRows(dre.breakdown.deducao_receita)} sign="-" />
+              <DreLine label="(-) Deduções / impostos sobre receita" value={-dre.deducao_receita} />
+              <DreLine label="(=) Receita líquida" value={dre.receita_liquida} strong />
+              <DreDetails rows={dreBreakdownRows(dre.breakdown.custo_direto)} sign="-" />
+              <DreLine label="(-) Custos diretos" value={-dre.custo_direto} />
+              <DreLine label="(=) Lucro bruto" value={dre.lucro_bruto} strong />
+              <DreDetails rows={dreBreakdownRows(dre.breakdown.despesa_operacional)} sign="-" />
+              <DreLine label="(-) Despesas operacionais" value={-dre.despesa_operacional} />
+              <DreLine label="(=) Resultado operacional" value={dre.resultado_operacional} strong />
+              <DreDetails rows={dreBreakdownRows(dre.breakdown.outra_receita)} sign="+" />
+              <DreLine label="(+) Outras receitas" value={dre.outra_receita} />
+              <DreDetails rows={dreBreakdownRows(dre.breakdown.outra_despesa)} sign="-" />
+              <DreLine label="(-) Outras despesas" value={-dre.outra_despesa} />
+              <DreLine label="(=) Lucro / prejuízo do período" value={dre.resultado_final} strong highlight />
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">No modo Realizado, o DRE usa somente movimentos efetivamente registrados no Caixa. No modo Previsto, usa contas a receber e a pagar pela data de vencimento. Lançamentos em “Automático” entram como receita bruta quando são entradas e despesa operacional quando são saídas.</p>
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <ReportBlock title="Receitas realizadas por origem" rows={byRevenueOrigin} />
         <ReportBlock title="Despesas realizadas por categoria" rows={byExpenseCategory} />
       </div>
     </div>
   );
+}
+
+function DreLine({ label, value, strong = false, highlight = false }) {
+  return (
+    <tr className={`${strong ? "bg-foreground/[0.03] font-bold" : ""} ${highlight ? "border-t-2 border-next-cyan/40" : ""}`}>
+      <td className="border-b border-border px-4 py-3">{label}</td>
+      <td className={`whitespace-nowrap border-b border-border px-4 py-3 text-right ${Number(value) < 0 ? "text-red-400" : ""}`}>{formatCurrencyBRL(value)}</td>
+    </tr>
+  );
+}
+
+function DreDetails({ rows, sign }) {
+  if (!rows.length) return null;
+  return rows.map(([label, value]) => (
+    <tr key={`${sign}-${label}`}>
+      <td className="border-b border-border px-8 py-2 text-xs text-muted-foreground">{label}</td>
+      <td className="whitespace-nowrap border-b border-border px-4 py-2 text-right text-xs text-muted-foreground">{sign} {formatCurrencyBRL(Math.abs(value))}</td>
+    </tr>
+  ));
 }
 
 function groupValues(items, keyFn) {
