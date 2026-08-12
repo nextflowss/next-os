@@ -428,7 +428,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                           <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Baixando..." : "Baixar"}
                         </button>
                       ) : null}
-                      {view === "receber" && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
+                      {["receber", "pagar"].includes(view) && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
                         <button
                           onClick={(event) => void onReverse(event, item)}
                           disabled={reversingId === item.id}
