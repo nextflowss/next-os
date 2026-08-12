@@ -21,7 +21,7 @@ import { useAuth } from "@/lib/AuthContext";
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
-/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, taskAssignments?: Record<string, string> }} OpenContractCycleMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string> }} OpenContractCycleMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
 
@@ -145,13 +145,14 @@ export function useOpenContractCycleMutation() {
     return useMutation({
         mutationFn: async (
             /** @type {OpenContractCycleMutationVariables} */
-            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, responsavelId = "", taskAssignments = {}, }
+            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, }
         ) => createCycleFlowFromContract({
             contractId,
             monthRef,
             dueDate: dueDate ?? getLastDayOfMonth(monthRef),
             overwriteTasks,
             responsavelId,
+            responsaveisIds,
             taskAssignments,
         }),
         onSuccess: async (result) => {
