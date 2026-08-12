@@ -440,7 +440,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     ? normalizedResponsibleIds
     : responsavelId ? [responsavelId] : existingResponsibleIds;
   const cyclePayload = {
-    nome_ciclo: `Ciclo ${monthRef} - ${client?.nome || contract.nome_contrato}`,
+    nome_ciclo: `Ciclo ${humanMonthRef(monthRef)} - ${client?.nome || contract.nome_contrato}`,
     contrato_id: contract.id,
     mes_referencia: monthRef,
     prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
