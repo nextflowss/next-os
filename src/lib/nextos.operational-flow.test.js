@@ -77,6 +77,7 @@ describe("abertura operacional de ciclo", () => {
     })[resource] || null);
     mocks.listRelatedRecords.mockImplementation(async (resource) => ({
       CicloMensal: [cycle],
+      Contrato: [{ ...contract, status_contrato: "ativo" }],
       Tarefa: [{ id: "task-1", ciclo_mensal_id: cycle.id }],
       PecaConteudo: [{ id: "piece-1", ciclo_mensal_id: cycle.id }],
     })[resource] || []);
@@ -87,6 +88,10 @@ describe("abertura operacional de ciclo", () => {
     mocks.atualizarContrato.mockImplementation(async (_id, patch) => ({
       success: true,
       data: { ...contract, ...patch },
+    }));
+    mocks.atualizarCliente.mockImplementation(async (_id, patch) => ({
+      success: true,
+      data: { ...client, ...patch },
     }));
     mocks.recalculateCycleGraph.mockResolvedValue({ ok: true });
     mocks.ensureClientStructure.mockResolvedValue({ ciclo: cycle });
