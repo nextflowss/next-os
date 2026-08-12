@@ -10,6 +10,7 @@ import {
   marcarRegistroFinanceiroComoPago,
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
+import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -17,6 +18,7 @@ import {
   ArrowUpRight,
   BarChart3,
   CheckCircle2,
+  Download,
   HandCoins,
   Plus,
   ReceiptText,
@@ -81,6 +83,19 @@ function formatDateBR(date) {
   const match = String(date).match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return String(date);
   return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function formatTimeBR(value) {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatCashDateTime(item) {
+  const date = formatDateBR(item.data_pagamento || item.data_vencimento || item.created_date);
+  const time = formatTimeBR(item.created_date || item.updated_date);
+  return time ? `${date} ${time}` : date;
 }
 
 function splitFinancialLabel(label) {
@@ -167,6 +182,7 @@ export default function OSFinanceiro() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
+  const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const [settlingId, setSettlingId] = useState("");
   const [reversingId, setReversingId] = useState("");
 
@@ -206,7 +222,10 @@ export default function OSFinanceiro() {
   }, [items]);
 
   const filtered = useMemo(() => items.filter((item) => {
-    if (view === "caixa" && (item.status_pagamento !== "pago" || !isCashLedgerItem(item))) return false;
+    if (view === "caixa") {
+      if (item.status_pagamento !== "pago" || !isCashLedgerItem(item)) return false;
+      if (cashMovementFilter !== "todos" && item.tipo_movimento !== cashMovementFilter) return false;
+    }
     if (view === "receber" && item.natureza !== "conta_receber") return false;
     if (view === "pagar" && item.natureza !== "conta_pagar") return false;
     if (view === "relatorios") return false;
@@ -214,7 +233,7 @@ export default function OSFinanceiro() {
     if (statusFilter === "vencidos") return !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0;
     if (statusFilter !== "todos" && item.status_pagamento !== statusFilter) return false;
     return true;
-  }), [items, view, statusFilter]);
+  }), [items, view, statusFilter, cashMovementFilter]);
 
   const handleMarkPaid = async (event, item) => {
     event.stopPropagation();
@@ -284,8 +303,14 @@ export default function OSFinanceiro() {
         <Relatorios items={items} totals={totals} />
       ) : (
         <>
-          {view !== "caixa" ? (
-            <div className="mb-4 flex justify-end">
+          <div className="mb-4 flex flex-wrap justify-end gap-2">
+            {view === "caixa" ? (
+              <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+                <option value="todos">Entradas e saídas</option>
+                <option value="entrada">Somente entradas</option>
+                <option value="saida">Somente saídas</option>
+              </select>
+            ) : (
               <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
                 <option value="abertos">Em aberto (vencidos e pendentes)</option>
                 <option value="vencidos">Vencidos</option>
@@ -293,8 +318,24 @@ export default function OSFinanceiro() {
                 <option value="pago">Baixados</option>
                 <option value="cancelado">Cancelados</option>
               </select>
-            </div>
-          ) : null}
+            )}
+            <button
+              type="button"
+              onClick={() => void exportFinanceiroPDF({
+                view,
+                items: filtered,
+                clientes,
+                contratos,
+                projetos,
+                filterLabel: view === "caixa"
+                  ? ({ todos: "Entradas e saídas", entrada: "Somente entradas", saida: "Somente saídas" })[cashMovementFilter]
+                  : ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+              })}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]"
+            >
+              <Download className="h-4 w-4" /> Baixar PDF
+            </button>
+          </div>
 
           {loading ? <Loading /> : filtered.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum lançamento encontrado.</div>
@@ -342,9 +383,9 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
               <th className="px-4 py-3">Lançamento</th>
               <th className="px-4 py-3">Origem</th>
               <th className="px-4 py-3">Valor</th>
-              <th className="whitespace-nowrap px-4 py-3">{view === "caixa" ? "Data" : "Vencimento"}</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3" />
+              <th className="whitespace-nowrap px-4 py-3">{view === "caixa" ? "Data / hora" : "Vencimento"}</th>
+              {view !== "caixa" ? <th className="px-4 py-3">Status</th> : null}
+              {view !== "caixa" ? <th className="px-4 py-3" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -361,7 +402,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                       {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                       {entrada ? "Entrada" : "Saída"}
                     </span>
-                    <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p>
+                    {view !== "caixa" ? <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p> : null}
                   </td>
                   <td className="px-4 py-3">
                     <p className="text-sm font-semibold whitespace-nowrap">{lancamento.code}</p>
@@ -373,9 +414,9 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                     <p>{projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—"}</p>
                   </td>
                   <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{formatDateBR(view === "caixa" ? (item.data_pagamento || item.data_vencimento) : item.data_vencimento)}</td>
-                  <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</td>
+                  {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td> : null}
+                  {view !== "caixa" ? <td className="px-4 py-3">
                     <div className="flex gap-2">
                       {view !== "caixa" && item.status_pagamento !== "pago" ? (
                         <button
@@ -399,7 +440,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                         </button>
                       ) : null}
                     </div>
-                  </td>
+                  </td> : null}
                 </tr>
               );
             })}
