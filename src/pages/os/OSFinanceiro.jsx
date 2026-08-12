@@ -84,6 +84,16 @@ function formatDateBR(date) {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+function splitFinancialLabel(label) {
+  const text = String(label || "").trim();
+  const divider = text.indexOf(" | ");
+  if (divider < 0) return { code: text, detail: "" };
+  return {
+    code: text.slice(0, divider).trim(),
+    detail: text.slice(divider + 3).trim(),
+  };
+}
+
 function normalizeFinancial(item) {
   const contractLinked = Boolean(item.contrato_id);
   return {
@@ -339,6 +349,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
               const projeto = projetos.find((p) => p.id === item.projeto_id);
               const contrato = contratos.find((c) => c.id === item.contrato_id);
               const cliente = clientes.find((c) => c.id === item.cliente_id);
+              const lancamento = splitFinancialLabel(item.registro_financeiro);
               return (
                 <tr key={item.id} onClick={() => onOpen(item)} className="cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02]">
                   <td className="px-4 py-3">
@@ -349,8 +360,9 @@ function FinancialTable({ items, view, clientes, contratos, projetos, syncingId,
                     <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p>
                   </td>
                   <td className="px-4 py-3">
-                    <p className="text-sm font-medium">{item.registro_financeiro}</p>
-                    <p className="text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
+                    <p className="text-sm font-semibold whitespace-nowrap">{lancamento.code}</p>
+                    {lancamento.detail ? <p className="mt-0.5 text-sm font-medium leading-snug">{lancamento.detail}</p> : null}
+                    <p className="mt-0.5 text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
                   </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">
                     <p>{item.origem_lancamento?.replaceAll("_", " ")}</p>
