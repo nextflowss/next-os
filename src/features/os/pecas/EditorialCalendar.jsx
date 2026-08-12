@@ -15,6 +15,7 @@ import { ptBR } from "date-fns/locale";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
 import { PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { responsibleIdentity } from "@/lib/responsible-users";
+import { formatDateBR } from "@/lib/date-format";
 
 const STATUS_LABELS = Object.fromEntries(PECA_STATUS_OPTIONS.map((item) => [item.value, item.label]));
 const WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
@@ -62,7 +63,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
             {piece.canal ? <span>· {piece.canal}</span> : null}
             <span>· {responsible.name}</span>
           </div>
-          {actualDifferent ? <p className="mt-2 text-[10px] text-green-400">Publicado em {piece.data_publicacao_real}</p> : null}
+          {actualDifferent ? <p className="mt-2 text-[10px] text-green-400">Publicado em {formatDateBR(piece.data_publicacao_real)}</p> : null}
         </>
       ) : (
         <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
