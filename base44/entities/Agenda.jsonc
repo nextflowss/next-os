@@ -1,0 +1,105 @@
+{
+  "name": "Agenda",
+  "type": "object",
+  "properties": {
+    "titulo": {
+      "type": "string",
+      "title": "T\u00edtulo"
+    },
+    "tipo": {
+      "type": "string",
+      "title": "Tipo",
+      "enum": [
+        "gravacao",
+        "reuniao",
+        "visita",
+        "outro"
+      ],
+      "default": "gravacao"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "ciclo_mensal_id": {
+      "type": "string",
+      "title": "Ciclo Mensal ID"
+    },
+    "projeto_id": {
+      "type": "string",
+      "title": "Projeto ID"
+    },
+    "tarefa_id": {
+      "type": "string",
+      "title": "Tarefa ID"
+    },
+    "responsavel_id": {
+      "type": "string",
+      "title": "Respons\u00e1vel ID"
+    },
+    "data": {
+      "type": "string",
+      "format": "date",
+      "title": "Data"
+    },
+    "hora_inicio": {
+      "type": "string",
+      "title": "Hora inicial"
+    },
+    "hora_fim": {
+      "type": "string",
+      "title": "Hora final"
+    },
+    "local": {
+      "type": "string",
+      "title": "Local / endere\u00e7o"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "agendado",
+        "realizado",
+        "cancelado"
+      ],
+      "default": "agendado"
+    }
+  },
+  "required": [
+    "titulo",
+    "data",
+    "hora_inicio"
+  ],
+  "rls": {
+    "create": {},
+    "read": {},
+    "update": {
+      "$or": [
+        {
+          "data.responsavel_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.responsavel_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
