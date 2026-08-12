@@ -431,12 +431,32 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const handleSave = async () => {
     setSaving(true);
     try {
+      // Envia somente campos editáveis da Tarefa. O formulário de edição nasce de
+      // um registro já carregado e pode conter metadados de leitura; reenviar o
+      // objeto inteiro faz a camada autorizada rejeitar qualquer campo técnico.
       const payload = {
-        ...form,
+        titulo: form.titulo || "",
+        ciclo_mensal_id: form.ciclo_mensal_id || "",
+        projeto_id: form.projeto_id || "",
+        cliente_id: form.cliente_id || "",
+        peca_conteudo_id: form.peca_conteudo_id || "",
+        template_tarefa_id: form.template_tarefa_id || "",
+        link_arquivo: form.link_arquivo || "",
         ordem: Number(form.ordem || 0),
-        concluida: form.status === "concluida",
+        prazo: form.prazo || "",
+        prioridade: form.prioridade || "normal",
+        produto: form.produto || "",
+        responsavel: form.responsavel || "",
+        responsavel_id: form.responsavel_id || "",
+        status: form.status || "pendente",
+        tipo: form.tipo || "outro",
+        checklist: form.checklist || "",
         dependencias: Array.isArray(form.dependencias) ? form.dependencias : [],
+        comentario_ia: form.comentario_ia || "",
+        estimativa_horas: form.estimativa_horas !== undefined && form.estimativa_horas !== "" ? Number(form.estimativa_horas) : undefined,
+        descricao: form.descricao || "",
         orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
+        concluida: form.status === "concluida",
       };
       if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
       if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
