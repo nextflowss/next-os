@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CheckSquare, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CheckSquare, ChevronDown, ChevronRight, Link as LinkIcon, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -40,6 +40,17 @@ function taskResponsibleKey(task) {
   return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
 }
 
+function taskDriveIsUseful(task = {}) {
+  const type = String(task.tipo || "").toLowerCase();
+  const title = String(task.titulo || "").toLowerCase();
+  if (["roteiro", "edicao", "producao", "revisao", "aprovacao", "publicacao", "material_fotografico"].includes(type)) return true;
+  if (type === "gravacao") {
+    if (/agendar|agenda|data\/hora|lista de takes/.test(title)) return false;
+    return /realizar|grava|bruto|captar|captação|filmagem/.test(title);
+  }
+  return false;
+}
+
 export default function OSTarefas() {
   const { canPerform } = useAuth();
   const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
@@ -54,6 +65,7 @@ export default function OSTarefas() {
   const [cycleFilter, setCycleFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
+  const [groupOpenState, setGroupOpenState] = useState({});
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const ensureDrive = useEnsureDriveStructureMutation();
@@ -114,6 +126,45 @@ export default function OSTarefas() {
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
     return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
   }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
+
+  const groupedTasks = useMemo(() => {
+    const groups = new Map();
+    for (const tarefa of filtered) {
+      const ciclo = ciclos.find((item) => item.id === tarefa.ciclo_mensal_id);
+      const projeto = projetos.find((item) => item.id === tarefa.projeto_id);
+      const cliente = clientes.find((item) => item.id === (tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id));
+      const key = ciclo?.id ? `cycle:${ciclo.id}` : projeto?.id ? `project:${projeto.id}` : `other:${cliente?.id || "sem-contexto"}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          kind: ciclo ? "cycle" : projeto ? "project" : "other",
+          ciclo,
+          projeto,
+          cliente,
+          tasks: [],
+        });
+      }
+      groups.get(key).tasks.push(tarefa);
+    }
+    return [...groups.values()].map((group) => {
+      group.tasks.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
+      const completed = group.tasks.filter(isTaskComplete).length;
+      const overdue = group.tasks.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length;
+      const responsibleIds = group.ciclo && Array.isArray(group.ciclo.responsaveis_ids) && group.ciclo.responsaveis_ids.length
+        ? group.ciclo.responsaveis_ids
+        : group.ciclo?.responsavel_id ? [group.ciclo.responsavel_id] : [];
+      const responsibleNames = responsibleIds.length
+        ? responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id)
+        : [...new Set(group.tasks.map((task) => responsibleIdentity(task, responsibleDirectory).name).filter(Boolean))];
+      return {
+        ...group,
+        completed,
+        overdue,
+        responsibleNames,
+        dueDate: group.ciclo?.prazo_do_mes || group.projeto?.prazo || group.tasks.map((item) => item.prazo).filter(Boolean).sort().at(-1) || "",
+      };
+    });
+  }, [filtered, ciclos, projetos, clientes, responsibleDirectory]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
