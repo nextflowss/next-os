@@ -251,83 +251,123 @@ export default function OSTarefas() {
       ) : filtered.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhuma tarefa encontrada.</div>
       ) : (
-        <div className="bg-card border border-border rounded-2xl overflow-hidden">
-          {filtered.map((tarefa) => {
-            const ciclo = getCiclo(tarefa.ciclo_mensal_id);
-            const projeto = getProjeto(tarefa.projeto_id);
-            const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
-            const peca = getPeca(tarefa.peca_conteudo_id);
-            const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
-            const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
-            const responsible = responsibleIdentity(tarefa, responsibleDirectory);
-            const blockers = getTaskBlockers(tarefa, tarefas);
-            const completed = isTaskComplete(tarefa);
-            const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
+        <div className="space-y-4">
+          {groupedTasks.map((group) => {
+            const open = groupOpenState[group.key] ?? true;
+            const progress = group.tasks.length ? Math.round((group.completed / group.tasks.length) * 100) : 0;
+            const title = group.ciclo?.nome_ciclo || group.projeto?.nome_projeto || "Tarefas sem contexto";
+            const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
-              <div
-                key={tarefa.id}
-                className={`px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "border-l-2 border-l-red-400" : ""}`}
-                onClick={() => setModal(tarefa)}
-                style={{ cursor: "pointer" }}
-              >
-                <div className="flex items-start gap-3">
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      toggleConcluida(tarefa);
-                    }}
-                    disabled={!completed && blockers.length > 0}
-                    aria-label={completed ? "Reabrir tarefa" : blockers.length > 0 ? "ConclusÃ£o bloqueada por dependÃªncias" : "Concluir tarefa"}
-                    className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:text-orange-400/60"
-                  >
-                    {completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 ? <AlertTriangle className="w-5 h-5" /> : <Square className="w-5 h-5" />}
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`text-xs font-bold uppercase ${PRIO_C[tarefa.prioridade] || "text-white/40"}`}>{tarefa.prioridade || "normal"}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
-                      </div>
+              <section key={group.key} className="overflow-hidden rounded-2xl border border-border bg-card">
+                <button
+                  type="button"
+                  onClick={() => setGroupOpenState((current) => ({ ...current, [group.key]: !open }))}
+                  className="flex w-full items-start justify-between gap-4 px-4 py-4 text-left transition hover:bg-foreground/[0.02] sm:px-5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {open ? <ChevronDown className="h-4 w-4 shrink-0 text-next-pink" /> : <ChevronRight className="h-4 w-4 shrink-0 text-next-pink" />}
+                      <span className="rounded-full border border-next-pink/20 bg-next-pink/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-next-pink">{contextLabel}</span>
+                      <h2 className="min-w-0 truncate text-base font-bold text-foreground">{group.cliente?.nome || "Sem cliente"}</h2>
                     </div>
-                    <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
-                      <span>{cliente?.nome || "Sem cliente"}</span>
-                      <span>{ciclo?.nome_ciclo || projeto?.nome_projeto || "Sem contexto"}</span>
-                      {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
-                      {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
-                      <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
-                      {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {formatDateBR(tarefa.prazo)}{atrasada && " ⚠"}</span>}
-                      {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
+                    <p className="mt-1 pl-6 text-sm text-muted-foreground">{title}</p>
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6 text-xs text-muted-foreground">
+                      <span>{group.completed}/{group.tasks.length} concluídas</span>
+                      {group.overdue > 0 ? <span className="font-semibold text-red-400">{group.overdue} atrasada(s)</span> : <span>0 atrasadas</span>}
+                      {group.dueDate ? <span>Prazo: {formatDateBR(group.dueDate)}</span> : null}
+                      {group.responsibleNames.length ? <span>Responsáveis: {group.responsibleNames.join(", ")}</span> : null}
                     </div>
-                    {(tarefa.checklist || tarefa.link_arquivo) && (
-                      <div className="mt-2 space-y-1">
-                        {tarefa.checklist && <p className="text-xs text-muted-foreground">Checklist: {tarefa.checklist}</p>}
-                        {tarefa.link_arquivo && (
-                          <a
-                            href={tarefa.link_arquivo}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(event) => event.stopPropagation()}
-                            className="inline-flex items-center gap-1 text-xs text-next-cyan hover:text-white transition-colors"
-                          >
-                            <LinkIcon className="w-3 h-3" /> Abrir arquivo
-                          </a>
-                        )}
-                      </div>
-                    )}
-                    <div className="mt-3" onClick={(event) => event.stopPropagation()}>
-                      <DriveFolderLink
-                        url={driveFolder.url}
-                        label={`Pasta da tarefa · ${driveFolder.label}`}
-                        loading={ensureDrive.isPending && ensureDrive.variables?.cicloId === ciclo?.id}
-                        onCreate={!driveFolder.url && ciclo?.id && cliente?.id ? () => void ensureTaskDrive(tarefa) : undefined}
-                        createLabel={ciclo?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
-                      />
+                    <div className="mt-3 ml-6 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan transition-all" style={{ width: `${progress}%` }} />
                     </div>
                   </div>
-                  {/* Botão de edição removido. Clique em qualquer área da tarefa para editar. */}
-                </div>
-              </div>
+                  <span className="shrink-0 text-sm font-black text-foreground">{progress}%</span>
+                </button>
+
+                {open ? (
+                  <div className="border-t border-border">
+                    {group.tasks.map((tarefa) => {
+                      const ciclo = getCiclo(tarefa.ciclo_mensal_id);
+                      const projeto = getProjeto(tarefa.projeto_id);
+                      const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
+                      const peca = getPeca(tarefa.peca_conteudo_id);
+                      const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
+                      const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
+                      const responsible = responsibleIdentity(tarefa, responsibleDirectory);
+                      const blockers = getTaskBlockers(tarefa, tarefas);
+                      const completed = isTaskComplete(tarefa);
+                      const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
+                      const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id);
+                      return (
+                        <div
+                          key={tarefa.id}
+                          className={`px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "border-l-2 border-l-red-400" : ""}`}
+                          onClick={() => setModal(tarefa)}
+                          style={{ cursor: "pointer" }}
+                        >
+                          <div className="flex items-start gap-3">
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleConcluida(tarefa);
+                              }}
+                              disabled={!completed && blockers.length > 0}
+                              aria-label={completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
+                              className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:text-orange-400/60"
+                            >
+                              {completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 ? <AlertTriangle className="w-5 h-5" /> : <Square className="w-5 h-5" />}
+                            </button>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-3 flex-wrap">
+                                <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className={`text-xs font-bold uppercase ${PRIO_C[tarefa.prioridade] || "text-white/40"}`}>{tarefa.prioridade || "normal"}</span>
+                                  <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
+                                {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
+                                {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
+                                <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
+                                {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {formatDateBR(tarefa.prazo)}{atrasada && " ⚠"}</span>}
+                                {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
+                              </div>
+                              {(tarefa.checklist || tarefa.link_arquivo) && (
+                                <div className="mt-2 space-y-1">
+                                  {tarefa.checklist && <p className="text-xs text-muted-foreground">Checklist: {tarefa.checklist}</p>}
+                                  {tarefa.link_arquivo && (
+                                    <a
+                                      href={tarefa.link_arquivo}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      onClick={(event) => event.stopPropagation()}
+                                      className="inline-flex items-center gap-1 text-xs text-next-cyan hover:text-white transition-colors"
+                                    >
+                                      <LinkIcon className="w-3 h-3" /> Abrir arquivo
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+                              {showDrive ? (
+                                <div className="mt-3" onClick={(event) => event.stopPropagation()}>
+                                  {driveFolder.url ? (
+                                    <DriveFolderLink
+                                      url={driveFolder.url}
+                                      label={`Pasta da tarefa · ${driveFolder.label}`}
+                                    />
+                                  ) : (
+                                    <p className="text-xs text-muted-foreground">Pasta de destino: <span className="font-medium text-foreground">{driveFolder.label}</span> · crie a estrutura pelo ciclo.</p>
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </section>
             );
           })}
         </div>
