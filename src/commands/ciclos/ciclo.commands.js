@@ -39,7 +39,8 @@ async function normalizeCyclePatch(before, payload, auditOptions = {}, creating 
     patch.status_override_ativo = false;
   }
   const merged = { ...before, ...patch };
-  const responsaveis = [...new Set((Array.isArray(merged.responsaveis_ids) ? merged.responsaveis_ids : [merged.responsavel_id]).filter(Boolean))];
+  const responsaveisFonte = Array.isArray(merged.responsaveis_ids) && merged.responsaveis_ids.length ? merged.responsaveis_ids : [merged.responsavel_id];
+  const responsaveis = [...new Set(responsaveisFonte.filter(Boolean))];
   patch.responsaveis_ids = responsaveis;
   patch.responsavel_id = responsaveis[0] || "";
   if (!String(merged.mes_referencia || "").trim()) throw cycleError("CYCLE_REQUIRED_FIELD", "Informe a competência do ciclo.");
