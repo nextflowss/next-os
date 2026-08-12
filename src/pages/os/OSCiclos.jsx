@@ -109,7 +109,19 @@ export default function OSCiclos() {
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getContrato = (id) => contratos.find((item) => item.id === id);
   const getProduto = (id) => catalogo.find((item) => item.id === id);
-  const getFinanceiro = (cycleId) => financeiro.find((item) => item.ciclo_mensal_id === cycleId);
+  const getFinanceiroDoCiclo = (cycle) => {
+    if (!cycle?.contrato_id || !cycle?.mes_referencia) return { items: [], total: 0 };
+    const items = financeiro.filter((item) => (
+      item.contrato_id === cycle.contrato_id
+      && item.natureza === "conta_receber"
+      && item.status_pagamento !== "cancelado"
+      && String(item.data_vencimento || "").slice(0, 7) === cycle.mes_referencia
+    ));
+    return {
+      items,
+      total: items.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0),
+    };
+  };
 
   const activeCycles = useMemo(() => ciclos.filter((item) => item.arquivado !== true), [ciclos]);
   const getSummary = useCallback((cycle) => buildCycleOperationalSummary(cycle, tarefas, pecas), [tarefas, pecas]);
@@ -268,7 +280,7 @@ export default function OSCiclos() {
             const cliente = getCliente(ciclo.cliente_id);
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
-            const financeiroItem = getFinanceiro(ciclo.id);
+            const financeiroDoCiclo = getFinanceiroDoCiclo(ciclo);
             const summary = getSummary(ciclo);
             const isAtrasado = summary.health === "atrasado";
             const semTarefas = summary.tasks.total === 0;
@@ -363,8 +375,8 @@ export default function OSCiclos() {
                   />
                   <Info
                     label="Financeiro"
-                    value={financeiroItem ? formatCurrencyBRL(financeiroItem.total_previsto) : "Não gerado"}
-                    highlight={!financeiroItem}
+                    value={financeiroDoCiclo.items.length ? formatCurrencyBRL(financeiroDoCiclo.total) : "Não gerado"}
+                    highlight={!financeiroDoCiclo.items.length}
                   />
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
