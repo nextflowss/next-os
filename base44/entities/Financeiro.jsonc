@@ -124,6 +124,21 @@
       ],
       "default": "mensal"
     },
+    "dre_classificacao": {
+      "type": "string",
+      "title": "Classifica\u00e7\u00e3o DRE",
+      "enum": [
+        "automatico",
+        "receita_bruta",
+        "deducao_receita",
+        "custo_direto",
+        "despesa_operacional",
+        "outra_receita",
+        "outra_despesa",
+        "nao_considerar"
+      ],
+      "default": "automatico"
+    },
     "saude_financeira": {
       "type": "string",
       "title": "Sa\u00fade Financeira",
