@@ -14,6 +14,7 @@ import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
+import { formatDateBR } from "@/lib/date-format";
 
 const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
 
@@ -258,7 +259,7 @@ export default function OSPecas() {
                             {isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}
                           </button>
                         )}
-                        {peca.prazo ? <span className="text-xs text-muted-foreground">{peca.prazo}</span> : null}
+                        {peca.prazo ? <span className="text-xs text-muted-foreground">{formatDateBR(peca.prazo)}</span> : null}
                       </div>
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button
