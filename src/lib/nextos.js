@@ -419,7 +419,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", taskAssignments = {} }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {} }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
@@ -432,13 +432,21 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contractId, "-created_date"),
   ]);
   const existing = contractCycles.find((item) => item.mes_referencia === monthRef);
+  const normalizedResponsibleIds = [...new Set((responsaveisIds || []).filter(Boolean))];
+  const existingResponsibleIds = Array.isArray(existing?.responsaveis_ids) && existing.responsaveis_ids.length
+    ? existing.responsaveis_ids.filter(Boolean)
+    : existing?.responsavel_id ? [existing.responsavel_id] : [];
+  const finalResponsibleIds = normalizedResponsibleIds.length
+    ? normalizedResponsibleIds
+    : responsavelId ? [responsavelId] : existingResponsibleIds;
   const cyclePayload = {
     nome_ciclo: `Ciclo ${monthRef} - ${client?.nome || contract.nome_contrato}`,
     contrato_id: contract.id,
     mes_referencia: monthRef,
     prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
     observacoes_pendencias: contract.observacoes || "",
-    responsavel_id: responsavelId || existing?.responsavel_id || "",
+    responsavel_id: finalResponsibleIds[0] || "",
+    responsaveis_ids: finalResponsibleIds,
     ...(!operationalOnly ? {
       cliente_id: contract.cliente_id,
       produto_id: contract.produto_catalogo_id || "",
