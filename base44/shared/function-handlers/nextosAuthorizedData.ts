@@ -15,7 +15,7 @@ const OPERATIONS = new Set([
   "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
-  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Projeto", "CicloMensal", "Tarefa",
+  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
   "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
@@ -26,6 +26,7 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Projeto: ["cliente_id", "contrato_id"],
   CicloMensal: ["contrato_id"],
   Tarefa: ["ciclo_mensal_id", "projeto_id"],
+  Agenda: ["tarefa_id", "ciclo_mensal_id", "projeto_id", "cliente_id"],
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
   Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
@@ -40,13 +41,14 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
+  Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
 };
 
-const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "created_date", "updated_date"];
+const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "created_date", "updated_date"]; 
 const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "responsavel_interno_nome_snapshot", "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 const OPERATIONAL_CATALOG_FIELDS = ["id", "nome_produto", "linha", "categoria_produto", "tipo_contrato", "entrega_padrao", "ideal_para", "servicos_incluidos", "entregaveis", "descricao_operacional", "prazo_padrao_dias", "status", "arquivado"];
 const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produto_catalogo_id", "responsavel_id", "responsavel_nome_snapshot", "status_contrato"];
@@ -139,6 +141,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
       ["titulo", "título"], ["tipo", "tipo"],
       ["status", "status"], ["prioridade", "prioridade"], ["prazo", "prazo"],
     ],
+    Agenda: [["titulo", "título"], ["data", "data"], ["hora_inicio", "hora inicial"]],
     PecaConteudo: [
       ["nome_peca", "título/tema"], ["cliente_id", "cliente"],
       ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
