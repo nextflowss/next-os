@@ -4,6 +4,7 @@ import { criarPeca } from "@/commands/producao/peca.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { X, Layers, CheckCircle2, AlertTriangle, Film, Image, BookImage, Star, Megaphone } from "lucide-react";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { formatDateBR } from "@/lib/date-format";
 
 function buildPecasPreview(produto) {
   if (!produto) return [];
@@ -151,7 +152,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
               <p className="text-sm font-semibold text-foreground">{ciclo.nome_ciclo}</p>
               <p className="text-xs text-muted-foreground">Cliente: {cliente?.nome || "—"}</p>
               <p className="text-xs text-muted-foreground">Plano: {produto.nome_produto}</p>
-              <p className="text-xs text-muted-foreground">Prazo: {ciclo.prazo_do_mes || "—"}</p>
+              <p className="text-xs text-muted-foreground">Prazo: {formatDateBR(ciclo.prazo_do_mes)}</p>
             </div>
 
             {/* Preview list */}
