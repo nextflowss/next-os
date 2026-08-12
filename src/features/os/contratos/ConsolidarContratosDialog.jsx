@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { contractDocumentService } from "@/services/contratos/contract-document.service";
 import { previewContractDocument } from "@/features/os/contratos/contractPdfTemplate";
 import { formatCurrencyBRL } from "@/lib/nextos";
+import { formatDateBR } from "@/lib/date-format";
 
 function missingFieldsFrom(error) {
   return Array.isArray(error?.details?.missingFields) ? error.details.missingFields.map(String) : [];
@@ -84,7 +85,7 @@ export function ConsolidarContratosDialog({ contratos, getClienteById, getProdut
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{contrato.tipo_valor === "mensal" ? "Mensal" : "Total"}</p>
                   </div>
                 </div>
-                <div className="mt-2 text-xs text-muted-foreground">Início: {contrato.data_inicio || "—"}{contrato.data_fim ? ` · Fim: ${contrato.data_fim}` : ""}</div>
+                <div className="mt-2 text-xs text-muted-foreground">Início: {formatDateBR(contrato.data_inicio)}{contrato.data_fim ? ` · Fim: ${formatDateBR(contrato.data_fim)}` : ""}</div>
               </div>
             );
           })}
