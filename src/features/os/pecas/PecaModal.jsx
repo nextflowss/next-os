@@ -13,6 +13,7 @@ import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
+import { formatDateBR } from "@/lib/date-format";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -183,7 +184,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message}>
               <input type="date" {...register("data_publicacao_prevista")} className={formControlClassName}/>
               <p className="mt-1 text-xs text-muted-foreground">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
-              {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {peca.data_publicacao_real}</p> : null}
+              {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
             </FormField>
 
             <FormField label="Ordem" error={errors.ordem_da_peca?.message}>
