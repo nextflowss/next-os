@@ -350,7 +350,18 @@ export default function OSTarefas() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-3 flex-wrap">
                                 <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                                <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                                  {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                    <a href={whatsappHref(cliente.telefone_whatsapp)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
+                                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                                    </a>
+                                  ) : null}
+                                  {isSchedulingTask(tarefa) ? (() => {
+                                    const currentEvent = agenda.find((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado");
+                                    return <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: currentEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(currentEvent)}</button>;
+                                  })() : null}
+                                  <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                </div>
                               </div>
                               {showDrive ? (
                                 <div className="mt-3" onClick={(event) => event.stopPropagation()}>
