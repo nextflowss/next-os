@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CheckSquare, ChevronDown, ChevronRight, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, MessageCircle, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -19,6 +19,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
+import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -30,6 +31,20 @@ const STATUS_C = {
 
 function taskResponsibleKey(task) {
   return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
+}
+
+function whatsappHref(value = "") {
+  let digits = String(value || "").replace(/\D/g, "");
+  if ([10, 11].includes(digits.length)) digits = `55${digits}`;
+  return digits ? `https://wa.me/${digits}` : "";
+}
+
+function isBriefingContactTask(task = {}) {
+  return Number(task.ordem || 0) === 1 || /coletar pauta|briefing do mês/i.test(String(task.titulo || ""));
+}
+
+function isSchedulingTask(task = {}) {
+  return task.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(task.titulo || ""));
 }
 
 function taskDriveIsUseful(task = {}) {
@@ -53,6 +68,7 @@ export default function OSTarefas() {
   const [ciclos, setCiclos] = useState([]);
   const [projetos, setProjetos] = useState([]);
   const [pecas, setPecas] = useState([]);
+  const [agenda, setAgenda] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("abertas");
@@ -60,6 +76,8 @@ export default function OSTarefas() {
   const [groupOpenState, setGroupOpenState] = useState({});
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
+  const [viewMode, setViewMode] = useState("tarefas");
+  const [agendaModal, setAgendaModal] = useState(null);
   const ensureDrive = useEnsureDriveStructureMutation();
   const pieceFilter = searchParams.get("peca") || "";
 
@@ -67,14 +85,16 @@ export default function OSTarefas() {
     setLoading(true);
     try {
       const data = await authorizedDataService.listResources(
-        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo"],
-        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca" },
+        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "Agenda"],
+        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca", Agenda: "data" },
       );
       const tarefasData = data.Tarefa || [];
       const clientesData = data.Cliente || [];
       const ciclosData = data.CicloMensal || [];
       const projetosData = data.Projeto || [];
       const pecasData = data.PecaConteudo || [];
+      const agendaData = data.Agenda || [];
+      setAgenda(agendaData.filter((item) => item.arquivado !== true));
       setTarefas(tarefasData.filter((item) => item.arquivado !== true));
       setClientes(clientesData.filter((item) => item.arquivado !== true));
       setCiclos(ciclosData.filter((item) => item.arquivado !== true));
@@ -204,6 +224,12 @@ export default function OSTarefas() {
         </button> : null}
       </div>
 
+      <div className="mb-6 flex w-fit rounded-xl border border-border bg-card p-1">
+        <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Tarefas</button>
+        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
+      </div>
+
+      {viewMode === "tarefas" ? <>
       <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total", value: stats.total },
           { label: "Concluídas", value: stats.concluidas },
@@ -350,6 +376,17 @@ export default function OSTarefas() {
           })}
         </div>
       )}
+
+      </> : <WeeklyTaskAgenda agenda={agenda} clientes={clientes} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
+
+      {agendaModal ? <AgendaTaskModal
+        open
+        task={agendaModal.task}
+        event={agendaModal.event}
+        cliente={getCliente(agendaModal.task?.cliente_id || agendaModal.event?.cliente_id)}
+        onClose={() => setAgendaModal(null)}
+        onSaved={load}
+      /> : null}
 
       {modal && (
         <TarefaModal
