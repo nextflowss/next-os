@@ -29,13 +29,6 @@ const STATUS_C = {
   cancelada: "bg-red-500/10 text-red-400 border-red-500/20",
 };
 
-const PRIO_C = {
-  baixa: "text-muted-foreground",
-  normal: "text-foreground/50",
-  alta: "text-yellow-400",
-  urgente: "text-red-400",
-};
-
 function taskResponsibleKey(task) {
   return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
 }
@@ -320,34 +313,8 @@ export default function OSTarefas() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-3 flex-wrap">
                                 <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className={`text-xs font-bold uppercase ${PRIO_C[tarefa.prioridade] || "text-white/40"}`}>{tarefa.prioridade || "normal"}</span>
-                                  <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
-                                </div>
+                                <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                               </div>
-                              <div className="flex items-center gap-3 mt-2 flex-wrap text-xs text-muted-foreground">
-                                {tarefa.tipo && <span>Tipo: {tarefa.tipo}</span>}
-                                {tarefa.produto && <span>Produto: {tarefa.produto}</span>}
-                                <span>Responsável: <ResponsibleStatus identity={responsible} /></span>
-                                {tarefa.prazo && <span className={atrasada ? "text-red-400 font-semibold" : ""}>Prazo: {formatDateBR(tarefa.prazo)}{atrasada && " ⚠"}</span>}
-                                {blockers.length > 0 && <span className="text-orange-400">Bloqueada por {blockers.length} dependência(s)</span>}
-                              </div>
-                              {(tarefa.checklist || tarefa.link_arquivo) && (
-                                <div className="mt-2 space-y-1">
-                                  {tarefa.checklist && <p className="text-xs text-muted-foreground">Checklist: {tarefa.checklist}</p>}
-                                  {tarefa.link_arquivo && (
-                                    <a
-                                      href={tarefa.link_arquivo}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      onClick={(event) => event.stopPropagation()}
-                                      className="inline-flex items-center gap-1 text-xs text-next-cyan hover:text-white transition-colors"
-                                    >
-                                      <LinkIcon className="w-3 h-3" /> Abrir arquivo
-                                    </a>
-                                  )}
-                                </div>
-                              )}
                               {showDrive ? (
                                 <div className="mt-3" onClick={(event) => event.stopPropagation()}>
                                   {driveFolder.url ? (
