@@ -27,6 +27,19 @@ function comparable(value) {
   return String(value ?? "").trim();
 }
 
+function normalizeContractName(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(/^contrato\s+de\s+/i, "")
+    .replace(/^contrato\s+/i, "")
+    .trim();
+}
+
+function normalizeContractPayload(payload = {}) {
+  if (payload?.nome_contrato === undefined) return payload;
+  return { ...payload, nome_contrato: normalizeContractName(payload.nome_contrato) };
+}
+
 export function verifyPersistedContractFields(saved, payload) {
   const rejectedFields = PERSISTENCE_FIELDS.filter((field) => (
     payload?.[field] !== undefined && comparable(saved?.[field]) !== comparable(payload[field])
@@ -40,16 +53,18 @@ export function verifyPersistedContractFields(saved, payload) {
 export const contratoService = {
   getById(id) { return executeContratoWrite("get", () => authorizedDataService.getRecord("Contrato", id)); },
   create(payload) {
+    const normalizedPayload = normalizeContractPayload(payload);
     return executeContratoWrite("create", async () => verifyPersistedContractFields(
-      await authorizedDataService.command("Contrato", "create", { data: payload }),
-      payload,
+      await authorizedDataService.command("Contrato", "create", { data: normalizedPayload }),
+      normalizedPayload,
     ));
   },
 
   update(id, payload) {
+    const normalizedPayload = normalizeContractPayload(payload);
     return executeContratoWrite("update", async () => verifyPersistedContractFields(
-      await authorizedDataService.command("Contrato", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }),
-      payload,
+      await authorizedDataService.command("Contrato", normalizedPayload?.arquivado === true ? "archive" : normalizedPayload?.arquivado === false ? "restore" : "update", { id, data: normalizedPayload, reason: normalizedPayload?.motivo_arquivamento }),
+      normalizedPayload,
     ));
   },
 
