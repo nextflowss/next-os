@@ -148,7 +148,10 @@ export default function OSLayout() {
       ? openGroups[group.label]
       : group.defaultOpen || isGroupActive(group);
 
-  const SidebarContent = ({ navigationLabel, isCollapsed }) => (
+  // Renderiza o conteúdo diretamente para preservar o mesmo <nav> entre mudanças
+  // de rota. Um componente declarado dentro de OSLayout ganha uma nova identidade
+  // a cada render e fazia o navegador recriar o menu, zerando o scroll lateral.
+  const renderSidebarContent = ({ navigationLabel, isCollapsed }) => (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border p-4">
         {!isCollapsed ? <NextLogo size="sm" /> : null}
@@ -258,14 +261,14 @@ export default function OSLayout() {
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <aside className={`hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 lg:flex ${collapsed ? "w-16" : "w-64"}`}>
-        <SidebarContent navigationLabel="Navegação principal" isCollapsed={collapsed} />
+        {renderSidebarContent({ navigationLabel: "Navegação principal", isCollapsed: collapsed })}
       </aside>
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
           <aside className="relative flex w-72 flex-col border-r border-sidebar-border bg-sidebar">
-            <SidebarContent navigationLabel="Navegação mobile" isCollapsed={false} />
+            {renderSidebarContent({ navigationLabel: "Navegação mobile", isCollapsed: false })}
           </aside>
         </div>
       ) : null}
