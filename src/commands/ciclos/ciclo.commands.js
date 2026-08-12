@@ -39,9 +39,12 @@ async function normalizeCyclePatch(before, payload, auditOptions = {}, creating 
     patch.status_override_ativo = false;
   }
   const merged = { ...before, ...patch };
+  const responsaveis = [...new Set((Array.isArray(merged.responsaveis_ids) ? merged.responsaveis_ids : [merged.responsavel_id]).filter(Boolean))];
+  patch.responsaveis_ids = responsaveis;
+  patch.responsavel_id = responsaveis[0] || "";
   if (!String(merged.mes_referencia || "").trim()) throw cycleError("CYCLE_REQUIRED_FIELD", "Informe a competência do ciclo.");
   if (!String(merged.cliente_id || merged.contrato_id || "").trim()) throw cycleError("CYCLE_REQUIRED_FIELD", "Informe o cliente ou contrato do ciclo.");
-  if (!String(merged.responsavel_id || "").trim()) throw cycleError("RESPONSIBLE_REQUIRED", "Selecione o responsável operacional do ciclo.");
+  if (!responsaveis.length) throw cycleError("RESPONSIBLE_REQUIRED", "Selecione pelo menos um responsável operacional do ciclo.");
   return patch;
 }
 
