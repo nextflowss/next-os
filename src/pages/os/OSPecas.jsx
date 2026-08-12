@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CalendarDays, Columns3, ExternalLink, FolderOpen, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -16,7 +16,23 @@ import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
 
-const COLUMNS = PECA_STATUS_OPTIONS.map(({ value, label }) => ({ key: value, label }));
+const BOARD_STATUS_ORDER = ["producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
+const COLUMNS = PECA_STATUS_OPTIONS
+  .filter(({ value }) => BOARD_STATUS_ORDER.includes(value))
+  .map(({ value, label }) => ({ key: value, label }));
+
+function boardStatusForPiece(piece) {
+  const normalized = normalizePecaStatus(piece?.status_da_peca);
+  if (["briefing", "roteiro"].includes(normalized)) return "producao";
+  return BOARD_STATUS_ORDER.includes(normalized) ? normalized : "producao";
+}
+
+function bundleBoardStatus(pieces = []) {
+  const active = pieces.filter((piece) => boardStatusForPiece(piece) !== "cancelado");
+  if (active.length === 0) return "cancelado";
+  const statuses = new Set(active.map(boardStatusForPiece));
+  return BOARD_STATUS_ORDER.find((status) => status !== "cancelado" && statuses.has(status)) || "producao";
+}
 
 function pieceResponsibleKey(piece) {
   return piece.responsavel_id || (piece.responsavel ? `legacy:${piece.responsavel}` : "");
@@ -32,6 +48,7 @@ export default function OSPecas() {
   const [modalOpen, setModalOpen] = useState(false);
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
+  const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
 
   const {
