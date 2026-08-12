@@ -6,7 +6,7 @@ import { attachProductionRecalculation } from "@/services/producao/production-st
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
-const TASK_STATUSES = new Set(["pendente", "em_andamento", "bloqueada", "revisao", "concluida", "cancelada"]);
+const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
 
 function executeTarefaCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
