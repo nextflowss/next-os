@@ -21,6 +21,7 @@ import { buildCycleOperationalSummary } from "@/services/producao/production-sta
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
+import { formatDateBR } from "@/lib/date-format";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -294,7 +295,7 @@ export default function OSCiclos() {
                     <div className="mt-1 flex items-center gap-2 flex-wrap">
                       <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
                       <p className="text-xs text-muted-foreground">·</p>
-                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {ciclo.prazo_do_mes || "—"}</p>
+                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</p>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
