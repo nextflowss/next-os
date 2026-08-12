@@ -7,12 +7,13 @@ describe("DriveFolderLink", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
   });
 
-  it("renderiza link real, selecionável e seguro", () => {
+  it("oculta a URL e mantém ação segura para abrir no Drive", () => {
     render(<DriveFolderLink url="https://drive.test/folder" label="Pasta mensal" />);
-    const link = screen.getByRole("link", { name: "https://drive.test/folder" });
+    expect(screen.queryByText("https://drive.test/folder")).toBeNull();
+    const link = screen.getByRole("link", { name: /Abrir no Drive/i });
+    expect(link.getAttribute("href")).toBe("https://drive.test/folder");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noreferrer");
-    expect(link.className).toContain("select-text");
   });
 
   it("copia o link e oferece criação/tentativa quando vazio", async () => {
