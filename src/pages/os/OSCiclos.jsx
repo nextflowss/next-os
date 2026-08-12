@@ -122,19 +122,24 @@ export default function OSCiclos() {
   const filtered = useMemo(() => ciclos.filter((c) => {
     const matchArchive = cycleView === "archived" ? c.arquivado === true : c.arquivado !== true;
     const cliente = getCliente(c.cliente_id);
-    const responsible = responsibleIdentity(c, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
-    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(search.toLowerCase()) || cliente?.nome?.toLowerCase().includes(search.toLowerCase()) || responsible.name.toLowerCase().includes(search.toLowerCase());
+    const responsibleIds = Array.isArray(c.responsaveis_ids) && c.responsaveis_ids.length ? c.responsaveis_ids : [c.responsavel_id].filter(Boolean);
+    const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
+    const searchTerm = search.toLowerCase();
+    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(searchTerm) || cliente?.nome?.toLowerCase().includes(searchTerm) || responsibleNames.some((name) => String(name).toLowerCase().includes(searchTerm));
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
     const matchStatus = statusFilter === "todos" || c.status_do_ciclo === statusFilter;
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
-    const matchResponsible = responsavelFilter === "todos" || String(c.responsavel_id || "") === responsavelFilter;
+    const matchResponsible = responsavelFilter === "todos" || responsibleIds.includes(responsavelFilter);
     return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
   }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory]);
 
-  const cycleOwners = useMemo(() => [...new Map(ciclos.map((cycle) => {
-    const identity = responsibleIdentity(cycle, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
-    return [String(cycle.responsavel_id || ""), { value: String(cycle.responsavel_id || ""), label: identity.name }];
-  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [ciclos, responsibleDirectory]);
+  const cycleOwners = useMemo(() => {
+    const ids = [...new Set(ciclos.flatMap((cycle) => (
+      Array.isArray(cycle.responsaveis_ids) && cycle.responsaveis_ids.length ? cycle.responsaveis_ids : [cycle.responsavel_id].filter(Boolean)
+    )))];
+    return ids.map((id) => ({ value: String(id), label: responsibleDirectory.find((profile) => profile.id === id)?.nome || String(id) }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [ciclos, responsibleDirectory]);
 
   const handleLifecycleSuccess = async (result) => {
     await load();
@@ -268,6 +273,8 @@ export default function OSCiclos() {
             const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
+            const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
+            const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
             return (
               <div
                 key={ciclo.id}
@@ -289,7 +296,9 @@ export default function OSCiclos() {
                       <p className="text-xs text-muted-foreground">·</p>
                       <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {ciclo.prazo_do_mes || "—"}</p>
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">Responsável: <ResponsibleStatus identity={responsible} compact /></div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
+                    </div>
                   </div>
                   <div className="text-right flex flex-col items-end gap-2">
                     <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{summary.health}</span>
@@ -472,6 +481,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           monthRef: modal.monthRef || getCurrentMonthRef(),
           dueDate: modal.dueDate || getLastDayOfMonth(modal.monthRef || getCurrentMonthRef()),
           responsavelId: "",
+          responsaveisIds: [],
         },
   );
   const [saving, setSaving] = useState(false);
@@ -504,7 +514,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           status_do_ciclo: form.status_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
           descricao: form.descricao,
-          responsavel_id: form.responsavel_id,
+          responsavel_id: (form.responsaveis_ids?.[0] || form.responsavel_id || ""),
+          responsaveis_ids: Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean),
         };
         if (papel === "admin") {
           Object.assign(editableData, {
@@ -523,7 +534,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           monthRef: form.monthRef,
           dueDate: form.dueDate,
           operationalOnly: papel !== "admin",
-          responsavelId: form.responsavelId,
+          responsavelId: form.responsaveisIds?.[0] || form.responsavelId,
+          responsaveisIds: form.responsaveisIds || [],
         });
         cycleForDrive = result.cycle;
         setCreatedCycle(result.cycle);
@@ -650,6 +662,12 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           <CycleResponsibilityFields
             responsibleId={modal.mode === "edit" ? form.responsavel_id : form.responsavelId}
             onResponsibleChange={(responsibleId) => setForm((current) => modal.mode === "edit" ? { ...current, responsavel_id: responsibleId } : { ...current, responsavelId: responsibleId })}
+            responsibleIds={modal.mode === "edit"
+              ? (Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean))
+              : (form.responsaveisIds || [])}
+            onResponsibleIdsChange={(responsaveisIds) => setForm((current) => modal.mode === "edit"
+              ? { ...current, responsaveis_ids: responsaveisIds, responsavel_id: responsaveisIds[0] || "" }
+              : { ...current, responsaveisIds, responsavelId: responsaveisIds[0] || "" })}
             disabled={saving}
           />
         </div>
@@ -671,7 +689,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
         <div className="mt-6 flex items-center justify-end gap-3">
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button>
-            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode === "edit" ? !form.responsavel_id : !form.contractId || !form.responsavelId)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+            <button onClick={() => void handleSave()} disabled={saving || Boolean(createdCycle) || (modal.mode === "edit" ? !(form.responsaveis_ids?.length || form.responsavel_id) : !form.contractId || !(form.responsaveisIds?.length || form.responsavelId))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? "Salvando..." : createdCycle ? "Ciclo criado" : modal.mode === "edit" ? "Salvar ciclo" : "Criar ciclo"}
             </button>
           </div>
