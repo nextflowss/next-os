@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import { X, CheckCircle2, AlertTriangle, DollarSign } from "lucide-react";
 import { createFinancialScheduleForContract, formatCurrencyBRL } from "@/lib/nextos";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
+import { formatDateBR } from "@/lib/date-format";
 
 const TIPO_BADGE = {
   entrada: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -107,7 +108,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
                     </span>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                    <span>Vence em: {c.data_vencimento || "—"}</span>
+                    <span>Vence em: {formatDateBR(c.data_vencimento)}</span>
                     <span className="font-semibold text-foreground">{formatCurrencyBRL(c.total_previsto)}</span>
                   </div>
                 </div>
