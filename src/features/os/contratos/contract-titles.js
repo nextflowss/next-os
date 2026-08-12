@@ -1,11 +1,11 @@
 export const CONTRACT_TITLE_SUGGESTIONS = [
-  "Contrato de Prestação de Serviços de Marketing e Comunicação",
-  "Contrato de Produção Audiovisual",
-  "Contrato de Desenvolvimento de Sites, Sistemas e Aplicativos",
-  "Contrato de Automação e Serviços Digitais",
-  "Contrato de Design e Produção Gráfica",
-  "Contrato de Consultoria, Cursos e Treinamentos",
-  "Contrato de Prestação de Serviços Digitais",
+  "Prestação de Serviços de Marketing e Comunicação",
+  "Produção Audiovisual",
+  "Desenvolvimento de Sites, Sistemas e Aplicativos",
+  "Automação e Serviços Digitais",
+  "Design e Produção Gráfica",
+  "Consultoria, Cursos e Treinamentos",
+  "Prestação de Serviços Digitais",
 ];
 
 function searchableProductText(product) {
