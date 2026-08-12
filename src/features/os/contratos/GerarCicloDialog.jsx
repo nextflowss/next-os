@@ -4,6 +4,7 @@ import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@
 import { getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { formatDeliverablesSummary } from "@/features/os/catalogo/catalogo.options";
+import { formatDateBR } from "@/lib/date-format";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
   const [monthRef, setMonthRef] = useState(getCurrentMonthRef());
@@ -77,7 +78,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             <div className="rounded-xl border border-border bg-secondary p-4 text-left text-sm text-muted-foreground space-y-1">
               <p><span className="font-medium text-foreground">Ciclo:</span> {resultado.cycle?.nome_ciclo}</p>
               <p><span className="font-medium text-foreground">Mês:</span> {humanMonthRef(resultado.cycle?.mes_referencia)}</p>
-              <p><span className="font-medium text-foreground">Prazo:</span> {resultado.cycle?.prazo_do_mes || "—"}</p>
+              <p><span className="font-medium text-foreground">Prazo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
             </div>
             {resultado.driveWarning ? (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-left text-sm text-yellow-300">
