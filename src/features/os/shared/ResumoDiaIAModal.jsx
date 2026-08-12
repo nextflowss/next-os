@@ -4,6 +4,7 @@ import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { X, Sparkles, RefreshCw, Clock, Copy, Check } from "lucide-react";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
+import { formatDateBR } from "@/lib/date-format";
 
 function buildPrompt(sections, clienteMap) {
   const fmt = (arr, fn) => arr.length ? arr.map(fn).join("\n") : "Nenhum";
@@ -19,7 +20,7 @@ function buildPrompt(sections, clienteMap) {
     `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_id]?.nome || "?"} | responsável: ${p.responsavel || "?"}`
   );
   const pecasAprovacao = fmt(sections.pecasAprovacao, (p) =>
-    `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_id]?.nome || "?"} | prazo: ${p.prazo || "?"}`
+    `- ${p.nome_peca} | cliente: ${clienteMap[p.cliente_id]?.nome || "?"} | prazo: ${formatDateBR(p.prazo, "?")}`
   );
   const cobrancasHoje = fmt(sections.cobrancasHoje, (f) =>
     `- ${f.registro_financeiro} | cliente: ${clienteMap[f.cliente_id]?.nome || "?"} | valor: R$${f.total_previsto || 0}`
@@ -29,7 +30,7 @@ function buildPrompt(sections, clienteMap) {
     return `- ${f.registro_financeiro} | cliente: ${clienteMap[f.cliente_id]?.nome || "?"} | valor: R$${f.total_previsto || 0} | ${dias}d de atraso`;
   });
   const ciclosAtencao = fmt(sections.ciclosAtencao, (c) =>
-    `- ${c.nome_ciclo} | saúde: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluído | prazo: ${c.prazo_do_mes || "?"}`
+    `- ${c.nome_ciclo} | saúde: ${c.saude_do_ciclo} | ${c.percentual_do_ciclo || 0}% concluído | prazo: ${formatDateBR(c.prazo_do_mes, "?")}`
   );
   const semResponsavel = fmt(sections.tarefasSemResponsavel.slice(0, 10), (t) =>
     `- ${t.titulo} | ${clienteMap[t.cliente_id]?.nome || "?"}`
