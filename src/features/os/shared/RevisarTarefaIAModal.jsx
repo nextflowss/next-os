@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { X, Bot, RefreshCw, Save, CheckCircle2, AlertCircle, Info } from "lucide-react";
+import { formatDateBR } from "@/lib/date-format";
 
 export function RevisarTarefaIAModal({ open, onClose, tarefa, onSave }) {
   const [step, setStep] = useState("idle"); // idle | loading | result
@@ -23,7 +24,7 @@ DADOS DA TAREFA:
 - Tipo: ${tarefa.tipo || "não informado"}
 - Produto: ${tarefa.produto || "não informado"}
 - Responsável: ${tarefa.responsavel || "não informado"}
-- Prazo: ${tarefa.prazo || "não informado"}
+- Prazo: ${formatDateBR(tarefa.prazo, "não informado")}
 - Prioridade: ${tarefa.prioridade || "não informado"}
 - Status: ${tarefa.status || "não informado"}
 - Descrição: ${tarefa.descricao || "não informado"}
