@@ -3,6 +3,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
+import { atualizarContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
@@ -467,6 +468,15 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     }, { deferProductionSync: true }));
   }
 
+  // Ao iniciar a operação de um contrato comercial, "proposta" deixa de ser
+  // coerente. A abertura/atualização do primeiro ciclo promove o contrato para
+  // ativo automaticamente. Perfis operacionais não alteram o estado comercial.
+  let effectiveContract = contract;
+  if (!operationalOnly && contract.status_contrato === "proposta") {
+    effectiveContract = unwrapCommandResult(await atualizarContrato(contract.id, { status_contrato: "ativo" }));
+    await syncClientStatusById(contract.cliente_id);
+  }
+
   // O ciclo é somente o handoff Comercial → Operação. Tarefas são geradas
   // manualmente no próprio ciclo; peças nascem quando a edição começa; cobrança
   // é gerada separadamente a partir do contrato.
@@ -488,7 +498,7 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     };
   }
 
-  return { cycle, contract, client, product, existed: Boolean(existing), driveResult, driveWarning };
+  return { cycle, contract: effectiveContract, client, product, existed: Boolean(existing), driveResult, driveWarning };
 }
 
 export async function seedCatalogDefaults() {
