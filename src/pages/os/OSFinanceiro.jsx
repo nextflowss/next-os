@@ -224,14 +224,16 @@ export default function OSFinanceiro() {
   const filtered = useMemo(() => items.filter((item) => {
     if (view === "caixa") {
       if (item.status_pagamento !== "pago" || !isCashLedgerItem(item)) return false;
-      if (cashMovementFilter !== "todos" && item.tipo_movimento !== cashMovementFilter) return false;
+      return cashMovementFilter === "todos" || item.tipo_movimento === cashMovementFilter;
     }
+
+    if (view === "relatorios") return false;
     if (view === "receber" && item.natureza !== "conta_receber") return false;
     if (view === "pagar" && item.natureza !== "conta_pagar") return false;
-    if (view === "relatorios") return false;
+
     if (statusFilter === "abertos") return !["pago", "cancelado"].includes(item.status_pagamento);
     if (statusFilter === "vencidos") return !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0;
-    if (statusFilter !== "todos" && item.status_pagamento !== statusFilter) return false;
+    if (statusFilter !== "todos") return item.status_pagamento === statusFilter;
     return true;
   }), [items, view, statusFilter, cashMovementFilter]);
 
