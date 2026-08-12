@@ -678,6 +678,11 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
           </Field>
           <Field label="Origem"><select value={form.origem_lancamento || "manual"} onChange={(e) => set("origem_lancamento", e.target.value)} className={inputClass}><option value="manual">Manual</option><option value="contrato">Contrato</option><option value="projeto">Projeto</option><option value="servico_avulso">One-Demand</option></select></Field>
           <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => set("categoria", e.target.value)} placeholder="Ex.: imposto, equipe, ferramenta, deslocamento" className={inputClass} /></Field>
+          <Field label="Classificação DRE">
+            <select value={form.dre_classificacao || "automatico"} onChange={(e) => set("dre_classificacao", e.target.value)} className={inputClass}>
+              {DRE_CLASS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </Field>
           <Field label="Cliente"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} className={inputClass}><option value="">Sem cliente</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
           <Field label="Fornecedor / favorecido"><input value={form.favorecido || ""} onChange={(e) => set("favorecido", e.target.value)} className={inputClass} /></Field>
           <Field label="Contrato"><select value={form.contrato_id || ""} onChange={(e) => set("contrato_id", e.target.value)} className={inputClass}><option value="">Sem contrato</option>{contratos.map((c) => <option key={c.id} value={c.id}>{c.nome_contrato}</option>)}</select></Field>
