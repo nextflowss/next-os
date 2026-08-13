@@ -551,7 +551,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                   {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td> : null}
                   {view !== "caixa" ? <td className="px-4 py-3">
                     <div className="flex gap-2">
-                      {view !== "caixa" && item.status_pagamento !== "pago" ? (
+                      {view !== "caixa" && !["pago", "cancelado"].includes(item.status_pagamento) ? (
                         <button
                           onClick={(event) => void onMarkPaid(event, item)}
                           disabled={settlingId === item.id}
