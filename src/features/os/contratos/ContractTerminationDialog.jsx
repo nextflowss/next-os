@@ -21,7 +21,7 @@ export function ContractTerminationDialog({ contrato, produto, cliente, onClose,
     setBusy(true);
     try {
       await applyContractTermination({ contract: contrato, product: produto, requestDate, reason });
-      toast.success("Contrato encerrado.");
+      toast.success("Contrato encerrado e arquivado com seus fluxos operacionais.");
       await onSuccess?.();
       onClose();
     } catch (error) {
@@ -44,7 +44,7 @@ export function ContractTerminationDialog({ contrato, produto, cliente, onClose,
         <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-xs text-muted-foreground">Parcelas futuras</p><p className="mt-1 font-bold">{preview.futureAccounts.length}</p></div>
         <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-xs text-muted-foreground">Anteriores preservadas</p><p className="mt-1 font-bold">{preview.overdueAccounts.length}</p></div>
       </div> : <p className="mt-5 text-sm text-muted-foreground">Calculando...</p>}
-      <p className="mt-3 text-xs text-muted-foreground">A multa de 30% é aplicada somente a assinaturas e projetos, sobre o saldo proporcional da data da solicitação até o fim da vigência.</p>
+      <p className="mt-3 text-xs text-muted-foreground">Ao confirmar, o contrato será encerrado e arquivado. Ciclos, projetos, tarefas, entregáveis e compromissos vinculados também serão arquivados; parcelas futuras em aberto serão canceladas. Valores já pagos e o histórico permanecem preservados. A multa de 30% é aplicada somente a assinaturas e projetos, sobre o saldo proporcional da data da solicitação até o fim da vigência.</p>
       <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm">Voltar</button><button type="button" onClick={() => void submit()} disabled={!preview || busy} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Processando..." : "Encerrar contrato"}</button></div>
     </div>
   </div>;
