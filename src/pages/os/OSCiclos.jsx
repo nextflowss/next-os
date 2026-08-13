@@ -390,8 +390,8 @@ export default function OSCiclos() {
                   />
                   <Info
                     label="Financeiro"
-                    value={financeiroDoCiclo.items.length ? formatCurrencyBRL(financeiroDoCiclo.total) : "Não gerado"}
-                    highlight={!financeiroDoCiclo.items.length}
+                    value={financialLabel}
+                    highlight={!isArchived && !financeiroDoCiclo.items.length}
                   />
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
