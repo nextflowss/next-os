@@ -357,9 +357,6 @@ export default function OSFinanceiro() {
       } else {
         toast.success(`${updates.size} estorno(s) registrado(s).`);
       }
-      // Sincroniza em segundo plano para incorporar os movimentos de Caixa criados pelo estorno,
-      // sem depender de F5 para refletir o novo estado da conta.
-      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível concluir o estorno em lote.");
     } finally {
