@@ -36,7 +36,7 @@
         "revisao",
         "aprovacao",
         "concluido",
-        "atrasado"
+        "cancelado"
       ],
       "default": "planejamento"
     },
@@ -148,6 +148,118 @@
     "driveStructureSyncedAt": {
       "type": "string",
       "title": "Drive \u00b7 Sincronizado em"
+    },
+    "status_source": {
+      "type": "string",
+      "title": "Origem do status",
+      "enum": [
+        "automatico",
+        "manual"
+      ]
+    },
+    "status_override_ativo": {
+      "type": "boolean",
+      "title": "Override manual ativo",
+      "default": false
+    },
+    "status_override_por": {
+      "type": "string",
+      "title": "Override por"
+    },
+    "status_override_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Override em"
+    },
+    "status_automatico_calculado": {
+      "type": "string",
+      "title": "Status autom\u00e1tico calculado"
+    },
+    "status_recalculado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Status recalculado em"
+    },
+    "status_recalculo_motivo": {
+      "type": "string",
+      "title": "Motivo do rec\u00e1lculo"
+    },
+    "status_recalculo_hash": {
+      "type": "string",
+      "title": "Hash do rec\u00e1lculo"
+    },
+    "responsavel_nome_snapshot": {
+      "type": "string",
+      "title": "Nome do respons\u00e1vel"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento"
+    },
+    "cascade_batch_id": {
+      "type": "string",
+      "title": "Lote da cascata"
+    },
+    "cascade_sequence": {
+      "type": "number",
+      "title": "Sequ\u00eancia da cascata",
+      "default": 0
+    },
+    "cascade_operation": {
+      "type": "string",
+      "title": "Opera\u00e7\u00e3o da cascata"
+    },
+    "cascade_status": {
+      "type": "string",
+      "title": "Status da cascata"
+    },
+    "cascade_stage": {
+      "type": "string",
+      "title": "Etapa da cascata"
+    },
+    "cascade_error_code": {
+      "type": "string",
+      "title": "Erro da cascata"
+    },
+    "cascade_updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Cascata atualizada em"
+    },
+    "cascade_preview_token": {
+      "type": "string",
+      "title": "Token da pr\u00e9via"
+    },
+    "cascade_preview_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Pr\u00e9via em"
+    },
+    "cascade_preview_tarefas": {
+      "type": "number",
+      "title": "Tarefas na pr\u00e9via"
+    },
+    "cascade_preview_pecas": {
+      "type": "number",
+      "title": "Pe\u00e7as na pr\u00e9via"
+    },
+    "cascade_preview_preservados": {
+      "type": "number",
+      "title": "Registros preservados na pr\u00e9via"
     }
   },
   "required": [
