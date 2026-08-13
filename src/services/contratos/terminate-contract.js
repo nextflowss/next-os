@@ -10,6 +10,21 @@ export async function previewContractTermination(contract, product, requestDate)
   return calculateTerminationPreview({ contract, product, financeItems, requestDate });
 }
 
+async function archiveProjectGraph(project, requestDate) {
+  const [tasks, pieces, agenda] = await Promise.all([
+    authorizedDataService.listRelatedRecords("Tarefa", "projeto_id", project.id, "ordem"),
+    authorizedDataService.listRelatedRecords("PecaConteudo", "projeto_id", project.id, "ordem_da_peca"),
+    authorizedDataService.listRelatedRecords("Agenda", "projeto_id", project.id, "data"),
+  ]);
+  const reason = `Contrato encerrado em ${requestDate}.`;
+  await Promise.all([
+    ...tasks.filter((item) => item.arquivado !== true).map((item) => authorizedDataService.command("Tarefa", "archive", { id: item.id, reason })),
+    ...pieces.filter((item) => item.arquivado !== true).map((item) => authorizedDataService.command("PecaConteudo", "archive", { id: item.id, reason })),
+    ...agenda.filter((item) => item.arquivado !== true).map((item) => authorizedDataService.command("Agenda", "archive", { id: item.id, reason })),
+  ]);
+  if (project.arquivado !== true) await authorizedDataService.command("Projeto", "archive", { id: project.id, reason });
+}
+
 export async function applyContractTermination({ contract, product, requestDate, reason = "" }) {
   const [financeItems, cycles] = await Promise.all([
     authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "data_vencimento"),
