@@ -400,6 +400,18 @@ export default function OSFinanceiro() {
       ) : (
         <>
           <div className="mb-4 flex flex-wrap justify-end gap-2">
+            {["receber", "pagar"].includes(view) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionMode((current) => !current);
+                  setSelectedIds([]);
+                }}
+                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${selectionMode ? "border-next-pink/40 bg-next-pink/10 text-next-pink" : "border-border bg-card hover:bg-foreground/[0.04]"}`}
+              >
+                {selectionMode ? "Fechar seleção" : "Selecionar"}
+              </button>
+            ) : null}
             {view === "caixa" ? (
               <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
                 <option value="todos">Entradas e saídas</option>
@@ -415,6 +427,17 @@ export default function OSFinanceiro() {
                 <option value="cancelado">Cancelados</option>
               </select>
             )}
+            {selectionMode && ["receber", "pagar"].includes(view) ? (
+              <>
+                <button type="button" onClick={toggleAllVisible} className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
+                  {filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id)) ? "Desmarcar todos" : "Selecionar todos"}
+                </button>
+                <span className="inline-flex items-center rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">{selectedIds.length} selecionada(s)</span>
+                {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
+                {selectedPaidItems.length ? <button type="button" onClick={() => void handleBatchReverse()} disabled={Boolean(batchBusy)} className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-400 disabled:opacity-40">{batchBusy === "reverse" ? "Estornando..." : `Estornar ${selectedPaidItems.length}`}</button> : null}
+                {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() => void exportFinanceiroPDF({
@@ -447,6 +470,10 @@ export default function OSFinanceiro() {
               onOpen={setModal}
               onMarkPaid={handleMarkPaid}
               onReverse={handleReverse}
+              selectionMode={selectionMode}
+              selectedIds={selectedIds}
+              onToggleSelected={toggleSelected}
+              onToggleAll={toggleAllVisible}
             />
           )}
         </>
@@ -468,13 +495,14 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, onOpen, onMarkPaid, onReverse }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, onOpen, onMarkPaid, onReverse, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px]">
           <thead>
             <tr className="border-b border-border text-left text-[10px] uppercase tracking-widest text-muted-foreground">
+              {selectionMode && view !== "caixa" ? <th className="w-10 px-4 py-3"><input type="checkbox" aria-label="Selecionar todos os lançamentos visíveis" checked={items.length > 0 && items.every((item) => selectedIds.includes(item.id))} onChange={onToggleAll} /></th> : null}
               <th className="px-4 py-3">Movimento</th>
               <th className="px-4 py-3">Lançamento</th>
               <th className="px-4 py-3">Origem</th>
@@ -492,7 +520,8 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
               const cliente = clientes.find((c) => c.id === item.cliente_id);
               const lancamento = splitFinancialLabel(item.registro_financeiro);
               return (
-                <tr key={item.id} onClick={() => onOpen(item)} className="cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02]">
+                <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
+                  {selectionMode && view !== "caixa" ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} /></td> : null}
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
                       {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
