@@ -89,6 +89,14 @@
       "type": "string",
       "title": "Respons\u00e1vel"
     },
+    "responsavel_id": {
+      "type": "string",
+      "title": "Respons\u00e1vel ID"
+    },
+    "responsavel_nome_snapshot": {
+      "type": "string",
+      "title": "Nome do respons\u00e1vel"
+    },
     "status_da_peca": {
       "type": "string",
       "title": "Status",
