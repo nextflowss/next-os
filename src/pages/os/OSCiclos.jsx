@@ -93,12 +93,12 @@ export default function OSCiclos() {
       const tarefasData = data.Tarefa || [];
       const pecasData = data.PecaConteudo || [];
       setCiclos(ciclosData);
-      setClientes(clientesData.filter((item) => item.arquivado !== true));
-      setContratos(contratosData.filter((item) => item.arquivado !== true));
-      setCatalogo(catalogoData.filter((item) => item.arquivado !== true));
-      setFinanceiro(financeiroData.filter((item) => item.arquivado !== true));
-      setTarefas(tarefasData.filter((item) => item.arquivado !== true));
-      setPecas(pecasData.filter((item) => item.arquivado !== true));
+      setClientes(clientesData);
+      setContratos(contratosData);
+      setCatalogo(catalogoData);
+      setFinanceiro(financeiroData);
+      setTarefas(tarefasData);
+      setPecas(pecasData);
     } finally {
       setLoading(false);
     }
@@ -114,7 +114,7 @@ export default function OSCiclos() {
     const items = financeiro.filter((item) => (
       item.contrato_id === cycle.contrato_id
       && item.natureza === "conta_receber"
-      && item.status_pagamento !== "cancelado"
+      && (cycle.arquivado === true || item.status_pagamento !== "cancelado")
       && String(item.data_vencimento || "").slice(0, 7) === cycle.mes_referencia
     ));
     return {
@@ -501,7 +501,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   const selectedProduct = catalogo.find((item) => item.id === (selectedContract?.produto_catalogo_id || form.produto_id));
 
   const contractOptions = contratos
-    .filter((item) => item.status_contrato !== "encerrado")
+    .filter((item) => item.arquivado !== true && item.status_contrato !== "encerrado")
     .sort((a, b) => a.nome_contrato.localeCompare(b.nome_contrato))
     .map((contrato) => ({
       value: contrato.id,
