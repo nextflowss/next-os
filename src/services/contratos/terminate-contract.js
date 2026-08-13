@@ -11,8 +11,16 @@ export async function previewContractTermination(contract, product, requestDate)
 }
 
 export async function applyContractTermination({ contract, product, requestDate, reason = "" }) {
-  const financeItems = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "data_vencimento");
+  const [financeItems, cycles] = await Promise.all([
+    authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "data_vencimento"),
+    authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contract.id, "-created_date"),
+  ]);
   const preview = calculateTerminationPreview({ contract, product, financeItems, requestDate });
+  const activeCycles = cycles.filter((item) => item.arquivado !== true);
+
+  for (const cycle of activeCycles) {
+    unwrapCommandResult(await archiveCycleCascade(cycle.id, `Contrato encerrado em ${requestDate}.`));
+  }
 
   const results = await Promise.allSettled(preview.futureAccounts.map((item) => atualizarRegistroFinanceiro(item.id, {
     status_pagamento: "cancelado",
@@ -61,5 +69,7 @@ export async function applyContractTermination({ contract, product, requestDate,
     rescisao_aplicada: preview.penalty > 0,
   }));
 
-  return { ...preview, penaltyRecord };
+  unwrapCommandResult(await arquivarContrato(contract.id, `Encerrado em ${requestDate}${reason ? ` · ${String(reason).trim()}` : ""}.`));
+
+  return { ...preview, penaltyRecord, archivedCycles: activeCycles.length };
 }
