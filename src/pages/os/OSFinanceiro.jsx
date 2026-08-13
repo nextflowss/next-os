@@ -320,8 +320,14 @@ export default function OSFinanceiro() {
     const total = selectedPaidItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     if (!window.confirm(`Estornar ${selectedPaidItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada estorno será registrado individualmente no caixa e as contas serão reabertas.`)) return;
     setBatchBusy("reverse");
+    const previousById = new Map(selectedPaidItems.map((item) => [item.id, item]));
     try {
       const today = new Date().toISOString().slice(0, 10);
+      setItems((current) => current.map((record) => {
+        if (!previousById.has(record.id)) return record;
+        const dueDays = daysUntilDue(record.data_vencimento);
+        return { ...record, status_pagamento: dueDays < 0 ? "atrasado" : "pendente", data_pagamento: "", dias_para_vencer: dueDays };
+      }));
       const results = await Promise.allSettled(selectedPaidItems.map((item) => estornarRegistroFinanceiro(item, today).then(unwrapCommandResult)));
       const updates = new Map();
       const failedIds = new Set();
