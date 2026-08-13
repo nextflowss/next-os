@@ -26,15 +26,19 @@ async function archiveProjectGraph(project, requestDate) {
 }
 
 export async function applyContractTermination({ contract, product, requestDate, reason = "" }) {
-  const [financeItems, cycles] = await Promise.all([
+  const [financeItems, cycles, projects] = await Promise.all([
     authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "data_vencimento"),
     authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contract.id, "-created_date"),
+    authorizedDataService.listRelatedRecords("Projeto", "contrato_id", contract.id, "-created_date"),
   ]);
   const preview = calculateTerminationPreview({ contract, product, financeItems, requestDate });
   const activeCycles = cycles.filter((item) => item.arquivado !== true);
 
   for (const cycle of activeCycles) {
     unwrapCommandResult(await archiveCycleCascade(cycle.id, `Contrato encerrado em ${requestDate}.`));
+  }
+  for (const project of projects.filter((item) => item.arquivado !== true)) {
+    await archiveProjectGraph(project, requestDate);
   }
 
   const results = await Promise.allSettled(preview.futureAccounts.map((item) => atualizarRegistroFinanceiro(item.id, {
@@ -86,5 +90,5 @@ export async function applyContractTermination({ contract, product, requestDate,
 
   unwrapCommandResult(await arquivarContrato(contract.id, `Encerrado em ${requestDate}${reason ? ` · ${String(reason).trim()}` : ""}.`));
 
-  return { ...preview, penaltyRecord, archivedCycles: activeCycles.length };
+  return { ...preview, penaltyRecord, archivedCycles: activeCycles.length, archivedProjects: projects.filter((item) => item.arquivado !== true).length };
 }
