@@ -154,6 +154,105 @@
     "prompt_ia": {
       "type": "string",
       "title": "Prompt Usado pela IA"
+    },
+    "status_source": {
+      "type": "string",
+      "title": "Origem do status",
+      "enum": [
+        "automatico",
+        "manual"
+      ]
+    },
+    "status_override_ativo": {
+      "type": "boolean",
+      "title": "Override manual ativo",
+      "default": false
+    },
+    "status_override_por": {
+      "type": "string",
+      "title": "Override por"
+    },
+    "status_override_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Override em"
+    },
+    "status_automatico_calculado": {
+      "type": "string",
+      "title": "Status autom\u00e1tico calculado"
+    },
+    "status_recalculado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Status recalculado em"
+    },
+    "status_recalculo_motivo": {
+      "type": "string",
+      "title": "Motivo do rec\u00e1lculo"
+    },
+    "status_recalculo_hash": {
+      "type": "string",
+      "title": "Hash do rec\u00e1lculo"
+    },
+    "roteiro_conversa_id": {
+      "type": "string",
+      "title": "Conversa do roteiro ID"
+    },
+    "roteiros_ia": {
+      "type": "string",
+      "title": "Roteiros gerados"
+    },
+    "status_roteiro": {
+      "type": "string",
+      "title": "Status do roteiro"
+    },
+    "roteiro_drive_file_id": {
+      "type": "string",
+      "title": "Arquivo de roteiro no Drive"
+    },
+    "roteiro_drive_url": {
+      "type": "string",
+      "title": "URL do roteiro no Drive"
+    },
+    "roteiro_drive_saved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Roteiro salvo no Drive em"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento"
+    },
+    "cascade_batch_id": {
+      "type": "string",
+      "title": "Lote da cascata"
+    },
+    "cascade_origin": {
+      "type": "string",
+      "title": "Origem da cascata"
+    },
+    "cascade_cycle_id": {
+      "type": "string",
+      "title": "Ciclo da cascata"
+    },
+    "cascade_archived_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado pela cascata em"
     }
   },
   "required": [
