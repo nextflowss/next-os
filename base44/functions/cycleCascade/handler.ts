@@ -416,6 +416,18 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
   }
 
   const graph = await loadChildren(context.entities, cycleId);
+  const financeItems = ciclo.contrato_id
+    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id }, "data_vencimento")
+    : [];
+  const cycleFinanceItems = financeItems.filter((item) => item.natureza === "conta_receber" && String(item.data_vencimento || "").slice(0, 7) === String(ciclo.mes_referencia || ""));
+  const archiveSnapshot = {
+    historico_tarefas_total: graph.tarefas.length,
+    historico_tarefas_concluidas: graph.tarefas.filter((item) => item.status === "concluida").length,
+    historico_pecas_total: graph.pecas.length,
+    historico_pecas_concluidas: graph.pecas.filter((item) => ["publicado", "cancelado"].includes(item.status_da_peca)).length,
+    historico_financeiro_total: cycleFinanceItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0),
+    historico_financeiro_itens: cycleFinanceItems.length,
+  };
   const resumable = ciclo.cascade_operation === "archive"
     && ["in_progress", "failed"].includes(ciclo.cascade_status)
     && ciclo.cascade_batch_id;
@@ -494,6 +506,7 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
       arquivado_em: timestamp,
       arquivado_por: archivedBy,
       motivo_arquivamento: reason || "Arquivado em cascata.",
+      ...archiveSnapshot,
       ...cascadeState("archive", batchId, "completed", stage, context.now().toISOString()),
     });
 
