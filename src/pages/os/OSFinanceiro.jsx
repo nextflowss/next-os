@@ -341,20 +341,28 @@ export default function OSFinanceiro() {
     setBatchBusy("cancel");
     try {
       const today = new Date().toISOString().slice(0, 10);
-      for (const item of selectedOpenItems) {
+      const ids = new Set(selectedOpenItems.map((item) => item.id));
+      const results = await Promise.allSettled(selectedOpenItems.map((item) => {
         const observations = String(item.observacoes || "");
-        unwrapCommandResult(await atualizarRegistroFinanceiro(item.id, {
+        return atualizarRegistroFinanceiro(item.id, {
           status_pagamento: "cancelado",
           data_pagamento: "",
           observacoes: `${observations}${observations ? "\n" : ""}Cancelado em ${today} por ação em lote.`,
-        }));
+        }).then(unwrapCommandResult);
+      }));
+      const failedIds = new Set(results.map((result, index) => result.status === "rejected" ? selectedOpenItems[index].id : "").filter(Boolean));
+      const succeededIds = new Set([...ids].filter((id) => !failedIds.has(id)));
+      setItems((current) => current.map((item) => succeededIds.has(item.id)
+        ? { ...item, status_pagamento: "cancelado", data_pagamento: "" }
+        : item));
+      setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
+      if (failedIds.size) {
+        toast.error(`${succeededIds.size} conta(s) cancelada(s), mas ${failedIds.size} falharam. As que falharam continuam selecionadas para tentar novamente.`);
+      } else {
+        toast.success(`${succeededIds.size} conta(s) cancelada(s).`);
       }
-      setSelectedIds([]);
-      await load();
-      toast.success(`${selectedOpenItems.length} conta(s) cancelada(s).`);
     } catch (error) {
       toast.error(error?.message || "Não foi possível cancelar as contas selecionadas.");
-      await load();
     } finally {
       setBatchBusy("");
     }
