@@ -306,6 +306,16 @@ export default function OSContratos() {
           onSuccess={() => { setCobrancasDialog(null); void refetchAll(); }}
         />
       )}
+
+      {terminationDialog ? (
+        <ContractTerminationDialog
+          contrato={terminationDialog.contrato}
+          produto={terminationDialog.produto}
+          cliente={terminationDialog.cliente}
+          onClose={() => setTerminationDialog(null)}
+          onSuccess={async () => { setTerminationDialog(null); await refetchAll(); }}
+        />
+      ) : null}
     </div>
   );
 }
