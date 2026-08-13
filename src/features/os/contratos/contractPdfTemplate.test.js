@@ -24,7 +24,7 @@ function snapshot(overrides = {}) {
       cidade: "Campinas", uf: "SP", cep: "13010-000", representante_legal_nome: "Representante Cliente",
     },
     scope_snapshot: {
-      servico_principal: "Plano Teste", objeto: "Gestão de conteúdo digital.",
+      servico_principal: "Plano Teste", tipo_contrato: "recorrencia", objeto: "Gestão de conteúdo digital.",
       deliverables: [{ description: "Vídeos", quantity: 2, unit: "unidade" }],
       nao_inclui: ["Verba de mídia"], ajustes: "Conforme escopo aprovado.",
     },
@@ -56,6 +56,17 @@ describe("contractDocumentToHtml", () => {
     expect(html).toContain("Representante Next");
     expect(html).toContain(".signature span { display: block; }");
     expect(html).not.toContain("undefined");
+  });
+
+  it("aplica multa proporcional de 30% em assinatura/projeto e exclui One-Demand", () => {
+    const recurring = contractDocumentToHtml(snapshot());
+    expect(recurring).toContain("multa correspondente a 30% do valor proporcional");
+    expect(recurring).toContain("proporcionalmente aos dias restantes");
+
+    const oneDemand = contractDocumentToHtml(snapshot({
+      scope_snapshot: { ...snapshot().scope_snapshot, tipo_contrato: "one-demand" },
+    }));
+    expect(oneDemand).toContain("One-Demand não há multa rescisória automática");
   });
 
   it("não inclui obrigações de tráfego ou audiovisual quando não contratadas", () => {
