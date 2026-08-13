@@ -260,6 +260,36 @@
     "cascade_preview_preservados": {
       "type": "number",
       "title": "Registros preservados na pr\u00e9via"
+    },
+    "historico_tarefas_total": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Tarefas totais",
+      "default": 0
+    },
+    "historico_tarefas_concluidas": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Tarefas conclu\u00eddas",
+      "default": 0
+    },
+    "historico_pecas_total": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Entreg\u00e1veis totais",
+      "default": 0
+    },
+    "historico_pecas_concluidas": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Entreg\u00e1veis conclu\u00eddos",
+      "default": 0
+    },
+    "historico_financeiro_total": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Financeiro gerado",
+      "default": 0
+    },
+    "historico_financeiro_itens": {
+      "type": "number",
+      "title": "Hist\u00f3rico \u00b7 Lan\u00e7amentos financeiros",
+      "default": 0
     }
   },
   "required": [
