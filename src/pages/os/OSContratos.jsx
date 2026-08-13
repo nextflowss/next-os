@@ -6,6 +6,7 @@ import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
 import { ConsolidarContratosDialog } from "@/features/os/contratos/ConsolidarContratosDialog";
+import { ContractTerminationDialog } from "@/features/os/contratos/ContractTerminationDialog";
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -41,6 +42,7 @@ export default function OSContratos() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedContractIds, setSelectedContractIds] = useState([]);
   const [consolidateOpen, setConsolidateOpen] = useState(false);
+  const [terminationDialog, setTerminationDialog] = useState(null);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
 
