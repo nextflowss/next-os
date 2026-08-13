@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import {
   arquivarRegistroFinanceiro,
@@ -195,6 +196,9 @@ export default function OSFinanceiro() {
   const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const [settlingId, setSettlingId] = useState("");
   const [reversingId, setReversingId] = useState("");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [batchBusy, setBatchBusy] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -211,6 +215,8 @@ export default function OSFinanceiro() {
 
   useEffect(() => {
     if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
+    setSelectionMode(false);
+    setSelectedIds([]);
     void load();
   }, [view]);
 
@@ -273,6 +279,84 @@ export default function OSFinanceiro() {
       await load();
     } finally {
       setReversingId("");
+    }
+  };
+
+  const selectedItems = useMemo(() => items.filter((item) => selectedIds.includes(item.id)), [items, selectedIds]);
+  const selectedOpenItems = useMemo(() => selectedItems.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento)), [selectedItems]);
+  const selectedPaidItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ")), [selectedItems]);
+
+  const toggleSelected = (id) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleAllVisible = () => setSelectedIds((current) => {
+    const visibleIds = filtered.map((item) => item.id);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => current.includes(id));
+    return allVisibleSelected
+      ? current.filter((id) => !visibleIds.includes(id))
+      : [...new Set([...current, ...visibleIds])];
+  });
+
+  const handleBatchPaid = async () => {
+    if (!selectedOpenItems.length) return;
+    const label = view === "pagar" ? "pagamentos" : "recebimentos";
+    const total = selectedOpenItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    if (!window.confirm(`Confirmar ${selectedOpenItems.length} ${label}, totalizando ${formatCurrencyBRL(total)}? Cada conta continuará registrada individualmente no caixa.`)) return;
+    setBatchBusy("settle");
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      for (const item of selectedOpenItems) unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, today));
+      setSelectedIds([]);
+      await load();
+      toast.success(`${selectedOpenItems.length} conta(s) baixada(s) com sucesso.`);
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível concluir a baixa em lote.");
+      await load();
+    } finally {
+      setBatchBusy("");
+    }
+  };
+
+  const handleBatchReverse = async () => {
+    if (!selectedPaidItems.length) return;
+    const total = selectedPaidItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    if (!window.confirm(`Estornar ${selectedPaidItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada estorno será registrado individualmente no caixa e as contas serão reabertas.`)) return;
+    setBatchBusy("reverse");
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      for (const item of selectedPaidItems) unwrapCommandResult(await estornarRegistroFinanceiro(item, today));
+      setSelectedIds([]);
+      await load();
+      toast.success(`${selectedPaidItems.length} estorno(s) registrado(s).`);
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível concluir o estorno em lote.");
+      await load();
+    } finally {
+      setBatchBusy("");
+    }
+  };
+
+  const handleBatchCancel = async () => {
+    if (!selectedOpenItems.length) return;
+    const total = selectedOpenItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    if (!window.confirm(`Cancelar ${selectedOpenItems.length} conta(s) em aberto, totalizando ${formatCurrencyBRL(total)}? Os registros serão preservados como cancelados e não irão para o caixa.`)) return;
+    setBatchBusy("cancel");
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      for (const item of selectedOpenItems) {
+        const observations = String(item.observacoes || "");
+        unwrapCommandResult(await atualizarRegistroFinanceiro(item.id, {
+          status_pagamento: "cancelado",
+          data_pagamento: "",
+          observacoes: `${observations}${observations ? "\n" : ""}Cancelado em ${today} por ação em lote.`,
+        }));
+      }
+      setSelectedIds([]);
+      await load();
+      toast.success(`${selectedOpenItems.length} conta(s) cancelada(s).`);
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível cancelar as contas selecionadas.");
+      await load();
+    } finally {
+      setBatchBusy("");
     }
   };
 
