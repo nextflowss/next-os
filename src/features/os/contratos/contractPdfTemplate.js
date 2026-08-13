@@ -73,6 +73,14 @@ function renewalText(term) {
   return "Não há renovação automática; eventual continuidade dependerá de novo instrumento ou aditivo expresso.";
 }
 
+function terminationText(scope = {}) {
+  const type = String(scope.tipo_contrato || "");
+  if (["recorrencia", "assinatura", "projeto"].includes(type)) {
+    return "Em caso de rescisão unilateral antecipada por iniciativa da CONTRATANTE, será devida multa correspondente a 30% do valor proporcional que restaria do contrato entre a data da solicitação de rescisão e o fim da vigência. O saldo-base será calculado proporcionalmente aos dias restantes. Valores vencidos e obrigações anteriores à solicitação permanecem devidos.";
+  }
+  return "Para serviços One-Demand não há multa rescisória automática neste instrumento. Permanecem devidos os valores relativos a serviços já executados, etapas concluídas e custos previamente assumidos conforme o escopo contratado.";
+}
+
 function renderScopeRows(scope) {
   const deliverables = Array.isArray(scope.deliverables) ? scope.deliverables : [];
   if (!deliverables.length) {
