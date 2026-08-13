@@ -281,7 +281,18 @@ export default function OSCiclos() {
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
             const financeiroDoCiclo = getFinanceiroDoCiclo(ciclo);
-            const summary = getSummary(ciclo);
+            const liveSummary = getSummary(ciclo);
+            const summary = ciclo.arquivado === true ? {
+              ...liveSummary,
+              tasks: {
+                completed: Number(ciclo.historico_tarefas_concluidas ?? ciclo.tarefas_concluidas ?? liveSummary.tasks.completed ?? 0),
+                total: Number(ciclo.historico_tarefas_total ?? ciclo.total_tarefas ?? liveSummary.tasks.total ?? 0),
+              },
+              pieces: {
+                completed: Number(ciclo.historico_pecas_concluidas ?? liveSummary.pieces.completed ?? 0),
+                total: Number(ciclo.historico_pecas_total ?? liveSummary.pieces.total ?? 0),
+              },
+            } : liveSummary;
             const isAtrasado = summary.health === "atrasado";
             const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
