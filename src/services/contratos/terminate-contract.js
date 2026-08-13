@@ -1,4 +1,5 @@
-import { atualizarContrato } from "@/commands/contratos/contrato.commands";
+import { arquivarContrato, atualizarContrato } from "@/commands/contratos/contrato.commands";
+import { archiveCycleCascade } from "@/commands/ciclos/ciclo.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
