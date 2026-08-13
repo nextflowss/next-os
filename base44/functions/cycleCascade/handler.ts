@@ -61,6 +61,7 @@ type CascadeContext = {
 type ChildGraph = {
   tarefas: any[];
   pecas: any[];
+  agenda: any[];
 };
 
 type PreservedGraph = {
@@ -139,6 +140,7 @@ function dedupe(records: any[]) {
 async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph> {
   const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId }, "ordem_da_peca");
   const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId }, "ordem")];
+  const agenda = await safeFilter(entities.Agenda, { ciclo_mensal_id: cycleId }, "data");
 
   for (const peca of pecas) {
     const linked = await safeFilter(entities.Tarefa, { peca_conteudo_id: peca.id }, "ordem");
@@ -154,7 +156,7 @@ async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph>
     }
   }
 
-  return { tarefas: dedupe(tarefas), pecas: dedupe(pecas) };
+  return { tarefas: dedupe(tarefas), pecas: dedupe(pecas), agenda: dedupe(agenda) };
 }
 
 async function loadPreserved(entities: any, ciclo: any, graph: ChildGraph): Promise<PreservedGraph> {
@@ -468,6 +470,23 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
 
+    for (const compromisso of graph.agenda) {
+      if (compromisso.arquivado === true) continue;
+      await context.entities.Agenda.update(compromisso.id, {
+        arquivado: true,
+        arquivado_em: timestamp,
+        arquivado_por: archivedBy,
+        motivo_arquivamento: reason || "Arquivado com o ciclo mensal.",
+        cascade_batch_id: batchId,
+        cascade_origin: CASCADE_ORIGIN,
+        cascade_cycle_id: cycleId,
+        cascade_archived_at: timestamp,
+      });
+    }
+    stage = "agenda_archived";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
+
     stage = "cycle_archived";
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, {
@@ -560,6 +579,19 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
 
+    for (const compromisso of graph.agenda) {
+      if (compromisso.arquivado !== true || compromisso.cascade_batch_id !== batchId || compromisso.cascade_cycle_id !== cycleId) continue;
+      await context.entities.Agenda.update(compromisso.id, {
+        arquivado: false,
+        arquivado_em: "",
+        arquivado_por: "",
+        motivo_arquivamento: "",
+      });
+    }
+    stage = "agenda_restored";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
+
     for (const tarefa of graph.tarefas) {
       if (tarefa.arquivado !== true || tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
       await context.entities.Tarefa.update(tarefa.id, {
@@ -587,6 +619,15 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     for (const tarefa of graph.tarefas) {
       if (tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
       await context.entities.Tarefa.update(tarefa.id, {
+        cascade_batch_id: "",
+        cascade_origin: "",
+        cascade_cycle_id: "",
+        cascade_archived_at: "",
+      });
+    }
+    for (const compromisso of graph.agenda) {
+      if (compromisso.cascade_batch_id !== batchId || compromisso.cascade_cycle_id !== cycleId) continue;
+      await context.entities.Agenda.update(compromisso.id, {
         cascade_batch_id: "",
         cascade_origin: "",
         cascade_cycle_id: "",
