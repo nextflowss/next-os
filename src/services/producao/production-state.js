@@ -66,8 +66,9 @@ export function deriveCycleOperationalHealth({ cycle, tasks = [], pieces = [], n
 }
 
 export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now = new Date()) {
-  const cycleTasks = tasks.filter((task) => task.arquivado !== true && task.ciclo_mensal_id === cycle?.id);
-  const cyclePieces = pieces.filter((piece) => piece.arquivado !== true && piece.ciclo_mensal_id === cycle?.id);
+  const includeArchivedChildren = cycle?.arquivado === true;
+  const cycleTasks = tasks.filter((task) => task.ciclo_mensal_id === cycle?.id && (includeArchivedChildren || task.arquivado !== true));
+  const cyclePieces = pieces.filter((piece) => piece.ciclo_mensal_id === cycle?.id && (includeArchivedChildren || piece.arquivado !== true));
   const overdue = cycleTasks.filter((task) => {
     const due = parseDate(task.prazo);
     return isTaskOperationallyOpen(task) && due && due < now;
