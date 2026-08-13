@@ -129,6 +129,13 @@
       "type": "string",
       "title": "Texto Personalizado de Propriedade Intelectual"
     },
+    "data_solicitacao_rescisao": { "type": "string", "format": "date", "title": "Data da solicitação de rescisão" },
+    "data_encerramento": { "type": "string", "format": "date", "title": "Data efetiva do encerramento" },
+    "motivo_rescisao": { "type": "string", "title": "Motivo da rescisão" },
+    "valor_base_rescisao": { "type": "number", "title": "Saldo proporcional restante na rescisão" },
+    "valor_multa_rescisao": { "type": "number", "title": "Multa rescisória" },
+    "rescisao_multa_percentual": { "type": "number", "title": "Percentual de multa rescisória", "default": 30 },
+    "rescisao_aplicada": { "type": "boolean", "title": "Multa rescisória aplicada", "default": false },
     "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
     "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
     "arquivado_por": { "type": "string", "title": "Arquivado por" },
