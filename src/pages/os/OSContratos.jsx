@@ -260,6 +260,11 @@ export default function OSContratos() {
                             <RefreshCw className="h-3.5 w-3.5" />
                             {currentCycle ? "Atualizar ciclo" : "Gerar ciclo mensal"}
                           </button> : null}
+                          {canUpdateContract && contrato.status_contrato !== "encerrado" ? <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); setTerminationDialog({ contrato, produto, cliente }); }}
+                            className="inline-flex items-center rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10"
+                          >Encerrar</button> : null}
                         </div>
                       </td>
                     </tr>
