@@ -330,13 +330,27 @@ export default function OSFinanceiro() {
         if (result.status === "fulfilled") updates.set(id, result.value);
         else failedIds.add(id);
       });
-      setItems((current) => current.map((record) => updates.has(record.id) ? { ...record, ...updates.get(record.id) } : record));
+      setItems((current) => current.map((record) => {
+        if (!updates.has(record.id)) return record;
+        const updated = updates.get(record.id) || {};
+        const dueDays = daysUntilDue(record.data_vencimento);
+        return {
+          ...record,
+          ...updated,
+          status_pagamento: updated.status_pagamento || (dueDays < 0 ? "atrasado" : "pendente"),
+          data_pagamento: updated.data_pagamento ?? "",
+          dias_para_vencer: updated.dias_para_vencer ?? dueDays,
+        };
+      }));
       setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
       if (failedIds.size) {
         toast.error(`${updates.size} estorno(s) concluído(s), mas ${failedIds.size} falharam. As contas com falha continuam selecionadas.`);
       } else {
         toast.success(`${updates.size} estorno(s) registrado(s).`);
       }
+      // Sincroniza em segundo plano para incorporar os movimentos de Caixa criados pelo estorno,
+      // sem depender de F5 para refletir o novo estado da conta.
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível concluir o estorno em lote.");
     } finally {
