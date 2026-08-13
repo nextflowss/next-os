@@ -389,8 +389,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {contrato?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
-                  Arquivar contrato
+              {contrato?.id && canArchive && contrato.status_contrato === "encerrado" ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-amber-400 transition-colors hover:text-amber-300" disabled={isBusy}>
+                  Arquivar contrato encerrado
                 </button>) : null}
             </div>
 
