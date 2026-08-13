@@ -275,8 +275,8 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Estornar ${formatCurrencyBRL(item.total_previsto)}? O lançamento original será preservado e uma ${direction} de estorno será registrada no caixa.`)) return;
     setReversingId(item.id);
     try {
-      unwrapCommandResult(await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10)));
-      await load();
+      const updated = unwrapCommandResult(await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10)));
+      setItems((current) => current.map((record) => record.id === item.id ? { ...record, ...updated } : record));
     } finally {
       setReversingId("");
     }
@@ -322,13 +322,23 @@ export default function OSFinanceiro() {
     setBatchBusy("reverse");
     try {
       const today = new Date().toISOString().slice(0, 10);
-      for (const item of selectedPaidItems) unwrapCommandResult(await estornarRegistroFinanceiro(item, today));
-      setSelectedIds([]);
-      await load();
-      toast.success(`${selectedPaidItems.length} estorno(s) registrado(s).`);
+      const results = await Promise.allSettled(selectedPaidItems.map((item) => estornarRegistroFinanceiro(item, today).then(unwrapCommandResult)));
+      const updates = new Map();
+      const failedIds = new Set();
+      results.forEach((result, index) => {
+        const id = selectedPaidItems[index].id;
+        if (result.status === "fulfilled") updates.set(id, result.value);
+        else failedIds.add(id);
+      });
+      setItems((current) => current.map((record) => updates.has(record.id) ? { ...record, ...updates.get(record.id) } : record));
+      setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
+      if (failedIds.size) {
+        toast.error(`${updates.size} estorno(s) concluído(s), mas ${failedIds.size} falharam. As contas com falha continuam selecionadas.`);
+      } else {
+        toast.success(`${updates.size} estorno(s) registrado(s).`);
+      }
     } catch (error) {
       toast.error(error?.message || "Não foi possível concluir o estorno em lote.");
-      await load();
     } finally {
       setBatchBusy("");
     }
