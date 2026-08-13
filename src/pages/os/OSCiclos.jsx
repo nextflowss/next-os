@@ -296,6 +296,11 @@ export default function OSCiclos() {
             const isAtrasado = summary.health === "atrasado";
             const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
+            const archivedFinancialTotal = Number(ciclo.historico_financeiro_total || 0);
+            const archivedFinancialItems = Number(ciclo.historico_financeiro_itens || 0);
+            const financialLabel = isArchived && (archivedFinancialItems > 0 || archivedFinancialTotal > 0)
+              ? formatCurrencyBRL(archivedFinancialTotal)
+              : (financeiroDoCiclo.items.length ? formatCurrencyBRL(financeiroDoCiclo.total) : "Não gerado");
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
             const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
