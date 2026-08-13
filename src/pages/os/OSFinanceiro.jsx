@@ -348,6 +348,9 @@ export default function OSFinanceiro() {
           dias_para_vencer: updated.dias_para_vencer ?? dueDays,
         };
       }));
+      if (failedIds.size) {
+        setItems((current) => current.map((record) => failedIds.has(record.id) ? { ...record, ...previousById.get(record.id) } : record));
+      }
       setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
       if (failedIds.size) {
         toast.error(`${updates.size} estorno(s) concluído(s), mas ${failedIds.size} falharam. As contas com falha continuam selecionadas.`);
