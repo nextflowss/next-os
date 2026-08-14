@@ -28,7 +28,7 @@ function setup(options: {
   let nextId = 1;
   const failures = options.failures || [];
   const names = [
-    "CicloMensal", "Tarefa", "PecaConteudo", "Financeiro", "ConversaIA",
+    "CicloMensal", "Tarefa", "PecaConteudo", "Agenda", "Financeiro", "ConversaIA",
     "MensagemIA", "RegistroIA", "EventoSistema",
   ];
 
@@ -112,7 +112,7 @@ async function result(response: Response) {
 
 function baseSeed(): Record<string, any[]> {
   return {
-    CicloMensal: [{ id: "cycle-1", nome_ciclo: "2027-04 Cliente", mes_referencia: "2027-04", cliente_id: "client-1", created_by: "owner@next.test", arquivado: false }],
+    CicloMensal: [{ id: "cycle-1", nome_ciclo: "2027-04 Cliente", mes_referencia: "2027-04", cliente_id: "client-1", contrato_id: "contract-1", created_by: "owner@next.test", arquivado: false }],
     Tarefa: [
       { id: "task-1", ciclo_mensal_id: "cycle-1", titulo: "Roteiro", arquivado: false },
       { id: "task-manual", ciclo_mensal_id: "cycle-1", titulo: "Manual", arquivado: true, motivo_arquivamento: "manual" },
@@ -121,6 +121,7 @@ function baseSeed(): Record<string, any[]> {
       { id: "piece-1", ciclo_mensal_id: "cycle-1", nome_peca: "VÃ­deo", arquivado: false, roteiro_drive_file_id: "drive-file" },
       { id: "piece-manual", ciclo_mensal_id: "cycle-1", nome_peca: "Manual", arquivado: true, motivo_arquivamento: "manual" },
     ],
+    Agenda: [],
     Financeiro: [],
     ConversaIA: [],
     MensagemIA: [],
@@ -197,7 +198,7 @@ Deno.test("falha intermediÃ¡ria fica detectÃ¡vel e a retomada usa o mesmo lo
   assertEquals(state.stores.Tarefa.get("task-1").cascade_batch_id, batch);
 });
 
-Deno.test("restaura somente filhos do mesmo lote e Ã© idempotente", async () => {
+Deno.test("restaura todos os filhos vinculados ao ciclo e é idempotente", async () => {
   const seed = baseSeed();
   seed.CicloMensal[0] = { ...seed.CicloMensal[0], arquivado: true, cascade_batch_id: "archive-1", cascade_operation: "archive", cascade_status: "completed" };
   seed.Tarefa = [
@@ -208,17 +209,20 @@ Deno.test("restaura somente filhos do mesmo lote e Ã© idempotente", async () =
   seed.PecaConteudo = [
     { id: "piece-1", ciclo_mensal_id: "cycle-1", arquivado: true, cascade_batch_id: "archive-1", cascade_cycle_id: "cycle-1" },
   ];
+  seed.Agenda = [{ id: "agenda-1", ciclo_mensal_id: "cycle-1", arquivado: true }];
   const state = setup({ seed });
   const first = await result(await handleRequest(request("restore"), state.dependencies));
   const writesAfterFirst = state.log.length;
   const second = await result(await handleRequest(request("restore"), state.dependencies));
 
   assertEquals(first.status, 200);
-  assertEquals(first.body.tarefasRestauradas, 1);
+  assertEquals(first.body.tarefasRestauradas, 3);
   assertEquals(first.body.pecasRestauradas, 1);
+  assertEquals(first.body.agendaRestaurada, 1);
   assertEquals(state.stores.Tarefa.get("task-1").arquivado, false);
-  assertEquals(state.stores.Tarefa.get("task-manual").arquivado, true);
-  assertEquals(state.stores.Tarefa.get("task-other").arquivado, true);
+  assertEquals(state.stores.Tarefa.get("task-manual").arquivado, false);
+  assertEquals(state.stores.Tarefa.get("task-other").arquivado, false);
+  assertEquals(state.stores.Agenda.get("agenda-1").arquivado, false);
   assertEquals(second.body.alreadyCompleted, true);
   assertEquals(state.log.length, writesAfterFirst);
 });
@@ -244,14 +248,18 @@ Deno.test("falha parcial de restauraÃ§Ã£o mantÃ©m o lote atÃ© a retomada
   assertEquals(state.stores.Tarefa.get("task-1").cascade_batch_id, "");
 });
 
-Deno.test("restauraÃ§Ã£o sem lote nÃ£o altera filhos", async () => {
+Deno.test("restauração sem lote legado restaura todos os filhos vinculados", async () => {
   const seed = baseSeed();
   seed.CicloMensal[0].arquivado = true;
+  seed.Tarefa = [{ id: "task-legacy", ciclo_mensal_id: "cycle-1", arquivado: true }];
+  seed.PecaConteudo = [{ id: "piece-legacy", ciclo_mensal_id: "cycle-1", arquivado: true }];
   const state = setup({ seed });
   const response = await result(await handleRequest(request("restore"), state.dependencies));
-  assertEquals(response.status, 409);
-  assertEquals(response.body.code, "CASCADE_BATCH_NOT_FOUND");
-  assertEquals(state.stores.Tarefa.get("task-1").arquivado, false);
+  assertEquals(response.status, 200);
+  assertEquals(response.body.tarefasRestauradas, 1);
+  assertEquals(response.body.pecasRestauradas, 1);
+  assertEquals(state.stores.Tarefa.get("task-legacy").arquivado, false);
+  assertEquals(state.stores.PecaConteudo.get("piece-legacy").arquivado, false);
 });
 
 Deno.test("preview retorna contagens de exclusÃ£o e referÃªncias preservadas sem ler o Drive", async () => {
