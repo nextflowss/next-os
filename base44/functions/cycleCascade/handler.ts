@@ -137,6 +137,25 @@ function dedupe(records: any[]) {
   return [...new Map(records.filter((record) => record?.id).map((record) => [record.id, record])).values()];
 }
 
+function restoredFinancialState(record: any, referenceDate: string) {
+  const dueDate = String(record?.data_vencimento || "");
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? Date.parse(`${dueDate}T12:00:00Z`) : NaN;
+  const reference = Date.parse(`${referenceDate}T12:00:00Z`);
+  const days = Number.isFinite(due) && Number.isFinite(reference)
+    ? Math.ceil((due - reference) / 86400000)
+    : 0;
+  const status = days < 0 ? "atrasado" : "pendente";
+  const health = days < -15 ? "inadimplente" : days < 0 ? "atrasado" : days <= 5 ? "atencao" : "em_dia";
+  return { status, health, days };
+}
+
+function appendRestoreNote(observations: unknown, cycleId: string, referenceDate: string) {
+  const current = String(observations || "");
+  const marker = `[RESTAURADO_COM_CICLO:${cycleId}]`;
+  if (current.includes(marker)) return current;
+  return `${current}${current ? "\n" : ""}${marker} Restaurado com o ciclo em ${referenceDate}.`;
+}
+
 async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph> {
   const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId }, "ordem_da_peca");
   const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId }, "ordem")];
@@ -568,6 +587,14 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     return { ok: true, operation: operationName("restore"), alreadyCompleted: true, stage: ciclo.cascade_stage };
   }
   const graph = await loadChildren(context.entities, cycleId);
+  const financeByCycle = await safeFilter(context.entities.Financeiro, { ciclo_mensal_id: cycleId }, "data_vencimento");
+  const financeByContract = ciclo.contrato_id
+    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id }, "data_vencimento")
+    : [];
+  const cycleFinanceItems = dedupe([...financeByCycle, ...financeByContract.filter((item) => (
+    ["conta_receber", "conta_pagar"].includes(item.natureza)
+    && String(item.data_vencimento || "").slice(0, 7) === String(ciclo.mes_referencia || "")
+  ))]);
   // Ciclos antigos podem ter sido arquivados antes da criação dos lotes de cascata.
   // A restauração é deliberadamente total dentro do escopo do ciclo: todo registro
   // filho ainda arquivado e vinculado ao ciclo deve voltar, mesmo sem batch legado.
@@ -577,7 +604,10 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
   const restoredTasks = graph.tarefas.filter((item) => item.arquivado === true).length;
   const restoredPieces = graph.pecas.filter((item) => item.arquivado === true).length;
   const restoredAgenda = graph.agenda.filter((item) => item.arquivado === true).length;
+  const restoredFinance = cycleFinanceItems.filter((item) => item.arquivado === true || item.status_pagamento === "cancelado").length;
+  const linkedFinance = cycleFinanceItems.filter((item) => item.ciclo_mensal_id !== cycleId).length;
   const timestamp = context.now().toISOString();
+  const referenceDate = timestamp.slice(0, 10);
 
   try {
     stage = "cycle_restored";
@@ -631,6 +661,29 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       ...cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()),
     });
 
+    for (const registro of cycleFinanceItems) {
+      const patch: Record<string, unknown> = {};
+      if (registro.ciclo_mensal_id !== cycleId) patch.ciclo_mensal_id = cycleId;
+      if (registro.arquivado === true) {
+        patch.arquivado = false;
+        patch.arquivado_em = "";
+        patch.arquivado_por = "";
+        patch.motivo_arquivamento = "";
+      }
+      if (registro.status_pagamento === "cancelado" && ["conta_receber", "conta_pagar"].includes(registro.natureza)) {
+        const restored = restoredFinancialState(registro, referenceDate);
+        patch.status_pagamento = restored.status;
+        patch.saude_financeira = restored.health;
+        patch.dias_para_vencer = restored.days;
+        patch.data_pagamento = "";
+        patch.observacoes = appendRestoreNote(registro.observacoes, cycleId, referenceDate);
+      }
+      if (Object.keys(patch).length) await context.entities.Financeiro.update(registro.id, patch);
+    }
+    stage = "finance_restored";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
+
     for (const peca of graph.pecas) {
       if (!peca.cascade_batch_id && !peca.cascade_cycle_id && !peca.cascade_origin && !peca.cascade_archived_at) continue;
       await context.entities.PecaConteudo.update(peca.id, {
@@ -681,6 +734,8 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       tarefasRestauradas: restoredTasks,
       pecasRestauradas: restoredPieces,
       agendaRestaurada: restoredAgenda,
+      financeiroRestaurado: restoredFinance,
+      financeiroVinculado: linkedFinance,
       stage,
       ...audit,
     };
