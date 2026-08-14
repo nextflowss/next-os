@@ -140,7 +140,7 @@ function dedupe(records: any[]) {
 async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph> {
   const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId }, "ordem_da_peca");
   const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId }, "ordem")];
-  const agenda = await safeFilter(entities.Agenda, { ciclo_mensal_id: cycleId }, "data");
+  const agenda = [...await safeFilter(entities.Agenda, { ciclo_mensal_id: cycleId }, "data")];
 
   for (const peca of pecas) {
     const linked = await safeFilter(entities.Tarefa, { peca_conteudo_id: peca.id }, "ordem");
@@ -148,7 +148,7 @@ async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph>
       if (tarefa.ciclo_mensal_id && tarefa.ciclo_mensal_id !== cycleId) {
         throw new SafeFunctionError(
           409,
-          "Existe uma tarefa ligada Ã  peÃ§a e a outro ciclo. Corrija o vÃ­nculo antes de continuar.",
+          "Existe uma tarefa ligada à peça e a outro ciclo. Corrija o vínculo antes de continuar.",
           "INVALID_TASK_RELATIONSHIP",
         );
       }
@@ -156,7 +156,22 @@ async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph>
     }
   }
 
-  return { tarefas: dedupe(tarefas), pecas: dedupe(pecas), agenda: dedupe(agenda) };
+  const uniqueTasks = dedupe(tarefas);
+  for (const tarefa of uniqueTasks) {
+    const linkedAgenda = await safeFilter(entities.Agenda, { tarefa_id: tarefa.id }, "data");
+    for (const compromisso of linkedAgenda) {
+      if (compromisso.ciclo_mensal_id && compromisso.ciclo_mensal_id !== cycleId) {
+        throw new SafeFunctionError(
+          409,
+          "Existe um compromisso ligado a uma tarefa deste ciclo, mas vinculado a outro ciclo. Corrija o vínculo antes de continuar.",
+          "INVALID_AGENDA_RELATIONSHIP",
+        );
+      }
+      agenda.push(compromisso);
+    }
+  }
+
+  return { tarefas: uniqueTasks, pecas: dedupe(pecas), agenda: dedupe(agenda) };
 }
 
 async function loadPreserved(entities: any, ciclo: any, graph: ChildGraph): Promise<PreservedGraph> {
@@ -552,20 +567,16 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
   if (ciclo.arquivado !== true && ciclo.cascade_operation === "restore" && ciclo.cascade_status === "completed") {
     return { ok: true, operation: operationName("restore"), alreadyCompleted: true, stage: ciclo.cascade_stage };
   }
-  if (!ciclo.cascade_batch_id) {
-    throw new SafeFunctionError(
-      409,
-      "Este ciclo nÃ£o possui lote de arquivamento recuperÃ¡vel. Nenhum filho foi restaurado.",
-      "CASCADE_BATCH_NOT_FOUND",
-    );
-  }
-
   const graph = await loadChildren(context.entities, cycleId);
-  const batchId = ciclo.cascade_batch_id;
+  // Ciclos antigos podem ter sido arquivados antes da criação dos lotes de cascata.
+  // A restauração é deliberadamente total dentro do escopo do ciclo: todo registro
+  // filho ainda arquivado e vinculado ao ciclo deve voltar, mesmo sem batch legado.
+  const batchId = ciclo.cascade_batch_id || `${cycleId}:restore-legacy:${Number(ciclo.cascade_sequence || 0) + 1}`;
   const stages: string[] = [];
   let stage = "initialized";
-  const restoredTasks = graph.tarefas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
-  const restoredPieces = graph.pecas.filter((item) => item.cascade_batch_id === batchId && item.cascade_cycle_id === cycleId).length;
+  const restoredTasks = graph.tarefas.filter((item) => item.arquivado === true).length;
+  const restoredPieces = graph.pecas.filter((item) => item.arquivado === true).length;
+  const restoredAgenda = graph.agenda.filter((item) => item.arquivado === true).length;
   const timestamp = context.now().toISOString();
 
   try {
@@ -580,7 +591,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     });
 
     for (const peca of graph.pecas) {
-      if (peca.arquivado !== true || peca.cascade_batch_id !== batchId || peca.cascade_cycle_id !== cycleId) continue;
+      if (peca.arquivado !== true) continue;
       await context.entities.PecaConteudo.update(peca.id, {
         arquivado: false,
         arquivado_em: "",
@@ -593,7 +604,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
 
     for (const compromisso of graph.agenda) {
-      if (compromisso.arquivado !== true || compromisso.cascade_batch_id !== batchId || compromisso.cascade_cycle_id !== cycleId) continue;
+      if (compromisso.arquivado !== true) continue;
       await context.entities.Agenda.update(compromisso.id, {
         arquivado: false,
         arquivado_em: "",
@@ -606,7 +617,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     await context.entities.CicloMensal.update(cycleId, cascadeState("restore", batchId, "in_progress", stage, context.now().toISOString()));
 
     for (const tarefa of graph.tarefas) {
-      if (tarefa.arquivado !== true || tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
+      if (tarefa.arquivado !== true) continue;
       await context.entities.Tarefa.update(tarefa.id, {
         arquivado: false,
         arquivado_em: "",
@@ -621,7 +632,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     });
 
     for (const peca of graph.pecas) {
-      if (peca.cascade_batch_id !== batchId || peca.cascade_cycle_id !== cycleId) continue;
+      if (!peca.cascade_batch_id && !peca.cascade_cycle_id && !peca.cascade_origin && !peca.cascade_archived_at) continue;
       await context.entities.PecaConteudo.update(peca.id, {
         cascade_batch_id: "",
         cascade_origin: "",
@@ -630,7 +641,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       });
     }
     for (const tarefa of graph.tarefas) {
-      if (tarefa.cascade_batch_id !== batchId || tarefa.cascade_cycle_id !== cycleId) continue;
+      if (!tarefa.cascade_batch_id && !tarefa.cascade_cycle_id && !tarefa.cascade_origin && !tarefa.cascade_archived_at) continue;
       await context.entities.Tarefa.update(tarefa.id, {
         cascade_batch_id: "",
         cascade_origin: "",
@@ -639,7 +650,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       });
     }
     for (const compromisso of graph.agenda) {
-      if (compromisso.cascade_batch_id !== batchId || compromisso.cascade_cycle_id !== cycleId) continue;
+      if (!compromisso.cascade_batch_id && !compromisso.cascade_cycle_id && !compromisso.cascade_origin && !compromisso.cascade_archived_at) continue;
       await context.entities.Agenda.update(compromisso.id, {
         cascade_batch_id: "",
         cascade_origin: "",
@@ -669,6 +680,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       cascadeBatchId: batchId,
       tarefasRestauradas: restoredTasks,
       pecasRestauradas: restoredPieces,
+      agendaRestaurada: restoredAgenda,
       stage,
       ...audit,
     };
