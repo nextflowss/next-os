@@ -27,7 +27,7 @@ const ACTION_COPY = {
   },
   restore: {
     title: "Restaurar ciclo?",
-    description: "O ciclo será restaurado por completo, incluindo tarefas, entregáveis e compromissos vinculados que estiverem arquivados.",
+    description: "O ciclo será restaurado por completo, incluindo tarefas, entregáveis, agenda e lançamentos financeiros da competência vinculada ao ciclo.",
     button: "Restaurar ciclo",
     pending: "Restaurando...",
     success: "Ciclo e registros vinculados restaurados com sucesso.",
