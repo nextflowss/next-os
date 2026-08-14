@@ -138,6 +138,7 @@ export function buildContractFinancialSchedule({ contract, client }) {
     return {
       ...base,
       registro_financeiro: `${code} | ${entry.label}`,
+      chave_idempotencia: `contrato:${contract.id}:${entry.label}`,
       valor_mensal: entry.value,
       verba_anuncio: adValue,
       total_previsto: entry.value + adValue,
