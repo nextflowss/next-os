@@ -377,6 +377,12 @@ export default function OSFinanceiro() {
         return atualizarRegistroFinanceiro(item.id, {
           status_pagamento: "cancelado",
           data_pagamento: "",
+          cancelamento_origem: "manual",
+          cancelamento_operacao_id: `manual-lote:${today}`,
+          cancelamento_reversivel: false,
+          status_antes_cancelamento: item.status_pagamento === "atrasado" ? "atrasado" : "pendente",
+          cancelado_em: new Date().toISOString(),
+          restaurado_em: "",
           observacoes: `${observations}${observations ? "\n" : ""}Cancelado em ${today} por ação em lote.`,
         }).then(unwrapCommandResult);
       }));
