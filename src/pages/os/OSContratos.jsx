@@ -28,6 +28,7 @@ const VIEW_OPTIONS = [
   { id: "inadimplente", label: "Inadimplentes" },
   { id: "pausado", label: "Pausados" },
   { id: "encerrado", label: "Encerrados" },
+  { id: "arquivado", label: "Arquivados" },
   { id: "proposta", label: "Propostas" },
 ];
 
@@ -68,9 +69,10 @@ export default function OSContratos() {
         cliente?.nome?.toLowerCase().includes(searchValue) ||
         produto?.nome_produto?.toLowerCase().includes(searchValue);
       let matchView = true;
-      if (["ativo", "pausado", "encerrado", "proposta"].includes(view)) matchView = contrato.status_contrato === view;
-      if (view === "a_vencer") matchView = Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
-      if (view === "inadimplente") matchView = financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado";
+      if (["ativo", "pausado", "encerrado", "proposta"].includes(view)) matchView = contrato.status_contrato === view && contrato.arquivado !== true;
+      if (view === "arquivado") matchView = contrato.arquivado === true;
+      if (view === "a_vencer") matchView = contrato.arquivado !== true && Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
+      if (view === "inadimplente") matchView = contrato.arquivado !== true && (financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado");
       return matchSearch && matchView;
     });
   }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
@@ -240,8 +242,8 @@ export default function OSContratos() {
                       </td>
                       <td className="hidden lg:table-cell px-4 py-3 align-top text-sm text-foreground/50">{produto?.nome_produto || "Sem plano vinculado"}</td>
                       <td className="px-4 py-3 align-top">
-                        <span className={`rounded-full border px-2 py-1 text-xs capitalize ${STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground"}`}>
-                          {contrato.status_contrato ?? "proposta"}
+                        <span className={`rounded-full border px-2 py-1 text-xs capitalize ${contrato.arquivado === true ? "border-border bg-secondary text-muted-foreground" : (STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground")}`}>
+                          {contrato.arquivado === true ? "arquivado" : (contrato.status_contrato ?? "proposta")}
                         </span>
                       </td>
                       <td className="hidden sm:table-cell px-4 py-3 align-top">
