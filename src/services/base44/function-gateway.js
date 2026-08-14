@@ -26,15 +26,27 @@ async function readBridgePayload(response) {
   }
 }
 
+const SAFE_SERVER_ERROR_CODES = new Set([
+  "OPENAI_NOT_CONFIGURED",
+  "OPENAI_INSUFFICIENT_QUOTA",
+  "OPENAI_RATE_LIMIT_EXCEEDED",
+  "OPENAI_ROTEIRO_MODEL_UNAVAILABLE",
+  "OPENAI_TIMEOUT",
+  "OPENAI_REQUEST_REJECTED",
+  "OPENAI_REQUEST_FAILED",
+  "OPENAI_INVALID_RESPONSE",
+]);
+
 function bridgeError(response, payload) {
   const status = Number(response?.status);
   const serverFailure = status >= 500;
-  const message = !serverFailure && typeof payload?.error === "string"
+  const code = typeof payload?.code === "string" ? payload.code : "BASE44_FUNCTION_ERROR";
+  const safeServerMessage = serverFailure && SAFE_SERVER_ERROR_CODES.has(code) && typeof payload?.error === "string";
+  const message = (!serverFailure || safeServerMessage) && typeof payload?.error === "string"
     ? payload.error
-    : !serverFailure && typeof payload?.message === "string"
+    : (!serverFailure || safeServerMessage) && typeof payload?.message === "string"
       ? payload.message
       : "Não foi possível concluir a solicitação.";
-  const code = typeof payload?.code === "string" ? payload.code : "BASE44_FUNCTION_ERROR";
   return new Base44FunctionError(message, {
     status,
     code,
