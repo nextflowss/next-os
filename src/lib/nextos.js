@@ -249,9 +249,10 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   const { installments } = schedule;
 
   const existing = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
+  const existingByKey = new Map(existing.filter((record) => record.chave_idempotencia).map((record) => [record.chave_idempotencia, record]));
   const existingByName = new Map(existing.map((record) => [record.registro_financeiro, record]));
   const tasks = installments.map((installment) => async () => {
-    const current = existingByName.get(installment.registro_financeiro);
+    const current = existingByKey.get(installment.chave_idempotencia) || existingByName.get(installment.registro_financeiro);
     const payload = prepareFinancialScheduleWrite(installment, current);
     if (current) {
       unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, payload));
@@ -278,7 +279,9 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
   for (const installment of installments) {
     const payload = { ...installment, ciclo_mensal_id: cycle.id };
     const existing = allRecords.find((item) => (
-      item.contrato_id === contract.id && item.registro_financeiro === payload.registro_financeiro
+      item.contrato_id === contract.id
+      && ((payload.chave_idempotencia && item.chave_idempotencia === payload.chave_idempotencia)
+        || item.registro_financeiro === payload.registro_financeiro)
     ));
     let record;
     if (existing) {
