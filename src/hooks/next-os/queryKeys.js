@@ -2,7 +2,7 @@ export const nextOsKeys = {
     all: ["next-os"],
     clientes: () => [...nextOsKeys.all, "clientes"],
     cliente: (id) => [...nextOsKeys.clientes(), id],
-    contratos: (scope = "ativos") => [...nextOsKeys.all, "contratos", scope],
+    contratos: (scope) => scope ? [...nextOsKeys.all, "contratos", scope] : [...nextOsKeys.all, "contratos"],
     contrato: (id) => [...nextOsKeys.contratos(), id],
     ciclos: () => [...nextOsKeys.all, "ciclos"],
     ciclo: (id) => [...nextOsKeys.ciclos(), id],
