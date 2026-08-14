@@ -82,8 +82,8 @@ describe("CycleLifecycleDialog", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
-  it("informa que somente registros do mesmo lote serão restaurados", () => {
+  it("informa que o ciclo será restaurado por completo", () => {
     render(<CycleLifecycleDialog action="restore" ciclo={ciclo} open onOpenChange={vi.fn()} />);
-    expect(screen.getByText("Serão restaurados somente os registros arquivados junto com este ciclo.")).toBeTruthy();
+    expect(screen.getByText("O ciclo será restaurado por completo, incluindo tarefas, entregáveis e compromissos vinculados que estiverem arquivados.")).toBeTruthy();
   });
 });
