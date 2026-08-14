@@ -193,6 +193,48 @@
       "type": "string",
       "title": "Comprovante (URL)"
     },
+    "chave_idempotencia": {
+      "type": "string",
+      "title": "Chave de Idempot\u00eancia"
+    },
+    "cancelamento_origem": {
+      "type": "string",
+      "title": "Origem do Cancelamento",
+      "enum": [
+        "manual",
+        "encerramento_contrato",
+        "arquivamento_ciclo",
+        "arquivamento_projeto",
+        "outro"
+      ]
+    },
+    "cancelamento_operacao_id": {
+      "type": "string",
+      "title": "Opera\u00e7\u00e3o que Cancelou"
+    },
+    "cancelamento_reversivel": {
+      "type": "boolean",
+      "title": "Cancelamento Revers\u00edvel",
+      "default": false
+    },
+    "status_antes_cancelamento": {
+      "type": "string",
+      "title": "Status Antes do Cancelamento",
+      "enum": [
+        "pendente",
+        "atrasado"
+      ]
+    },
+    "cancelado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Cancelado em"
+    },
+    "restaurado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Restaurado em"
+    },
     "arquivado": {
       "type": "boolean",
       "title": "Arquivado",
