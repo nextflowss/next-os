@@ -84,6 +84,6 @@ describe("CycleLifecycleDialog", () => {
 
   it("informa que o ciclo será restaurado por completo", () => {
     render(<CycleLifecycleDialog action="restore" ciclo={ciclo} open onOpenChange={vi.fn()} />);
-    expect(screen.getByText("O ciclo será restaurado por completo, incluindo tarefas, entregáveis e compromissos vinculados que estiverem arquivados.")).toBeTruthy();
+    expect(screen.getByText("O ciclo será restaurado por completo, incluindo tarefas, entregáveis, agenda e lançamentos financeiros da competência vinculada ao ciclo.")).toBeTruthy();
   });
 });
