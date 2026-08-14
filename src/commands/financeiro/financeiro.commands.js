@@ -104,6 +104,26 @@ export async function marcarRegistroFinanceiroComoPago(id, dataPagamento, auditO
   }, auditOptions);
 }
 
+export async function reabrirRegistroFinanceiro(id, dataReferencia, auditOptions = {}) {
+  const original = await financeiroService.getById(id);
+  if (!original?.id) throw new Error("Lançamento financeiro não encontrado.");
+  if (original.status_pagamento !== "cancelado") throw new Error("Somente contas canceladas podem ser reabertas.");
+  if (!["conta_receber", "conta_pagar"].includes(original.natureza)) {
+    throw new Error("Somente contas a receber ou a pagar podem ser reabertas.");
+  }
+  const reopened = reopenedFinancialState(original, dataReferencia);
+  const observations = String(original.observacoes || "");
+  return atualizarFinanceiro("ReabrirRegistroFinanceiro", id, {
+    status_pagamento: reopened.status,
+    saude_financeira: reopened.health,
+    data_pagamento: "",
+    dias_para_vencer: reopened.days,
+    cancelamento_reversivel: false,
+    restaurado_em: new Date().toISOString(),
+    observacoes: `${observations}${observations ? "\n" : ""}Conta reaberta manualmente em ${dataReferencia}.`,
+  }, auditOptions);
+}
+
 export async function estornarRegistroFinanceiro(originalInput, dataEstorno, auditOptions = {}) {
   if (!originalInput?.id) throw new Error("Lançamento original não encontrado.");
   const original = await financeiroService.getById(originalInput.id);
