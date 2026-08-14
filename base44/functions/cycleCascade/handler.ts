@@ -624,7 +624,12 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
   const restoredTasks = graph.tarefas.filter((item) => item.arquivado === true).length;
   const restoredPieces = graph.pecas.filter((item) => item.arquivado === true).length;
   const restoredAgenda = graph.agenda.filter((item) => item.arquivado === true).length;
-  const restoredFinance = cycleFinanceItems.filter((item) => item.arquivado === true || item.status_pagamento === "cancelado").length;
+  const restoredFinance = cycleFinanceItems.filter((item) => item.arquivado === true || (
+    item.status_pagamento === "cancelado"
+    && item.cancelamento_reversivel === true
+    && item.cancelamento_origem === "arquivamento_ciclo"
+    && item.cancelamento_operacao_id === batchId
+  )).length;
   const linkedFinance = cycleFinanceItems.filter((item) => item.ciclo_mensal_id !== cycleId).length;
   const timestamp = context.now().toISOString();
   const referenceDate = timestamp.slice(0, 10);
