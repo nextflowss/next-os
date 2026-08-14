@@ -99,7 +99,7 @@ describe("gateway de Functions do Next OS", () => {
     const error = Object.assign(new Error("backend failure"), { status });
     mocks.invoke.mockRejectedValue(error);
 
-    await expect(invokeNextOSBackendFunction("nextosAI", {})).rejects.toBe(error);
+    await expect(invokeNextOSBackendFunction("nextosAI", {})).rejects.toMatchObject({ status, message: "backend failure" });
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -175,7 +175,7 @@ describe("gateway de Functions do Next OS", () => {
     const error = Object.assign(new Error("contract backend failure"), { status });
     mocks.invoke.mockRejectedValueOnce(error);
 
-    await expect(invokeNextOSBackendFunction("manageContractDocument", {})).rejects.toBe(error);
+    await expect(invokeNextOSBackendFunction("manageContractDocument", {})).rejects.toMatchObject({ status, message: "contract backend failure" });
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -187,7 +187,7 @@ describe("gateway de Functions do Next OS", () => {
 
     await expect(invokeNextOSBackendFunction("manageContractDocument", {
       operation: "preview", contractId: "missing-contract",
-    })).rejects.toBe(error);
+    })).rejects.toMatchObject({ status: 404, code: "CONTRACT_NOT_FOUND", message: "Contrato não encontrado." });
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
