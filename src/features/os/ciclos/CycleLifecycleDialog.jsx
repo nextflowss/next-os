@@ -31,7 +31,7 @@ const ACTION_COPY = {
     button: "Restaurar ciclo",
     pending: "Restaurando...",
     success: "Ciclo e registros vinculados restaurados com sucesso.",
-  }
+  },
   purge: {
     title: "Excluir ciclo permanentemente?",
     description: "Revise a prÃ©via antes de confirmar. Esta operaÃ§Ã£o nÃ£o poderÃ¡ ser desfeita.",
