@@ -27,11 +27,11 @@ const ACTION_COPY = {
   },
   restore: {
     title: "Restaurar ciclo?",
-    description: "SerÃ£o restaurados somente os registros arquivados junto com este ciclo.",
+    description: "O ciclo será restaurado por completo, incluindo tarefas, entregáveis e compromissos vinculados que estiverem arquivados.",
     button: "Restaurar ciclo",
     pending: "Restaurando...",
-    success: "Ciclo restaurado com sucesso.",
-  },
+    success: "Ciclo e registros vinculados restaurados com sucesso.",
+  }
   purge: {
     title: "Excluir ciclo permanentemente?",
     description: "Revise a prÃ©via antes de confirmar. Esta operaÃ§Ã£o nÃ£o poderÃ¡ ser desfeita.",
