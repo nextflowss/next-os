@@ -41,7 +41,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Tarefa: ["titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
-  Financeiro: ["registro_financeiro", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url"],
+  Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
   RegistroIA: [],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
@@ -459,6 +459,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         };
       }
       requireCreateFields(resource, data);
+      if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
+        const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia) }, "-created_date", 10);
+        const existing = (Array.isArray(duplicates) ? duplicates : []).find((item: any) => item.arquivado !== true);
+        if (existing) {
+          return Response.json({ record: projectRecord(resource, existing, profile), auditRecorded: true, idempotentReplay: true });
+        }
+      }
       data = await normalizeResponsible(entities, resource, action, data, null);
       if (["ConversaIA", "MensagemIA"].includes(resource)) {
         data = {
