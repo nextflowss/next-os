@@ -436,7 +436,7 @@ export default function OSCiclos() {
                             <CheckSquare className="h-3.5 w-3.5" /> Gerar tarefas
                           </button>
                         ) : (
-                          <Link to="/os/tarefas" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
+                          <Link to={`/os/tarefas?ciclo=${encodeURIComponent(ciclo.id)}`} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
                             <CheckSquare className="h-3.5 w-3.5" /> Ver tarefas
                           </Link>
                         )}
