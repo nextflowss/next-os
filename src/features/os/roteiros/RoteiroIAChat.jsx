@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Bot, Copy, Download, Send, Loader2, Trash2, Printer, User, Sparkles } from "lucide-react";
+import { Copy, Download, Send, Loader2, Trash2, Printer, User } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
@@ -15,6 +15,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePecas } from "@/hooks/next-os/useNextOS";
 import { driveService } from "@/services/drive/drive.service";
 import { safeErrorLog } from "@/lib/safe-error";
+import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -26,11 +27,9 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal }) {
 
   return (
     <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
-      <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${isUser ? "bg-next-pink" : "bg-secondary border border-border"}`}>
-        {isUser
-          ? <User className="h-4 w-4 text-white" />
-          : <Bot className="h-4 w-4 text-next-pink" />}
-      </div>
+      {isUser
+        ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink"><User className="h-4 w-4 text-white" /></div>
+        : <AIAssistantAvatar />}
       <div className="flex flex-col gap-1" style={{ maxWidth: "92%" }}>
         <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser
@@ -69,9 +68,7 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal }) {
 function TypingIndicator() {
   return (
     <div className="flex gap-3">
-      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-secondary border border-border">
-        <Bot className="h-4 w-4 text-next-pink" />
-      </div>
+      <AIAssistantAvatar />
       <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
         <div className="flex gap-1.5 items-center">
           <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
@@ -279,7 +276,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const rewriteWeakRoteiros = async (historyForAPI, responseText, originalText) => {
     let improved = responseText;
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < 1; attempt += 1) {
       if (!shouldRewriteResponse(improved)) break;
 
       const rewriteHistory = [
@@ -563,8 +560,8 @@ Regras obrigatórias para a reescrita:
       {/* Header */}
       {showHeader && (
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-next-pink" />
+          <div className="flex items-center gap-3">
+            <AIAssistantAvatar />
             <div>
               <h2 className="font-black text-foreground">Assistente de Roteiros IA</h2>
               <p className="text-xs text-muted-foreground">
