@@ -41,9 +41,16 @@ export async function applyContractTermination({ contract, product, requestDate,
     await archiveProjectGraph(project, requestDate);
   }
 
+  const terminationOperationId = `encerramento-contrato:${contract.id}:${requestDate}`;
   const results = await Promise.allSettled(preview.futureAccounts.map((item) => atualizarRegistroFinanceiro(item.id, {
     status_pagamento: "cancelado",
     data_pagamento: "",
+    cancelamento_origem: "encerramento_contrato",
+    cancelamento_operacao_id: terminationOperationId,
+    cancelamento_reversivel: true,
+    status_antes_cancelamento: item.status_pagamento === "atrasado" ? "atrasado" : "pendente",
+    cancelado_em: new Date().toISOString(),
+    restaurado_em: "",
     observacoes: `${String(item.observacoes || "")}${item.observacoes ? "\n" : ""}Cancelada por encerramento solicitado em ${requestDate}.`,
   }).then(unwrapCommandResult)));
   const failed = results.filter((result) => result.status === "rejected");
