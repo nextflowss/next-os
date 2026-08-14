@@ -533,6 +533,26 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
 
+    for (const registro of cycleFinanceItems) {
+      if (!["conta_receber", "conta_pagar"].includes(registro.natureza)) continue;
+      if (["pago", "cancelado"].includes(registro.status_pagamento)) continue;
+      await context.entities.Financeiro.update(registro.id, {
+        ciclo_mensal_id: cycleId,
+        status_pagamento: "cancelado",
+        data_pagamento: "",
+        cancelamento_origem: "arquivamento_ciclo",
+        cancelamento_operacao_id: batchId,
+        cancelamento_reversivel: true,
+        status_antes_cancelamento: registro.status_pagamento === "atrasado" ? "atrasado" : "pendente",
+        cancelado_em: timestamp,
+        restaurado_em: "",
+        observacoes: `${String(registro.observacoes || "")}${registro.observacoes ? "\n" : ""}[CANCELADO_COM_CICLO:${cycleId}] Cancelado pelo arquivamento do ciclo.`,
+      });
+    }
+    stage = "finance_cancelled";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("archive", batchId, "in_progress", stage, context.now().toISOString()));
+
     stage = "cycle_archived";
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, {
@@ -670,12 +690,21 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
         patch.arquivado_por = "";
         patch.motivo_arquivamento = "";
       }
-      if (registro.status_pagamento === "cancelado" && ["conta_receber", "conta_pagar"].includes(registro.natureza)) {
+      const cancelledByThisCycle = registro.status_pagamento === "cancelado"
+        && registro.cancelamento_reversivel === true
+        && registro.cancelamento_origem === "arquivamento_ciclo"
+        && registro.cancelamento_operacao_id === batchId;
+      if (cancelledByThisCycle && ["conta_receber", "conta_pagar"].includes(registro.natureza)) {
         const restored = restoredFinancialState(registro, referenceDate);
         patch.status_pagamento = restored.status;
         patch.saude_financeira = restored.health;
         patch.dias_para_vencer = restored.days;
         patch.data_pagamento = "";
+        patch.cancelamento_origem = "";
+        patch.cancelamento_operacao_id = "";
+        patch.cancelamento_reversivel = false;
+        patch.status_antes_cancelamento = "";
+        patch.restaurado_em = timestamp;
         patch.observacoes = appendRestoreNote(registro.observacoes, cycleId, referenceDate);
       }
       if (Object.keys(patch).length) await context.entities.Financeiro.update(registro.id, patch);
