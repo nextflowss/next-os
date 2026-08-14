@@ -4,7 +4,7 @@ import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { useAuth } from "@/lib/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Bot, CheckCircle2, ChevronRight, Clock,
+  AlertTriangle, CheckCircle2, ChevronRight, Clock,
   Copy, Download, Loader2, Menu, Send, Sparkles, User, X, XCircle,
 } from "lucide-react";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
@@ -22,6 +22,7 @@ import {
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { safeErrorLog } from "@/lib/safe-error";
+import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 
 const ACTION_QUERY_KEYS = {
   Cliente: [nextOsKeys.clientes()],
@@ -280,9 +281,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
         ))}
         {loading && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-next-pink/10">
-              <Bot className="h-4 w-4 text-next-pink" />
-            </div>
+            <AIAssistantAvatar size="sm" />
             <div className="flex gap-1">
               {[0, 150, 300].map((d) => (
                 <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
@@ -343,9 +342,9 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
 
   return (
     <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
-      <div className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg ${isUser ? "bg-foreground/10" : "bg-next-pink/10"}`}>
-        {isUser ? <User className="h-4 w-4 text-foreground/50" /> : <Bot className="h-4 w-4 text-next-pink" />}
-      </div>
+      {isUser
+        ? <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-foreground/10"><User className="h-4 w-4 text-foreground/50" /></div>
+        : <AIAssistantAvatar size="sm" />}
 
       <div className={`flex max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
         <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
@@ -460,9 +459,7 @@ export default function OSCentralIA() {
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white md:hidden">Novo chat</button>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-next-pink/10">
-            <Sparkles className="h-5 w-5 text-next-pink" />
-          </div>
+          <AIAssistantAvatar className="h-10 w-10" />
           <div>
             <h1 className="text-2xl font-black text-foreground">Central IA</h1>
             <p className="text-xs text-muted-foreground">Assistente operacional · ações reais no banco · relatórios em PDF</p>
