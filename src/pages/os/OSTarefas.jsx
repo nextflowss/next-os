@@ -70,8 +70,9 @@ export default function OSTarefas() {
   const [pecas, setPecas] = useState([]);
   const [agenda, setAgenda] = useState([]);
   const [search, setSearch] = useState("");
-  const [cycleFilter, setCycleFilter] = useState("todos");
-  const [statusFilter, setStatusFilter] = useState("abertas");
+  const [cycleFilter, setCycleFilter] = useState(() => searchParams.get("ciclo") || "todos");
+  const [projectFilter, setProjectFilter] = useState("todos");
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("ciclo") ? "todos" : "abertas");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [groupOpenState, setGroupOpenState] = useState({});
   const [loading, setLoading] = useState(true);
@@ -130,8 +131,8 @@ export default function OSTarefas() {
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
     const identity = responsibleIdentity(tarefa, responsibleDirectory);
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, identity.name].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
-    const matchCycle = cycleFilter === "todos"
-      || (cycleFilter.startsWith("project:") ? tarefa.projeto_id === cycleFilter.slice(8) : tarefa.ciclo_mensal_id === cycleFilter);
+    const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
+    const matchProject = projectFilter === "todos" || tarefa.projeto_id === projectFilter;
     const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
     const matchStatus = statusFilter === "todos"
       || (statusFilter === "abertas" ? !["concluida", "cancelada"].includes(tarefa.status)
@@ -139,8 +140,8 @@ export default function OSTarefas() {
           : effectiveStatus === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKey(tarefa) === responsavelFilter;
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
-    return matchSearch && matchCycle && matchStatus && matchResponsavel && matchPiece;
-  }), [tarefas, search, cycleFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
+    return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece;
+  }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
 
   const groupedTasks = useMemo(() => {
     const groups = new Map();
@@ -242,10 +243,27 @@ export default function OSTarefas() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
-        <select value={cycleFilter} onChange={(event) => setCycleFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os ciclos e projetos</option>
-          <optgroup label="Ciclos">{ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}</optgroup>
-          <optgroup label="Projetos">{projetos.map((projeto) => <option key={projeto.id} value={`project:${projeto.id}`}>{projeto.nome_projeto}</option>)}</optgroup>
+        <select value={cycleFilter} onChange={(event) => {
+          const value = event.target.value;
+          setCycleFilter(value);
+          if (value !== "todos") {
+            setProjectFilter("todos");
+            setStatusFilter("todos");
+          }
+        }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
+          <option value="todos">Todos os ciclos</option>
+          {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+        </select>
+        <select value={projectFilter} onChange={(event) => {
+          const value = event.target.value;
+          setProjectFilter(value);
+          if (value !== "todos") {
+            setCycleFilter("todos");
+            setStatusFilter("todos");
+          }
+        }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
+          <option value="todos">Todos os projetos</option>
+          {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
         </select>
         <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
           <option value="abertas">Pendentes e em andamento</option>
