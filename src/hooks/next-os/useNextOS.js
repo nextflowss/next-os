@@ -36,8 +36,15 @@ async function invalidate(queryClient, keys) {
 export function useClientes(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
-export function useContratos(enabled = true) {
-    return useQuery({ queryKey: nextOsKeys.contratos(), queryFn: async () => (await authorizedDataService.listResource("Contrato", "-created_date")).filter((item) => item.arquivado !== true), enabled });
+export function useContratos(enabled = true, includeArchived = false) {
+    return useQuery({
+        queryKey: nextOsKeys.contratos(includeArchived ? "todos" : "ativos"),
+        queryFn: async () => {
+            const rows = await authorizedDataService.listResource("Contrato", "-created_date");
+            return includeArchived ? rows : rows.filter((item) => item.arquivado !== true);
+        },
+        enabled,
+    });
 }
 export function useCiclosMensais(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => (await authorizedDataService.listResource("CicloMensal", "-created_date")).filter((item) => item.arquivado !== true), enabled });
