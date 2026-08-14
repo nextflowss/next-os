@@ -705,10 +705,9 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
         patch.saude_financeira = restored.health;
         patch.dias_para_vencer = restored.days;
         patch.data_pagamento = "";
-        patch.cancelamento_origem = "";
-        patch.cancelamento_operacao_id = "";
+        // Mantém a proveniência do cancelamento para auditoria; apenas marca que
+        // aquela reversão já foi consumida pela restauração do ciclo.
         patch.cancelamento_reversivel = false;
-        patch.status_antes_cancelamento = "";
         patch.restaurado_em = timestamp;
         patch.observacoes = appendRestoreNote(registro.observacoes, cycleId, referenceDate);
       }
