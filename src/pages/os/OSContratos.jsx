@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
@@ -11,6 +12,7 @@ import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
+import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -43,6 +45,7 @@ export default function OSContratos() {
   const [selectedContractIds, setSelectedContractIds] = useState([]);
   const [consolidateOpen, setConsolidateOpen] = useState(false);
   const [terminationDialog, setTerminationDialog] = useState(null);
+  const [undoingContractId, setUndoingContractId] = useState("");
   const [search, setSearch] = useState("");
   const [view, setView] = useState("todos");
 
@@ -98,6 +101,20 @@ export default function OSContratos() {
     const cliente = getClienteById(contrato.cliente_id);
     const produto = getProdutoById(contrato.produto_catalogo_id);
     setCobrancasDialog({ contrato, cliente, produto });
+  };
+  const handleUndoTermination = async (event, contrato) => {
+    event.stopPropagation();
+    if (!window.confirm("Desfazer o encerramento deste contrato? O contrato, ciclos/projetos e cobranças canceladas pela mesma rescisão serão restaurados nos próprios registros.")) return;
+    setUndoingContractId(contrato.id);
+    try {
+      const result = await undoContractTermination(contrato);
+      toast.success(`Encerramento desfeito. ${result.cyclesRestored} ciclo(s) e ${result.accountsReopened} cobrança(s) restaurados.`);
+      await refetchAll();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível desfazer o encerramento.");
+    } finally {
+      setUndoingContractId("");
+    }
   };
 
   return (
@@ -265,6 +282,13 @@ export default function OSContratos() {
                             onClick={(event) => { event.stopPropagation(); setTerminationDialog({ contrato, produto, cliente }); }}
                             className="inline-flex items-center rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10"
                           >Encerrar</button> : null}
+                          {canUpdateContract && contrato.status_contrato === "encerrado" ? <button
+                            type="button"
+                            onClick={(event) => void handleUndoTermination(event, contrato)}
+                            disabled={undoingContractId === contrato.id}
+                            className="inline-flex items-center gap-1 rounded-xl border border-next-cyan/30 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10 disabled:opacity-50"
+                            title="Desfaz a rescisão e restaura os mesmos registros operacionais e financeiros"
+                          ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
                         </div>
                       </td>
                     </tr>
