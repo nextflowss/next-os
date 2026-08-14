@@ -547,6 +547,7 @@ export default function OSFinanceiro() {
                 <span className="inline-flex items-center rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">{selectedIds.length} selecionada(s)</span>
                 {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
                 {selectedPaidItems.length ? <button type="button" onClick={() => void handleBatchReverse()} disabled={Boolean(batchBusy)} className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-400 disabled:opacity-40">{batchBusy === "reverse" ? "Estornando..." : `Estornar ${selectedPaidItems.length}`}</button> : null}
+                {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-sm font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
                 {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
               </>
             ) : null}
@@ -579,9 +580,11 @@ export default function OSFinanceiro() {
               projetos={projetos}
               settlingId={settlingId}
               reversingId={reversingId}
+              reopeningId={reopeningId}
               onOpen={setModal}
               onMarkPaid={handleMarkPaid}
               onReverse={handleReverse}
+              onReopen={handleReopen}
               selectionMode={selectionMode}
               selectedIds={selectedIds}
               onToggleSelected={toggleSelected}
@@ -607,7 +610,7 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, onOpen, onMarkPaid, onReverse, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
@@ -674,6 +677,17 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                         >
                           <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
                           Estornar
+                        </button>
+                      ) : null}
+                      {["receber", "pagar"].includes(view) && item.status_pagamento === "cancelado" ? (
+                        <button
+                          onClick={(event) => void onReopen(event, item)}
+                          disabled={reopeningId === item.id}
+                          className="inline-flex items-center gap-1 text-xs text-next-cyan disabled:cursor-not-allowed disabled:opacity-40"
+                          title="Reabrir a mesma conta, sem criar outro lançamento"
+                        >
+                          <RotateCcw className={`h-4 w-4 ${reopeningId === item.id ? "animate-spin" : ""}`} />
+                          {reopeningId === item.id ? "Reabrindo..." : "Reabrir"}
                         </button>
                       ) : null}
                     </div>
