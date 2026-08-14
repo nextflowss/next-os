@@ -66,7 +66,7 @@ describe("ClienteModal e estrutura do Drive", () => {
 
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.getByTestId("base-modal").textContent).toContain("Editar cliente");
-    expect(screen.getByRole("link", { name: "Abrir no Drive" })).toHaveAttribute("href", "https://drive.test/folder-1");
+    expect(screen.getByRole("link", { name: "Abrir no Drive" }).getAttribute("href")).toBe("https://drive.test/folder-1");
     expect(onClienteUpdated).toHaveBeenCalledWith(expect.objectContaining({ driveFolderId: "folder-1" }));
   });
 
@@ -94,6 +94,6 @@ describe("ClienteModal e estrutura do Drive", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar estrutura do Drive" })); });
     expect(screen.getByText("falha controlada")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" })); });
-    expect(screen.getByRole("link", { name: "Abrir no Drive" })).toHaveAttribute("href", "https://drive.test/retry");
+    expect(screen.getByRole("link", { name: "Abrir no Drive" }).getAttribute("href")).toBe("https://drive.test/retry");
   });
 });
