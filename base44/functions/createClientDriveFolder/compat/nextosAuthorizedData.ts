@@ -15,7 +15,7 @@ const OPERATIONS = new Set([
   "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
-  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "CicloMensal", "Tarefa", "Agenda",
+  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
   "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
@@ -23,20 +23,22 @@ const RESOURCES = new Set<string>(RESOURCE_NAMES);
 const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
 const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Contrato: ["cliente_id"],
+  Projeto: ["cliente_id", "contrato_id"],
   CicloMensal: ["contrato_id"],
-  Tarefa: ["ciclo_mensal_id"],
+  Tarefa: ["ciclo_mensal_id", "projeto_id"],
   Agenda: ["tarefa_id", "ciclo_mensal_id", "cliente_id"],
-  PecaConteudo: ["ciclo_mensal_id"],
+  PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
-  Financeiro: ["contrato_id", "ciclo_mensal_id"],
+  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
 };
 
 const WRITE_FIELDS: Record<string, string[]> = {
   Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "representante_legal_nome", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
-  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual"],
+  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual", "data_solicitacao_rescisao", "data_encerramento", "motivo_rescisao", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada"],
   Catalogo: ["nome_produto", "slug", "linha", "categoria_produto", "tipo_contrato", "preco", "preco_tipo", "ideal_para", "servicos_incluidos", "entregaveis", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
   MidiaPortfolio: ["trabalho_id", "cliente_id", "origem", "tipo_vinculo", "metricas_origem", "autor_original", "instagram_media_id", "instagram_product_type", "tipo_midia", "formato", "media_url", "thumbnail_url", "permalink", "legenda", "data_publicacao", "username", "views", "reach", "likes", "comments", "saved", "shares", "total_interactions", "metricas_json", "score_portfolio", "visivel_no_site", "destaque", "ordem_exibicao", "sincronizado_em"],
+  Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
