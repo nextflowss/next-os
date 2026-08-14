@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, CheckCircle2, ChevronRight, Clock,
-  Copy, Download, Loader2, Menu, Send, Sparkles, User, X, XCircle,
+  Copy, Download, Loader2, Menu, Send, User, X, XCircle,
 } from "lucide-react";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
