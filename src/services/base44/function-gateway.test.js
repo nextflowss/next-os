@@ -127,6 +127,20 @@ describe("gateway de Functions do Next OS", () => {
     );
   });
 
+  it("preserva mensagem segura de timeout da IA mesmo em erro 5xx", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      error: "A solicitação demorou mais que o esperado.",
+      code: "OPENAI_TIMEOUT",
+    }, { status: 504 }));
+
+    await expect(invokeNextOSCompatibilityFunction("nextosAI", { operation: "gerar_roteiro" }))
+      .rejects.toMatchObject({
+        status: 504,
+        code: "OPENAI_TIMEOUT",
+        message: "A solicitação demorou mais que o esperado.",
+      });
+  });
+
   it.each([403, 500])("propaga erro %s da ponte sem nova tentativa", async (status) => {
     mocks.invoke.mockRejectedValueOnce(missingFunction("manageNextOSAccess"));
     mocks.fetch.mockResolvedValueOnce(Response.json({
