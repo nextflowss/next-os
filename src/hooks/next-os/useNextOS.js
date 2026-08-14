@@ -414,7 +414,7 @@ function getCommonState(queries) {
 }
 export function useContratosPageData() {
     const { canPerform } = useAuth();
-    const contratosQuery = useContratos();
+    const contratosQuery = useContratos(true, true);
     const clientesQuery = useClientes(canPerform("read", "Cliente"));
     const catalogoQuery = useCatalogo(canPerform("read", "Catalogo"));
     const ciclosQuery = useCiclosMensais(canPerform("read", "CicloMensal"));
