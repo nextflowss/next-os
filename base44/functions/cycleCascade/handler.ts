@@ -606,6 +606,16 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
   if (ciclo.arquivado !== true && ciclo.cascade_operation === "restore" && ciclo.cascade_status === "completed") {
     return { ok: true, operation: operationName("restore"), alreadyCompleted: true, stage: ciclo.cascade_stage };
   }
+  if (ciclo.contrato_id && context.entities.Contrato) {
+    const parentContract = await context.entities.Contrato.get(ciclo.contrato_id).catch(() => null);
+    if (!parentContract || parentContract.arquivado === true || parentContract.status_contrato === "encerrado") {
+      throw new SafeFunctionError(
+        409,
+        "Este ciclo pertence a um contrato encerrado ou arquivado. Desfaça o encerramento do contrato antes de restaurar a operação.",
+        "PARENT_CONTRACT_INACTIVE",
+      );
+    }
+  }
   const graph = await loadChildren(context.entities, cycleId);
   const financeByCycle = await safeFilter(context.entities.Financeiro, { ciclo_mensal_id: cycleId }, "data_vencimento");
   const financeByContract = ciclo.contrato_id
