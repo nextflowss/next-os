@@ -6,7 +6,7 @@ import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import {
-  Bot, ChevronRight, Clock, Copy, Download, FileText,
+  ChevronRight, Clock, Copy, Download,
   Loader2, Menu, Send, User, X,
 } from "lucide-react";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
@@ -23,6 +23,7 @@ import {
   isProposalContent,
 } from "@/features/os/propostas/exportPropostaPDF";
 import { safeErrorLog } from "@/lib/safe-error";
+import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
@@ -239,9 +240,9 @@ function MessageBubble({ msg, copied, onCopy, onPDF }) {
 
   return (
     <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
-      <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl ${isUser ? "bg-next-pink/20" : "bg-next-pink/10"}`}>
-        {isUser ? <User className="h-4 w-4 text-next-pink" /> : <Bot className="h-4 w-4 text-next-pink" />}
-      </div>
+      {isUser
+        ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/20"><User className="h-4 w-4 text-next-pink" /></div>
+        : <AIAssistantAvatar />}
       <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
         <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "rounded-tr-sm bg-next-pink text-white" : "rounded-tl-sm bg-secondary text-foreground"}`}>
           {isUser ? (
@@ -456,9 +457,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         ))}
         {loading && (
           <div className="flex gap-2 items-end">
-            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/10">
-              <Bot className="h-4 w-4 text-next-pink" />
-            </div>
+            <AIAssistantAvatar />
             <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
               <div className="flex gap-1.5">
                 <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
@@ -575,9 +574,7 @@ export default function OSPropostas() {
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white md:hidden">Novo chat</button>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-next-pink/10">
-            <FileText className="h-5 w-5 text-next-pink" />
-          </div>
+          <AIAssistantAvatar className="h-10 w-10" />
           <div>
             <h1 className="text-2xl font-black text-foreground">Propostas</h1>
             <p className="text-xs text-muted-foreground">
