@@ -9,6 +9,7 @@ import {
   criarRegistroFinanceiro,
   estornarRegistroFinanceiro,
   marcarRegistroFinanceiroComoPago,
+  reabrirRegistroFinanceiro,
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
@@ -34,6 +35,7 @@ import {
   Plus,
   ReceiptText,
   Undo2,
+  RotateCcw,
   WalletCards,
   X,
 } from "lucide-react";
@@ -196,6 +198,7 @@ export default function OSFinanceiro() {
   const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const [settlingId, setSettlingId] = useState("");
   const [reversingId, setReversingId] = useState("");
+  const [reopeningId, setReopeningId] = useState("");
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchBusy, setBatchBusy] = useState("");
@@ -206,7 +209,7 @@ export default function OSFinanceiro() {
       const data = await authorizedDataService.listResources(["Financeiro", "Cliente", "Contrato", "Projeto"]);
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
-      setContratos((data.Contrato || []).filter((item) => item.arquivado !== true));
+      setContratos(data.Contrato || []);
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
@@ -285,6 +288,7 @@ export default function OSFinanceiro() {
   const selectedItems = useMemo(() => items.filter((item) => selectedIds.includes(item.id)), [items, selectedIds]);
   const selectedOpenItems = useMemo(() => selectedItems.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento)), [selectedItems]);
   const selectedPaidItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ")), [selectedItems]);
+  const selectedCancelledItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "cancelado"), [selectedItems]);
 
   const toggleSelected = (id) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const toggleAllVisible = () => setSelectedIds((current) => {
