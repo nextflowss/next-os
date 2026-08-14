@@ -20,7 +20,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 const ACTION_COPY = {
   archive: {
     title: "Arquivar ciclo?",
-    description: "Este ciclo, suas tarefas e suas peÃ§as serÃ£o arquivados.",
+    description: "Este ciclo, suas tarefas e suas peças serão arquivados.",
     button: "Arquivar ciclo",
     pending: "Arquivando...",
     success: "Ciclo arquivado com sucesso.",
@@ -34,16 +34,16 @@ const ACTION_COPY = {
   },
   purge: {
     title: "Excluir ciclo permanentemente?",
-    description: "Revise a prÃ©via antes de confirmar. Esta operaÃ§Ã£o nÃ£o poderÃ¡ ser desfeita.",
+    description: "Revise a prévia antes de confirmar. Esta operação não poderá ser desfeita.",
     button: "Excluir permanentemente",
     pending: "Excluindo...",
-    success: "Ciclo excluÃ­do permanentemente.",
+    success: "Ciclo excluído permanentemente.",
   },
 };
 
 function operationError(error) {
   return {
-    message: error?.message || "NÃ£o foi possÃ­vel concluir a operaÃ§Ã£o.",
+    message: error?.message || "Não foi possível concluir a operação.",
     partial: error?.partial === true,
     completedStages: error?.details?.completedStages || [],
     errorCode: error?.details?.errorCode || error?.code || "",
@@ -115,28 +115,28 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
         <div className="space-y-4 text-sm">
           <div className="rounded-xl border border-border bg-secondary p-3">
             <p className="font-semibold text-foreground">{ciclo?.nome_ciclo || "Ciclo mensal"}</p>
-            <p className="text-muted-foreground">CompetÃªncia: {ciclo?.mes_referencia || "nÃ£o informada"}</p>
+            <p className="text-muted-foreground">Competência: {ciclo?.mes_referencia || "não informada"}</p>
           </div>
 
           {action === "purge" ? (
             loadingPreview ? (
               <div className="flex items-center gap-3 rounded-xl border border-border p-4 text-muted-foreground" role="status">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-red-400" />
-                Carregando prÃ©via segura...
+                Carregando prévia segura...
               </div>
             ) : preview ? (
               <>
                 <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4">
-                  <p><strong>{preview.tarefas}</strong> tarefas serÃ£o excluÃ­das.</p>
-                  <p><strong>{preview.pecas}</strong> peÃ§as serÃ£o excluÃ­das.</p>
+                  <p><strong>{preview.tarefas}</strong> tarefas serão excluídas.</p>
+                  <p><strong>{preview.pecas}</strong> peças serão excluídas.</p>
                 </div>
                 <div className="rounded-xl border border-border p-4 text-muted-foreground">
-                  <p className="font-semibold text-foreground">ReferÃªncias preservadas</p>
+                  <p className="font-semibold text-foreground">Referências preservadas</p>
                   <p>Financeiro: {preview.preservados?.financeiro || 0}</p>
                   <p>Conversas/mensagens de IA: {(preview.preservados?.conversasIA || 0) + (preview.preservados?.mensagensIA || 0)}</p>
                   <p>RegistroIA e EventoSistema: {(preview.preservados?.registrosIA || 0) + (preview.preservados?.eventosSistema || 0)}</p>
-                  <p>ReferÃªncias de arquivos/pastas do Drive: {preview.preservados?.driveReferences || 0}</p>
-                  <p className="mt-2">Nenhum arquivo ou pasta do Google Drive serÃ¡ excluÃ­do.</p>
+                  <p>Referências de arquivos/pastas do Drive: {preview.preservados?.driveReferences || 0}</p>
+                  <p className="mt-2">Nenhum arquivo ou pasta do Google Drive será excluído.</p>
                 </div>
                 <label className="block">
                   <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Digite EXCLUIR para confirmar</span>
@@ -148,7 +148,7 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
                     className="w-full rounded-xl border border-red-500/30 bg-secondary px-4 py-2.5 text-foreground outline-none focus:border-red-400"
                     aria-describedby="purge-warning"
                   />
-                  <span id="purge-warning" className="mt-1 block text-xs text-red-300">A exclusÃ£o permanente Ã© irreversÃ­vel.</span>
+                  <span id="purge-warning" className="mt-1 block text-xs text-red-300">A exclusão permanente é irreversível.</span>
                 </label>
               </>
             ) : null
@@ -156,10 +156,10 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
 
           {error ? (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-200" role="alert">
-              <p className="font-semibold">{error.partial ? "OperaÃ§Ã£o parcialmente concluÃ­da" : "OperaÃ§Ã£o nÃ£o concluÃ­da"}</p>
+              <p className="font-semibold">{error.partial ? "Operação parcialmente concluída" : "Operação não concluída"}</p>
               <p>{error.message}</p>
-              {error.completedStages.length ? <p className="mt-2 text-xs">Etapas concluÃ­das: {error.completedStages.join(", ")}</p> : null}
-              {error.errorCode ? <p className="mt-1 text-xs">CÃ³digo: {error.errorCode}</p> : null}
+              {error.completedStages.length ? <p className="mt-2 text-xs">Etapas concluídas: {error.completedStages.join(", ")}</p> : null}
+              {error.errorCode ? <p className="mt-1 text-xs">Código: {error.errorCode}</p> : null}
             </div>
           ) : null}
         </div>

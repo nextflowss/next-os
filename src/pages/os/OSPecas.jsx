@@ -154,7 +154,7 @@ export default function OSPecas() {
           { label: "Total de entregáveis", value: stats.total },
           { label: "Publicadas", value: stats.publicadas },
           { label: "Aguardando aprovação", value: stats.aprovacao },
-          { label: "Em produÃ§Ã£o", value: stats.producao },
+          { label: "Em produção", value: stats.producao },
         ]} />
 
       {/* Filters */}

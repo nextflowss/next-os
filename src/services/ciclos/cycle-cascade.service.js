@@ -7,7 +7,7 @@ function backendPayload(response) {
 
 export function normalizeCycleCascadeError(caught, operation) {
   const data = caught?.response?.data || caught?.data || {};
-  const message = data.error || caught?.message || "NÃ£o foi possÃ­vel concluir a operaÃ§Ã£o de cascata.";
+  const message = data.error || caught?.message || "Não foi possível concluir a operação de cascata.";
   return Object.assign(new ServiceError({
     code: data.code || caught?.code || "CYCLE_CASCADE_FAILED",
     message,

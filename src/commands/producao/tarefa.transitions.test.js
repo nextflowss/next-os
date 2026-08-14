@@ -39,13 +39,13 @@ function task(overrides = {}) {
   };
 }
 
-describe("transiÃ§Ãµes canÃ´nicas da tarefa", () => {
+describe("transições canônicas da tarefa", () => {
   beforeEach(() => {
     state.records.clear();
     state.events.length = 0;
   });
 
-  it("impede conclusÃ£o quando existe dependÃªncia pendente", async () => {
+  it("impede conclusão quando existe dependência pendente", async () => {
     state.records.set("blocker", { id: "blocker", ciclo_mensal_id: "cycle-1", status: "pendente" });
     state.records.set("task", task({ dependencias: ["blocker"] }));
     const result = await concluirTarefa("task");
@@ -74,7 +74,7 @@ describe("transiÃ§Ãµes canÃ´nicas da tarefa", () => {
     expect(state.records.get("task").status).toBe("pendente");
   });
 
-  it("reabre limpando conclusÃ£o e preservando a data de inÃ­cio", async () => {
+  it("reabre limpando conclusão e preservando a data de início", async () => {
     state.records.set("task", task({ status: "concluida", concluida: true, data_inicio: "2027-04-01T10:00:00Z", data_conclusao: "2027-04-02" }));
     const result = await reabrirTarefa("task");
     expect(result.success).toBe(true);

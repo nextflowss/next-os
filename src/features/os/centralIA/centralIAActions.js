@@ -46,7 +46,7 @@ function destructiveConfirmation(action) {
   const id = action?.id ? ` ${action.id}` : "";
   return {
     ...action,
-    confirmMessage: action?.confirmMessage || `Confirme a operaÃ§Ã£o destrutiva em ${entity}${id}.`,
+    confirmMessage: action?.confirmMessage || `Confirme a operação destrutiva em ${entity}${id}.`,
   };
 }
 
@@ -61,7 +61,7 @@ function responsibleConfirmation(action) {
 
 export async function executeAction(action, { humanConfirmed = false } = {}) {
   if (isDestructiveAction(action) && !humanConfirmed) {
-    throw Object.assign(new Error("ConfirmaÃ§Ã£o humana obrigatÃ³ria para esta operaÃ§Ã£o."), {
+    throw Object.assign(new Error("Confirmação humana obrigatória para esta operação."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
     });
   }

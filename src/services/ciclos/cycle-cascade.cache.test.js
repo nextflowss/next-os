@@ -3,7 +3,7 @@ import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { cycleCascadeInvalidationKeys } from "./cycle-cascade.cache";
 
 describe("cycleCascadeInvalidationKeys", () => {
-  it("invalida ciclos, tarefas, peÃ§as, Hoje e consumidores da VisÃ£o Geral", () => {
+  it("invalida ciclos, tarefas, peças, Hoje e consumidores da Visão Geral", () => {
     expect(cycleCascadeInvalidationKeys("cycle_cascade_archive")).toEqual([
       nextOsKeys.ciclos(), nextOsKeys.tarefas(), nextOsKeys.pecas(), ["hoje-data"],
     ]);

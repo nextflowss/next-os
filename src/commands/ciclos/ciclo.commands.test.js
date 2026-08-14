@@ -16,7 +16,7 @@ vi.mock("@/services/producao/production-state.service", () => ({ attachProductio
 import { archiveCycleCascade, previewCycleCascade, purgeCycleCascade, restoreCycleCascade } from "./ciclo.commands";
 
 describe("commands de cascata do ciclo", () => {
-  it("retorna CommandResult e encaminha argumentos sem executar mutaÃ§Ãµes locais", async () => {
+  it("retorna CommandResult e encaminha argumentos sem executar mutações locais", async () => {
     cascade.preview.mockResolvedValue({ operation: "preview" });
     cascade.archive.mockResolvedValue({ operation: "archive" });
     cascade.restore.mockResolvedValue({ operation: "restore" });

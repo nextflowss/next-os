@@ -14,7 +14,7 @@ export function normalizeProductionStateError(caught, operation) {
   const data = caught?.response?.data || caught?.data || {};
   return Object.assign(new ServiceError({
     code: data.code || caught?.code || "PRODUCTION_STATE_FAILED",
-    message: data.error || caught?.message || "NÃ£o foi possÃ­vel recalcular o status de produÃ§Ã£o.",
+    message: data.error || caught?.message || "Não foi possível recalcular o status de produção.",
     entity: "ProductionState",
     operation,
     cause: caught,
@@ -87,8 +87,8 @@ export async function attachProductionRecalculation(result, target) {
     };
   } catch (error) {
     const warning = error?.partial
-      ? "A alteraÃ§Ã£o principal foi salva, mas o status de produÃ§Ã£o ficou parcialmente recalculado. Use Recalcular status."
-      : "A alteraÃ§Ã£o principal foi salva, mas o status automÃ¡tico nÃ£o pÃ´de ser recalculado. Use Recalcular status.";
+      ? "A alteração principal foi salva, mas o status de produção ficou parcialmente recalculado. Use Recalcular status."
+      : "A alteração principal foi salva, mas o status automático não pôde ser recalculado. Use Recalcular status.";
     return {
       ...result,
       meta: {

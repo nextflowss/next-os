@@ -20,9 +20,9 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
   const patch = { ...payload };
   const currentStatus = before?.status_da_peca || "briefing";
   const nextStatus = patch.status_da_peca ?? currentStatus;
-  if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de peÃ§a invÃ¡lido.");
+  if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de peça inválido.");
   if (auditOptions.origem === "central_ia" && HUMAN_GATES.has(nextStatus) && nextStatus !== currentStatus) {
-    throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "AprovaÃ§Ã£o e publicaÃ§Ã£o exigem confirmaÃ§Ã£o humana explÃ­cita.");
+    throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "Aprovação e publicação exigem confirmação humana explícita.");
   }
 
   patch.status_da_peca = nextStatus;

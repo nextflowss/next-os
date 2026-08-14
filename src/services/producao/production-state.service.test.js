@@ -11,7 +11,7 @@ describe("productionStateService", () => {
     invoke.mockReset();
   });
 
-  it("encaminha operaÃ§Ã£o e identificador para a Function", async () => {
+  it("encaminha operação e identificador para a Function", async () => {
     invoke.mockResolvedValue({ data: { ok: true, affected: { taskId: "task-1" } } });
     await productionStateService.recalculateFromTask("task-1", { correlationId: "correlation-1" });
     expect(invoke).toHaveBeenCalledWith("syncProductionState", expect.objectContaining({ operation: "recalculate_from_task", taskId: "task-1", correlationId: "correlation-1" }));
@@ -22,7 +22,7 @@ describe("productionStateService", () => {
     await expect(productionStateService.recalculatePiece("piece-1")).rejects.toMatchObject({ code: "PRODUCTION_SCOPE_LIMIT", message: "limit" });
   });
 
-  it("preserva sucesso da mutaÃ§Ã£o principal quando o recÃ¡lculo falha", async () => {
+  it("preserva sucesso da mutação principal quando o recálculo falha", async () => {
     vi.spyOn(productionStateService, "recalculateFromTask").mockRejectedValue(Object.assign(new Error("limit"), { code: "PRODUCTION_SCOPE_LIMIT" }));
     const result = await attachProductionRecalculation({ success: true, data: { id: "task-1" }, meta: { correlation_id: "correlation-1", warnings: [] } }, { taskId: "task-1" });
     expect(result.success).toBe(true);

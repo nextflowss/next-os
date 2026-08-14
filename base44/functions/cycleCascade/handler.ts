@@ -126,7 +126,7 @@ async function safeFilter(entity: any, filter: Record<string, unknown>, order = 
   if (rows.length >= READ_LIMIT) {
     throw new SafeFunctionError(
       409,
-      "A operaÃ§Ã£o foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
+      "A operação foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
       "CASCADE_SCOPE_LIMIT",
     );
   }
@@ -279,20 +279,20 @@ async function auditWithWarning(context: CascadeContext, options: Parameters<typ
     return {
       audit_status: "failed",
       event_id: null,
-      warnings: ["A operaÃ§Ã£o foi concluÃ­da, mas o EventoSistema nÃ£o pÃ´de ser registrado."],
+      warnings: ["A operação foi concluída, mas o EventoSistema não pôde ser registrado."],
     };
   }
 }
 
 async function getCycle(entities: any, cycleId: string) {
   const ciclo = await entities.CicloMensal.get(cycleId).catch(() => null);
-  if (!ciclo) throw new SafeFunctionError(404, "Ciclo mensal nÃ£o encontrado.", "CYCLE_NOT_FOUND");
+  if (!ciclo) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
   return ciclo;
 }
 
 function assertUpdatePermission(user: any, ciclo: any) {
   if (!canUpdateCycle(user, ciclo)) {
-    throw new SafeFunctionError(403, "VocÃª nÃ£o tem permissÃ£o para alterar este ciclo.", "FORBIDDEN");
+    throw new SafeFunctionError(403, "Você não tem permissão para alterar este ciclo.", "FORBIDDEN");
   }
 }
 
@@ -310,7 +310,7 @@ function assertNoConflictingOperation(ciclo: any, desired: string) {
   ) {
     throw new SafeFunctionError(
       409,
-      "Existe outra operaÃ§Ã£o de cascata em andamento para este ciclo.",
+      "Existe outra operação de cascata em andamento para este ciclo.",
       "CASCADE_OPERATION_CONFLICT",
     );
   }
@@ -425,7 +425,7 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
     }
     throw new SafeFunctionError(
       409,
-      "Este ciclo foi arquivado sem um lote recuperÃ¡vel. Nenhum filho foi alterado.",
+      "Este ciclo foi arquivado sem um lote recuperável. Nenhum filho foi alterado.",
       "LEGACY_ARCHIVE_WITHOUT_BATCH",
     );
   }
@@ -552,7 +552,7 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
     });
     throw new SafeFunctionError(
       409,
-      "O arquivamento foi interrompido e pode ser retomado com seguranÃ§a.",
+      "O arquivamento foi interrompido e pode ser retomado com segurança.",
       "CASCADE_PARTIAL_FAILURE",
       { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
     );
@@ -692,7 +692,7 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
     });
     throw new SafeFunctionError(
       409,
-      "A restauraÃ§Ã£o foi interrompida e pode ser retomada com seguranÃ§a.",
+      "A restauração foi interrompida e pode ser retomada com segurança.",
       "CASCADE_PARTIAL_FAILURE",
       { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
     );
@@ -702,10 +702,10 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
 async function purgeCycle(context: CascadeContext, cycleId: string, confirmation: string, previewToken: string) {
   assertAdmin(context.user);
   if (confirmation !== "EXCLUIR") {
-    throw new SafeFunctionError(400, "Digite EXCLUIR para confirmar a exclusÃ£o permanente.", "PURGE_CONFIRMATION_REQUIRED");
+    throw new SafeFunctionError(400, "Digite EXCLUIR para confirmar a exclusão permanente.", "PURGE_CONFIRMATION_REQUIRED");
   }
   if (!previewToken) {
-    throw new SafeFunctionError(400, "Gere uma nova prÃ©via antes de excluir permanentemente.", "PURGE_PREVIEW_REQUIRED");
+    throw new SafeFunctionError(400, "Gere uma nova prévia antes de excluir permanentemente.", "PURGE_PREVIEW_REQUIRED");
   }
 
   const ciclo = await context.entities.CicloMensal.get(cycleId).catch(() => null);
@@ -715,7 +715,7 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
       comando: operationName("purge"),
     });
     if (prior.length > 0) return { ok: true, operation: operationName("purge"), alreadyCompleted: true };
-    throw new SafeFunctionError(404, "Ciclo mensal nÃ£o encontrado.", "CYCLE_NOT_FOUND");
+    throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
   }
   assertNoConflictingOperation(ciclo, "purge");
 
@@ -723,7 +723,7 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
     && ["in_progress", "failed"].includes(ciclo.cascade_status)
     && ciclo.cascade_batch_id === previewToken;
   if (!resuming && ciclo.cascade_preview_token !== previewToken) {
-    throw new SafeFunctionError(409, "A prÃ©via expirou ou nÃ£o pertence a este ciclo.", "PURGE_PREVIEW_STALE");
+    throw new SafeFunctionError(409, "A prévia expirou ou não pertence a este ciclo.", "PURGE_PREVIEW_STALE");
   }
 
   const graph = await loadChildren(context.entities, cycleId);
@@ -731,7 +731,7 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
     graph.tarefas.length !== Number(ciclo.cascade_preview_tarefas || 0)
     || graph.pecas.length !== Number(ciclo.cascade_preview_pecas || 0)
   )) {
-    throw new SafeFunctionError(409, "Os dependentes mudaram desde a prÃ©via. Revise as contagens novamente.", "PURGE_PREVIEW_STALE");
+    throw new SafeFunctionError(409, "Os dependentes mudaram desde a prévia. Revise as contagens novamente.", "PURGE_PREVIEW_STALE");
   }
 
   const originalTasks = resuming ? Number(ciclo.cascade_preview_tarefas || graph.tarefas.length) : graph.tarefas.length;
@@ -804,7 +804,7 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
     });
     throw new SafeFunctionError(
       409,
-      "A exclusÃ£o permanente foi interrompida. O ciclo nÃ£o serÃ¡ removido antes das etapas anteriores.",
+      "A exclusão permanente foi interrompida. O ciclo não será removido antes das etapas anteriores.",
       "CASCADE_PARTIAL_FAILURE",
       { partial: true, details: { completedStages: stages, failedStage: stage, errorCode: code, cascadeBatchId: batchId } },
     );
@@ -821,12 +821,12 @@ export async function handleRequest(
 
   try {
     const user = await base44.auth.me();
-    if (!user) throw new SafeFunctionError(401, "Sua sessÃ£o expirou. Entre novamente.", "UNAUTHORIZED");
+    if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
     const body = await request.json().catch(() => ({}));
     const operation = String(body?.operation || "").trim();
     const cycleId = String(body?.cycleId || "").trim();
-    if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "OperaÃ§Ã£o de cascata invÃ¡lida.", "INVALID_OPERATION");
-    if (!cycleId) throw new SafeFunctionError(400, "cycleId Ã© obrigatÃ³rio.", "INVALID_CYCLE");
+    if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "Operação de cascata inválida.", "INVALID_OPERATION");
+    if (!cycleId) throw new SafeFunctionError(400, "cycleId é obrigatório.", "INVALID_CYCLE");
 
     const context: CascadeContext = {
       entities: base44.asServiceRole.entities,
@@ -852,7 +852,7 @@ export async function handleRequest(
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
       ? caught
-      : new SafeFunctionError(500, "NÃ£o foi possÃ­vel concluir a operaÃ§Ã£o de cascata.", "CYCLE_CASCADE_FAILED");
+      : new SafeFunctionError(500, "Não foi possível concluir a operação de cascata.", "CYCLE_CASCADE_FAILED");
     safeLog(dependencies, {
       function: "cycleCascade",
       status: failure.status,

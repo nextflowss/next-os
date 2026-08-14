@@ -24,9 +24,9 @@ async function normalizeCyclePatch(before, payload, auditOptions = {}, creating 
   if (nextStatus === "atrasado" && currentStatus !== "atrasado") {
     throw cycleError("CYCLE_HEALTH_IS_NOT_STATUS", "Atraso e saude derivada do ciclo e nao pode ser definido como status.");
   }
-  if (!CYCLE_STATUSES.has(nextStatus)) throw cycleError("INVALID_CYCLE_STATUS", "Status de ciclo invÃ¡lido.");
+  if (!CYCLE_STATUSES.has(nextStatus)) throw cycleError("INVALID_CYCLE_STATUS", "Status de ciclo inválido.");
   if (auditOptions.origem === "central_ia" && nextStatus === "cancelado" && currentStatus !== "cancelado") {
-    throw cycleError("HUMAN_CONFIRMATION_REQUIRED", "O cancelamento do ciclo exige confirmaÃ§Ã£o humana explÃ­cita.");
+    throw cycleError("HUMAN_CONFIRMATION_REQUIRED", "O cancelamento do ciclo exige confirmação humana explícita.");
   }
   patch.status_do_ciclo = nextStatus;
   if (nextStatus !== currentStatus && (!creating || nextStatus !== "planejamento")) {

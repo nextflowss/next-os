@@ -302,7 +302,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
 
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (task) => {
-      unwrapCommandResult(await arquivarTarefa(task.id, "Tarefa substituÃ­da pela recriaÃ§Ã£o do ciclo."));
+      unwrapCommandResult(await arquivarTarefa(task.id, "Tarefa substituída pela recriação do ciclo."));
     }));
   }
 
@@ -339,7 +339,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (piece) => {
-      unwrapCommandResult(await arquivarPeca(piece.id, "PeÃ§a substituÃ­da pela recriaÃ§Ã£o do ciclo."));
+      unwrapCommandResult(await arquivarPeca(piece.id, "Peça substituída pela recriação do ciclo."));
     }));
   }
 

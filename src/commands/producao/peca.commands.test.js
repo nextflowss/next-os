@@ -19,7 +19,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
 
 import { atualizarPeca, confirmarAprovacaoPeca } from "./peca.commands";
 
-describe("status manual da peÃ§a", () => {
+describe("status manual da peça", () => {
   beforeEach(() => {
     state.piece = {
       id: "piece-1", nome_peca: "Peça", cliente_id: "client-1", ciclo_mensal_id: "cycle-1",
@@ -28,19 +28,19 @@ describe("status manual da peÃ§a", () => {
     };
   });
 
-  it("ativa override somente em mudanÃ§a manual explÃ­cita", async () => {
+  it("ativa override somente em mudança manual explícita", async () => {
     const result = await atualizarPeca("piece-1", { status_da_peca: "producao" });
     expect(result.success).toBe(true);
     expect(state.piece).toMatchObject({ status_da_peca: "producao", status_source: "manual", status_override_ativo: true, publicado: false });
   });
 
-  it("aprovaÃ§Ã£o humana Ã© gate, nÃ£o override acidental", async () => {
+  it("aprovação humana é gate, não override acidental", async () => {
     const result = await confirmarAprovacaoPeca("piece-1");
     expect(result.success).toBe(true);
     expect(state.piece).toMatchObject({ status_da_peca: "aprovado", status_source: "manual", status_override_ativo: false });
   });
 
-  it("Central IA nÃ£o confirma aprovaÃ§Ã£o", async () => {
+  it("Central IA não confirma aprovação", async () => {
     const result = await atualizarPeca("piece-1", { status_da_peca: "aprovado" }, { origem: "central_ia" });
     expect(result.success).toBe(false);
     expect(result.error.code).toBe("HUMAN_CONFIRMATION_REQUIRED");

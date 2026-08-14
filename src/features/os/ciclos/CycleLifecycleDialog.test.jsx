@@ -32,7 +32,7 @@ describe("CycleLifecycleDialog", () => {
     const onSuccess = vi.fn();
     render(<CycleLifecycleDialog action="archive" ciclo={ciclo} open onOpenChange={vi.fn()} onSuccess={onSuccess} />);
 
-    expect(screen.getByText("Este ciclo, suas tarefas e suas peÃ§as serÃ£o arquivados.")).toBeTruthy();
+    expect(screen.getByText("Este ciclo, suas tarefas e suas peças serão arquivados.")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Arquivar ciclo" });
     fireEvent.click(button);
     expect(button.disabled).toBe(true);
@@ -42,7 +42,7 @@ describe("CycleLifecycleDialog", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
   });
 
-  it("mostra prÃ©via de purge e exige a digitaÃ§Ã£o exata de EXCLUIR", async () => {
+  it("mostra prévia de purge e exige a digitação exata de EXCLUIR", async () => {
     commands.preview.mockResolvedValue(success({
       previewToken: "preview-1",
       tarefas: 8,
@@ -52,8 +52,8 @@ describe("CycleLifecycleDialog", () => {
     commands.purge.mockResolvedValue(success({ operation: "cycle_cascade_purge" }));
     render(<CycleLifecycleDialog action="purge" ciclo={ciclo} open onOpenChange={vi.fn()} onSuccess={vi.fn()} />);
 
-    await waitFor(() => expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "8 tarefas serÃ£o excluÃ­das.")).toBeTruthy());
-    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "4 peÃ§as serÃ£o excluÃ­das.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "8 tarefas serão excluídas.")).toBeTruthy());
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "4 peças serão excluídas.")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Excluir permanentemente" });
     expect(button.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "excluir" } });
@@ -67,7 +67,7 @@ describe("CycleLifecycleDialog", () => {
     }));
   });
 
-  it("exibe falha parcial e etapas concluÃ­das sem fechar o dialog", async () => {
+  it("exibe falha parcial e etapas concluídas sem fechar o dialog", async () => {
     const error = Object.assign(new Error("Arquivamento interrompido."), {
       partial: true,
       details: { completedStages: ["tasks_archived"], errorCode: "MOCK_WRITE_FAILED" },
@@ -77,13 +77,13 @@ describe("CycleLifecycleDialog", () => {
     render(<CycleLifecycleDialog action="archive" ciclo={ciclo} open onOpenChange={onOpenChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Arquivar ciclo" }));
 
-    expect(await screen.findByText("OperaÃ§Ã£o parcialmente concluÃ­da")).toBeTruthy();
-    expect(screen.getByText("Etapas concluÃ­das: tasks_archived")).toBeTruthy();
+    expect(await screen.findByText("Operação parcialmente concluída")).toBeTruthy();
+    expect(screen.getByText("Etapas concluídas: tasks_archived")).toBeTruthy();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
-  it("informa que somente registros do mesmo lote serÃ£o restaurados", () => {
+  it("informa que somente registros do mesmo lote serão restaurados", () => {
     render(<CycleLifecycleDialog action="restore" ciclo={ciclo} open onOpenChange={vi.fn()} />);
-    expect(screen.getByText("SerÃ£o restaurados somente os registros arquivados junto com este ciclo.")).toBeTruthy();
+    expect(screen.getByText("Serão restaurados somente os registros arquivados junto com este ciclo.")).toBeTruthy();
   });
 });

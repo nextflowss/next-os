@@ -23,15 +23,15 @@ function dependencyIds(task) {
 
 async function validateDependencies(taskId, payload, before = {}) {
   const ids = dependencyIds(payload);
-  if (ids.length > 50) throw taskError("TASK_DEPENDENCY_LIMIT", "Uma tarefa pode ter no mÃ¡ximo 50 dependÃªncias.");
-  if (taskId && ids.includes(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "Uma tarefa nÃ£o pode depender dela mesma.");
+  if (ids.length > 50) throw taskError("TASK_DEPENDENCY_LIMIT", "Uma tarefa pode ter no máximo 50 dependências.");
+  if (taskId && ids.includes(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "Uma tarefa não pode depender dela mesma.");
   if (ids.length === 0) return [];
 
   let dependencies;
   try {
     dependencies = await tarefaService.getMany(ids);
   } catch {
-    throw taskError("TASK_DEPENDENCY_NOT_FOUND", "Uma das dependÃªncias selecionadas nÃ£o existe ou nÃ£o estÃ¡ acessÃ­vel.");
+    throw taskError("TASK_DEPENDENCY_NOT_FOUND", "Uma das dependências selecionadas não existe ou não está acessível.");
   }
   const cycleId = payload.ciclo_mensal_id ?? before.ciclo_mensal_id ?? "";
   const projectId = payload.projeto_id ?? before.projeto_id ?? "";
@@ -44,7 +44,7 @@ async function validateDependencies(taskId, payload, before = {}) {
       throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependência precisa pertencer ao mesmo projeto da tarefa.");
     }
     if (clientId && dependency.cliente_id && dependency.cliente_id !== clientId) {
-      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependÃªncia precisa pertencer ao mesmo cliente da tarefa.");
+      throw taskError("INVALID_TASK_DEPENDENCY_RELATIONSHIP", "A dependência precisa pertencer ao mesmo cliente da tarefa.");
     }
   }
 
@@ -63,7 +63,7 @@ async function validateDependencies(taskId, payload, before = {}) {
       stack.delete(id);
       return false;
     };
-    if (visit(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "As dependÃªncias formam um ciclo e precisam ser corrigidas.");
+    if (visit(taskId)) throw taskError("TASK_DEPENDENCY_CYCLE", "As dependências formam um ciclo e precisam ser corrigidas.");
   }
   return dependencies;
 }
@@ -72,7 +72,7 @@ async function assertCanComplete(task) {
   const dependencies = await validateDependencies(task.id, task, task);
   const blockers = dependencies.filter((dependency) => dependency.arquivado === true || dependency.status !== "concluida");
   if (blockers.length > 0) {
-    throw taskError("TASK_BLOCKED_BY_DEPENDENCY", `Conclua primeiro ${blockers.length} dependÃªncia(s) bloqueante(s).`, "complete");
+    throw taskError("TASK_BLOCKED_BY_DEPENDENCY", `Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`, "complete");
   }
 }
 
@@ -80,7 +80,7 @@ async function normalizeTaskPatch(before, payload) {
   const patch = { ...payload };
   if (patch.dependencias !== undefined) patch.dependencias = dependencyIds(patch);
   const nextStatus = patch.status ?? before?.status ?? "pendente";
-  if (!TASK_STATUSES.has(nextStatus)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa invÃ¡lido.");
+  if (!TASK_STATUSES.has(nextStatus)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa inválido.");
   patch.status = nextStatus;
   patch.concluida = nextStatus === "concluida";
   if (nextStatus === "concluida") {
@@ -204,7 +204,7 @@ export function cancelarTarefa(id, auditOptions = {}) {
 }
 
 export async function gerarTarefasDaPeca({ peca, ciclo, assignmentsByType = {} }, auditOptions = {}) {
-  if (!peca?.id) throw new Error("Selecione uma peÃ§a vÃ¡lida.");
+  if (!peca?.id) throw new Error("Selecione uma peça válida.");
   const initial = await loadPieceTaskGenerationState(peca);
   const created = [];
 

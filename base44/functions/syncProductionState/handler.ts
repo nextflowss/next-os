@@ -95,7 +95,7 @@ function canUpdateCycle(user: any, cycle: any) {
 }
 
 function assertPermission(allowed: boolean) {
-  if (!allowed) throw new SafeFunctionError(403, "VocÃª nÃ£o tem permissÃ£o para recalcular este registro.", "FORBIDDEN");
+  if (!allowed) throw new SafeFunctionError(403, "Você não tem permissão para recalcular este registro.", "FORBIDDEN");
 }
 
 function userIdentifier(user: any) {
@@ -154,35 +154,35 @@ async function safeFilter(entity: any, filter: Record<string, unknown>, order = 
   const rows = await entity.filter(filter, order, READ_LIMIT);
   if (!Array.isArray(rows)) return [];
   if (rows.length >= READ_LIMIT) {
-    throw new SafeFunctionError(409, "O recÃ¡lculo foi bloqueado porque o conjunto atingiu o limite seguro de leitura.", "PRODUCTION_SCOPE_LIMIT");
+    throw new SafeFunctionError(409, "O recálculo foi bloqueado porque o conjunto atingiu o limite seguro de leitura.", "PRODUCTION_SCOPE_LIMIT");
   }
   return rows;
 }
 
 async function getRecord(entity: any, id: string, label: string) {
   const record = await entity.get(id).catch(() => null);
-  if (!record) throw new SafeFunctionError(404, `${label} nÃ£o encontrada.`, `${label.toUpperCase()}_NOT_FOUND`);
+  if (!record) throw new SafeFunctionError(404, `${label} não encontrada.`, `${label.toUpperCase()}_NOT_FOUND`);
   return record;
 }
 
 function validatePieceCycle(piece: any, cycle: any) {
   if (piece.ciclo_mensal_id && piece.ciclo_mensal_id !== cycle.id) {
-    throw new SafeFunctionError(409, "A peÃ§a nÃ£o pertence ao ciclo informado.", "INVALID_PIECE_CYCLE_RELATIONSHIP");
+    throw new SafeFunctionError(409, "A peça não pertence ao ciclo informado.", "INVALID_PIECE_CYCLE_RELATIONSHIP");
   }
   if (piece.cliente_id && cycle.cliente_id && piece.cliente_id !== cycle.cliente_id) {
-    throw new SafeFunctionError(409, "A peÃ§a e o ciclo pertencem a clientes diferentes.", "INVALID_CLIENT_RELATIONSHIP");
+    throw new SafeFunctionError(409, "A peça e o ciclo pertencem a clientes diferentes.", "INVALID_CLIENT_RELATIONSHIP");
   }
 }
 
 function validateTaskPiece(task: any, piece: any) {
   if (task.peca_conteudo_id !== piece.id) {
-    throw new SafeFunctionError(409, "A tarefa nÃ£o pertence Ã  peÃ§a informada.", "INVALID_TASK_PIECE_RELATIONSHIP");
+    throw new SafeFunctionError(409, "A tarefa não pertence à peça informada.", "INVALID_TASK_PIECE_RELATIONSHIP");
   }
   if (task.ciclo_mensal_id && piece.ciclo_mensal_id && task.ciclo_mensal_id !== piece.ciclo_mensal_id) {
-    throw new SafeFunctionError(409, "A tarefa e a peÃ§a pertencem a ciclos diferentes.", "INVALID_TASK_CYCLE_RELATIONSHIP");
+    throw new SafeFunctionError(409, "A tarefa e a peça pertencem a ciclos diferentes.", "INVALID_TASK_CYCLE_RELATIONSHIP");
   }
   if (task.cliente_id && piece.cliente_id && task.cliente_id !== piece.cliente_id) {
-    throw new SafeFunctionError(409, "A tarefa e a peÃ§a pertencem a clientes diferentes.", "INVALID_CLIENT_RELATIONSHIP");
+    throw new SafeFunctionError(409, "A tarefa e a peça pertencem a clientes diferentes.", "INVALID_CLIENT_RELATIONSHIP");
   }
 }
 
@@ -395,7 +395,7 @@ async function auditWithWarning(context: Context, options: Parameters<typeof app
     await appendEvent(context, options);
     return [];
   } catch {
-    return ["O status foi atualizado, mas o EventoSistema nÃ£o pÃ´de ser registrado."];
+    return ["O status foi atualizado, mas o EventoSistema não pôde ser registrado."];
   }
 }
 
@@ -522,7 +522,7 @@ async function loadCycleGraph(context: Context, cycle: any) {
   for (const task of tasks) {
     if (!task.peca_conteudo_id) continue;
     const piece = piecesById.get(task.peca_conteudo_id);
-    if (!piece) throw new SafeFunctionError(409, "Existe tarefa ligada a uma peÃ§a ausente ou de outro ciclo.", "INVALID_TASK_PIECE_RELATIONSHIP");
+    if (!piece) throw new SafeFunctionError(409, "Existe tarefa ligada a uma peça ausente ou de outro ciclo.", "INVALID_TASK_PIECE_RELATIONSHIP");
     validateTaskPiece(task, piece);
   }
   return { tasks, pieces };
@@ -574,7 +574,7 @@ async function recalculateFromTask(context: Context, taskId: string, reason: str
     }
     return { ok: true, operation: "recalculate_from_task", affected, warnings };
   } catch (error) {
-    if (pieceChanged) throw new SafeFunctionError(409, "A peÃ§a foi recalculada, mas o ciclo precisa ser retomado.", "PRODUCTION_PARTIAL_FAILURE", { partial: true, details: { affected, errorCode: safeCode(error) } });
+    if (pieceChanged) throw new SafeFunctionError(409, "A peça foi recalculada, mas o ciclo precisa ser retomado.", "PRODUCTION_PARTIAL_FAILURE", { partial: true, details: { affected, errorCode: safeCode(error) } });
     throw error;
   }
 }
@@ -596,7 +596,7 @@ async function recalculatePieceAndCycle(context: Context, piece: any, reason: st
       cycleResult = await recalculateCycleOnly(context, cycle, reason);
       warnings.push(...cycleResult.applied.warnings);
     } catch (error) {
-      if (applied.changed) throw new SafeFunctionError(409, "A peÃ§a foi recalculada, mas o ciclo precisa ser retomado.", "PRODUCTION_PARTIAL_FAILURE", { partial: true, details: { pieceId: piece.id, errorCode: safeCode(error) } });
+      if (applied.changed) throw new SafeFunctionError(409, "A peça foi recalculada, mas o ciclo precisa ser retomado.", "PRODUCTION_PARTIAL_FAILURE", { partial: true, details: { pieceId: piece.id, errorCode: safeCode(error) } });
       throw error;
     }
   }
@@ -703,7 +703,7 @@ export async function handleRequest(request: Request, dependencies: SyncProducti
   let body: any = {};
   try {
     const user = await base44.auth.me();
-    if (!user) throw new SafeFunctionError(401, "Sua sessÃ£o expirou. Entre novamente.", "UNAUTHORIZED");
+    if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
     const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
     if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "update", "Tarefa")) {
       throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
@@ -711,7 +711,7 @@ export async function handleRequest(request: Request, dependencies: SyncProducti
     user.nextos_profile = access.rawProfile;
     body = await request.json().catch(() => ({}));
     const operation = String(body.operation || "").trim();
-    if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "OperaÃ§Ã£o de recÃ¡lculo invÃ¡lida.", "INVALID_OPERATION");
+    if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "Operação de recálculo inválida.", "INVALID_OPERATION");
     const requestIdCandidate = String(body.requestId || "");
     const requestId = /^[a-zA-Z0-9:_-]{8,120}$/.test(requestIdCandidate) ? requestIdCandidate : uuid();
     const correlationIdCandidate = String(body.correlationId || "");
@@ -720,7 +720,7 @@ export async function handleRequest(request: Request, dependencies: SyncProducti
     const result = await executeOperation(context, body);
     return Response.json({ ...result, requestId });
   } catch (caught) {
-    const failure = caught instanceof SafeFunctionError ? caught : new SafeFunctionError(500, "NÃ£o foi possÃ­vel recalcular o estado de produÃ§Ã£o.", "PRODUCTION_STATE_FAILED");
+    const failure = caught instanceof SafeFunctionError ? caught : new SafeFunctionError(500, "Não foi possível recalcular o estado de produção.", "PRODUCTION_STATE_FAILED");
     if (context) await appendFailureEvent(context, body, failure).catch(() => undefined);
     safeLog(dependencies, { function: "syncProductionState", status: failure.status, code: failure.code, partial: failure.partial, request_id: context?.requestId || "" });
     return errorResponse(failure);

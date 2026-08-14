@@ -8,7 +8,7 @@ import { cycleCascadeService, normalizeCycleCascadeError } from "./cycle-cascade
 describe("cycleCascadeService", () => {
   beforeEach(() => mocks.invoke.mockReset());
 
-  it("centraliza as quatro operaÃ§Ãµes na Function backend", async () => {
+  it("centraliza as quatro operações na Function backend", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: true } });
     await cycleCascadeService.preview("cycle-1");
     await cycleCascadeService.archive("cycle-1", "motivo");
@@ -25,7 +25,7 @@ describe("cycleCascadeService", () => {
 
   it("preserva detalhes sanitizados de falha parcial para a interface", async () => {
     const backendError = Object.assign(new Error("backend failure"), { response: { data: {
-      error: "OperaÃ§Ã£o interrompida.",
+      error: "Operação interrompida.",
       code: "CASCADE_PARTIAL_FAILURE",
       partial: true,
       completedStages: ["tasks_archived"],

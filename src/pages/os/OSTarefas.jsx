@@ -197,7 +197,7 @@ export default function OSTarefas() {
   const toggleConcluida = async (tarefa) => {
     const blockers = getTaskBlockers(tarefa, tarefas);
     if (!isTaskComplete(tarefa) && blockers.length > 0) {
-      toast.error(`Conclua primeiro ${blockers.length} dependÃªncia(s) bloqueante(s).`);
+      toast.error(`Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`);
       return;
     }
     try {
@@ -208,7 +208,7 @@ export default function OSTarefas() {
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       setTarefas((current) => current.map((item) => item.id === tarefa.id ? { ...item, ...updated } : item));
     } catch (error) {
-      toast.error(error?.message || "NÃ£o foi possÃ­vel alterar a tarefa.");
+      toast.error(error?.message || "Não foi possível alterar a tarefa.");
     }
   };
 
@@ -514,7 +514,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       await onSave();
       onClose();
     } catch (error) {
-      toast.error(error?.message || "NÃ£o foi possÃ­vel salvar a tarefa.");
+      toast.error(error?.message || "Não foi possível salvar a tarefa.");
     } finally {
       setSaving(false);
     }
@@ -529,7 +529,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       await onSave();
       onClose();
     } catch (error) {
-      toast.error(error?.message || "NÃ£o foi possÃ­vel arquivar a tarefa.");
+      toast.error(error?.message || "Não foi possível arquivar a tarefa.");
     }
   };
 

@@ -166,7 +166,7 @@ export default function OSCiclos() {
       await recalculateCycleStatus.mutateAsync(cycleId);
       await load();
     } catch {
-      // O hook jÃ¡ apresenta a mensagem segura ao usuÃ¡rio.
+      // O hook já apresenta a mensagem segura ao usuário.
     } finally {
       setSyncingId("");
     }
@@ -248,7 +248,7 @@ export default function OSCiclos() {
           <option value="">Sem responsável</option>
           {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
-        <div className="flex rounded-xl border border-border bg-card p-1" aria-label="VisualizaÃ§Ã£o dos ciclos">
+        <div className="flex rounded-xl border border-border bg-card p-1" aria-label="Visualização dos ciclos">
           <button
             type="button"
             onClick={() => setCycleView("active")}
