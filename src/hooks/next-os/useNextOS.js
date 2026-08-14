@@ -428,11 +428,13 @@ export function useContratosPageData() {
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const catalogoById = useMemo(() => new Map(catalogo.map((produto) => [produto.id, produto])), [catalogo]);
     const stats = useMemo(() => {
-        const totalMensal = contratos.reduce((acc, contrato) => acc + Number(contrato.valor_mensal ?? 0), 0);
+        const operacionais = contratos.filter((item) => item.arquivado !== true);
+        const ativos = operacionais.filter((item) => item.status_contrato === "ativo");
+        const totalMensal = ativos.reduce((acc, contrato) => acc + Number(contrato.valor_mensal ?? 0), 0);
         return {
-            ativos: contratos.filter((item) => item.status_contrato === "ativo").length,
-            propostas: contratos.filter((item) => item.status_contrato === "proposta").length,
-            ticket: contratos.length > 0 ? totalMensal / contratos.length : 0,
+            ativos: ativos.length,
+            propostas: operacionais.filter((item) => item.status_contrato === "proposta").length,
+            ticket: ativos.length > 0 ? totalMensal / ativos.length : 0,
             aVencer: financeiro.filter((item) => Number(item.dias_para_vencer ?? 999) >= 0 && Number(item.dias_para_vencer ?? 999) <= 7).length,
             inadimplentes: financeiro.filter((item) => item.saude_financeira === "inadimplente" || item.status_pagamento === "atrasado").length,
         };
