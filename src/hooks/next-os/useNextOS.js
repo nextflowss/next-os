@@ -419,7 +419,7 @@ export function useContratosPageData() {
     const catalogoQuery = useCatalogo(canPerform("read", "Catalogo"));
     const ciclosQuery = useCiclosMensais(canPerform("read", "CicloMensal"));
     const financeiroQuery = useFinanceiro(canPerform("read", "Financeiro"));
-    const contratos = contratosQuery.data ?? [];
+    const contratos = (contratosQuery.data ?? []).filter((item) => item.arquivado !== true || item.status_contrato === "encerrado");
     const clientes = clientesQuery.data ?? [];
     const catalogo = catalogoQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
