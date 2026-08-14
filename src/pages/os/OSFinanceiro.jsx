@@ -299,6 +299,70 @@ export default function OSFinanceiro() {
       : [...new Set([...current, ...visibleIds])];
   });
 
+  const ensureReopenAllowed = async (item) => {
+    if (item.contrato_id) {
+      const contrato = await authorizedDataService.getRecord("Contrato", item.contrato_id);
+      if (!contrato || contrato.arquivado === true || contrato.status_contrato === "encerrado") {
+        throw new Error("Esta conta pertence a um contrato encerrado ou arquivado. Desfaça o encerramento do contrato antes de reabrir a cobrança.");
+      }
+    }
+    if (item.ciclo_mensal_id) {
+      const ciclo = await authorizedDataService.getRecord("CicloMensal", item.ciclo_mensal_id);
+      if (!ciclo || ciclo.arquivado === true) {
+        throw new Error("Esta conta pertence a um ciclo arquivado. Restaure o ciclo antes de reabrir a cobrança.");
+      }
+    }
+    if (item.projeto_id) {
+      const projeto = await authorizedDataService.getRecord("Projeto", item.projeto_id);
+      if (!projeto || projeto.arquivado === true) {
+        throw new Error("Esta conta pertence a um projeto arquivado. Restaure o projeto antes de reabrir a cobrança.");
+      }
+    }
+  };
+
+  const handleReopen = async (event, item) => {
+    event.stopPropagation();
+    if (!window.confirm(`Reabrir ${formatCurrencyBRL(item.total_previsto)}? O mesmo lançamento será preservado e voltará para pendente ou atrasado conforme o vencimento.`)) return;
+    setReopeningId(item.id);
+    try {
+      await ensureReopenAllowed(item);
+      const today = new Date().toISOString().slice(0, 10);
+      const updated = unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
+      setItems((current) => current.map((record) => record.id === item.id ? { ...record, ...updated } : record));
+      toast.success("Conta reaberta com sucesso.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível reabrir a conta.");
+    } finally {
+      setReopeningId("");
+    }
+  };
+
+  const handleBatchReopen = async () => {
+    if (!selectedCancelledItems.length) return;
+    if (!window.confirm(`Reabrir ${selectedCancelledItems.length} conta(s) cancelada(s)? Os mesmos registros serão preservados, sem criar novas cobranças.`)) return;
+    setBatchBusy("reopen");
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const results = await Promise.allSettled(selectedCancelledItems.map(async (item) => {
+        await ensureReopenAllowed(item);
+        return unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
+      }));
+      const updates = new Map();
+      const failedIds = new Set();
+      results.forEach((result, index) => {
+        const id = selectedCancelledItems[index].id;
+        if (result.status === "fulfilled") updates.set(id, result.value);
+        else failedIds.add(id);
+      });
+      setItems((current) => current.map((record) => updates.has(record.id) ? { ...record, ...updates.get(record.id) } : record));
+      setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
+      if (failedIds.size) toast.error(`${updates.size} conta(s) reaberta(s), mas ${failedIds.size} ficaram bloqueadas. As bloqueadas continuam selecionadas.`);
+      else toast.success(`${updates.size} conta(s) reaberta(s) com sucesso.`);
+    } finally {
+      setBatchBusy("");
+    }
+  };
+
   const handleBatchPaid = async () => {
     if (!selectedOpenItems.length) return;
     const label = view === "pagar" ? "pagamentos" : "recebimentos";
