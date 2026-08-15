@@ -8,6 +8,19 @@ import { Copy, Printer, Check } from "lucide-react";
 import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 
+export function extractLegendas(content) {
+  const text = String(content || "");
+  const blocks = text.split(/(?=(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?Vídeo\s+\d+)/i).filter(Boolean);
+  const result = [];
+  for (const block of blocks) {
+    const number = block.match(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?Vídeo\s+(\d+)/i)?.[1];
+    const match = block.match(/\*\*(?:Legenda para publicação|Legenda):\*\*\s*\n?([\s\S]*?)(?=\n\s*\*\*(?:Versão resumida para enviar ao cliente|Hashtags|Checklist)|\n\s*---|$)/i);
+    const legenda = match?.[1]?.trim();
+    if (legenda) result.push({ numero: number || String(result.length + 1), legenda });
+  }
+  return result;
+}
+
 export function isRoteiroContent(content) {
   if (!content) return false;
   const c = String(content);
@@ -26,6 +39,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
   const isCopied = copiedId === msgId;
   const normalizedContent = normalizeAIContent(content);
   const showPdfActions = isRoteiroContent(normalizedContent);
+  const legendas = showPdfActions ? extractLegendas(normalizedContent) : [];
 
   return (
     <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
@@ -53,16 +67,32 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
             <Printer className="h-2.5 w-2.5" /> PDF Cliente
           </button>
 
-          {/* PDF Videomaker */}
+          {/* PDF Produção */}
           <button
             type="button"
             onClick={() => exportPDFVideomaker(normalizedContent, clienteNome, canal)}
             className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] font-semibold text-foreground hover:border-foreground/30 transition-colors"
           >
-            <Printer className="h-2.5 w-2.5" /> PDF Videomaker
+            <Printer className="h-2.5 w-2.5" /> PDF Produção
           </button>
         </>
       )}
+
+      {legendas.map((item) => {
+        const copyKey = `${msgId}_legenda_${item.numero}`;
+        const copied = copiedId === copyKey;
+        return (
+          <button
+            key={copyKey}
+            type="button"
+            onClick={() => onCopy(item.legenda, copyKey, false)}
+            className="flex items-center gap-1 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2 py-1 text-[10px] font-semibold text-cyan-400 hover:bg-cyan-500/10"
+          >
+            {copied ? <Check className="h-2.5 w-2.5" /> : <Copy className="h-2.5 w-2.5" />}
+            {copied ? "Legenda copiada" : `Copiar legenda V${item.numero}`}
+          </button>
+        );
+      })}
     </div>
   );
 }
