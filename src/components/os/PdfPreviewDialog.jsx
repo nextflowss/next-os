@@ -46,7 +46,13 @@ function DriveSaveControls({ blob, driveSave }) {
 
   const structureReady = Boolean(selectedCycle?.driveRoteirosFolderId);
   const hasContext = Boolean(selectedClientId && selectedCycleId);
-  const context = { clienteId: selectedClientId, cycleId: selectedCycleId, pieceId: selectedPieceId };
+  const context = {
+    clienteId: selectedClientId,
+    cycleId: selectedCycleId,
+    pieceId: selectedPieceId,
+    ...(driveSave?.fileName ? { fileName: driveSave.fileName } : {}),
+    ...(driveSave?.fileRole ? { fileRole: driveSave.fileRole } : {}),
+  };
 
   const persistPdf = async (selectedContext) => {
     if (!blob || !selectedContext?.clienteId || !selectedContext?.cycleId || savingRef.current) return false;
