@@ -449,8 +449,8 @@ function renderVideoVM(v) {
     : "";
 
   return `
-    <div class="video-section" data-pdf-block data-pdf-prefer-page>
-      <div class="video-header" data-pdf-block data-pdf-keep-with-next>
+    <div class="video-section" data-pdf-block>
+      <div class="video-header" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="6">
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
           <div class="video-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
