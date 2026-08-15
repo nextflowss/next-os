@@ -88,7 +88,7 @@ Conforme condições comerciais.
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-split");
   });
 
-  it("PDF Cliente e PDF Videomaker estruturados chamam o serviço central", () => {
+  it("PDF Cliente e PDF Produção estruturados chamam o serviço central", () => {
     exportPDFCliente(structuredRoteiro, "Cliente", "Instagram");
     exportPDFVideomaker(structuredRoteiro, "Cliente", "Instagram");
 
@@ -98,12 +98,14 @@ Conforme condições comerciais.
       html: expect.stringContaining("Apresentação da campanha"),
     }));
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0]).toEqual(expect.objectContaining({
-      title: "Roteiros — Versão Videomaker",
+      title: "Roteiros — Produção",
       html: expect.stringContaining("Apresentação da campanha"),
     }));
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("client-one-page");
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Aprovação:");
-    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("vm-compact");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("client-grid");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Aprovação do cliente");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("prod-card");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Videomaker · gravação");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Editor · pós-produção");
   });
 
   it("Videomaker omite take inexistente e mantém o último take real junto do CTA", () => {
@@ -133,8 +135,8 @@ Conforme condições comerciais.
     expect(html).toContain("T2");
     expect(html).not.toContain("T3");
     expect(html).not.toContain("Não necessário");
-    expect(html).toContain("vm-take-table");
-    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("CTA:"));
+    expect(html).toContain("take-row");
+    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("CTA / fechamento"));
   });
 
   it("Cliente omite execução técnica e mantém conceito, chamada e aprovação", () => {
@@ -160,10 +162,11 @@ Conforme condições comerciais.
     const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
     expect(html).not.toContain("Cena 1");
     expect(html).not.toContain("Cena 2");
-    expect(html).toContain("client-one-page");
-    expect(html).toContain("Desenvolvimento");
+    expect(html).toContain("client-grid");
+    expect(html).toContain("client-card");
+    expect(html).toContain("Ideia");
     expect(html).toContain("CTA");
-    expect(html).toContain("Aprovação:");
+    expect(html).toContain("Aprovação do cliente");
   });
 
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
