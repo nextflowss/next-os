@@ -605,19 +605,19 @@ function renderVideoProduction(v) {
       <div class="prod-main-grid">
         <div>
           <div class="role-block">
-            <div class="role-title">Gravação · cenas e falas</div>
+            <div class="role-title">Gravação</div>
             ${takeRows}
-            ${v.cta ? `<div class="cta-line"><strong>Fechamento:</strong> ${esc(ctaText || "—")}${ctaScene ? `<br><span style="color:#666">Cena: ${esc(ctaScene)}</span>` : ""}</div>` : ""}
+            ${v.cta ? `<div class="cta-line"><strong>Fechamento</strong><br>${esc(v.cta?.fala || v.cta?.cta || "—")}${v.cta?.cta && v.cta?.fala && v.cta.cta !== v.cta.fala ? `<br><span style="color:#555"><strong>Ação:</strong> ${esc(v.cta.cta)}</span>` : ""}${ctaScene ? `<br><span style="color:#666"><strong>Cena:</strong> ${esc(ctaScene)}</span>` : ""}</div>` : ""}
           </div>
         </div>
         <div>
           <div class="role-block">
-            <div class="role-title">Editor · textos e ritmo</div>
+            <div class="role-title">Edição</div>
             <div class="editor-box"><strong>Textos na tela</strong><div class="screen-lines">${screenLines || "Sem texto obrigatório."}${ctaScreen ? `<div><strong>CTA:</strong> ${esc(ctaScreen)}</div>` : ""}</div></div>
             <div class="editor-box"><strong>Edição</strong><div class="screen-lines">${esc(edit || "Cortes limpos, priorizando a fala e as melhores imagens.")}</div></div>
             ${music ? `<div class="editor-box"><strong>Trilha</strong><div class="screen-lines">${esc(music)}</div></div>` : ""}
           </div>
-          ${caption ? `<div class="role-block"><div class="role-title">Publicação · legenda pronta</div><div class="publish-box">${esc(caption)}</div></div>` : ""}
+          ${caption ? `<div class="role-block"><div class="role-title">Legenda</div><div class="publish-box">${esc(caption)}</div></div>` : ""}
         </div>
       </div>
     </section>`;
