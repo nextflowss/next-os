@@ -132,9 +132,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       try {
         let current;
         if (activeConversaId) {
-          // Conversa específica selecionada no sidebar
-          setConversaId(activeConversaId);
-          current = await getConversaById(activeConversaId);
+          // Conversa específica selecionada/lembrada. Se ela não existir mais,
+          // cai com segurança para a conversa ativa válida do mesmo contexto.
+          try {
+            current = await getConversaById(activeConversaId);
+            setConversaId(activeConversaId);
+          } catch {
+            current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+            setConversaId(current.id);
+          }
         } else if (clienteId || cicloId || pecaId) {
           // Busca ou cria conversa ativa para o contexto conhecido.
           current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
