@@ -585,7 +585,7 @@ export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewO
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
-  const header = docHeader("Versão Videomaker — Produção", clienteNome, canal, videos.length);
-  const cards = videos.map(v => renderVideoVMCompact(v)).join("");
-  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Videomaker", previewOptions);
+  const header = docHeader("Produção — Videomaker · Editor · Publicação", clienteNome, canal, videos.length);
+  const cards = videos.map(v => renderVideoProduction(v)).join("");
+  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Produção", previewOptions);
 }
