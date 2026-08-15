@@ -119,6 +119,7 @@ function parseCronograma(videoContent) {
 
 function parseVideo(block) {
   const c = block.content;
+  const takes = Array.from({ length: 10 }, (_, index) => parseTake(c, index + 1)).filter(Boolean);
   return {
     num: block.num,
     titulo: extractField(c, "Título do vídeo"),
@@ -132,9 +133,10 @@ function parseVideo(block) {
     conexao_planejamento: extractField(c, "Conexão com o planejamento") || extractField(c, "Conexão com a sequência"),
     gancho: extractField(c, "Gancho"),
     ideia: extractField(c, "Ideia central"),
-    take1: parseTake(c, 1),
-    take2: parseTake(c, 2),
-    take3: parseTake(c, 3),
+    takes,
+    take1: takes[0] || null,
+    take2: takes[1] || null,
+    take3: takes[2] || null,
     cta: parseCTA(c),
     cronograma: parseCronograma(c),
     edicao: extractField(c, "Sugestão de edição"),
@@ -424,11 +426,8 @@ function renderTakeVM(t, num, { keepWithCTA = false } = {}) {
 }
 
 function renderVideoVM(v) {
-  const takeEntries = [
-    { take: v.take1, num: 1 },
-    { take: v.take2, num: 2 },
-    { take: v.take3, num: 3 },
-  ].filter((entry) => Boolean(entry.take));
+  const takeEntries = (v.takes?.length ? v.takes : [v.take1, v.take2, v.take3].filter(Boolean))
+    .map((take, index) => ({ take, num: index + 1 }));
   const lastTakeNum = takeEntries.at(-1)?.num;
   const takesHtml = takeEntries
     .map(({ take, num }) => renderTakeVM(take, num, { keepWithCTA: Boolean(v.cta) && num === lastTakeNum }))
@@ -509,7 +508,7 @@ function assertValidRoteirosForPDF(videos) {
 
   const invalid = videos.find((v) => {
     const hasBasic = v.titulo || v.gancho || v.ideia || v.objetivo;
-    const hasScene = v.take1 || v.take2 || v.cta;
+    const hasScene = v.takes?.length || v.take1 || v.take2 || v.cta;
     return !hasBasic || !hasScene;
   });
 
