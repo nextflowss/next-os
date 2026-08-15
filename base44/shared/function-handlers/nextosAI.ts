@@ -420,6 +420,8 @@ Para vídeos acima de 40s, só acrescentar Take 4, Take 5 etc. quando a duraçã
 
 **Versão resumida para o cliente:** [1 ou 2 frases: conceito do vídeo + mensagem/CTA, sem técnica de gravação]
 
+**Roteiro para o cliente estudar:** [3 a 5 frases curtas e naturais com o que a pessoa pode falar no vídeo. Não incluir cena, enquadramento, edição ou termos técnicos. Escrever como referência de fala, sem exigir que a pessoa decore palavra por palavra.]
+
 ---
 
 Se o usuário pedir mais de 1 vídeo, repetir exatamente essa estrutura para cada vídeo numerado como Vídeo 1, Vídeo 2, Vídeo 3.
@@ -455,7 +457,8 @@ Antes de finalizar, revise internamente:
 21. A orientação do editor está curta e prática?
 22. O vídeo parece profissional?
 23. O cliente conseguiria entender e aprovar facilmente?
-24. O videomaker conseguiria gravar sem confusão?
+24. A versão para o cliente estudar está curta, natural e útil para ele chegar preparado à gravação, sem linguagem técnica?
+25. O videomaker conseguiria gravar sem confusão?
 
 Se qualquer resposta for "não", reescreva antes de entregar.
 
