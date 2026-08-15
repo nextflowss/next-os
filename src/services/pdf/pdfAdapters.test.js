@@ -105,8 +105,9 @@ Conforme condições comerciais.
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Cliente · Aprovação");
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("O que vamos comunicar");
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("prod-card");
-    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Gravação · cenas e falas");
-    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Editor · textos e ritmo");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain(">Gravação<");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain(">Edição<");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain(">Legenda<");
   });
 
   it("Videomaker omite take inexistente e mantém o último take real junto do CTA", () => {
