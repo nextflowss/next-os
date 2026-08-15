@@ -48,7 +48,7 @@ export default function OSContratos() {
   const [terminationDialog, setTerminationDialog] = useState(null);
   const [undoingContractId, setUndoingContractId] = useState("");
   const [search, setSearch] = useState("");
-  const [view, setView] = useState("todos");
+  const [view, setView] = useState("ativo");
 
   const {
     contratos, clientes, catalogo, stats, currentMonthRef,
@@ -71,8 +71,8 @@ export default function OSContratos() {
       let matchView = true;
       if (["ativo", "pausado", "encerrado", "proposta"].includes(view)) matchView = contrato.status_contrato === view && contrato.arquivado !== true;
       if (view === "arquivado") matchView = contrato.arquivado === true;
-      if (view === "a_vencer") matchView = contrato.arquivado !== true && Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
-      if (view === "inadimplente") matchView = contrato.arquivado !== true && (financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado");
+      if (view === "a_vencer") matchView = contrato.arquivado !== true && Boolean(financeiro) && Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
+      if (view === "inadimplente") matchView = contrato.arquivado !== true && Boolean(financeiro) && (financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado");
       return matchSearch && matchView;
     });
   }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
