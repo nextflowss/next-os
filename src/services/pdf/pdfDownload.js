@@ -11,6 +11,10 @@ const PDF_SIDE_MARGIN_PT = 36;
 const PDF_TOP_MARGIN_PT = 36;
 const PDF_BOTTOM_MARGIN_PT = 36;
 const PDF_FOOTER_SPACE_PT = 34;
+const PDF_EXPLICIT_SIDE_MARGIN_PT = 26;
+const PDF_EXPLICIT_TOP_MARGIN_PT = 26;
+const PDF_EXPLICIT_BOTTOM_MARGIN_PT = 26;
+const PDF_EXPLICIT_FOOTER_SPACE_PT = 22;
 const MIN_PAGE_FRAGMENT_PX = 24;
 const PAGE_TOLERANCE_PX = 2;
 const ASSET_TIMEOUT_MS = 10_000;
@@ -489,6 +493,50 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title) {
   pdf.text?.(`Página ${pageIndex + 1} de ${pageCount}`, width - PDF_SIDE_MARGIN_PT, footerY, { align: "right" });
 }
 
+async function renderExplicitPdfPages({ pdf, root, pageElements, title }) {
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const contentWidthPt = pageWidth - (PDF_EXPLICIT_SIDE_MARGIN_PT * 2);
+  const contentHeightPt = pageHeight
+    - PDF_EXPLICIT_TOP_MARGIN_PT
+    - PDF_EXPLICIT_BOTTOM_MARGIN_PT
+    - PDF_EXPLICIT_FOOTER_SPACE_PT;
+  const sourceWidth = Math.max(SOURCE_WIDTH_PX, Number(root.scrollWidth) || 0, Number(root.clientWidth) || 0);
+
+  for (let index = 0; index < pageElements.length; index += 1) {
+    const element = pageElements[index];
+    if (index > 0) pdf.addPage();
+    const width = Math.max(1, Number(element.scrollWidth) || Number(element.offsetWidth) || sourceWidth);
+    const height = Math.max(1, Number(element.scrollHeight) || Number(element.offsetHeight) || 1);
+    const canvas = await html2canvas(element, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff",
+      logging: false,
+      width,
+      height,
+      windowWidth: sourceWidth,
+      windowHeight: height,
+      scrollX: 0,
+      scrollY: 0,
+    });
+    const scale = Math.min(contentWidthPt / canvas.width, contentHeightPt / canvas.height);
+    const renderedWidth = canvas.width * scale;
+    const renderedHeight = canvas.height * scale;
+    const x = PDF_EXPLICIT_SIDE_MARGIN_PT + ((contentWidthPt - renderedWidth) / 2);
+    pdf.addImage(
+      canvas.toDataURL("image/jpeg", 0.92),
+      "JPEG",
+      x,
+      PDF_EXPLICIT_TOP_MARGIN_PT,
+      renderedWidth,
+      renderedHeight,
+    );
+    drawPdfFooter(pdf, index, pageElements.length, title);
+  }
+}
+
 /**
  * @param {{ html?: string, title?: string, renderRoot?: HTMLElement }} [options]
  */
@@ -507,6 +555,12 @@ export async function buildPdfBlobFromHtml(options = {}) {
     await waitForPdfAssets(root);
 
     const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
+    const explicitPages = Array.from(root.children || []).filter((element) => element.hasAttribute?.("data-pdf-page"));
+    if (explicitPages.length) {
+      await renderExplicitPdfPages({ pdf, root, pageElements: explicitPages, title });
+      return pdf.output("blob");
+    }
+
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const contentWidthPt = pageWidth - (PDF_SIDE_MARGIN_PT * 2);
