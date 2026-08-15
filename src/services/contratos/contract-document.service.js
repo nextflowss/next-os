@@ -34,6 +34,9 @@ export const contractDocumentService = {
   getVersion(contractId, documentId) {
     return invoke({ operation: "get_version", contractId, documentId }).then((result) => result?.document);
   },
+  getVersionDetails(contractId, documentId) {
+    return invoke({ operation: "get_version", contractId, documentId });
+  },
   recordDownload(contractId, documentId) {
     return invoke({ operation: "record_download", contractId, documentId });
   },
