@@ -456,33 +456,84 @@ function renderCronograma(v, compact = false) {
     </div>`;
 }
 
+// ─── Páginas lógicas ──────────────────────────────────────────────────────────
+
+function pairVideos(videos) {
+  const pairs = [];
+  for (let index = 0; index < videos.length; index += 2) pairs.push(videos.slice(index, index + 2));
+  return pairs;
+}
+
+function renderSheetHeader({ label, clienteNome, canal, pageIndex, totalPages, note }) {
+  return `
+    <div class="sheet-head">
+      <div class="sheet-brand">
+        <img src="/next-logo-black.webp" alt="Next">
+        <div class="sheet-kicker">Roteiros de conteúdo · Next</div>
+      </div>
+      <div class="sheet-side">
+        ${clienteNome ? `<strong>${esc(clienteNome)}</strong><br>` : ""}
+        ${canal ? `${esc(canal)} · ` : ""}${todayBR()}<br>
+        Página ${pageIndex + 1} de ${totalPages}
+      </div>
+    </div>
+    <div class="sheet-title">
+      <h1>Roteiros de Conteúdo</h1>
+      <span class="sheet-label">${esc(label)}</span>
+    </div>
+    ${note ? `<div class="sheet-note">${esc(note)}</div>` : ""}`;
+}
+
 // ─── Versão Cliente ───────────────────────────────────────────────────────────
 
-function renderClienteOnePage(videos) {
-  const cards = videos.map((v) => {
-    const summary = compactText(v.versao_cliente || v.ideia || v.objetivo, 210);
-    const ctaText = compactText(v.cta?.cta || v.cta?.fala || "", 120);
-    const meta = [v.papel_planejamento, v.duracao_alvo || "até 40s"].filter(Boolean);
-    return `
-      <section class="client-card" data-pdf-block>
-        <div class="client-card-head">
-          <div class="client-card-num">Vídeo ${v.num}</div>
-          <div class="client-card-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 84))}</div>
-        </div>
-        <div class="client-card-body">
-          ${meta.length ? `<div class="client-card-meta">${meta.map((item) => `<span class="client-card-pill">${esc(compactText(item, 55))}</span>`).join("")}</div>` : ""}
-          ${v.gancho ? `<div class="client-card-hook">${esc(compactText(v.gancho, 135))}</div>` : ""}
-          <div class="client-card-row"><span class="client-card-label">Ideia</span>${esc(summary || "—")}</div>
-          ${ctaText ? `<div class="client-card-row"><span class="client-card-label">CTA</span><strong>${esc(ctaText)}</strong></div>` : ""}
-        </div>
-      </section>`;
-  }).join("");
-
+function renderClienteCard(v) {
+  const message = compactText(v.versao_cliente || v.ideia || v.objetivo, 280);
+  const closing = compactText(v.cta?.fala || v.cta?.cta || "", 170);
+  const action = compactText(v.cta?.cta || "", 90);
   return `
-    <div class="client-grid">${cards}</div>
-    <div class="client-approval-note" data-pdf-block>
-      <strong>Aprovação do cliente:</strong> validar a ideia, o gancho e a mensagem de cada vídeo. O detalhamento de gravação, edição e publicação fica no documento da equipe.
-    </div>`;
+    <section class="client-card">
+      <div class="client-card-head">
+        <div>
+          <div class="client-card-num">Vídeo ${v.num}</div>
+          <div class="client-card-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 95))}</div>
+        </div>
+        <div class="client-card-duration">${esc(v.duracao_alvo || "até 40s")}</div>
+      </div>
+      <div class="client-card-body">
+        ${v.gancho ? `<div class="client-card-hook"><span class="client-card-label">Como começa</span>${esc(compactText(v.gancho, 180))}</div>` : ""}
+        <div class="client-card-grid">
+          <div class="client-info">
+            <span class="client-card-label">Mensagem do vídeo</span>
+            <div class="client-card-copy">${esc(message || "Apresentar a ideia principal do vídeo de forma simples e direta.")}</div>
+          </div>
+          <div class="client-info action">
+            <span class="client-card-label">Como termina</span>
+            <div class="client-card-copy">${esc(closing || action || "Fechamento de acordo com o objetivo do conteúdo.")}</div>
+            ${action && closing !== action ? `<div style="margin-top:4px"><strong>Ação:</strong> ${esc(action)}</div>` : ""}
+          </div>
+        </div>
+        <div class="client-approval">
+          <strong>Para aprovar:</strong>
+          <div class="approval-items"><span>ideia</span><span>mensagem</span><span>chamada final</span></div>
+        </div>
+      </div>
+    </section>`;
+}
+
+function renderClientePages(videos, clienteNome, canal) {
+  const pages = pairVideos(videos);
+  return pages.map((pageVideos, pageIndex) => `
+    <section class="pdf-sheet" data-pdf-block>
+      ${renderSheetHeader({
+        label: "Cliente · Aprovação",
+        clienteNome,
+        canal,
+        pageIndex,
+        totalPages: pages.length,
+        note: "Este documento apresenta somente o conceito de cada vídeo. A gravação e a edição são organizadas pela equipe da Next.",
+      })}
+      <div class="sheet-videos">${pageVideos.map(renderClienteCard).join("")}</div>
+    </section>`).join("");
 }
 
 // ─── Versão Produção ──────────────────────────────────────────────────────────
@@ -508,43 +559,61 @@ function renderVideoProduction(v) {
   const takes = v.takes?.length ? v.takes : [v.take1, v.take2, v.take3].filter(Boolean);
   const takeRows = takes.map((take, index) => renderTakeProduction(take, index + 1)).join("");
   const screenLines = takes
-    .map((take, index) => take.texto_tela && take.texto_tela !== "N/A" ? `<div>T${index + 1}: ${esc(compactText(take.texto_tela, 70))}</div>` : "")
+    .map((take, index) => take.texto_tela && take.texto_tela !== "N/A" ? `<div><strong>T${index + 1}:</strong> ${esc(compactText(take.texto_tela, 72))}</div>` : "")
     .filter(Boolean)
     .join("");
   const ctaText = [v.cta?.fala, v.cta?.cta].filter(Boolean).join(" · ");
-  const ctaScene = compactText(v.cta?.imagem, 105);
-  const ctaScreen = v.cta?.texto_tela && v.cta.texto_tela !== "N/A" ? compactText(v.cta.texto_tela, 70) : "";
-  const edit = compactText(v.edicao, 190);
-  const music = compactText(v.musica, 95);
+  const ctaScene = compactText(v.cta?.imagem, 95);
+  const ctaScreen = v.cta?.texto_tela && v.cta.texto_tela !== "N/A" ? compactText(v.cta.texto_tela, 68) : "";
+  const edit = compactText(v.edicao, 175);
+  const music = compactText(v.musica, 80);
   const caption = String(v.legenda || "").trim();
 
   return `
-    <section class="prod-card" data-pdf-block data-pdf-split>
-      <div class="prod-card-head" data-pdf-block data-pdf-keep-with-next>
+    <section class="prod-card">
+      <div class="prod-card-head">
         <div>
           <div class="prod-card-num">Vídeo ${v.num}</div>
           <div class="prod-card-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 95))}</div>
         </div>
         <div class="prod-card-duration">${esc(v.duracao_alvo || "até 40s")}</div>
       </div>
-      ${v.gancho ? `<div class="prod-hook"><span style="color:#AA0088;text-transform:uppercase;font-size:8px;letter-spacing:.7px">Gancho:</span> ${esc(compactText(v.gancho, 165))}</div>` : ""}
-
-      <div class="role-block" data-pdf-split>
-        <div class="role-title">Videomaker · gravação</div>
-        ${takeRows}
-        ${v.cta ? `<div class="cta-line"><strong>CTA / fechamento:</strong> ${esc(ctaText || "—")}${ctaScene ? `<br><span style="color:#666">Cena: ${esc(ctaScene)}</span>` : ""}</div>` : ""}
-      </div>
-
-      <div class="role-block" data-pdf-block>
-        <div class="role-title">Editor · pós-produção</div>
-        <div class="editor-grid">
-          <div class="editor-box"><strong>Textos na tela</strong><div class="screen-lines">${screenLines || "Somente quando necessário."}${ctaScreen ? `<div>CTA: ${esc(ctaScreen)}</div>` : ""}</div></div>
-          <div class="editor-box"><strong>Edição / trilha</strong><div class="screen-lines">${esc(edit || "Edição limpa e objetiva.")}${music ? `<br>Trilha: ${esc(music)}` : ""}</div></div>
+      ${v.gancho ? `<div class="prod-hook"><strong>GANCHO:</strong> ${esc(compactText(v.gancho, 170))}</div>` : ""}
+      <div class="prod-main-grid">
+        <div>
+          <div class="role-block">
+            <div class="role-title">Gravação · cenas e falas</div>
+            ${takeRows}
+            ${v.cta ? `<div class="cta-line"><strong>Fechamento:</strong> ${esc(ctaText || "—")}${ctaScene ? `<br><span style="color:#666">Cena: ${esc(ctaScene)}</span>` : ""}</div>` : ""}
+          </div>
+        </div>
+        <div>
+          <div class="role-block">
+            <div class="role-title">Editor · textos e ritmo</div>
+            <div class="editor-box"><strong>Textos na tela</strong><div class="screen-lines">${screenLines || "Sem texto obrigatório."}${ctaScreen ? `<div><strong>CTA:</strong> ${esc(ctaScreen)}</div>` : ""}</div></div>
+            <div class="editor-box"><strong>Edição</strong><div class="screen-lines">${esc(edit || "Cortes limpos, priorizando a fala e as melhores imagens.")}</div></div>
+            ${music ? `<div class="editor-box"><strong>Trilha</strong><div class="screen-lines">${esc(music)}</div></div>` : ""}
+          </div>
+          ${caption ? `<div class="role-block"><div class="role-title">Publicação · legenda pronta</div><div class="publish-box">${esc(caption)}</div></div>` : ""}
         </div>
       </div>
-
-      ${caption ? `<div class="role-block" data-pdf-block><div class="role-title">Roteirista · publicação</div><div class="publish-box">${esc(caption)}</div></div>` : ""}
     </section>`;
+}
+
+function renderProductionPages(videos, clienteNome, canal) {
+  const pages = pairVideos(videos);
+  return pages.map((pageVideos, pageIndex) => `
+    <section class="pdf-sheet" data-pdf-block>
+      ${renderSheetHeader({
+        label: "Equipe · Produção",
+        clienteNome,
+        canal,
+        pageIndex,
+        totalPages: pages.length,
+        note: "Gravação: siga as cenas e falas. Editor: aplique somente os textos e orientações indicados. Publicação: use a legenda pronta ao final de cada vídeo.",
+      })}
+      <div class="sheet-videos">${pageVideos.map(renderVideoProduction).join("")}</div>
+    </section>`).join("");
 }
 
 // Observação: não existe fallback de exportação em texto livre.
@@ -596,15 +665,12 @@ export function exportPDFCliente(text, clienteNome = "", canal = "", previewOpti
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
-  const header = docHeader("Versão Cliente — Para Aprovação", clienteNome, canal, videos.length);
-  return openPDF(`${header}${renderClienteOnePage(videos)}${docFooter()}`, "Roteiros — Versão Cliente", previewOptions);
+  return openPDF(renderClientePages(videos, clienteNome, canal), "Roteiros — Versão Cliente", previewOptions);
 }
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewOptions = {}) {
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
 
-  const header = docHeader("Produção — Videomaker · Editor · Publicação", clienteNome, canal, videos.length);
-  const cards = videos.map(v => renderVideoProduction(v)).join("");
-  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Produção", previewOptions);
+  return openPDF(renderProductionPages(videos, clienteNome, canal), "Roteiros — Produção", previewOptions);
 }
