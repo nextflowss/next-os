@@ -410,17 +410,15 @@ function renderVideoCliente(v) {
 
 function renderTakeVM(t, num, { keepWithCTA = false } = {}) {
   if (!t) return "";
+  const tempo = t.tempo ? `<span class="take-time">${esc(t.tempo)}</span>` : "";
   return `
-    <div class="take-block" data-pdf-block${keepWithCTA ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="6" data-pdf-break-gutter="8"' : ""}>
-      <div class="take-title">Take ${num}</div>
+    <div class="take-block" data-pdf-block${keepWithCTA ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="5" data-pdf-break-gutter="8"' : ""}>
+      <div class="take-title">${tempo} Take ${num}${t.funcao ? ` · ${esc(t.funcao)}` : ""}</div>
       <div class="bullet-list">
-        ${t.funcao ? `<div><span class="lbl">Função:</span> ${esc(t.funcao)}</div>` : ""}
-        ${t.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(t.imagem)}</div>` : ""}
-        ${t.enquadramento ? `<div><span class="lbl">Enquadramento:</span> ${esc(t.enquadramento)}</div>` : ""}
-        ${t.texto_tela ? `<div><span class="lbl">Texto na tela:</span> ${esc(t.texto_tela)}</div>` : ""}
-        ${t.audio ? `<div><span class="lbl">Áudio:</span> ${esc(t.audio)}</div>` : ""}
-        ${t.fala && t.fala !== "N/A" ? `<div><span class="lbl">Fala/narração:</span> <em>${esc(t.fala)}</em></div>` : ""}
-        ${t.tempo ? `<div><span class="lbl">Tempo:</span> ${esc(t.tempo)}</div>` : ""}
+        ${t.imagem ? `<div><span class="lbl">Cena:</span> ${esc(t.imagem)}</div>` : ""}
+        ${t.enquadramento ? `<div><span class="lbl">Quadro:</span> ${esc(t.enquadramento)}</div>` : ""}
+        ${t.fala && t.fala !== "N/A" ? `<div style="margin-top:4px"><span class="lbl">Fala:</span> <em>${esc(t.fala)}</em></div>` : ""}
+        ${t.texto_tela && t.texto_tela !== "N/A" ? `<div style="margin-top:4px"><span class="lbl">Texto na tela:</span> ${esc(t.texto_tela)}</div>` : ""}
       </div>
     </div>`;
 }
@@ -438,19 +436,17 @@ function renderVideoVM(v) {
 
   const ctaHtml = v.cta ? `
     <div class="cta-block" data-pdf-block>
-      <div class="cta-title">CTA Final</div>
+      <div class="cta-title">Fechamento / CTA</div>
       <div class="bullet-list">
-        ${v.cta.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(v.cta.imagem)}</div>` : ""}
-        ${v.cta.enquadramento ? `<div><span class="lbl">Enquadramento:</span> ${esc(v.cta.enquadramento)}</div>` : ""}
-        ${v.cta.texto_tela ? `<div><span class="lbl">Texto na tela:</span> ${esc(v.cta.texto_tela)}</div>` : ""}
-        ${v.cta.audio ? `<div><span class="lbl">Áudio:</span> ${esc(v.cta.audio)}</div>` : ""}
-        ${v.cta.fala && v.cta.fala !== "N/A" ? `<div><span class="lbl">Fala/narração:</span> <em>${esc(v.cta.fala)}</em></div>` : ""}
-        ${v.cta.cta ? `<div><span class="lbl">CTA:</span> <strong>${esc(v.cta.cta)}</strong></div>` : ""}
+        ${v.cta.imagem ? `<div><span class="lbl">Cena:</span> ${esc(v.cta.imagem)}</div>` : ""}
+        ${v.cta.fala && v.cta.fala !== "N/A" ? `<div style="margin-top:4px"><span class="lbl">Fala:</span> <em>${esc(v.cta.fala)}</em></div>` : ""}
+        ${v.cta.texto_tela && v.cta.texto_tela !== "N/A" ? `<div style="margin-top:4px"><span class="lbl">Tela:</span> ${esc(v.cta.texto_tela)}</div>` : ""}
+        ${v.cta.cta ? `<div style="margin-top:4px"><span class="lbl">Ação:</span> <strong>${esc(v.cta.cta)}</strong></div>` : ""}
       </div>
     </div>` : "";
 
   const checklistItems = v.checklist
-    ? v.checklist.split(/[\n•\-]/).filter(s => s.trim()).map(s => `<li>${esc(s.trim())}</li>`).join("")
+    ? v.checklist.split(/[\n•\-]/).filter(s => s.trim()).slice(0, 8).map(s => `<li>${esc(s.trim())}</li>`).join("")
     : "";
 
   return `
@@ -463,27 +459,21 @@ function renderVideoVM(v) {
         ${v.funil ? `<div style="text-align:right;font-size:11px;color:#00E5E5;font-weight:700">${esc(v.funil)}</div>` : ""}
       </div>
       <div class="video-body">
-        ${v.abordagem ? `<div class="field-row"><span class="field-label">Abordagem</span><span class="field-value">${esc(v.abordagem)}</span></div>` : ""}
-        ${v.objetivo ? `<div class="field-row"><span class="field-label">Objetivo</span><span class="field-value">${esc(v.objetivo)}</span></div>` : ""}
-        ${v.publico ? `<div class="field-row"><span class="field-label">Público</span><span class="field-value">${esc(v.publico)}</span></div>` : ""}
-        ${v.produto ? `<div class="field-row"><span class="field-label">Produto</span><span class="field-value">${esc(v.produto)}</span></div>` : ""}
-        ${v.ideia ? `<div class="field-row"><span class="field-label">Ideia central</span><span class="field-value">${esc(v.ideia)}</span></div>` : ""}
-        ${v.gancho ? `<div class="gancho-box">"${esc(v.gancho)}"</div>` : ""}
-        <div class="hr"></div>
+        <div class="meta-pills">
+          ${v.abordagem ? `<span class="meta-pill">${esc(v.abordagem)}</span>` : ""}
+          ${v.duracao_alvo ? `<span class="meta-pill">${esc(v.duracao_alvo)}</span>` : ""}
+          ${v.papel_planejamento ? `<span class="meta-pill">${esc(v.papel_planejamento)}</span>` : ""}
+        </div>
+        ${v.ideia ? `<div class="field-row"><span class="field-label">Direção</span><span class="field-value">${esc(v.ideia)}</span></div>` : ""}
+        ${v.gancho ? `<div class="gancho-box"><span style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#AA0088">0–3s · Gancho</span><br>${esc(v.gancho)}</div>` : ""}
         ${takesHtml}
         ${ctaHtml}
-        ${renderCronograma(v, false)}
-        <div class="hr"></div>
-        <div class="extras-grid" data-pdf-block>
-          ${v.edicao ? `<div class="extra-card"><div class="extra-label">Edição</div>${esc(v.edicao)}</div>` : ""}
-          ${v.musica ? `<div class="extra-card"><div class="extra-label">Música/trilha</div>${esc(v.musica)}</div>` : ""}
+        ${v.conexao_planejamento ? `<div class="field-row" style="margin-top:8px"><span class="field-label">Conexão</span><span class="field-value">${esc(v.conexao_planejamento)}</span></div>` : ""}
+        <div class="vm-note" data-pdf-block>
+          ${v.edicao ? `<div class="vm-note-card"><div class="vm-note-label">Edição essencial</div>${esc(v.edicao)}</div>` : ""}
+          ${v.musica ? `<div class="vm-note-card"><div class="vm-note-label">Trilha</div>${esc(v.musica)}</div>` : ""}
         </div>
-        ${v.legenda ? `<div class="legenda-box"><strong>Legenda:</strong> ${esc(v.legenda)}</div>` : ""}
-        ${v.hashtags ? `<div class="hashtag">${esc(v.hashtags)}</div>` : ""}
-        <div data-pdf-block data-pdf-split>
-          ${checklistItems ? `<div style="margin-top:10px"><div class="extra-label" style="color:#00C5C5">Checklist videomaker</div><ul class="checklist-ul" data-pdf-block data-pdf-split style="margin-top:4px">${checklistItems}</ul></div>` : ""}
-          ${v.versao_cliente ? `<div style="margin-top:8px;padding:10px 14px;background:#F0FFF4;border:1px solid #00E5E5;border-radius:4px;font-size:12px"><strong style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#00897B">Versão cliente:</strong> ${esc(v.versao_cliente)}</div>` : ""}
-        </div>
+        ${checklistItems ? `<div style="margin-top:9px" data-pdf-block data-pdf-split><div class="extra-label" style="color:#00C5C5">Checklist de captação</div><ul class="checklist-ul" style="margin-top:3px">${checklistItems}</ul></div>` : ""}
       </div>
     </div>`;
 }
