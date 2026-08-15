@@ -130,12 +130,21 @@ REGRA DE DURAÇÃO:
 • Não reduza um roteiro pedido para 60s, 90s ou 120s apenas para obedecer ao padrão de 40s.
 • Não estique conteúdo fraco só para preencher tempo. A duração serve à ideia e ao pedido do usuário.
 • A soma estimada dos takes + CTA deve respeitar a duração-alvo, com tolerância natural de fala de aproximadamente 10%.
-• Para vídeos maiores, distribua a narrativa em mais blocos somente quando necessário. O limite de 2–3 takes é preferencial para vídeos até 40s, não uma trava para vídeos longos solicitados pelo usuário.
+• Para vídeos maiores, distribua a narrativa em mais blocos somente quando necessário.
+
+REGRA RÍGIDA DE QUANTIDADE DE TAKES:
+• Vídeos de até 20s: preferir 2 takes; máximo 3 takes + CTA.
+• Vídeos de 21–40s: preferir 2 ou 3 takes; máximo ABSOLUTO de 4 takes + CTA.
+• Em vídeos de 30–40s, 4 takes só devem ser usados quando realmente melhorarem a narrativa. Nunca usar 5 ou 6 takes nessa duração.
+• CTA final não conta como take.
+• Mudança de enquadramento, close, detalhe ou corte de edição NÃO exige criar um novo take. Sempre que possível, descreva essas variações dentro do mesmo take.
+• Só ultrapasse 4 takes quando o usuário pedir duração acima de 40s e o conteúdo realmente justificar mais blocos.
 
 ESTRUTURA PADRÃO PARA ATÉ 40s:
 • Take 1 — Gancho e promessa: 0–3s
 • Take 2 — Desenvolvimento principal: aproximadamente 3–25s
 • Take 3 — Prova, virada, demonstração ou reforço: opcional, aproximadamente 25–34s
+• Take 4 — opcional e excepcional, apenas se necessário para completar a progressão antes do CTA
 • CTA final — fechamento natural: últimos 4–6s
 
 Para 50–60s, 90s ou 120s, mantenha o mesmo princípio de gancho → desenvolvimento → progressão → fechamento, acrescentando blocos somente para sustentar interesse, clareza ou prova.
