@@ -459,8 +459,11 @@ async function findCompanyConfig(entities: any) {
 
 async function loadContractGraph(entities: any, contractId: string) {
   const contract = await entities.Contrato.get(contractId).catch(() => null);
-  if (!contract || contract.arquivado === true) {
+  if (!contract) {
     throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
+  }
+  if (contract.arquivado === true || contract.status_contrato === "encerrado") {
+    throw new ContractDocumentError(409, "Este contrato está encerrado. Consulte as versões já emitidas; novas emissões não são permitidas.", "CONTRACT_CLOSED");
   }
   const client = await entities.Cliente.get(text(contract.cliente_id)).catch(() => null);
   if (!client || client.arquivado === true) {
@@ -667,7 +670,7 @@ async function validatedSnapshot(entities: any, input: {
 
 async function getLinkedDocument(entities: any, contractId: string, documentId: string) {
   const contract = await entities.Contrato.get(contractId).catch(() => null);
-  if (!contract || contract.arquivado === true) {
+  if (!contract) {
     throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
   }
   const document = await entities.ContratoDocumento.get(documentId).catch(() => null);
@@ -938,7 +941,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
 
     if (operation === "list_versions") {
       const contract = await entities.Contrato.get(contractId).catch(() => null);
-      if (!contract || contract.arquivado === true) throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
+      if (!contract) throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
       const rows = await entities.ContratoDocumento.filter({ contrato_id: contractId }, "-generated_at", 100);
       const documents = await Promise.all((Array.isArray(rows) ? rows : []).map(documentMetadata));
       return Response.json({ documents });
