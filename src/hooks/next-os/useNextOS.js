@@ -431,18 +431,31 @@ export function useContratosPageData() {
         const operacionais = contratos.filter((item) => item.arquivado !== true);
         const ativos = operacionais.filter((item) => item.status_contrato === "ativo");
         const totalMensal = ativos.reduce((acc, contrato) => acc + Number(contrato.valor_mensal ?? 0), 0);
+        const financeiroAberto = financeiro.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento));
         return {
             ativos: ativos.length,
             propostas: operacionais.filter((item) => item.status_contrato === "proposta").length,
             ticket: ativos.length > 0 ? totalMensal / ativos.length : 0,
-            aVencer: financeiro.filter((item) => Number(item.dias_para_vencer ?? 999) >= 0 && Number(item.dias_para_vencer ?? 999) <= 7).length,
-            inadimplentes: financeiro.filter((item) => item.saude_financeira === "inadimplente" || item.status_pagamento === "atrasado").length,
+            aVencer: financeiroAberto.filter((item) => Number(item.dias_para_vencer ?? 999) >= 0 && Number(item.dias_para_vencer ?? 999) <= 7).length,
+            inadimplentes: financeiroAberto.filter((item) => item.saude_financeira === "inadimplente" || item.status_pagamento === "atrasado").length,
         };
     }, [contratos, financeiro]);
     const getClienteById = useCallback((id) => (id ? clientesById.get(id) ?? null : null), [clientesById]);
     const getProdutoById = useCallback((id) => (id ? catalogoById.get(id) ?? null : null), [catalogoById]);
     const getCurrentCycleByContractId = useCallback((contractId) => ciclos.find((item) => item.contrato_id === contractId && item.mes_referencia === currentMonthRef) ?? null, [ciclos, currentMonthRef]);
-    const getFinanceiroByContratoId = useCallback((contractId) => financeiro.find((item) => item.contrato_id === contractId) ?? null, [financeiro]);
+    const getFinanceiroByContratoId = useCallback((contractId) => {
+        const related = financeiro.filter((item) => item.contrato_id === contractId);
+        const open = related.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento));
+        if (open.length === 0) return null;
+        return open.slice().sort((a, b) => {
+            const aDays = Number(a.dias_para_vencer ?? 999999);
+            const bDays = Number(b.dias_para_vencer ?? 999999);
+            const aOverdue = aDays < 0 ? 0 : 1;
+            const bOverdue = bDays < 0 ? 0 : 1;
+            if (aOverdue !== bOverdue) return aOverdue - bOverdue;
+            return aDays - bDays;
+        })[0] ?? null;
+    }, [financeiro]);
     return {
         contratos,
         clientes,
