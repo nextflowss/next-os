@@ -109,8 +109,23 @@ function parseCTA(videoContent) {
   };
 }
 
+function parseEditorTexts(videoContent) {
+  const match = videoContent.match(/(?:^|\n)\s*\*\*Textos na tela:\*\*\s*([\s\S]*?)(?=\n\s*\*\*(?:Orientação de edição|Trilha|Legenda para publicação|Versão resumida)|$)/i);
+  if (!match) return {};
+  const raw = match[1];
+  const result = {};
+  for (const item of raw.matchAll(/(?:^|\n)\s*-?\s*(Take\s*\d+|CTA)\s*:\s*(.+)/gi)) {
+    const key = item[1].toLowerCase().replace(/\s+/g, "");
+    const value = stripMd(item[2]);
+    if (/^n\/a$/i.test(value)) continue;
+    if (key === "cta") result.cta = value;
+    else result[Number(key.replace("take", ""))] = value;
+  }
+  return result;
+}
+
 function parseCronograma(videoContent) {
-  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:CRONOGRAMA DE POSTAGEM|Cronograma de postagem|SUGESTÃO DE POSTAGEM|Sugestão de postagem):?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Sugestão de edição|Legenda|Hashtags|Checklist|Versão resumida|Vídeo\s*\d+)|$)/i;
+  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:CRONOGRAMA DE POSTAGEM|Cronograma de postagem|SUGESTÃO DE POSTAGEM|Sugestão de postagem):?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(?:\*\*)?(?:Sugestão de edição|Orientação de edição|Legenda|Legenda para publicação|Hashtags|Checklist|Versão resumida|Vídeo\s*\d+)|$)/i;
   const m = videoContent.match(regex);
   if (!m) return null;
   const raw = m[1];
@@ -125,7 +140,11 @@ function parseCronograma(videoContent) {
 
 function parseVideo(block) {
   const c = block.content;
-  const takes = Array.from({ length: 10 }, (_, index) => parseTake(c, index + 1)).filter(Boolean);
+  const editorTexts = parseEditorTexts(c);
+  const takes = Array.from({ length: 10 }, (_, index) => parseTake(c, index + 1)).filter(Boolean)
+    .map((take, index) => ({ ...take, texto_tela: take.texto_tela || editorTexts[index + 1] || "" }));
+  const cta = parseCTA(c);
+  if (cta && !cta.texto_tela && editorTexts.cta) cta.texto_tela = editorTexts.cta;
   return {
     num: block.num,
     titulo: extractField(c, "Título do vídeo"),
@@ -143,11 +162,11 @@ function parseVideo(block) {
     take1: takes[0] || null,
     take2: takes[1] || null,
     take3: takes[2] || null,
-    cta: parseCTA(c),
+    cta,
     cronograma: parseCronograma(c),
-    edicao: extractField(c, "Sugestão de edição"),
-    musica: extractField(c, "Sugestão de música/trilha"),
-    legenda: extractField(c, "Legenda"),
+    edicao: extractField(c, "Orientação de edição") || extractField(c, "Sugestão de edição"),
+    musica: extractField(c, "Trilha") || extractField(c, "Sugestão de música/trilha"),
+    legenda: extractField(c, "Legenda para publicação") || extractField(c, "Legenda"),
     hashtags: extractField(c, "Hashtags"),
     checklist: extractField(c, "Checklist para o videomaker gravar"),
     versao_cliente: extractField(c, "Versão resumida para enviar ao cliente"),
