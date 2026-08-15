@@ -171,7 +171,8 @@ function parseVideo(block) {
     legenda: extractField(c, "Legenda para publicação") || extractField(c, "Legenda"),
     hashtags: extractField(c, "Hashtags"),
     checklist: extractField(c, "Checklist para o videomaker gravar"),
-    versao_cliente: extractField(c, "Versão resumida para enviar ao cliente"),
+    versao_cliente: extractField(c, "Versão resumida para enviar ao cliente") || extractField(c, "Versão resumida para o cliente"),
+    roteiro_cliente_estudar: extractField(c, "Roteiro para o cliente estudar"),
     sugestao_postagem_cliente: extractField(c, "Sugestão de postagem para cliente"),
   };
 }
@@ -496,6 +497,17 @@ function renderClienteCard(v) {
   const message = compactText(v.versao_cliente || v.ideia || v.objetivo, 280);
   const closing = compactText(v.cta?.fala || v.cta?.cta || "", 170);
   const action = compactText(v.cta?.cta || "", 90);
+  const spokenTakes = (v.takes || [])
+    .map((take, index) => take?.fala && take.fala !== "N/A" ? { label: `T${index + 1}`, text: compactText(take.fala, 155) } : null)
+    .filter(Boolean)
+    .slice(0, 4);
+  const scriptedText = String(v.roteiro_cliente_estudar || "").trim();
+  const studyLines = scriptedText
+    ? scriptedText.split(/(?<=[.!?])\s+/).map((text, index) => ({ label: `F${index + 1}`, text: compactText(text, 165) })).filter((item) => item.text).slice(0, 5)
+    : spokenTakes;
+  const closingStudy = !scriptedText && v.cta?.fala && v.cta.fala !== "N/A"
+    ? { label: "Final", text: compactText(v.cta.fala, 155) }
+    : null;
   return `
     <section class="client-card">
       <div class="client-card-head">
@@ -509,19 +521,24 @@ function renderClienteCard(v) {
         ${v.gancho ? `<div class="client-card-hook"><span class="client-card-label">Como começa</span>${esc(compactText(v.gancho, 180))}</div>` : ""}
         <div class="client-card-grid">
           <div class="client-info">
-            <span class="client-card-label">Mensagem do vídeo</span>
+            <span class="client-card-label">O que vamos comunicar</span>
             <div class="client-card-copy">${esc(message || "Apresentar a ideia principal do vídeo de forma simples e direta.")}</div>
           </div>
           <div class="client-info action">
-            <span class="client-card-label">Como termina</span>
+            <span class="client-card-label">Fechamento</span>
             <div class="client-card-copy">${esc(closing || action || "Fechamento de acordo com o objetivo do conteúdo.")}</div>
             ${action && closing !== action ? `<div style="margin-top:4px"><strong>Ação:</strong> ${esc(action)}</div>` : ""}
           </div>
         </div>
-        <div class="client-approval">
-          <strong>Para aprovar:</strong>
-          <div class="approval-items"><span>ideia</span><span>mensagem</span><span>chamada final</span></div>
-        </div>
+        ${(studyLines.length || closingStudy) ? `<div class="client-script">
+          <div class="client-script-title">Roteiro para estudar</div>
+          <div class="client-script-body">
+            ${studyLines.map((item) => `<div class="client-script-line"><div class="client-script-step">${esc(item.label)}</div><div class="client-script-phrase">“${esc(item.text)}”</div></div>`).join("")}
+            ${closingStudy ? `<div class="client-script-line"><div class="client-script-step">${esc(closingStudy.label)}</div><div class="client-script-phrase">“${esc(closingStudy.text)}”</div></div>` : ""}
+            <div class="client-study-note">Use como referência para chegar preparado. Não precisa decorar palavra por palavra.</div>
+          </div>
+        </div>` : ""}
+        <div class="client-approval"><strong>Aprovar:</strong> conceito · mensagem · fechamento.</div>
       </div>
     </section>`;
 }
