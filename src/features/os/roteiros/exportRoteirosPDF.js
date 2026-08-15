@@ -331,6 +331,21 @@ function docFooter() {
   </div>`;
 }
 
+function renderPlanSummary(videos) {
+  if (!videos?.length || videos.length < 2) return "";
+  const rows = videos.map((v) => `
+    <div class="plan-row">
+      <div class="plan-num">V${v.num}</div>
+      <div class="plan-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
+      <div class="plan-role">${esc(v.papel_planejamento || v.abordagem || "Conteúdo do planejamento")}</div>
+      <div class="plan-duration">${esc(v.duracao_alvo || "até 40s")}</div>
+    </div>`).join("");
+  return `
+    <div class="plan-summary" data-pdf-block data-pdf-split>
+      <div class="plan-summary-title">Visão do planejamento</div>
+      ${rows}
+    </div>`;
+}
 
 function renderCronograma(v, compact = false) {
   const c = v.cronograma;
