@@ -152,7 +152,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
               <p className="text-sm font-semibold text-foreground">{ciclo.nome_ciclo}</p>
               <p className="text-xs text-muted-foreground">Cliente: {cliente?.nome || "—"}</p>
               <p className="text-xs text-muted-foreground">Plano: {produto.nome_produto}</p>
-              <p className="text-xs text-muted-foreground">Prazo: {formatDateBR(ciclo.prazo_do_mes)}</p>
+              <p className="text-xs text-muted-foreground">Data limite do ciclo: {formatDateBR(ciclo.prazo_do_mes)}</p>
             </div>
 
             {/* Preview list */}
