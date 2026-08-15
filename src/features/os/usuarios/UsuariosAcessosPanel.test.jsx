@@ -133,12 +133,13 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
   });
 
-  it("oferece nova tentativa quando a solicitação anterior não gerou conta nativa", async () => {
+  it("mostra convite enviado e permite reenviar quando ainda não há conta nativa", async () => {
     await renderLoaded([profile({ status: "convidado", user_id: "", nativeAccount: null, convite_nativo_enviado_em: "2026-08-08T05:26:48.081Z" })]);
-    fireEvent.click(screen.getByRole("button", { name: "Tentar novo convite" }));
+    expect(screen.getByText("Convite enviado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Convidar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar convite" }));
     await waitFor(() => expect(mocks.retryNativeInvite).toHaveBeenCalledWith("access-2"));
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Nova solicitação de convite aceita pela Base44. A entrega do e-mail depende do provedor.");
-    expect(screen.getByText("Solicitado à Base44")).toBeTruthy();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Reenvio do convite solicitado à Base44. A entrega do e-mail depende do provedor.");
   });
 
   it("diferencia conta Base44 já existente de convite enviado", async () => {
