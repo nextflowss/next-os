@@ -142,7 +142,7 @@ export function CycleHealthList({ items }) {
             <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
               <span className={item.overdue ? "text-red-400" : "text-muted-foreground"}>{item.overdue} atrasada(s)</span>
               <span className={item.blocked ? "text-orange-400" : "text-muted-foreground"}>{item.blocked} bloqueada(s)</span>
-              <span className="text-muted-foreground">Prazo: {formatDate(item.cycle.prazo_do_mes)}</span>
+              <span className="text-muted-foreground">Data limite: {formatDate(item.cycle.prazo_do_mes)}</span>
             </div>
           </Link>
         );
