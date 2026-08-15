@@ -22,9 +22,9 @@ const STATUS_CLASSES = {
   proposta: "border-next-purple/20 bg-next-purple/10 text-next-purple",
 };
 
-function hasCompleteGeneratedSchedule(contrato, cliente, produto, financeiro = []) {
+function hasCompleteGeneratedSchedule(contrato, cliente, financeiro = []) {
   if (!contrato?.id) return false;
-  const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente, product: produto });
+  const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente });
   if (!schedule.automatic || !schedule.installments?.length) return false;
   const related = financeiro.filter((item) => item.contrato_id === contrato.id);
   return schedule.installments.every((installment) => related.some((item) => (
@@ -222,7 +222,7 @@ export default function OSContratos() {
                   const produto = getProdutoById(contrato.produto_catalogo_id);
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
                   const financeiroResumo = getFinanceiroByContratoId(contrato.id);
-                  const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, produto, financeiro);
+                  const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
             
                   return (
                     <tr
