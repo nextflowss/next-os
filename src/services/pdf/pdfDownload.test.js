@@ -127,6 +127,35 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.text).toHaveBeenCalledWith("Página 1 de 1", expect.any(Number), expect.any(Number), { align: "right" });
   });
 
+  it("folhas explícitas geram uma página física por folha sem cortes nem página extra", async () => {
+    const root = document.createElement("div");
+    Object.defineProperties(root, {
+      scrollWidth: { configurable: true, value: 794 },
+      clientWidth: { configurable: true, value: 794 },
+      scrollHeight: { configurable: true, value: 2_400 },
+    });
+    for (let index = 0; index < 2; index += 1) {
+      const page = document.createElement("section");
+      page.setAttribute("data-pdf-page", "");
+      Object.defineProperties(page, {
+        offsetWidth: { configurable: true, value: 794 },
+        scrollWidth: { configurable: true, value: 794 },
+        offsetHeight: { configurable: true, value: 1_180 },
+        scrollHeight: { configurable: true, value: 1_180 },
+      });
+      root.appendChild(page);
+    }
+    document.body.appendChild(root);
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await expect(buildPdfBlobFromHtml({ title: "Roteiros", renderRoot: root })).resolves.toBeInstanceOf(Blob);
+
+    expect(mocks.html2canvas).toHaveBeenCalledTimes(2);
+    expect(mocks.pdf.addPage).toHaveBeenCalledTimes(1);
+    expect(mocks.pdf.text).toHaveBeenCalledWith("Página 1 de 2", expect.any(Number), expect.any(Number), { align: "right" });
+    expect(mocks.pdf.text).toHaveBeenCalledWith("Página 2 de 2", expect.any(Number), expect.any(Number), { align: "right" });
+  });
+
   it("proposta e relatório longos geram múltiplas páginas sem página final vazia", async () => {
     const root = renderRoot({ blocks: [
       { top: 0, height: 1_000 },
