@@ -169,6 +169,8 @@ Conforme condições comerciais.
     expect(html).toContain("Fechamento");
     expect(html).toContain("Roteiro para estudar");
     expect(html).toContain("Aprovar:");
+    expect(html).not.toContain("Fala:");
+    expect(html).not.toContain("Narração:");
   });
 
   it("quatro vídeos são agrupados em duas páginas lógicas com dois vídeos por página", () => {
