@@ -41,8 +41,9 @@ function SectionHeading({ number, title, description }) {
 
 export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
     const { canPerform } = useAuth();
-    const canSave = canPerform(contrato?.id ? "update" : "create", "Contrato");
-    const canArchive = canPerform("archive", "Contrato");
+    const isClosed = contrato?.status_contrato === "encerrado";
+    const canSave = !isClosed && canPerform(contrato?.id ? "update" : "create", "Contrato");
+    const canDelete = isClosed && canPerform("delete", "Contrato");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
@@ -383,14 +384,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           </div>
           </fieldset>
 
-          {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} /> : (
+          {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} closed={isClosed || contrato?.arquivado === true} /> : (
             <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              {contrato?.id && canArchive && contrato.status_contrato === "encerrado" ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-amber-400 transition-colors hover:text-amber-300" disabled={isBusy}>
-                  Arquivar contrato encerrado
+              {contrato?.id && canDelete ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm font-semibold text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
+                  Excluir permanentemente
                 </button>) : null}
             </div>
 
@@ -418,9 +419,9 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Arquivar contrato?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir contrato permanentemente?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Essa ação não poderá ser desfeita. O contrato será removido do Next OS.
+              Essa ação só é permitida para contratos encerrados sem histórico financeiro, ciclos, projetos ou documentos emitidos. Se houver histórico obrigatório, o Next OS bloqueará a exclusão e manterá o contrato preservado.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -428,7 +429,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
-              {deleteContrato.isPending ? "Arquivando..." : "Arquivar"}
+              {deleteContrato.isPending ? "Excluindo..." : "Excluir permanentemente"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
