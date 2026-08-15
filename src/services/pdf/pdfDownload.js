@@ -653,7 +653,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
 export async function previewPdfHtml(options = {}) {
   if (running) return false;
   running = true;
-  const { title = "documento", buildPdfBlob } = options;
+  const { title = "documento", fileName = "", buildPdfBlob } = options;
 
   try {
     disposePreview();
@@ -668,7 +668,7 @@ export async function previewPdfHtml(options = {}) {
       title,
       pdfBlob: blob,
       driveSave: options.driveSave,
-      onDownload: () => downloadActivePdf(title, options.onDownload),
+      onDownload: () => downloadActivePdf(fileName || title, options.onDownload),
       onPrint: () => printActivePdf(options.onPrint),
       onClose: closePdfPreview,
     });
