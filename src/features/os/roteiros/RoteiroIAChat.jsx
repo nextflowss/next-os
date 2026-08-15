@@ -358,14 +358,15 @@ Regras obrigatórias para a reescrita:
     setMsgOrder(userOrder);
     setLoading(true);
 
-    // Persiste mensagem do usuário (não bloqueia o fluxo principal)
-    if (conversaId) {
-      saveMessage(conversaId, "user", text, userOrder).catch(() => {});
-      updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") }).catch(() => {});
-      onConversaChange?.(conversaId);
-    }
-
     try {
+      // Persistência confirmada: não inicia a geração antes de garantir que o pedido
+      // já está salvo. Isso evita perder histórico em F5/saída durante a chamada da IA.
+      if (conversaId) {
+        await saveMessage(conversaId, "user", text, userOrder);
+        const updated = await updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
+        setConversa((current) => ({ ...current, ...updated }));
+        onConversaChange?.(conversaId, updated);
+      }
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
       const isNewGeneration = hasStrongNewGenerationIntent(text);
@@ -399,14 +400,18 @@ Regras obrigatórias para a reescrita:
           onRoteirosSalvos?.(data);
         }
 
-        const assistantContent = `✅ Perfeito! Gerei **${data.ideias?.length || 4} ideias de roteiro** com base no seu briefing.\n\nRole para baixo para ver os roteiros completos. Você pode imprimir a **versão cliente** (resumida) ou a **versão videomaker** (completa com takes e detalhes técnicos).`;
+        const assistantContent = normalizeAIContent(responseText);
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
-          saveMessage(conversaId, "assistant", assistantContent, aiOrder).catch(() => {});
-          updateConversa(conversaId, assistantContent, { possui_roteiros: true }).catch(() => {});
-          onConversaChange?.(conversaId);
+          await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
+          const updated = await updateConversa(conversaId, assistantContent, {
+            possui_roteiros: true,
+            quantidade_roteiros: data.ideias?.length || 0,
+          });
+          setConversa((current) => ({ ...current, ...updated }));
+          onConversaChange?.(conversaId, updated);
         }
       } else {
         const aiOrder = userOrder + 1;
@@ -414,9 +419,10 @@ Regras obrigatórias para a reescrita:
         setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
         if (conversaId) {
           const isRoteiro = responseText.includes("**Vídeo") || responseText.includes("**Take");
-          saveMessage(conversaId, "assistant", responseText, aiOrder).catch(() => {});
-          updateConversa(conversaId, responseText, isRoteiro ? { possui_roteiros: true } : {}).catch(() => {});
-          onConversaChange?.(conversaId);
+          await saveMessage(conversaId, "assistant", responseText, aiOrder);
+          const updated = await updateConversa(conversaId, responseText, isRoteiro ? { possui_roteiros: true } : {});
+          setConversa((current) => ({ ...current, ...updated }));
+          onConversaChange?.(conversaId, updated);
         }
       }
     } catch (err) {
