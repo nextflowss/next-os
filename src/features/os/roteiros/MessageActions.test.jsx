@@ -38,12 +38,15 @@ describe("ações das mensagens do Assistente de Roteiros", () => {
     expect(onCopy).toHaveBeenCalledWith("linha 1\nlinha 2", "m2");
   });
 
-  it("roteiro final mantém um único Copiar e os PDFs separados", () => {
-    const content = "**Vídeo 1**\n\n**Take 1:** Cena real\n\n**CTA final:** Chame no WhatsApp";
-    render(<MessageActions content={content} msgId="m3" onCopy={vi.fn()} />);
+  it("roteiro final mantém PDFs separados e legenda copiável", () => {
+    const onCopy = vi.fn();
+    const content = "**Vídeo 1**\n\n**Take 1:** Cena real\n\n**CTA final:** Chame no WhatsApp\n\n**Legenda para publicação:**\nUma legenda pronta para publicar ✨\n\n**Versão resumida para enviar ao cliente:** Vídeo direto.";
+    render(<MessageActions content={content} msgId="m3" onCopy={onCopy} />);
 
     expect(screen.getAllByRole("button", { name: "Copiar" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: /PDF Cliente/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /PDF Videomaker/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /PDF Produção/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Copiar legenda V1/ }));
+    expect(onCopy).toHaveBeenCalledWith("Uma legenda pronta para publicar ✨", "m3_legenda_1", false);
   });
 });
