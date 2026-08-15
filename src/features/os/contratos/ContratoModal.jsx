@@ -12,6 +12,7 @@ import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentP
 import { CONTRACT_TITLE_SUGGESTIONS, suggestedContractTitle } from "@/features/os/contratos/contract-titles";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
 import { getContractDeleteEligibility } from "@/services/contratos/contract-delete-eligibility";
+import { calculateContractEndDate } from "@/services/contratos/contract-term";
 import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
@@ -50,6 +51,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
     const [paymentPreset, setPaymentPreset] = useState(() => paymentPresetFor(getContratoDefaultValues(contrato).condicoes_pagamento));
+    const [endDateManuallyEdited, setEndDateManuallyEdited] = useState(Boolean(contrato?.data_fim));
     const saveContrato = useSaveContratoMutation();
     const deleteContrato = useDeleteContratoMutation();
     const ensureDriveStructure = useEnsureDriveStructureMutation();
@@ -62,6 +64,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const defaults = getContratoDefaultValues(contrato);
         reset(defaults);
         setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
+        setEndDateManuallyEdited(Boolean(contrato?.data_fim));
     }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
@@ -106,9 +109,17 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           });
         return () => { mounted = false; };
     }, [canDelete, contrato?.id, isClosed, open]);
+    useEffect(() => {
+        if (!open || !canSave || endDateManuallyEdited) return;
+        const calculated = calculateContractEndDate(contractStartDate, Number(contractDurationMonths));
+        if (!calculated) return;
+        setValue("data_fim", calculated, { shouldDirty: true, shouldValidate: true });
+    }, [canSave, contractDurationMonths, contractStartDate, endDateManuallyEdited, open, setValue]);
     const isEditing = Boolean(contrato?.id);
     const selectedProductId = watch("produto_catalogo_id");
     const selectedClientId = watch("cliente_id");
+    const contractStartDate = watch("data_inicio");
+    const contractDurationMonths = watch("duracao_minima_meses");
     const portfolioChoice = watch("autorizacao_uso_portfolio");
     const intellectualPropertyChoice = watch("regra_propriedade_intelectual");
     const valueType = watch("tipo_valor");
@@ -129,7 +140,13 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const product = catalogo.find((item) => item.id === productId);
         const currentValues = getValues();
         setValue("valor_mensal", Number(currentValues.valor_mensal || 0) || Number(product?.preco || 0), { shouldDirty: true });
-        setValue("duracao_minima_meses", Number(currentValues.duracao_minima_meses || 0) || Number(product?.minimo_meses || 0), { shouldDirty: true });
+        const productMinimumMonths = Number(product?.minimo_meses || 0);
+        const durationMonths = Number(currentValues.duracao_minima_meses || 0) || productMinimumMonths;
+        setValue("duracao_minima_meses", durationMonths, { shouldDirty: true });
+        if (!endDateManuallyEdited) {
+            const calculatedEnd = calculateContractEndDate(currentValues.data_inicio, durationMonths);
+            if (calculatedEnd) setValue("data_fim", calculatedEnd, { shouldDirty: true, shouldValidate: true });
+        }
         setValue("sla_aprovacao", currentValues.sla_aprovacao || product?.aprovacao || "", {
             shouldDirty: true,
         });
@@ -250,8 +267,19 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <input id="data_inicio" type="date" {...register("data_inicio")} className={formControlClassName}/>
             </FormField>
 
-            <FormField label="Data final" error={errors.data_fim?.message}>
-              <input id="data_fim" type="date" {...register("data_fim")} className={formControlClassName}/>
+            <FormField label="Duração (meses)" error={errors.duracao_minima_meses?.message}>
+              <input id="duracao_minima_meses" type="number" min="1" step="1" {...register("duracao_minima_meses")} className={formControlClassName}/>
+              <p className="mt-1 text-xs text-muted-foreground">Preenchida pelo mínimo do plano; você pode aumentar ou ajustar a vigência.</p>
+            </FormField>
+
+            <FormField label="Data final" error={errors.data_fim?.message} className="md:col-span-2">
+              <input
+                id="data_fim"
+                type="date"
+                {...register("data_fim", { onChange: () => setEndDateManuallyEdited(true) })}
+                className={formControlClassName}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Calculada automaticamente pela data de início e duração. Continua editável.</p>
             </FormField>
 
             <FormField label="Valor mensal (R$)" required error={errors.valor_mensal?.message}>
@@ -375,9 +403,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                   </FormField>
                   <FormField label="SLA de aprovação" error={errors.sla_aprovacao?.message}>
                     <input id="sla_aprovacao" {...register("sla_aprovacao")} className={formControlClassName}/>
-                  </FormField>
-                  <FormField label="Duração mínima (meses)" error={errors.duracao_minima_meses?.message}>
-                    <input id="duracao_minima_meses" type="number" {...register("duracao_minima_meses")} className={formControlClassName}/>
                   </FormField>
                 </div>
 
