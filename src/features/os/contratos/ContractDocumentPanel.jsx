@@ -34,10 +34,10 @@ function friendlyContractError(error, fallback) {
   return error?.message || fallback;
 }
 
-export function ContractDocumentPanel({ contractId }) {
+export function ContractDocumentPanel({ contractId, closed = false }) {
   const { canPerform, isAdmin } = useAuth();
   const canRead = canPerform("read", "ContratoDocumento");
-  const canIssue = isAdmin && canPerform("create", "ContratoDocumento");
+  const canIssue = !closed && isAdmin && canPerform("create", "ContratoDocumento");
   const [documents, setDocuments] = useState([]);
   const [missingFields, setMissingFields] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -146,7 +146,7 @@ export function ContractDocumentPanel({ contractId }) {
             <FileCheck2 className="h-4 w-4" />
             <h3 id="contract-document-title" className="text-sm font-bold">Documento contratual</h3>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">Template determinístico, snapshot versionado e PDF reproduzível.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{closed ? "Contrato encerrado: histórico documental preservado para consulta." : "Template determinístico, snapshot versionado e PDF reproduzível."}</p>
         </div>
         <button type="button" onClick={() => void loadVersions()} disabled={loading || Boolean(action)} className="rounded-lg border border-border bg-card p-2 text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label="Atualizar versões">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
