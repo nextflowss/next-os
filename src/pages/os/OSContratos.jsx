@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
+import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
@@ -13,6 +13,7 @@ import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
 import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
+import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -20,6 +21,17 @@ const STATUS_CLASSES = {
   encerrado: "border-border bg-secondary text-muted-foreground",
   proposta: "border-next-purple/20 bg-next-purple/10 text-next-purple",
 };
+
+function hasCompleteGeneratedSchedule(contrato, cliente, produto, financeiro = []) {
+  if (!contrato?.id) return false;
+  const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente, product: produto });
+  if (!schedule.automatic || !schedule.installments?.length) return false;
+  const related = financeiro.filter((item) => item.contrato_id === contrato.id);
+  return schedule.installments.every((installment) => related.some((item) => (
+    (installment.chave_idempotencia && item.chave_idempotencia === installment.chave_idempotencia)
+    || item.registro_financeiro === installment.registro_financeiro
+  )));
+}
 
 const VIEW_OPTIONS = [
   { id: "todos", label: "Todos" },
@@ -51,7 +63,7 @@ export default function OSContratos() {
   const [view, setView] = useState("ativo");
 
   const {
-    contratos, clientes, catalogo, stats, currentMonthRef,
+    contratos, clientes, catalogo, financeiro, stats, currentMonthRef,
     isLoading, isFetching, error, refetchAll,
     getClienteById, getProdutoById, getCurrentCycleByContractId, getFinanceiroByContratoId,
   } = useContratosPageData();
@@ -209,7 +221,8 @@ export default function OSContratos() {
                   const cliente = getClienteById(contrato.cliente_id);
                   const produto = getProdutoById(contrato.produto_catalogo_id);
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
-                  const financeiro = getFinanceiroByContratoId(contrato.id);
+                  const financeiroResumo = getFinanceiroByContratoId(contrato.id);
+                  const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, produto, financeiro);
             
                   return (
                     <tr
@@ -251,33 +264,42 @@ export default function OSContratos() {
                         <p className="text-xs text-muted-foreground">Mídia: {formatCurrencyBRL(contrato.verba_anuncio ?? 0)}</p>
                       </td>
                       <td className="hidden lg:table-cell px-4 py-3 align-top">
-                        <p className="text-sm text-foreground/60">{financeiro?.status_pagamento || "Sem registro"}</p>
-                        <p className="text-xs text-muted-foreground">{financeiro?.dias_para_vencer ?? "—"} dias • {financeiro?.saude_financeira || "—"}</p>
+                        <p className="text-sm text-foreground/60">{financeiroResumo?.status_pagamento || "Sem registro"}</p>
+                        <p className="text-xs text-muted-foreground">{financeiroResumo?.dias_para_vencer ?? "—"} dias • {financeiroResumo?.saude_financeira || "—"}</p>
                       </td>
                       <td className="hidden xl:table-cell px-4 py-3 align-top">
                         <p className="text-sm text-foreground/60">{humanMonthRef(currentMonthRef)}</p>
                         <p className="text-xs text-muted-foreground">{currentCycle ? currentCycle.nome_ciclo : "Ainda não aberto"}</p>
                       </td>
-                      <td className="px-4 py-3 align-top">
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          {/* Botão de ciclo separado do clique na linha. stopPropagation impede que a linha abra a edição. */}
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
                           {canCreateFinance ? <button
                             type="button"
                             onClick={(e) => handleAbrirCobrancasDialog(e, contrato)}
-                            disabled={contrato.status_contrato === "encerrado"}
-                            className="inline-flex items-center gap-2 rounded-xl bg-green-500/15 px-3 py-2 text-xs font-semibold text-green-400 hover:bg-green-500/20 disabled:opacity-50"
+                            disabled={contrato.status_contrato === "encerrado" || cobrancasGeradas}
+                            title={cobrancasGeradas ? "O cronograma financeiro deste contrato já foi gerado." : "Gerar cronograma financeiro do contrato"}
+                            className={`inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                              cobrancasGeradas
+                                ? "cursor-not-allowed border border-green-500/20 bg-green-500/5 text-green-400/70"
+                                : "bg-green-500/15 text-green-400 hover:bg-green-500/20 disabled:opacity-50"
+                            }`}
                           >
-                            <DollarSign className="h-3.5 w-3.5" />
-                            Gerar cobranças
+                            {cobrancasGeradas ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
+                            {cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
                           </button> : null}
                           {canCreateCycle ? <button
                             type="button"
                             onClick={(e) => handleAbrirCicloDialog(e, contrato)}
-                            disabled={contrato.status_contrato === "encerrado"}
-                            className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
+                            disabled={contrato.status_contrato === "encerrado" || Boolean(currentCycle)}
+                            title={currentCycle ? `Ciclo de ${humanMonthRef(currentMonthRef)} já foi gerado.` : "Gerar o ciclo operacional do mês atual"}
+                            className={`inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                              currentCycle
+                                ? "cursor-not-allowed border border-next-cyan/20 bg-next-cyan/5 text-next-cyan/70"
+                                : "bg-next-cyan/15 text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
+                            }`}
                           >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            {currentCycle ? "Atualizar ciclo" : "Gerar ciclo mensal"}
+                            {currentCycle ? <CheckCircle2 className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                            {currentCycle ? "Ciclo gerado" : "Gerar ciclo mensal"}
                           </button> : null}
                           {canUpdateContract && contrato.status_contrato !== "encerrado" ? <button
                             type="button"
