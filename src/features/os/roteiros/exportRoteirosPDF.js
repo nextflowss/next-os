@@ -127,6 +127,9 @@ function parseVideo(block) {
     objetivo: extractField(c, "Objetivo"),
     publico: extractField(c, "Público"),
     produto: extractField(c, "Produto principal"),
+    papel_planejamento: extractField(c, "Papel no planejamento") || extractField(c, "Papel na sequência"),
+    duracao_alvo: extractField(c, "Duração alvo") || extractField(c, "Duração estimada"),
+    conexao_planejamento: extractField(c, "Conexão com o planejamento") || extractField(c, "Conexão com a sequência"),
     gancho: extractField(c, "Gancho"),
     ideia: extractField(c, "Ideia central"),
     take1: parseTake(c, 1),
@@ -168,7 +171,7 @@ const BASE_CSS = `
   .accent-bar { height: 3px; background: linear-gradient(90deg, #FF00C8 0%, #00E5E5 100%); margin: 0 48px; }
 
   /* ── Título da versão ── */
-  .doc-title-section { padding: 20px 48px 0; }
+  .doc-title-section { padding: 14px 48px 0; }
   .doc-version-label {
     display: inline-flex; align-items: center;
     background: #111111; color: #FFFFFF;
@@ -182,12 +185,12 @@ const BASE_CSS = `
 
   /* ── Seção de vídeo ── */
   .video-section {
-    margin: 16px 40px 0;
+    margin: 12px 40px 0;
     border: 1px solid #E5E5E5;
-    border-radius: 6px;
+    border-radius: 8px;
     overflow: hidden;
   }
-  .video-section + .video-section { margin-top: 20px; }
+  .video-section + .video-section { margin-top: 14px; }
   .video-header { page-break-after: avoid; }
   .video-header {
     background: #111111; color: #FFFFFF;
@@ -197,7 +200,7 @@ const BASE_CSS = `
   }
   .video-num { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #FF00C8; }
   .video-title { font-size: 16px; font-weight: 800; color: #FFFFFF; margin-top: 2px; }
-  .video-body { padding: 15px 18px 16px; }
+  .video-body { padding: 12px 16px 14px; }
 
   /* ── Campos ── */
   .field-row { display: flex; gap: 8px; margin-bottom: 6px; font-size: 12px; }
@@ -208,9 +211,25 @@ const BASE_CSS = `
   .gancho-box {
     border-left: 3px solid #FF00C8;
     background: #FFF5FD;
-    padding: 9px 13px; margin: 10px 0;
-    font-size: 13px; font-weight: 600; line-height: 1.45; color: #111111; font-style: italic;
+    padding: 9px 13px; margin: 9px 0;
+    font-size: 13px; font-weight: 700; line-height: 1.45; color: #111111;
   }
+  .plan-summary { margin: 12px 40px 4px; border: 1px solid #E5E5E5; border-radius: 8px; overflow: hidden; }
+  .plan-summary-title { background:#F5F5F7; padding:9px 12px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:1px; color:#555; }
+  .plan-row { display:grid; grid-template-columns: 42px 1.4fr 1fr 76px; gap:8px; padding:8px 12px; border-top:1px solid #EEEEEE; align-items:center; font-size:11px; }
+  .plan-row:first-of-type { border-top:none; }
+  .plan-num { font-weight:900; color:#FF00C8; }
+  .plan-title { font-weight:700; color:#111; }
+  .plan-role { color:#555; }
+  .plan-duration { text-align:right; font-weight:700; color:#008E8E; }
+  .meta-pills { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 8px; }
+  .meta-pill { display:inline-block; background:#F5F5F7; border:1px solid #E5E5E5; border-radius:999px; padding:3px 8px; font-size:10px; font-weight:700; color:#555; }
+  .client-direction { background:#F7F7F8; border-radius:5px; padding:9px 12px; margin:8px 0; font-size:12px; line-height:1.5; }
+  .client-cta { background:#FFF5FD; border:1px solid #FFD0F3; border-radius:5px; padding:9px 12px; margin-top:8px; font-size:12px; line-height:1.5; }
+  .take-time { display:inline-block; min-width:54px; color:#008E8E; font-weight:800; }
+  .vm-note { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .vm-note-card { background:#F5F5F7; border-radius:4px; padding:8px 10px; font-size:11px; line-height:1.45; }
+  .vm-note-label { color:#008E8E; font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:1px; margin-bottom:3px; }
 
   /* ── Blocos de take ── */
   .take-block { background: #F5F5F7; border-radius: 4px; padding: 10px 14px; margin: 8px 0; break-inside: avoid; }
