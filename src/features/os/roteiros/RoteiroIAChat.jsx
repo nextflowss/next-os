@@ -22,7 +22,7 @@ const WELCOME_MESSAGE = {
   content: "Oi! 👋 Sou seu assistente de roteiros do **Next OS**.\n\nMe conta sobre o vídeo que você quer criar. Pode começar com:\n• O nicho ou segmento do cliente\n• O produto principal\n• O canal (Reels, TikTok, Stories, Shorts...)\n• Quantos vídeos você quer gerar\n\nVou fazer perguntas só se precisar de mais alguma info!",
 };
 
-function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal }) {
+function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPreviewOptions }) {
   const isUser = msg.role === "user";
 
   return (
@@ -48,6 +48,7 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal }) {
             copiedId={copiedId}
             msgId={msgId}
             onCopy={onCopy}
+            pdfPreviewOptions={pdfPreviewOptions}
           />
         )}
         {isUser && onCopy && (
@@ -550,7 +551,9 @@ Regras obrigatórias para a reescrita:
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
   const conversationPieceId = conversa?.peca_conteudo_id || "";
+  const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
   const pdfPreviewOptions = {
+    cycleName: resolvedCycleName,
     driveSave: conversaId ? {
       clienteId: conversationClientId,
       cycleId: conversationCycleId,
@@ -588,6 +591,8 @@ Regras obrigatórias para a reescrita:
           cicloId: selectedCycleId,
           conversaId,
           pecaId: selectedPieceId || undefined,
+          fileName: selectedContext?.fileName || undefined,
+          fileRole: selectedContext?.fileRole || undefined,
         });
         setConversa((value) => ({
           ...value,
@@ -709,6 +714,7 @@ Regras obrigatórias para a reescrita:
               msgId={i}
               clienteNome={clienteNome}
               canal={canal}
+              pdfPreviewOptions={pdfPreviewOptions}
             />
           ))}
           {loading && <TypingIndicator />}
