@@ -103,7 +103,7 @@ Conforme condições comerciais.
     }));
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("pdf-sheet");
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Cliente · Aprovação");
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Mensagem do vídeo");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("O que vamos comunicar");
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("prod-card");
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Gravação · cenas e falas");
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Editor · textos e ritmo");
@@ -137,7 +137,7 @@ Conforme condições comerciais.
     expect(html).not.toContain("T3");
     expect(html).not.toContain("Não necessário");
     expect(html).toContain("take-row");
-    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("Fechamento:"));
+    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("Fechamento</strong>"));
   });
 
   it("Cliente omite execução técnica e mantém conceito, chamada e aprovação", () => {
@@ -165,9 +165,10 @@ Conforme condições comerciais.
     expect(html).not.toContain("Cena 2");
     expect(html).toContain("pdf-sheet");
     expect(html).toContain("client-card");
-    expect(html).toContain("Mensagem do vídeo");
-    expect(html).toContain("Como termina");
-    expect(html).toContain("Para aprovar");
+    expect(html).toContain("O que vamos comunicar");
+    expect(html).toContain("Fechamento");
+    expect(html).toContain("Roteiro para estudar");
+    expect(html).toContain("Aprovar:");
   });
 
   it("quatro vídeos são agrupados em duas páginas lógicas com dois vídeos por página", () => {
