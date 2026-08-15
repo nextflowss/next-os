@@ -334,42 +334,48 @@ const BASE_CSS = `
   .client-card-num { color:#FF00C8; font-size:8px; font-weight:900; letter-spacing:1.4px; text-transform:uppercase; }
   .client-card-title { margin-top:2px; font-size:14px; font-weight:900; line-height:1.2; }
   .client-card-duration { color:#00D7D7; font-size:9px; font-weight:900; white-space:nowrap; }
-  .client-card-body { padding:10px 13px 11px; font-size:10.5px; line-height:1.42; }
-  .client-card-hook { border-left:4px solid #FF00C8; background:#FFF5FD; padding:7px 10px; margin-bottom:8px; font-size:11px; line-height:1.4; font-weight:800; }
+  .client-card-body { padding:11px 13px 12px; font-size:11px; line-height:1.45; }
+  .client-card-hook { border-left:4px solid #FF00C8; background:#FFF5FD; padding:8px 10px; margin-bottom:8px; font-size:11.5px; line-height:1.42; font-weight:800; }
   .client-card-grid { display:grid; grid-template-columns:1.15fr .85fr; gap:9px; }
-  .client-info { background:#F7F7F8; border-radius:6px; padding:8px 10px; min-height:64px; }
+  .client-info { background:#F7F7F8; border-radius:6px; padding:9px 10px; min-height:66px; }
   .client-info.action { background:#F4FFFF; border:1px solid #C8EFEF; }
-  .client-card-label { display:block; color:#777; font-size:8px; font-weight:900; text-transform:uppercase; letter-spacing:.7px; margin-bottom:3px; }
+  .client-card-label { display:block; color:#777; font-size:8.2px; font-weight:900; text-transform:uppercase; letter-spacing:.7px; margin-bottom:3px; }
   .client-card-copy { color:#222; }
-  .client-approval { margin-top:8px; padding-top:7px; border-top:1px solid #ECECEC; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:8.5px; color:#666; }
-  .approval-items { display:flex; gap:8px; font-weight:700; color:#444; }
-  .approval-items span::before { content:'□ '; color:#FF00C8; font-weight:900; }
+  .client-script { margin-top:8px; border:1px solid #E4E4E4; border-radius:6px; overflow:hidden; background:#fff; }
+  .client-script-title { padding:6px 9px; background:#F5F5F7; color:#555; font-size:8.2px; font-weight:900; letter-spacing:.7px; text-transform:uppercase; }
+  .client-script-body { padding:7px 9px; display:grid; gap:5px; font-size:10.3px; line-height:1.38; }
+  .client-script-line { display:grid; grid-template-columns:38px 1fr; gap:6px; align-items:start; }
+  .client-script-step { color:#AA0088; font-size:8px; font-weight:900; text-transform:uppercase; padding-top:1px; }
+  .client-script-phrase { color:#222; font-style:italic; }
+  .client-study-note { margin-top:5px; color:#777; font-size:8.5px; }
+  .client-approval { margin-top:8px; padding-top:7px; border-top:1px solid #ECECEC; font-size:8.8px; color:#666; }
+  .client-approval strong { color:#333; }
 
   /* Produção: 2 vídeos por página. Gravação à esquerda; edição/publicação à direita. */
   .prod-card { border:1px solid #DCDCDC; border-radius:9px; overflow:hidden; break-inside:avoid; background:#fff; }
   .prod-card-head { background:#111; color:#fff; padding:8px 11px; display:flex; justify-content:space-between; align-items:center; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .prod-card-num { color:#FF00C8; font-size:8px; font-weight:900; letter-spacing:1.2px; text-transform:uppercase; }
-  .prod-card-title { font-size:12.5px; line-height:1.2; font-weight:900; margin-top:1px; }
-  .prod-card-duration { color:#00D7D7; font-size:8.5px; font-weight:900; white-space:nowrap; }
-  .prod-hook { padding:6px 10px; border-bottom:1px solid #E8E8E8; background:#FFF5FD; font-size:9.5px; line-height:1.32; font-weight:700; }
+  .prod-card-title { font-size:13px; line-height:1.2; font-weight:900; margin-top:1px; }
+  .prod-card-duration { color:#00D7D7; font-size:9px; font-weight:900; white-space:nowrap; }
+  .prod-hook { padding:7px 10px; border-bottom:1px solid #E8E8E8; background:#FFF5FD; font-size:10px; line-height:1.35; font-weight:700; }
   .prod-main-grid { display:grid; grid-template-columns:1.45fr .9fr; min-height:0; }
   .prod-main-grid > div + div { border-left:1px solid #E8E8E8; }
   .role-block { padding:7px 9px; }
   .role-block + .role-block { border-top:1px solid #ECECEC; }
-  .role-title { color:#777; font-size:7.5px; font-weight:900; letter-spacing:.9px; text-transform:uppercase; margin-bottom:4px; }
-  .take-row { display:grid; grid-template-columns:35px 1fr; gap:6px; padding:4px 0; border-top:1px solid #F0F0F0; break-inside:avoid; }
+  .role-title { color:#555; font-size:8px; font-weight:900; letter-spacing:.9px; text-transform:uppercase; margin-bottom:5px; }
+  .take-row { display:grid; grid-template-columns:37px 1fr; gap:7px; padding:5px 0; border-top:1px solid #F0F0F0; break-inside:avoid; }
   .take-row:first-of-type { border-top:none; }
-  .take-badge { color:#FF00C8; font-size:8.5px; font-weight:900; }
-  .take-time-small { color:#008E8E; font-size:7.5px; font-weight:800; margin-top:1px; }
-  .take-content { font-size:8.7px; line-height:1.3; }
+  .take-badge { color:#FF00C8; font-size:9px; font-weight:900; }
+  .take-time-small { color:#008E8E; font-size:8px; font-weight:800; margin-top:1px; }
+  .take-content { font-size:9.15px; line-height:1.34; }
   .take-scene { color:#333; font-weight:700; }
   .take-frame { color:#777; font-weight:400; }
   .take-speech { margin-top:2px; color:#111; font-style:italic; }
-  .editor-box { background:#F7F7F8; border-radius:5px; padding:6px 7px; font-size:8.2px; line-height:1.3; margin-bottom:5px; }
+  .editor-box { background:#F7F7F8; border-radius:5px; padding:7px 8px; font-size:8.7px; line-height:1.34; margin-bottom:6px; }
   .editor-box strong { color:#008E8E; }
   .screen-lines { margin-top:3px; color:#444; }
-  .publish-box { background:#F4FFFF; border:1px solid #C8EFEF; border-radius:5px; padding:6px 7px; font-size:8.2px; line-height:1.32; white-space:pre-wrap; }
-  .cta-line { margin-top:4px; padding:5px 7px; border:1px solid #FFD0F3; background:#FFF5FD; border-radius:5px; font-size:8.4px; line-height:1.3; }
+  .publish-box { background:#F4FFFF; border:1px solid #C8EFEF; border-radius:5px; padding:7px 8px; font-size:8.7px; line-height:1.35; white-space:pre-wrap; }
+  .cta-line { margin-top:5px; padding:6px 8px; border:1px solid #FFD0F3; background:#FFF5FD; border-radius:5px; font-size:8.9px; line-height:1.34; }
 
   @media print {
     .video-header, .accent-bar, .client-card-head, .prod-card-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
