@@ -136,7 +136,6 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
           </div>
           <div class="versao-cliente">${pdfText(v.versao_cliente || v.ideia_central)}</div>
           ${v.legenda ? `<p class="legenda"><strong>Legenda:</strong><br/>${pdfText(v.legenda)}</p>` : ""}
-          ${v.hashtags ? `<p class="hashtags">${pdfText(v.hashtags)}</p>` : ""}
         </div>
       `).join("")}
     </div>
@@ -448,9 +447,6 @@ function VideoCard({ video }) {
               <p className="text-xs font-semibold text-foreground mb-1">Legenda</p>
               <p className="text-xs text-muted-foreground whitespace-pre-wrap">{video.legenda}</p>
             </div>
-          )}
-          {video.hashtags && (
-            <p className="text-xs text-next-pink">{video.hashtags}</p>
           )}
           {video.checklist_videomaker?.length > 0 && (
             <div className="rounded-lg bg-secondary p-3">
