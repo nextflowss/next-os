@@ -46,11 +46,17 @@ function DriveSaveControls({ blob, driveSave }) {
 
   const structureReady = Boolean(selectedCycle?.driveRoteirosFolderId);
   const hasContext = Boolean(selectedClientId && selectedCycleId);
+  const selectedClient = clients.find((item) => item.id === selectedClientId);
+  const clientLabel = selectedClient?.nome || selectedClient?.nome_fantasia || selectedClient?.razao_social || "Cliente";
+  const cycleLabel = selectedCycle?.nome_ciclo || selectedCycle?.mes_referencia || "Sem competencia";
+  const computedFileName = driveSave?.fileRole
+    ? `Roteiros - ${driveSave.fileRole === "producao" ? "Producao" : "Cliente"} - ${clientLabel} - ${cycleLabel}.pdf`
+    : driveSave?.fileName || "";
   const context = {
     clienteId: selectedClientId,
     cycleId: selectedCycleId,
     pieceId: selectedPieceId,
-    ...(driveSave?.fileName ? { fileName: driveSave.fileName } : {}),
+    ...(computedFileName ? { fileName: computedFileName } : {}),
     ...(driveSave?.fileRole ? { fileRole: driveSave.fileRole } : {}),
   };
 
