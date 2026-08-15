@@ -648,7 +648,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
 }
 
 /**
- * @param {{ html?: string, title?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob>, driveSave?: unknown, onDownload?: () => unknown, onPrint?: () => unknown }} [options]
+ * @param {{ html?: string, title?: string, fileName?: string, renderRoot?: HTMLElement, buildPdfBlob?: (options: unknown) => Promise<Blob>, driveSave?: unknown, onDownload?: () => unknown, onPrint?: () => unknown }} [options]
  */
 export async function previewPdfHtml(options = {}) {
   if (running) return false;
