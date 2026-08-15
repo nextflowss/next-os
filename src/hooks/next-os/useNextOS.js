@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, restaurarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { arquivarCliente, atualizarCliente, criarCliente } from "@/commands/clientes/cliente.commands";
-import { arquivarContrato, atualizarContrato, criarContrato } from "@/commands/contratos/contrato.commands";
+import { atualizarContrato, criarContrato, excluirContratoPermanentemente } from "@/commands/contratos/contrato.commands";
 import { alterarPublicacaoPeca, arquivarPeca, atualizarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { gerarTarefasDaPeca } from "@/commands/producao/tarefa.commands";
 import { getDashboardDataScope } from "@/features/os/dashboard/production-dashboard";
@@ -129,7 +129,7 @@ export function useDeleteContratoMutation() {
             /** @type {DeleteContratoMutationVariables} */
             { id, clientId }
         ) => {
-            unwrapCommandResult(await arquivarContrato(id));
+            unwrapCommandResult(await excluirContratoPermanentemente(id));
             if (clientId)
                 await syncClientStatusById(clientId);
             return true;
@@ -142,7 +142,7 @@ export function useDeleteContratoMutation() {
                 nextOsKeys.financeiro(),
                 nextOsKeys.clientes(),
             ]);
-            toast.success("Contrato excluído com sucesso.");
+            toast.success("Contrato excluído permanentemente.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
