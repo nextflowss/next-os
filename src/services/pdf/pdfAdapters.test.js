@@ -137,7 +137,7 @@ Conforme condições comerciais.
     expect(html).not.toContain("T3");
     expect(html).not.toContain("Não necessário");
     expect(html).toContain("take-row");
-    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("CTA / fechamento"));
+    expect(html.indexOf("T2")).toBeLessThan(html.indexOf("Fechamento:"));
   });
 
   it("Cliente omite execução técnica e mantém conceito, chamada e aprovação", () => {
