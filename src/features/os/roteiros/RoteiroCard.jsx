@@ -143,7 +143,16 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
 </body>
 </html>`;
 
-  return previewPdfHtml({ ...previewOptions, html, title: "roteiros-versao-cliente" });
+  const clientName = String(previewOptions?.clientName || "Cliente").replace(/[\\/:*?"<>|]/g, "-").trim() || "Cliente";
+  const cycleName = String(previewOptions?.cycleName || "Sem competencia").replace(/[\\/:*?"<>|]/g, "-").trim() || "Sem competencia";
+  const fileName = `Roteiros - Cliente - ${clientName} - ${cycleName}.pdf`;
+  return previewPdfHtml({
+    ...previewOptions,
+    fileName,
+    driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "cliente", existingUrl: "" } : undefined,
+    html,
+    title: "Roteiros — Versão Cliente",
+  });
 }
 
 export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
@@ -347,7 +356,16 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
 </body>
 </html>`;
 
-  return previewPdfHtml({ ...previewOptions, html, title: "roteiros-versao-videomaker" });
+  const clientName = String(previewOptions?.clientName || "Cliente").replace(/[\\/:*?"<>|]/g, "-").trim() || "Cliente";
+  const cycleName = String(previewOptions?.cycleName || "Sem competencia").replace(/[\\/:*?"<>|]/g, "-").trim() || "Sem competencia";
+  const fileName = `Roteiros - Producao - ${clientName} - ${cycleName}.pdf`;
+  return previewPdfHtml({
+    ...previewOptions,
+    fileName,
+    driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "producao", existingUrl: "" } : undefined,
+    html,
+    title: "Roteiros — Produção",
+  });
 }
 
 // ─── RoteiroVideoCard ──────────────────────────────────────────────────────────
