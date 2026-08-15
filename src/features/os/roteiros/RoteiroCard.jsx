@@ -12,6 +12,12 @@ function pdfText(value) {
     .replace(/'/g, "&#039;");
 }
 
+function briefingText(briefing) {
+  if (!briefing) return "Next OS - Geração de Roteiros IA";
+  if (typeof briefing === "string") return briefing;
+  return briefing.titulo || briefing.tema || briefing.cliente || briefing.objetivo || "Next OS - Geração de Roteiros IA";
+}
+
 // ─── Print helpers ─────────────────────────────────────────────────────────────
 
 export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
@@ -116,7 +122,7 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
 <body>
   <div data-pdf-block>
   <h1>🎬 Roteiros de Vídeo</h1>
-  <p class="subtitle">${pdfText(briefing || "Next OS – Geração de Roteiros IA")}</p>
+  <p class="subtitle">${pdfText(briefingText(briefing))}</p>
   </div>
   ${ideias.map((ideia, i) => `
     <div class="card" data-pdf-block data-pdf-prefer-page>
@@ -307,7 +313,7 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
 <body>
   <div data-pdf-block>
   <h1>🎬 Roteiros – Versão Videomaker</h1>
-  <p class="subtitle">${pdfText(briefing || "Next OS – Geração de Roteiros IA")}</p>
+  <p class="subtitle">${pdfText(briefingText(briefing))}</p>
   </div>
   ${ideias.map((ideia, i) => `
     <div class="ideia" data-pdf-block data-pdf-prefer-page>
