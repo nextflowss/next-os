@@ -94,6 +94,7 @@ async function readJson(response: Response): Promise<any> {
 async function uploadPdf(options: {
   pdf: File;
   fileName: string;
+  fileRole: "cliente" | "producao";
   folderId: string;
   existingFileId?: string;
   conversaId: string;
@@ -109,7 +110,7 @@ async function uploadPdf(options: {
     appProperties: {
       nextos_client_id: options.clienteId,
       nextos_conversation_id: options.conversaId,
-      nextos_file_role: "roteiro_pdf",
+      nextos_file_role: `roteiro_${options.fileRole}_pdf`,
     },
   };
   const multipart = multipartRelated(metadata, options.pdf);
@@ -141,6 +142,7 @@ async function findExistingPdf(options: {
   folderId: string;
   conversaId: string;
   clienteId: string;
+  fileRole: "cliente" | "producao";
   accessToken: string;
   fetchImpl: typeof fetch;
 }) {
@@ -150,7 +152,7 @@ async function findExistingPdf(options: {
     `'${escapeDriveQuery(options.folderId)}' in parents`,
     `appProperties has { key='nextos_client_id' and value='${escapeDriveQuery(options.clienteId)}' }`,
     `appProperties has { key='nextos_conversation_id' and value='${escapeDriveQuery(options.conversaId)}' }`,
-    "appProperties has { key='nextos_file_role' and value='roteiro_pdf' }",
+    `appProperties has { key='nextos_file_role' and value='roteiro_${options.fileRole}_pdf' }`,
   ].join(" and ");
   const params = new URLSearchParams({
     q: query,
@@ -229,6 +231,11 @@ export async function handleRequest(
     const cicloId = String(form.get("cicloId") || "").trim();
     const conversaId = String(form.get("conversaId") || "").trim();
     const pecaId = String(form.get("pecaId") || "").trim();
+    const fileRoleRaw = String(form.get("fileRole") || "cliente").trim().toLowerCase();
+    if (!['cliente', 'producao'].includes(fileRoleRaw)) {
+      throw new SafeFunctionError(400, "A versão do PDF deve ser cliente ou produção.", "INVALID_FILE_ROLE");
+    }
+    const fileRole = fileRoleRaw as "cliente" | "producao";
     if (!(pdf instanceof File) || pdf.type !== PDF_MIME || pdf.size === 0 || pdf.size > MAX_PDF_BYTES) {
       throw new SafeFunctionError(400, "O arquivo deve ser um PDF válido de até 20 MB.", "INVALID_PDF");
     }
@@ -280,22 +287,22 @@ export async function handleRequest(
 
     const savedAt = now().toISOString();
     const fileName = sanitizeFileName(form.get("fileName") || defaultFileName(cliente, conversa, peca, now()));
-    const recoveredFile = conversa.drive_pdf_file_id
-      ? null
-      : await findExistingPdf({
-        folderId: ciclo.driveRoteirosFolderId,
-        conversaId,
-        clienteId,
-        accessToken,
-        fetchImpl,
-      });
-    const existingFileId = String(conversa.drive_pdf_file_id || recoveredFile?.id || "");
+    const recoveredFile = await findExistingPdf({
+      folderId: ciclo.driveRoteirosFolderId,
+      conversaId,
+      clienteId,
+      fileRole,
+      accessToken,
+      fetchImpl,
+    });
+    const existingFileId = String(recoveredFile?.id || "");
     let updatedExisting = Boolean(existingFileId);
     let uploaded;
     try {
       uploaded = await uploadPdf({
         pdf,
         fileName,
+        fileRole,
         folderId: ciclo.driveRoteirosFolderId,
         existingFileId,
         conversaId,
@@ -309,6 +316,7 @@ export async function handleRequest(
       uploaded = await uploadPdf({
         pdf,
         fileName,
+        fileRole,
         folderId: ciclo.driveRoteirosFolderId,
         conversaId,
         clienteId,
