@@ -98,7 +98,7 @@ export const OPERATION_GUIDES = [
     summary: "Organize cada competência do cliente como uma unidade de planejamento e acompanhamento.",
     steps: [
       "Abra Ciclos Mensais e selecione o contrato/cliente que entrará na competência.",
-      "Defina mês de referência, prazo do mês e responsável operacional autorizado — este é o primeiro ponto em que há owner individual.",
+      "Defina mês de referência, data limite do ciclo e responsável operacional autorizado — este é o primeiro ponto em que há owner individual.",
       "Depois de abrir o ciclo, gere manualmente as tarefas de pauta/briefing, planejamento, roteiro, gravação e início de edição.",
       "As peças não nascem na abertura do ciclo: são geradas automaticamente quando a tarefa de edição entra em andamento.",
       "Acompanhe status, saúde, percentual e pendências do ciclo durante o mês.",
