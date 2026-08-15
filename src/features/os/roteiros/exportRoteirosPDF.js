@@ -375,49 +375,33 @@ function renderCronograma(v, compact = false) {
 // ─── Versão Cliente ───────────────────────────────────────────────────────────
 
 function renderVideoCliente(v) {
-  const takes = [v.take1, v.take2, v.take3].filter(Boolean);
-  const cenaLabels = ["Cena 1", "Cena 2", "Cena 3"];
-
-  const cenas = takes.map((t, i) => `
-    <div class="take-block" data-pdf-block${v.cta && i === takes.length - 1 ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="5" data-pdf-break-gutter="8"' : ""}>
-      <div class="take-title">${cenaLabels[i]}</div>
-      <div class="bullet-list">
-        ${t.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(t.imagem)}</div>` : ""}
-        ${t.fala && t.fala !== "N/A" ? `<div style="margin-top:6px"><span class="lbl">Fala/narração:</span><br><em>${esc(t.fala)}</em></div>` : ""}
-      </div>
-    </div>`).join("");
-
-  const ctaHtml = v.cta ? `
-    <div class="cta-block" data-pdf-block${v.versao_cliente ? ' data-pdf-keep-with-next data-pdf-keep-with-next-lines="4" data-pdf-break-gutter="6"' : ""}>
-      <div class="cta-title">Chamada final</div>
-      <div class="bullet-list">
-        ${v.cta.imagem ? `<div><span class="lbl">Imagem:</span> ${esc(v.cta.imagem)}</div>` : ""}
-        ${v.cta.fala && v.cta.fala !== "N/A" ? `<div style="margin-top:6px"><span class="lbl">Fala/narração:</span><br><em>${esc(v.cta.fala)}</em></div>` : ""}
-        ${v.cta.cta ? `<div style="margin-top:6px"><span class="lbl">Ação:</span> <strong>${esc(v.cta.cta)}</strong></div>` : ""}
-      </div>
-    </div>` : "";
-
-  const aprovarItems = v.versao_cliente
-    ? `<li>${esc(v.versao_cliente)}</li>`
-    : "";
+  const direction = v.versao_cliente || v.ideia || v.objetivo;
+  const ctaText = v.cta?.cta || v.cta?.fala || "";
+  const pills = [
+    v.papel_planejamento && `<span class="meta-pill">${esc(v.papel_planejamento)}</span>`,
+    v.duracao_alvo && `<span class="meta-pill">${esc(v.duracao_alvo)}</span>`,
+  ].filter(Boolean).join("");
 
   return `
-    <div class="video-section" data-pdf-block data-pdf-prefer-page>
-      <div class="video-header" data-pdf-block data-pdf-keep-with-next>
+    <div class="video-section" data-pdf-block>
+      <div class="video-header" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="6">
         <div>
           <div class="video-num">Vídeo ${v.num}</div>
           <div class="video-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
         </div>
       </div>
       <div class="video-body">
+        ${pills ? `<div class="meta-pills">${pills}</div>` : ""}
         ${v.objetivo ? `<div class="field-row"><span class="field-label">Objetivo</span><span class="field-value">${esc(v.objetivo)}</span></div>` : ""}
-        ${v.produto ? `<div class="field-row"><span class="field-label">Produto</span><span class="field-value">${esc(v.produto)}</span></div>` : ""}
-        ${v.ideia ? `<div class="field-row"><span class="field-label">Ideia do vídeo</span><span class="field-value">${esc(v.ideia)}</span></div>` : ""}
-        ${v.gancho ? `<div class="gancho-box">"${esc(v.gancho)}"</div>` : ""}
-        ${cenas}
-        ${ctaHtml}
+        ${v.gancho ? `<div class="gancho-box"><span style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#AA0088">Gancho de retenção</span><br>${esc(v.gancho)}</div>` : ""}
+        ${direction ? `<div class="client-direction"><strong>Como o vídeo se desenvolve:</strong> ${esc(direction)}</div>` : ""}
+        ${ctaText ? `<div class="client-cta"><strong>Chamada final:</strong> ${esc(ctaText)}</div>` : ""}
+        ${v.conexao_planejamento ? `<div class="field-row" style="margin-top:8px"><span class="field-label">Conexão</span><span class="field-value">${esc(v.conexao_planejamento)}</span></div>` : ""}
         ${renderCronograma(v, true)}
-        ${aprovarItems ? `<div class="approve-box" data-pdf-block><div class="approve-label">O que aprovar</div><ul class="checklist-ul">${aprovarItems}</ul></div>` : ""}
+        <div class="approve-box" data-pdf-block>
+          <div class="approve-label">Aprovação do cliente</div>
+          <div style="font-size:11px;line-height:1.5;color:#555">Validar conceito, gancho, mensagem principal e chamada final. A execução técnica fica na versão de produção.</div>
+        </div>
       </div>
     </div>`;
 }
