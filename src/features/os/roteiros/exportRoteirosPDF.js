@@ -499,9 +499,7 @@ export function exportPDFCliente(text, clienteNome = "", canal = "", previewOpti
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Cliente — Para Aprovação", clienteNome, canal, videos.length);
-  const plan = renderPlanSummary(videos);
-  const cards = videos.map(v => renderVideoCliente(v)).join("");
-  return openPDF(`${header}${plan}${cards}${docFooter()}`, "Roteiros — Versão Cliente", previewOptions);
+  return openPDF(`${header}${renderClienteOnePage(videos)}${docFooter()}`, "Roteiros — Versão Cliente", previewOptions);
 }
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewOptions = {}) {
@@ -509,7 +507,6 @@ export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewO
   if (!assertValidRoteirosForPDF(videos)) return;
 
   const header = docHeader("Versão Videomaker — Produção", clienteNome, canal, videos.length);
-  const plan = renderPlanSummary(videos);
-  const cards = videos.map(v => renderVideoVM(v)).join("");
-  return openPDF(`${header}${plan}${cards}${docFooter()}`, "Roteiros — Versão Videomaker", previewOptions);
+  const cards = videos.map(v => renderVideoVMCompact(v)).join("");
+  return openPDF(`${header}${cards}${docFooter()}`, "Roteiros — Versão Videomaker", previewOptions);
 }
