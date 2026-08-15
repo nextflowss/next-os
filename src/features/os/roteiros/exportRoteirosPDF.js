@@ -440,75 +440,91 @@ function renderCronograma(v, compact = false) {
 // ─── Versão Cliente ───────────────────────────────────────────────────────────
 
 function renderClienteOnePage(videos) {
-  const rows = videos.map((v) => {
-    const direction = compactText(v.versao_cliente || v.ideia || v.objetivo, 150);
-    const ctaText = compactText(v.cta?.cta || v.cta?.fala || "", 95);
-    const meta = [v.papel_planejamento || v.abordagem, v.duracao_alvo || "até 40s"].filter(Boolean).join(" · ");
+  const cards = videos.map((v) => {
+    const summary = compactText(v.versao_cliente || v.ideia || v.objetivo, 210);
+    const ctaText = compactText(v.cta?.cta || v.cta?.fala || "", 120);
+    const meta = [v.papel_planejamento, v.duracao_alvo || "até 40s"].filter(Boolean);
     return `
-      <div class="client-one-row" data-pdf-block>
-        <div class="client-one-num">V${v.num}</div>
-        <div>
-          <div class="client-one-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 62))}</div>
-          <div class="client-one-meta">${esc(compactText(meta, 72))}</div>
+      <section class="client-card" data-pdf-block>
+        <div class="client-card-head">
+          <div class="client-card-num">Vídeo ${v.num}</div>
+          <div class="client-card-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 84))}</div>
         </div>
-        <div class="client-one-hook">${esc(compactText(v.gancho || "—", 120))}</div>
-        <div>${esc(direction || "—")}</div>
-        <div class="client-one-cta">${esc(ctaText || "—")}</div>
-      </div>`;
+        <div class="client-card-body">
+          ${meta.length ? `<div class="client-card-meta">${meta.map((item) => `<span class="client-card-pill">${esc(compactText(item, 55))}</span>`).join("")}</div>` : ""}
+          ${v.gancho ? `<div class="client-card-hook">${esc(compactText(v.gancho, 135))}</div>` : ""}
+          <div class="client-card-row"><span class="client-card-label">Ideia</span>${esc(summary || "—")}</div>
+          ${ctaText ? `<div class="client-card-row"><span class="client-card-label">CTA</span><strong>${esc(ctaText)}</strong></div>` : ""}
+        </div>
+      </section>`;
   }).join("");
 
   return `
-    <div class="client-one-page" data-pdf-block data-pdf-split>
-      <div class="client-one-head">
-        <div>#</div><div>Vídeo</div><div>Gancho</div><div>Desenvolvimento</div><div>CTA</div>
-      </div>
-      ${rows}
-    </div>
+    <div class="client-grid">${cards}</div>
     <div class="client-approval-note" data-pdf-block>
-      <strong>Aprovação:</strong> validar conceito, gancho, mensagem e CTA de cada vídeo. Detalhes de captação, enquadramento e edição ficam no documento de produção.
+      <strong>Aprovação do cliente:</strong> validar a ideia, o gancho e a mensagem de cada vídeo. O detalhamento de gravação, edição e publicação fica no documento da equipe.
     </div>`;
 }
 
-// ─── Versão Videomaker ────────────────────────────────────────────────────────
+// ─── Versão Produção ──────────────────────────────────────────────────────────
 
-function renderTakeVMCompact(t, num) {
+function renderTakeProduction(t, num) {
   if (!t) return "";
-  const scene = [compactText(t.imagem, 115), compactText(t.enquadramento, 70)].filter(Boolean).join(" · ");
-  const screen = t.texto_tela && t.texto_tela !== "N/A" ? compactText(t.texto_tela, 75) : "";
+  const scene = compactText(t.imagem, 170);
+  const frame = compactText(t.enquadramento, 70);
   return `
-    <tr data-pdf-block>
-      <td class="vm-take-timecol"><strong>T${num}</strong>${t.tempo ? `<div>${esc(t.tempo)}</div>` : ""}</td>
-      <td class="vm-take-scenecol">
-        ${scene ? `<strong>${esc(scene)}</strong>` : "—"}
-        ${screen ? `<div class="vm-take-line">Tela: ${esc(screen)}</div>` : ""}
-      </td>
-      <td class="vm-take-speech">${t.fala && t.fala !== "N/A" ? esc(t.fala) : "Sem fala / apoio visual"}</td>
-    </tr>`;
+    <div class="take-row" data-pdf-block>
+      <div>
+        <div class="take-badge">T${num}</div>
+        ${t.tempo ? `<div class="take-time-small">${esc(t.tempo)}</div>` : ""}
+      </div>
+      <div class="take-content">
+        <div class="take-scene">${esc(scene || "Cena livre")}${frame ? ` <span class="take-frame">· ${esc(frame)}</span>` : ""}</div>
+        ${t.fala && t.fala !== "N/A" ? `<div class="take-speech">${esc(t.fala)}</div>` : ""}
+      </div>
+    </div>`;
 }
 
-function renderVideoVMCompact(v) {
+function renderVideoProduction(v) {
   const takes = v.takes?.length ? v.takes : [v.take1, v.take2, v.take3].filter(Boolean);
-  const takeRows = takes.map((take, index) => renderTakeVMCompact(take, index + 1)).join("");
+  const takeRows = takes.map((take, index) => renderTakeProduction(take, index + 1)).join("");
+  const screenLines = takes
+    .map((take, index) => take.texto_tela && take.texto_tela !== "N/A" ? `<div>T${index + 1}: ${esc(compactText(take.texto_tela, 70))}</div>` : "")
+    .filter(Boolean)
+    .join("");
   const ctaText = [v.cta?.fala, v.cta?.cta].filter(Boolean).join(" · ");
-  const ctaScene = [compactText(v.cta?.imagem, 90), compactText(v.cta?.texto_tela, 65)].filter(Boolean).join(" · ");
-  const editNote = compactText(v.edicao || v.musica || "", 145);
+  const ctaScene = compactText(v.cta?.imagem, 105);
+  const ctaScreen = v.cta?.texto_tela && v.cta.texto_tela !== "N/A" ? compactText(v.cta.texto_tela, 70) : "";
+  const edit = compactText(v.edicao, 190);
+  const music = compactText(v.musica, 95);
+  const caption = String(v.legenda || "").trim();
 
   return `
-    <section class="vm-compact" data-pdf-block data-pdf-split>
-      <div class="vm-compact-header" data-pdf-block data-pdf-keep-with-next>
+    <section class="prod-card" data-pdf-block data-pdf-split>
+      <div class="prod-card-head" data-pdf-block data-pdf-keep-with-next>
         <div>
-          <div class="vm-compact-num">Vídeo ${v.num}</div>
-          <div class="vm-compact-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 90))}</div>
+          <div class="prod-card-num">Vídeo ${v.num}</div>
+          <div class="prod-card-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 95))}</div>
         </div>
-        <div class="vm-compact-duration">${esc(v.duracao_alvo || "até 40s")}</div>
+        <div class="prod-card-duration">${esc(v.duracao_alvo || "até 40s")}</div>
       </div>
-      ${v.gancho ? `<div class="vm-compact-hook"><span style="color:#AA0088;text-transform:uppercase;font-size:8px;letter-spacing:.7px">Gancho 0–3s:</span> ${esc(compactText(v.gancho, 150))}</div>` : ""}
-      <table class="vm-take-table" data-pdf-split>
-        <thead><tr><th class="vm-take-timecol">Take</th><th class="vm-take-scenecol">Cena / quadro</th><th>Fala / narração</th></tr></thead>
-        <tbody>${takeRows}</tbody>
-      </table>
-      ${v.cta ? `<div class="vm-compact-cta" data-pdf-block><strong>CTA:</strong> ${esc(ctaText || "—")}${ctaScene ? `<div style="color:#666;margin-top:2px">Cena/tela: ${esc(ctaScene)}</div>` : ""}</div>` : ""}
-      ${editNote ? `<div class="vm-compact-notes"><strong>Edição:</strong> ${esc(editNote)}</div>` : ""}
+      ${v.gancho ? `<div class="prod-hook"><span style="color:#AA0088;text-transform:uppercase;font-size:8px;letter-spacing:.7px">Gancho:</span> ${esc(compactText(v.gancho, 165))}</div>` : ""}
+
+      <div class="role-block" data-pdf-split>
+        <div class="role-title">Videomaker · gravação</div>
+        ${takeRows}
+        ${v.cta ? `<div class="cta-line"><strong>CTA / fechamento:</strong> ${esc(ctaText || "—")}${ctaScene ? `<br><span style="color:#666">Cena: ${esc(ctaScene)}</span>` : ""}</div>` : ""}
+      </div>
+
+      <div class="role-block" data-pdf-block>
+        <div class="role-title">Editor · pós-produção</div>
+        <div class="editor-grid">
+          <div class="editor-box"><strong>Textos na tela</strong><div class="screen-lines">${screenLines || "Somente quando necessário."}${ctaScreen ? `<div>CTA: ${esc(ctaScreen)}</div>` : ""}</div></div>
+          <div class="editor-box"><strong>Edição / trilha</strong><div class="screen-lines">${esc(edit || "Edição limpa e objetiva.")}${music ? `<br>Trilha: ${esc(music)}` : ""}</div></div>
+        </div>
+      </div>
+
+      ${caption ? `<div class="role-block" data-pdf-block><div class="role-title">Roteirista · publicação</div><div class="publish-box">${esc(caption)}</div></div>` : ""}
     </section>`;
 }
 
