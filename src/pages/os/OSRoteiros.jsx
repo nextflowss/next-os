@@ -9,9 +9,21 @@ import { useCiclosMensais, useClientes } from "@/hooks/next-os/useNextOS";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
+const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
+
+function getStoredActiveConversaId() {
+  try { return window.localStorage.getItem(ACTIVE_CONVERSA_STORAGE_KEY) || null; } catch { return null; }
+}
+
+function rememberActiveConversaId(id) {
+  try {
+    if (id) window.localStorage.setItem(ACTIVE_CONVERSA_STORAGE_KEY, id);
+    else window.localStorage.removeItem(ACTIVE_CONVERSA_STORAGE_KEY);
+  } catch {}
+}
 
 export default function OSRoteiros() {
-  const [activeConversaId, setActiveConversaId] = useState(null);
+  const [activeConversaId, setActiveConversaId] = useState(() => getStoredActiveConversaId());
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -37,11 +49,13 @@ export default function OSRoteiros() {
     if (id === null) {
       // "Nova conversa" requested from within chat
       setActiveConversaId(null);
+      rememberActiveConversaId(null);
       setActiveContext(EMPTY_CONTEXT);
       setChatKey((k) => k + 1);
     } else {
       if (updatedConversation) setActiveContext(contextFromConversation(updatedConversation));
       setActiveConversaId(id);
+      rememberActiveConversaId(id);
     }
   };
 
@@ -55,6 +69,7 @@ export default function OSRoteiros() {
       const nextContext = contextFromConversation(conversa);
       setActiveContext(nextContext);
       setActiveConversaId(id);
+      rememberActiveConversaId(id);
       setChatKey((k) => k + 1);
       setMobileSidebarOpen(false);
     } catch (error) {
@@ -70,6 +85,7 @@ export default function OSRoteiros() {
       const conversa = await createNewConversa("roteiro");
       setActiveContext(EMPTY_CONTEXT);
       setActiveConversaId(conversa.id);
+      rememberActiveConversaId(conversa.id);
       setChatKey((key) => key + 1);
       setSidebarRefresh((value) => value + 1);
       setMobileSidebarOpen(false);
