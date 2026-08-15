@@ -1,7 +1,7 @@
 import { base44 } from "@/api/base44Client";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
-/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string }} SaveRoteiroPdfVariables */
+/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
 
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
@@ -39,7 +39,7 @@ export const driveService = {
   },
 
   async saveRoteiroPdf(/** @type {SaveRoteiroPdfVariables} */ options = {}) {
-    const { blob, clienteId, cicloId, conversaId, pecaId, fileName } = options;
+    const { blob, clienteId, cicloId, conversaId, pecaId, fileName, fileRole } = options;
     if (!(blob instanceof Blob)) throw new Error("O PDF ainda não está disponível.");
     const safeName = fileName || "roteiro.pdf";
     const pdf = blob instanceof File
@@ -52,6 +52,7 @@ export const driveService = {
       conversaId,
       ...(pecaId ? { pecaId } : {}),
       ...(fileName ? { fileName } : {}),
+      ...(fileRole ? { fileRole } : {}),
     }, "Não foi possível salvar o PDF no Drive.");
   },
 };
