@@ -215,6 +215,34 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico, use cenas graváveis em loja/ambiente real e CTAs comerciais fortes para a ação desejada.`;
   };
 
+  const requestedDurationSeconds = (text = "") => {
+    const normalized = String(text).toLowerCase();
+    const match = normalized.match(/(?:até\s*)?(\d{1,3})\s*(?:s|seg|segs|segundo|segundos)\b/i);
+    if (match) return Number(match[1]);
+    const minuteMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:min|minuto|minutos)\b/i);
+    if (minuteMatch) return Math.round(Number(minuteMatch[1].replace(",", ".")) * 60);
+    return 40;
+  };
+
+  const maxTakesForDuration = (seconds) => {
+    if (seconds <= 20) return 3;
+    if (seconds <= 40) return 4;
+    return null;
+  };
+
+  const hasTooManyTakesForDuration = (content = "", originalText = "") => {
+    const maxTakes = maxTakesForDuration(requestedDurationSeconds(originalText));
+    if (!maxTakes) return false;
+    const blocks = String(content).split(/(?=^##\s*Vídeo\s+\d+)/gim).filter((block) => /##\s*Vídeo\s+\d+/i.test(block));
+    const targets = blocks.length ? blocks : [String(content)];
+    return targets.some((block) => {
+      const numbers = [...block.matchAll(/\*\*Take\s+(\d+)\s*:\*\*/gi)]
+        .map((match) => Number(match[1]))
+        .filter(Number.isFinite);
+      return numbers.some((number) => number > maxTakes);
+    });
+  };
+
   const countGenericProblems = (content = "") => {
     const lower = content.toLowerCase();
     const genericPhrases = [
@@ -268,16 +296,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     };
   };
 
-  const shouldRewriteResponse = (content = "") => {
+  const shouldRewriteResponse = (content = "", originalText = "") => {
     const problems = countGenericProblems(content);
-    return problems.startsAtWrongNumber || problems.generic >= 1 || problems.hardScenes >= 1 || problems.weakCtas >= 1;
+    return problems.startsAtWrongNumber
+      || problems.generic >= 1
+      || problems.hardScenes >= 1
+      || problems.weakCtas >= 1
+      || hasTooManyTakesForDuration(content, originalText);
   };
 
   const rewriteWeakRoteiros = async (historyForAPI, responseText, originalText) => {
     let improved = responseText;
 
     for (let attempt = 0; attempt < 1; attempt += 1) {
-      if (!shouldRewriteResponse(improved)) break;
+      if (!shouldRewriteResponse(improved, originalText)) break;
 
       const rewriteHistory = [
         ...historyForAPI,
@@ -294,7 +326,8 @@ Regras obrigatórias para a reescrita:
 5. O CTA deve ser direto e comercial, preferencialmente WhatsApp quando fizer sentido. Exemplo: "Chama no WhatsApp e veja os modelos disponíveis hoje".
 6. Cada vídeo precisa ter abordagem, gancho e ideia central realmente diferentes.
 7. Produto principal sempre como protagonista. Bônus/oferta apenas como apoio natural.
-8. Mantenha o formato completo com Take 1, Take 2, Take 3 quando necessário e CTA final.`
+8. Respeite rigorosamente a duração pedida: até 20s use no máximo 3 takes; de 21–40s use no máximo 4 takes, preferindo 2–3. CTA não conta como take. Só use Take 5 ou superior quando a duração pedida for acima de 40s.
+9. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.`
         }
       ];
 
