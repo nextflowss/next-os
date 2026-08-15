@@ -314,8 +314,46 @@ const BASE_CSS = `
   .doc-footer .footer-brand { font-weight: 900; color: #111111; }
   .doc-footer .footer-accent { color: #FF00C8; }
 
+  /* Cliente: visual em cards, resumido e de aprovação */
+  .client-grid { margin: 10px 40px 0; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .client-card { border:1px solid #E5E5E5; border-radius:8px; overflow:hidden; break-inside:avoid; }
+  .client-card-head { background:#111; color:#fff; padding:8px 11px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .client-card-num { color:#FF00C8; font-size:8px; font-weight:900; letter-spacing:1.4px; text-transform:uppercase; }
+  .client-card-title { margin-top:2px; font-size:12px; font-weight:900; line-height:1.2; }
+  .client-card-body { padding:8px 10px 9px; font-size:9.5px; line-height:1.35; }
+  .client-card-meta { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px; }
+  .client-card-pill { border:1px solid #E5E5E5; background:#F6F6F7; border-radius:999px; padding:2px 6px; font-size:8px; font-weight:700; color:#555; }
+  .client-card-hook { border-left:3px solid #FF00C8; background:#FFF5FD; padding:6px 8px; margin:5px 0 6px; font-weight:700; }
+  .client-card-row { margin-top:5px; }
+  .client-card-label { display:block; color:#777; font-size:8px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; margin-bottom:1px; }
+  .client-approval-note { margin:8px 40px 0; padding:7px 10px; border:1px solid #FCD34D; background:#FFFBEB; border-radius:6px; font-size:9px; line-height:1.3; color:#555; }
+
+  /* Produção: um cartão por vídeo, dividido pelos 3 papéis */
+  .prod-card { margin:10px 40px 0; border:1px solid #DFDFDF; border-radius:8px; overflow:hidden; break-inside:auto; }
+  .prod-card-head { background:#111; color:#fff; padding:9px 12px; display:flex; justify-content:space-between; align-items:center; page-break-after:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .prod-card-num { color:#FF00C8; font-size:8px; font-weight:900; letter-spacing:1.4px; text-transform:uppercase; }
+  .prod-card-title { font-size:13px; line-height:1.2; font-weight:900; margin-top:2px; }
+  .prod-card-duration { color:#00E5E5; font-size:9px; font-weight:800; }
+  .prod-hook { padding:7px 11px; border-bottom:1px solid #E8E8E8; background:#FFF5FD; font-size:9.5px; line-height:1.35; font-weight:700; }
+  .role-block { padding:7px 11px; border-top:1px solid #ECECEC; }
+  .role-title { color:#777; font-size:8px; font-weight:900; letter-spacing:1px; text-transform:uppercase; margin-bottom:5px; }
+  .take-row { display:grid; grid-template-columns:44px 1fr; gap:7px; padding:5px 0; border-top:1px solid #EFEFEF; break-inside:avoid; }
+  .take-row:first-of-type { border-top:none; }
+  .take-badge { color:#FF00C8; font-size:9px; font-weight:900; }
+  .take-time-small { color:#008E8E; font-size:8px; font-weight:800; margin-top:1px; }
+  .take-content { font-size:9px; line-height:1.32; }
+  .take-scene { color:#333; font-weight:700; }
+  .take-frame { color:#777; font-weight:400; }
+  .take-speech { margin-top:2px; color:#111; font-style:italic; }
+  .editor-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .editor-box { background:#F6F6F7; border-radius:5px; padding:6px 8px; font-size:8.8px; line-height:1.32; }
+  .editor-box strong { color:#008E8E; }
+  .screen-lines { margin-top:4px; color:#444; }
+  .publish-box { background:#F4FFFF; border:1px solid #B8EEEE; border-radius:5px; padding:7px 9px; font-size:9px; line-height:1.38; white-space:pre-wrap; }
+  .cta-line { margin-top:5px; padding:6px 8px; border:1px solid #FFD0F3; background:#FFF5FD; border-radius:5px; font-size:9px; line-height:1.35; }
+
   @media print {
-    .video-header, .accent-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .video-header, .accent-bar, .client-card-head, .prod-card-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 `;
 
