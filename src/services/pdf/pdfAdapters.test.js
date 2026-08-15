@@ -246,10 +246,12 @@ Conforme condições comerciais.
 
     expect(adapterMocks.previewPdfHtml).toHaveBeenCalledTimes(2);
     expect(adapterMocks.previewPdfHtml).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      title: "roteiros-versao-cliente",
+      title: "Roteiros — Versão Cliente",
+      fileName: "Roteiros - Cliente - Cliente - Sem competencia.pdf",
     }));
     expect(adapterMocks.previewPdfHtml).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      title: "roteiros-versao-videomaker",
+      title: "Roteiros — Produção",
+      fileName: "Roteiros - Producao - Cliente - Sem competencia.pdf",
     }));
   });
 });
