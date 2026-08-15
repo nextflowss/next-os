@@ -78,7 +78,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             <div className="rounded-xl border border-border bg-secondary p-4 text-left text-sm text-muted-foreground space-y-1">
               <p><span className="font-medium text-foreground">Ciclo:</span> {resultado.cycle?.nome_ciclo}</p>
               <p><span className="font-medium text-foreground">Mês:</span> {humanMonthRef(resultado.cycle?.mes_referencia)}</p>
-              <p><span className="font-medium text-foreground">Prazo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
+              <p><span className="font-medium text-foreground">Data limite do ciclo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
             </div>
             {resultado.driveWarning ? (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-left text-sm text-yellow-300">
@@ -137,15 +137,16 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               disabled={openCycleMutation.isPending}
             />
 
-            {/* Prazo do mês */}
+            {/* Data limite operacional do ciclo */}
             <label className="block">
-              <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Prazo do mês</span>
+              <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Data limite do ciclo</span>
               <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none"
               />
+              <span className="mt-1 block text-xs text-muted-foreground">Data prevista para concluir as entregas deste ciclo. Por padrão, usamos o último dia do mês.</span>
             </label>
 
             {/* Aviso de ciclo já existente */}
