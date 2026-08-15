@@ -101,11 +101,12 @@ Conforme condições comerciais.
       title: "Roteiros — Produção",
       html: expect.stringContaining("Apresentação da campanha"),
     }));
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("client-grid");
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Aprovação do cliente");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("pdf-sheet");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Cliente · Aprovação");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Mensagem do vídeo");
     expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("prod-card");
-    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Videomaker · gravação");
-    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Editor · pós-produção");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Gravação · cenas e falas");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("Editor · textos e ritmo");
   });
 
   it("Videomaker omite take inexistente e mantém o último take real junto do CTA", () => {
@@ -162,11 +163,72 @@ Conforme condições comerciais.
     const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
     expect(html).not.toContain("Cena 1");
     expect(html).not.toContain("Cena 2");
-    expect(html).toContain("client-grid");
+    expect(html).toContain("pdf-sheet");
     expect(html).toContain("client-card");
-    expect(html).toContain("Ideia");
-    expect(html).toContain("CTA");
-    expect(html).toContain("Aprovação do cliente");
+    expect(html).toContain("Mensagem do vídeo");
+    expect(html).toContain("Como termina");
+    expect(html).toContain("Para aprovar");
+  });
+
+  it("quatro vídeos são agrupados em duas páginas lógicas com dois vídeos por página", () => {
+    const fourVideos = Array.from({ length: 4 }, (_, index) => `
+## Vídeo ${index + 1}
+**Título do vídeo:** Vídeo ${index + 1}
+**Duração alvo:** 40s
+**Gancho:** Gancho ${index + 1}
+**Ideia central:** Mensagem ${index + 1}
+**Take 1:**
+- **Imagem:** Cena ${index + 1}
+- **Fala:** Fala ${index + 1}
+- **Tempo:** 8 segundos
+**CTA final:**
+- **Imagem:** Fechamento ${index + 1}
+- **Fala:** Encerramento ${index + 1}
+- **CTA:** Ação ${index + 1}
+`).join("\n");
+
+    exportPDFCliente(fourVideos, "Cliente", "Instagram");
+    exportPDFVideomaker(fourVideos, "Cliente", "Instagram");
+
+    const clientHtml = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    const productionHtml = adapterMocks.previewPdfHtml.mock.calls[1][0].html;
+    expect((clientHtml.match(/<section class="pdf-sheet"/g) || [])).toHaveLength(2);
+    expect((productionHtml.match(/<section class="pdf-sheet"/g) || [])).toHaveLength(2);
+    expect(clientHtml).toContain("Página 1 de 2");
+    expect(clientHtml).toContain("Página 2 de 2");
+    expect(productionHtml).toContain("Página 1 de 2");
+    expect(productionHtml).toContain("Página 2 de 2");
+  });
+
+  it("CTA do cliente não captura seções internas de editor ou publicação", () => {
+    const roteiro = `
+## Vídeo 1
+**Título do vídeo:** Limpeza de comunicação
+**Gancho:** Comece aqui
+**Ideia central:** Mensagem clara para o cliente
+**Take 1:**
+- **Imagem:** Cena simples
+- **Fala:** Fala principal
+**CTA final:**
+- **Imagem:** Cena final
+- **Fala:** Chama no WhatsApp
+- **CTA:** Enviar mensagem
+### Editor — pós-produção
+**Textos na tela:**
+- Take 1: Texto interno
+**Orientação de edição:** Corte seco
+### Roteirista — publicação
+**Legenda para publicação:** Legenda interna
+**Versão resumida para enviar ao cliente:** Vídeo claro e direto.
+`;
+
+    exportPDFCliente(roteiro, "Cliente", "Instagram");
+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    const body = html.slice(html.indexOf("<body>"));
+    expect(body).toContain("Chama no WhatsApp");
+    expect(body).not.toContain("Texto interno");
+    expect(body).not.toContain("Corte seco");
+    expect(body).not.toContain("Legenda interna");
   });
 
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
