@@ -376,35 +376,33 @@ function renderCronograma(v, compact = false) {
 
 // ─── Versão Cliente ───────────────────────────────────────────────────────────
 
-function renderVideoCliente(v) {
-  const direction = v.versao_cliente || v.ideia || v.objetivo;
-  const ctaText = v.cta?.cta || v.cta?.fala || "";
-  const pills = [
-    v.papel_planejamento && `<span class="meta-pill">${esc(v.papel_planejamento)}</span>`,
-    v.duracao_alvo && `<span class="meta-pill">${esc(v.duracao_alvo)}</span>`,
-  ].filter(Boolean).join("");
+function renderClienteOnePage(videos) {
+  const rows = videos.map((v) => {
+    const direction = compactText(v.versao_cliente || v.ideia || v.objetivo, 150);
+    const ctaText = compactText(v.cta?.cta || v.cta?.fala || "", 95);
+    const meta = [v.papel_planejamento || v.abordagem, v.duracao_alvo || "até 40s"].filter(Boolean).join(" · ");
+    return `
+      <div class="client-one-row" data-pdf-block>
+        <div class="client-one-num">V${v.num}</div>
+        <div>
+          <div class="client-one-title">${esc(compactText(v.titulo || `Vídeo ${v.num}`, 62))}</div>
+          <div class="client-one-meta">${esc(compactText(meta, 72))}</div>
+        </div>
+        <div class="client-one-hook">${esc(compactText(v.gancho || "—", 120))}</div>
+        <div>${esc(direction || "—")}</div>
+        <div class="client-one-cta">${esc(ctaText || "—")}</div>
+      </div>`;
+  }).join("");
 
   return `
-    <div class="video-section" data-pdf-block>
-      <div class="video-header" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="6">
-        <div>
-          <div class="video-num">Vídeo ${v.num}</div>
-          <div class="video-title">${esc(v.titulo || `Vídeo ${v.num}`)}</div>
-        </div>
+    <div class="client-one-page" data-pdf-block data-pdf-split>
+      <div class="client-one-head">
+        <div>#</div><div>Vídeo</div><div>Gancho</div><div>Desenvolvimento</div><div>CTA</div>
       </div>
-      <div class="video-body">
-        ${pills ? `<div class="meta-pills">${pills}</div>` : ""}
-        ${v.objetivo ? `<div class="field-row"><span class="field-label">Objetivo</span><span class="field-value">${esc(v.objetivo)}</span></div>` : ""}
-        ${v.gancho ? `<div class="gancho-box"><span style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:#AA0088">Gancho de retenção</span><br>${esc(v.gancho)}</div>` : ""}
-        ${direction ? `<div class="client-direction"><strong>Como o vídeo se desenvolve:</strong> ${esc(direction)}</div>` : ""}
-        ${ctaText ? `<div class="client-cta"><strong>Chamada final:</strong> ${esc(ctaText)}</div>` : ""}
-        ${v.conexao_planejamento ? `<div class="field-row" style="margin-top:8px"><span class="field-label">Conexão</span><span class="field-value">${esc(v.conexao_planejamento)}</span></div>` : ""}
-        ${renderCronograma(v, true)}
-        <div class="approve-box" data-pdf-block>
-          <div class="approve-label">Aprovação do cliente</div>
-          <div style="font-size:11px;line-height:1.5;color:#555">Validar conceito, gancho, mensagem principal e chamada final. A execução técnica fica na versão de produção.</div>
-        </div>
-      </div>
+      ${rows}
+    </div>
+    <div class="client-approval-note" data-pdf-block>
+      <strong>Aprovação:</strong> validar conceito, gancho, mensagem e CTA de cada vídeo. Detalhes de captação, enquadramento e edição ficam no documento de produção.
     </div>`;
 }
 
