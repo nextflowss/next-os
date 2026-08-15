@@ -323,7 +323,7 @@ export default function OSCiclos() {
                     <div className="mt-1 flex items-center gap-2 flex-wrap">
                       <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
                       <p className="text-xs text-muted-foreground">·</p>
-                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</p>
+                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · data limite {formatDateBR(ciclo.prazo_do_mes)}</p>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
@@ -633,7 +633,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <Field label="Mês referência">
                 <input value={form.mes_referencia || ""} onChange={(event) => setForm((current) => ({ ...current, mes_referencia: event.target.value }))} className={inputClass} />
               </Field>
-              <Field label="Prazo do mês">
+              <Field label="Data limite do ciclo">
                 <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
               </Field>
               <Field label="Status">
@@ -669,7 +669,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <Field label="Mês referência">
                 <input value={form.monthRef || ""} onChange={(event) => setForm((current) => ({ ...current, monthRef: event.target.value, dueDate: getLastDayOfMonth(event.target.value) || current.dueDate }))} placeholder="2026-04" className={inputClass} />
               </Field>
-              <Field label="Prazo do mês">
+              <Field label="Data limite do ciclo">
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
               </Field>
             </div>
