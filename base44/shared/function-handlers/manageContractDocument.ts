@@ -696,7 +696,7 @@ async function documentMetadata(document: any) {
     status_documento: text(document?.status_documento),
     tipo_documento: text(document?.tipo_documento) || "individual",
     contratos_ids: Array.isArray(document?.contratos_ids) ? document.contratos_ids.map((item: unknown) => text(item)).filter(Boolean) : [],
-    integrity_status: await verifyContractDocumentIntegrity(document) ? "valid" : "invalid",
+    integrity_status: await verifyContractDocumentIntegrity(document) ? "valid" : "divergent",
   };
 }
 
@@ -950,11 +950,12 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     const documentId = text(body?.documentId);
     if (!documentId) throw new ContractDocumentError(400, "Versão não informada.", "DOCUMENT_ID_REQUIRED");
     const document = await getLinkedDocument(entities, contractId, documentId);
-    if (!await verifyContractDocumentIntegrity(document)) {
+    const integrityValid = await verifyContractDocumentIntegrity(document);
+    if (operation === "record_download" && !integrityValid) {
       throw new ContractDocumentError(
         409,
-        "A integridade desta versão do contrato não pôde ser confirmada.",
-        "DOCUMENT_INTEGRITY_INVALID",
+        "O download auditado desta versão está bloqueado porque a verificação de integridade divergiu do hash armazenado.",
+        "DOCUMENT_INTEGRITY_DIVERGENT",
       );
     }
     let auditRecorded = true;
@@ -966,8 +967,11 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     }
     return Response.json({
       document,
+      integrity_status: integrityValid ? "valid" : "divergent",
       auditRecorded,
-      warnings: auditRecorded ? [] : ["O PDF foi disponibilizado, mas o evento de auditoria não foi registrado."],
+      warnings: !integrityValid
+        ? ["Snapshot histórico preservado, mas a verificação pelo hash atual apresentou divergência. Não trate esta cópia como versão íntegra/original sem auditoria adicional."]
+        : auditRecorded ? [] : ["O PDF foi disponibilizado, mas o evento de auditoria não foi registrado."],
     });
   } catch (caught) {
     const error = caught instanceof ContractDocumentError
