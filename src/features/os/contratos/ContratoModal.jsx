@@ -109,17 +109,17 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           });
         return () => { mounted = false; };
     }, [canDelete, contrato?.id, isClosed, open]);
+    const isEditing = Boolean(contrato?.id);
+    const selectedProductId = watch("produto_catalogo_id");
+    const selectedClientId = watch("cliente_id");
+    const contractStartDate = watch("data_inicio");
+    const contractDurationMonths = watch("duracao_minima_meses");
     useEffect(() => {
         if (!open || !canSave || endDateManuallyEdited) return;
         const calculated = calculateContractEndDate(contractStartDate, Number(contractDurationMonths));
         if (!calculated) return;
         setValue("data_fim", calculated, { shouldDirty: true, shouldValidate: true });
     }, [canSave, contractDurationMonths, contractStartDate, endDateManuallyEdited, open, setValue]);
-    const isEditing = Boolean(contrato?.id);
-    const selectedProductId = watch("produto_catalogo_id");
-    const selectedClientId = watch("cliente_id");
-    const contractStartDate = watch("data_inicio");
-    const contractDurationMonths = watch("duracao_minima_meses");
     const portfolioChoice = watch("autorizacao_uso_portfolio");
     const intellectualPropertyChoice = watch("regra_propriedade_intelectual");
     const valueType = watch("tipo_valor");
