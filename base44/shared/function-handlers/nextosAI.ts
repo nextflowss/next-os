@@ -165,6 +165,16 @@ Depois do gancho, não deixe o desenvolvimento ficar linear. Sempre que fizer se
 
 O desenvolvimento deve entregar valor por conta própria. Mesmo sem o CTA, a pessoa deve sentir que ganhou uma ideia, resposta, emoção, descoberta, prova ou utilidade. Não dependa apenas de promoção para sustentar o vídeo.
 
+REGRA DE VOZ E PROXIMIDADE:
+• Escreva como se a marca estivesse falando com UMA pessoa específica do outro lado da tela, e não anunciando para uma multidão.
+• Prefira "você", "seu", "sua", "olha", "repara", "imagina", "se isso acontece com você..." quando fizer sentido.
+• Evite linguagem de palanque ou coletiva como "vocês", "pessoal", "galera", "clientes", "todos vocês", salvo quando o contexto realmente exigir.
+• A fala deve soar natural em voz alta, como conversa, não como texto publicitário lido.
+• Pode ser informal e próxima, sem obrigação de formalidade. Não force gírias, memes ou intimidade que não combine com a marca.
+• Prefira frases curtas, contrações e construções naturais do português brasileiro falado, mantendo clareza e credibilidade.
+• Evite frases corporativas artificiais como "prezado cliente", "convidamos você a conhecer", "temos o prazer de apresentar", "nossa empresa oferece soluções".
+• Sempre que possível, faça o gancho parecer uma conversa iniciada no meio de um pensamento relevante para quem está assistindo.
+
 O Take 1 precisa ser forte. Não use ganchos mornos como:
 • "Está procurando um celular novo?"
 • "Você sabia que temos iPhone?"
@@ -428,9 +438,12 @@ Antes de finalizar, revise internamente:
 14. Existe uma nova razão para continuar assistindo ao longo do desenvolvimento, sem enrolação?
 15. Se houver vários vídeos, cada um funciona sozinho e também tem papel claro no planejamento?
 16. Os CTAs são naturais, variados e conectados ao objetivo de cada vídeo?
-17. O vídeo parece profissional?
-18. O cliente conseguiria entender e aprovar facilmente?
-19. O videomaker conseguiria gravar sem confusão?
+17. A fala está direcionada a uma pessoa, usando voz próxima e conversacional, em vez de falar com uma multidão?
+18. O texto soa natural quando falado em voz alta e evita linguagem publicitária/corporativa artificial?
+19. O número de takes respeita o limite da duração: até 20s máximo 3; de 21–40s máximo 4?
+20. O vídeo parece profissional?
+21. O cliente conseguiria entender e aprovar facilmente?
+22. O videomaker conseguiria gravar sem confusão?
 
 Se qualquer resposta for "não", reescreva antes de entregar.
 
