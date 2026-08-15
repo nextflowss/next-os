@@ -374,6 +374,8 @@ Evitar efeitos exagerados e genéricos.
 
 **Take 3:** N/A *(ou preencher se necessário)*
 
+Para vídeos acima de 40s, se a narrativa realmente precisar de mais blocos, continuar como **Take 4**, **Take 5**, **Take 6** etc., mantendo a mesma estrutura de campos. Não criar takes extras apenas para preencher tempo.
+
 **CTA final:**
 - Imagem: [descrição da cena do CTA]
 - Enquadramento: [enquadramento]
