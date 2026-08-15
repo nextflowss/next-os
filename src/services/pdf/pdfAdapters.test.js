@@ -101,8 +101,9 @@ Conforme condições comerciais.
       title: "Roteiros — Versão Videomaker",
       html: expect.stringContaining("Apresentação da campanha"),
     }));
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-prefer-page");
-    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-keep-with-next");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).not.toContain("data-pdf-prefer-page");
+    expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("Aprovação do cliente");
+    expect(adapterMocks.previewPdfHtml.mock.calls[1][0].html).toContain("data-pdf-keep-with-next");
   });
 
   it("Videomaker omite take inexistente e mantém o último take real junto do CTA", () => {
@@ -133,10 +134,10 @@ Conforme condições comerciais.
     expect(html).not.toContain("Take 3");
     expect(html).not.toContain("Não necessário");
     expect(html).toMatch(/class="take-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Take 2/);
-    expect(html.indexOf("Take 2")).toBeLessThan(html.indexOf("CTA Final"));
+    expect(html.indexOf("Take 2")).toBeLessThan(html.indexOf("Fechamento \/ CTA"));
   });
 
-  it("Cliente mantém a última cena junto da chamada final e do bloco de aprovação", () => {
+  it("Cliente omite execução técnica e mantém conceito, chamada e aprovação", () => {
     const roteiroCliente = `
 ## Vídeo 1
 **Título do vídeo:** Aprovação simples
@@ -157,10 +158,12 @@ Conforme condições comerciais.
     exportPDFCliente(roteiroCliente, "Cliente", "Instagram");
 
     const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
-    expect(html).toMatch(/class="take-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Cena 2/);
-    expect(html).toMatch(/class="cta-block"[^>]*data-pdf-keep-with-next[^>]*>[\s\S]*Chamada final/);
-    expect(html.indexOf("Cena 2")).toBeLessThan(html.indexOf("Chamada final"));
-    expect(html.indexOf("Chamada final")).toBeLessThan(html.indexOf("O que aprovar"));
+    expect(html).not.toContain("Cena 1");
+    expect(html).not.toContain("Cena 2");
+    expect(html).toContain("Como o vídeo se desenvolve");
+    expect(html).toContain("Chamada final");
+    expect(html).toContain("Aprovação do cliente");
+    expect(html.indexOf("Chamada final")).toBeLessThan(html.indexOf("Aprovação do cliente"));
   });
 
   it("cards de roteiro Cliente e Videomaker chamam o serviço central", async () => {
