@@ -657,6 +657,21 @@ function renderProductionPages(videos, clienteNome, canal) {
 
 // ─── Open PDF window ──────────────────────────────────────────────────────────
 
+function normalizeFilePart(value, fallback = "") {
+  const cleaned = String(value || "")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || fallback;
+}
+
+function roteiroFileName({ clienteNome, cycleName, role }) {
+  const cliente = normalizeFilePart(clienteNome, "Cliente");
+  const competencia = normalizeFilePart(cycleName, "Sem competencia");
+  const versao = role === "producao" ? "Producao" : "Cliente";
+  return `Roteiros - ${versao} - ${cliente} - ${competencia}.pdf`;
+}
+
 function openPDF(htmlBody, title, previewOptions = {}) {
   return previewPdfHtml({ ...previewOptions, title, html: `
 <html lang="pt-BR">
@@ -700,13 +715,23 @@ function assertValidRoteirosForPDF(videos) {
 export function exportPDFCliente(text, clienteNome = "", canal = "", previewOptions = {}) {
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
-
-  return openPDF(renderClientePages(videos, clienteNome, canal), "Roteiros — Versão Cliente", previewOptions);
+  const fileName = roteiroFileName({ clienteNome, cycleName: previewOptions?.cycleName, role: "cliente" });
+  const options = {
+    ...previewOptions,
+    fileName,
+    driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "cliente", existingUrl: "" } : undefined,
+  };
+  return openPDF(renderClientePages(videos, clienteNome, canal), "Roteiros — Versão Cliente", options);
 }
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewOptions = {}) {
   const videos = parseRoteirosFromText(normalizeAIContent(text));
   if (!assertValidRoteirosForPDF(videos)) return;
-
-  return openPDF(renderProductionPages(videos, clienteNome, canal), "Roteiros — Produção", previewOptions);
+  const fileName = roteiroFileName({ clienteNome, cycleName: previewOptions?.cycleName, role: "producao" });
+  const options = {
+    ...previewOptions,
+    fileName,
+    driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "producao", existingUrl: "" } : undefined,
+  };
+  return openPDF(renderProductionPages(videos, clienteNome, canal), "Roteiros — Produção", options);
 }
