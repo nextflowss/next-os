@@ -11,6 +11,7 @@ import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/con
 import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { CONTRACT_TITLE_SUGGESTIONS, suggestedContractTitle } from "@/features/os/contratos/contract-titles";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
+import { getContractDeleteEligibility } from "@/services/contratos/contract-delete-eligibility";
 import { getNextContractCode, normalizeContractCode } from "@/lib/nextos";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
@@ -45,6 +46,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const canSave = !isClosed && canPerform(contrato?.id ? "update" : "create", "Contrato");
     const canDelete = isClosed && canPerform("delete", "Contrato");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [deleteEligibility, setDeleteEligibility] = useState({ loading: false, eligible: false, blockers: [], reason: "" });
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
     const [paymentPreset, setPaymentPreset] = useState(() => paymentPresetFor(getContratoDefaultValues(contrato).condicoes_pagamento));
@@ -86,6 +88,24 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             mounted = false;
         };
     }, [contrato, open, setValue]);
+    useEffect(() => {
+        let mounted = true;
+        if (!open || !contrato?.id || !isClosed || !canDelete) {
+            setDeleteEligibility({ loading: false, eligible: false, blockers: [], reason: "" });
+            return () => { mounted = false; };
+        }
+        setDeleteEligibility((current) => ({ ...current, loading: true }));
+        getContractDeleteEligibility(contrato.id)
+          .then((result) => {
+            if (!mounted) return;
+            setDeleteEligibility({ loading: false, ...result });
+          })
+          .catch(() => {
+            if (!mounted) return;
+            setDeleteEligibility({ loading: false, eligible: false, blockers: [], reason: "Não foi possível verificar com segurança se este contrato pode ser excluído." });
+          });
+        return () => { mounted = false; };
+    }, [canDelete, contrato?.id, isClosed, open]);
     const isEditing = Boolean(contrato?.id);
     const selectedProductId = watch("produto_catalogo_id");
     const selectedClientId = watch("cliente_id");
@@ -389,10 +409,28 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              {contrato?.id && canDelete ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm font-semibold text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
+            <div className="min-w-0 flex-1">
+              {contrato?.id && canDelete && deleteEligibility.loading ? (
+                <p className="text-xs text-muted-foreground">Verificando preservação histórica...</p>
+              ) : null}
+              {contrato?.id && canDelete && !deleteEligibility.loading && deleteEligibility.blockers?.length > 0 ? (
+                <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                  <p className="font-semibold">Contrato preservado por histórico</p>
+                  <p className="mt-1 text-amber-100/80">{deleteEligibility.reason}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {deleteEligibility.blockers.map((blocker) => (
+                      <span key={blocker.key} className="rounded-full border border-amber-500/20 bg-background/30 px-2 py-1 text-[11px]">
+                        {blocker.label}: {blocker.count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {contrato?.id && canDelete && !deleteEligibility.loading && deleteEligibility.eligible ? (
+                <button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm font-semibold text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
                   Excluir permanentemente
-                </button>) : null}
+                </button>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap gap-3">
