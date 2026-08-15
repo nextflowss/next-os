@@ -620,7 +620,7 @@ Regras obrigatórias para a reescrita:
                 <button type="button"
                   onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
-                  <Printer className="h-3.5 w-3.5" /> PDF Videomaker
+                  <Printer className="h-3.5 w-3.5" /> PDF Produção
                 </button>
               </>
             )}
@@ -633,7 +633,7 @@ Regras obrigatórias para a reescrita:
                 </button>
                 <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
-                  <Printer className="h-3.5 w-3.5" /> PDF Videomaker
+                  <Printer className="h-3.5 w-3.5" /> PDF Produção
                 </button>
               </>
             )}
