@@ -438,7 +438,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
 
     const action = String(body?.action || "");
-    if (!["create", "update", "archive", "restore", "approve", "publish"].includes(action)) {
+    if (!["create", "update", "archive", "restore", "approve", "publish", "delete"].includes(action)) {
       throw new SafeDataError(400, "Ação não permitida.", "ACTION_NOT_ALLOWED");
     }
     if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -489,7 +489,27 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const responsiblePatch = ["approve", "publish"].includes(action)
         ? await normalizeResponsible(entities, resource, "update", {}, current)
         : {};
-      if (action === "archive") {
+      if (action === "delete") {
+        if (resource !== "Contrato") throw new SafeDataError(400, "Exclusão permanente não permitida para este recurso.", "DELETE_NOT_ALLOWED");
+        if (current.status_contrato !== "encerrado") throw new SafeDataError(409, "Somente contratos encerrados podem ser excluídos permanentemente.", "CONTRACT_NOT_CLOSED");
+        const [financeRows, cycleRows, projectRows, documentRows] = await Promise.all([
+          entities.Financeiro.filter({ contrato_id: id }, "-created_date", 1),
+          entities.CicloMensal.filter({ contrato_id: id }, "-created_date", 1),
+          entities.Projeto.filter({ contrato_id: id }, "-created_date", 1),
+          entities.ContratoDocumento.filter({ contrato_id: id }, "-generated_at", 1),
+        ]);
+        const blockers = [
+          Array.isArray(financeRows) && financeRows.length ? "financeiro" : "",
+          Array.isArray(cycleRows) && cycleRows.length ? "ciclos" : "",
+          Array.isArray(projectRows) && projectRows.length ? "projetos" : "",
+          Array.isArray(documentRows) && documentRows.length ? "documentos emitidos" : "",
+        ].filter(Boolean);
+        if (blockers.length) {
+          throw new SafeDataError(409, `Este contrato possui histórico em ${blockers.join(", ")} e deve ser preservado. Mantenha-o encerrado/arquivado.`, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
+        }
+        await entity.delete(id);
+        record = { ...current, id, deleted: true };
+      } else if (action === "archive") {
         record = await entity.update(id, { arquivado: true, arquivado_em: now().toISOString(), arquivado_por: actorIdentifier(user), motivo_arquivamento: String(body?.reason || "").trim().slice(0, 500) });
       } else if (action === "restore") {
         record = await entity.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
