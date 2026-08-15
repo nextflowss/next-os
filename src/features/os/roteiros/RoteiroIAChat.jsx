@@ -553,6 +553,7 @@ Regras obrigatórias para a reescrita:
   const conversationPieceId = conversa?.peca_conteudo_id || "";
   const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
   const pdfPreviewOptions = {
+    clientName: clienteNome || clientes.find((client) => client.id === conversationClientId)?.nome || clientes.find((client) => client.id === conversationClientId)?.nome_fantasia || "",
     cycleName: resolvedCycleName,
     driveSave: conversaId ? {
       clienteId: conversationClientId,
