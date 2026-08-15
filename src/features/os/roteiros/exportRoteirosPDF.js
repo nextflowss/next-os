@@ -24,6 +24,14 @@ function compactText(text, max = 160) {
   return `${value.slice(0, Math.max(0, max - 1)).trim()}…`;
 }
 
+function cleanSpokenText(text) {
+  return String(text || "")
+    .replace(/^\s*["“”']?(?:Fala|Narração)\s*:\s*/i, "")
+    .replace(/^["“”']+|["“”']+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function stripMd(text) {
   return String(text || "")
     .trim()
@@ -497,17 +505,22 @@ function renderClienteCard(v) {
   const message = compactText(v.versao_cliente || v.ideia || v.objetivo, 280);
   const closing = compactText(v.cta?.fala || v.cta?.cta || "", 170);
   const action = compactText(v.cta?.cta || "", 90);
+  const hookClean = cleanSpokenText(v.gancho);
+  const closingClean = cleanSpokenText(v.cta?.fala || v.cta?.cta);
   const spokenTakes = (v.takes || [])
-    .map((take, index) => take?.fala && take.fala !== "N/A" ? { label: `T${index + 1}`, text: compactText(take.fala, 155) } : null)
-    .filter(Boolean)
-    .slice(0, 4);
+    .map((take, index) => take?.fala && take.fala !== "N/A" ? { label: `T${index + 1}`, text: cleanSpokenText(take.fala) } : null)
+    .filter((item) => item?.text)
+    .filter((item) => item.text.toLowerCase() !== hookClean.toLowerCase() && item.text.toLowerCase() !== closingClean.toLowerCase())
+    .slice(0, 3);
   const scriptedText = String(v.roteiro_cliente_estudar || "").trim();
   const studyLines = scriptedText
-    ? scriptedText.split(/(?<=[.!?])\s+/).map((text, index) => ({ label: `F${index + 1}`, text: compactText(text, 165) })).filter((item) => item.text).slice(0, 5)
+    ? scriptedText.split(/(?<=[.!?])\s+/)
+      .map((text, index) => ({ label: `F${index + 1}`, text: cleanSpokenText(text) }))
+      .filter((item) => item.text)
+      .filter((item) => item.text.toLowerCase() !== hookClean.toLowerCase() && item.text.toLowerCase() !== closingClean.toLowerCase())
+      .slice(0, 4)
     : spokenTakes;
-  const closingStudy = !scriptedText && v.cta?.fala && v.cta.fala !== "N/A"
-    ? { label: "Final", text: compactText(v.cta.fala, 155) }
-    : null;
+  const closingStudy = closingClean ? { label: "Final", text: closingClean } : null;
   return `
     <section class="client-card">
       <div class="client-card-head">
@@ -546,14 +559,14 @@ function renderClienteCard(v) {
 function renderClientePages(videos, clienteNome, canal) {
   const pages = pairVideos(videos);
   return pages.map((pageVideos, pageIndex) => `
-    <section class="pdf-sheet" data-pdf-block>
+    <section class="pdf-sheet" data-pdf-page>
       ${renderSheetHeader({
         label: "Cliente · Aprovação",
         clienteNome,
         canal,
         pageIndex,
         totalPages: pages.length,
-        note: "Este documento apresenta somente o conceito de cada vídeo. A gravação e a edição são organizadas pela equipe da Next.",
+        note: "Use este material para entender o vídeo e estudar as falas antes da gravação. As frases são uma referência: não é necessário decorar palavra por palavra.",
       })}
       <div class="sheet-videos">${pageVideos.map(renderClienteCard).join("")}</div>
     </section>`).join("");
@@ -626,14 +639,14 @@ function renderVideoProduction(v) {
 function renderProductionPages(videos, clienteNome, canal) {
   const pages = pairVideos(videos);
   return pages.map((pageVideos, pageIndex) => `
-    <section class="pdf-sheet" data-pdf-block>
+    <section class="pdf-sheet" data-pdf-page>
       ${renderSheetHeader({
         label: "Equipe · Produção",
         clienteNome,
         canal,
         pageIndex,
         totalPages: pages.length,
-        note: "Gravação: siga as cenas e falas. Editor: aplique somente os textos e orientações indicados. Publicação: use a legenda pronta ao final de cada vídeo.",
+        note: "GRAVAÇÃO: cenas, enquadramentos e falas. EDIÇÃO: textos na tela, ritmo e trilha. LEGENDA: texto final para publicação.",
       })}
       <div class="sheet-videos">${pageVideos.map(renderVideoProduction).join("")}</div>
     </section>`).join("");
