@@ -35,7 +35,7 @@ export function isRoteiroContent(content) {
 }
 
 
-export default function MessageActions({ content, clienteNome = "", canal = "", copiedId, msgId, onCopy }) {
+export default function MessageActions({ content, clienteNome = "", canal = "", copiedId, msgId, onCopy, pdfPreviewOptions = {} }) {
   const isCopied = copiedId === msgId;
   const normalizedContent = normalizeAIContent(content);
   const showPdfActions = isRoteiroContent(normalizedContent);
@@ -61,7 +61,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
           {/* PDF Cliente */}
           <button
             type="button"
-            onClick={() => exportPDFCliente(normalizedContent, clienteNome, canal)}
+            onClick={() => exportPDFCliente(normalizedContent, clienteNome, canal, pdfPreviewOptions)}
             className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
           >
             <Printer className="h-2.5 w-2.5" /> PDF Cliente
@@ -70,7 +70,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
           {/* PDF Produção */}
           <button
             type="button"
-            onClick={() => exportPDFVideomaker(normalizedContent, clienteNome, canal)}
+            onClick={() => exportPDFVideomaker(normalizedContent, clienteNome, canal, pdfPreviewOptions)}
             className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] font-semibold text-foreground hover:border-foreground/30 transition-colors"
           >
             <Printer className="h-2.5 w-2.5" /> PDF Produção
