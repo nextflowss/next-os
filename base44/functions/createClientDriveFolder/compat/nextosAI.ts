@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../nextos-access.ts";
 
 const ROTEIRO_SYSTEM_PROMPT = `PROMPT MESTRE — AGENTE DE ROTEIROS IA V2
 
@@ -482,10 +482,11 @@ const MAX_MESSAGES = 50;
 const TIMEOUT_MS = 90_000;
 const STRUCTURED_SCHEMAS: Record<string, object> = {
   organizar_briefing: { type: "object", additionalProperties: false, properties: { tipo_demanda: { type: "string" }, objetivo: { type: "string" }, mensagem_principal: { type: "string" }, publico_alvo: { type: "string" }, oferta: { type: "string" }, prazo: { type: "string" }, formato_peca: { type: "string" }, materiais: { type: "string" }, referencias: { type: "string" }, cta_sugerido: { type: "string" }, observacoes: { type: "string" }, tarefas_sugeridas: { type: "string" } }, required: ["tipo_demanda", "objetivo", "mensagem_principal", "publico_alvo", "oferta", "prazo", "formato_peca", "materiais", "referencias", "cta_sugerido", "observacoes", "tarefas_sugeridas"] },
+  organizar_briefing_mensal: { type: "object", additionalProperties: false, properties: { resumo_cliente: { type: "string" }, objetivos_mes: { type: "string" }, temas_prioritarios: { type: "string" }, ofertas_campanhas: { type: "string" }, datas_importantes: { type: "string" }, novidades: { type: "string" }, duvidas_frequentes: { type: "string" }, referencias: { type: "string" }, restricoes: { type: "string" }, pautas_sugeridas: { type: "string" }, observacoes: { type: "string" } }, required: ["resumo_cliente", "objetivos_mes", "temas_prioritarios", "ofertas_campanhas", "datas_importantes", "novidades", "duvidas_frequentes", "referencias", "restricoes", "pautas_sugeridas", "observacoes"] },
   revisar_tarefa: { type: "object", additionalProperties: false, properties: { resumo: { type: "string" }, pontos_claros: { type: "array", items: { type: "string" } }, pontos_faltando: { type: "array", items: { type: "string" } }, descricao_melhorada: { type: "string" }, checklist_execucao: { type: "string" }, prioridade_sugerida: { type: "string", enum: ["baixa", "normal", "alta", "urgente"] }, nota_clareza: { type: "number" } }, required: ["resumo", "pontos_claros", "pontos_faltando", "descricao_melhorada", "checklist_execucao", "prioridade_sugerida", "nota_clareza"] },
   gerar_conteudo: { type: "object", additionalProperties: false, properties: { ideia_central: { type: "string" }, gancho: { type: "string" }, roteiro_takes: { type: "string" }, texto_na_tela: { type: "string" }, legenda: { type: "string" }, cta: { type: "string" }, hashtags: { type: "string" }, sugestao_capa: { type: "string" }, direcao_visual: { type: "string" }, checklist_producao: { type: "string" } }, required: ["ideia_central", "gancho", "roteiro_takes", "texto_na_tela", "legenda", "cta", "hashtags", "sugestao_capa", "direcao_visual", "checklist_producao"] },
 };
-const BASE44_OPS = new Set(["central_operacional", "gerar_proposta", "organizar_briefing", "revisar_tarefa", "gerar_conteudo", "resumo_dia"]);
+const BASE44_OPS = new Set(["central_operacional", "gerar_proposta", "organizar_briefing", "organizar_briefing_mensal", "revisar_tarefa", "gerar_conteudo", "resumo_dia"]);
 const OPENAI_OPS = new Set(["gerar_roteiro", "reescrever_roteiro"]);
 const CENTRAL_HISTORY_LIMIT = 30;
 
@@ -728,7 +729,7 @@ export async function handleRequest(
       return Response.json({ content: result });
     }
     if (operation === "gerar_proposta" && !canPerform(profile, "use_ai", "PropostaIA")) return error(403, "Acesso negado.", "FORBIDDEN");
-    if (["organizar_briefing", "revisar_tarefa", "gerar_conteudo", "resumo_dia"].includes(operation) && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
+    if (["organizar_briefing", "organizar_briefing_mensal", "revisar_tarefa", "gerar_conteudo", "resumo_dia"].includes(operation) && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
     if (OPENAI_OPS.has(operation)) {
       if (!canPerform(profile, "use_ai", "PecaConteudo")) return error(403, "Acesso negado.", "FORBIDDEN");
       const messages = body?.messages;
