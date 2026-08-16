@@ -1,4 +1,8 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { graphJson, resolveGraphContext } from "../syncInstagramPortfolio/handler.ts";
+
+const INSTAGRAM_MEDIA_FIELDS = "id,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
+const INSTAGRAM_MEDIA_REFRESH_MS = 30 * 60 * 1000;
 
 const PUBLIC_METRICS = [
   "views",
@@ -137,11 +141,73 @@ function publicProduct(item: Record<string, unknown>) {
 
 export type PublicPortfolioDependencies = {
   createClient: (request: Request) => any;
+  fetchImpl?: typeof fetch;
+  envGet?: (name: string) => string | undefined;
+  now?: () => Date;
 };
 
 const defaultDependencies: PublicPortfolioDependencies = {
   createClient: createClientFromRequest,
 };
+
+function shouldRefreshInstagramMedia(media: Record<string, unknown>, now: Date) {
+  if (safeText(media.origem, 40) !== "instagram" || !safeText(media.instagram_media_id, 160)) return false;
+  if (!safeUrl(media.media_url) || !safeUrl(media.thumbnail_url)) return true;
+  const syncedAt = Date.parse(safeText(media.sincronizado_em, 80));
+  return !Number.isFinite(syncedAt) || now.getTime() - syncedAt >= INSTAGRAM_MEDIA_REFRESH_MS;
+}
+
+async function refreshInstagramMedia(
+  base44: any,
+  entities: any,
+  mediaRows: Record<string, unknown>[],
+  deps: PublicPortfolioDependencies,
+) {
+  const fetchImpl = deps.fetchImpl || fetch;
+  const envGet = deps.envGet || Deno.env.get;
+  const now = deps.now?.() || new Date();
+  const candidates = mediaRows.filter((media) => shouldRefreshInstagramMedia(media, now));
+  if (!candidates.length) return mediaRows;
+
+  let context: Awaited<ReturnType<typeof resolveGraphContext>>["context"];
+  try {
+    ({ context } = await resolveGraphContext(base44, fetchImpl, envGet));
+  } catch {
+    return mediaRows;
+  }
+
+  const refreshed = new Map<string, Record<string, unknown>>();
+  for (let start = 0; start < candidates.length; start += 6) {
+    const chunk = candidates.slice(start, start + 6);
+    await Promise.all(chunk.map(async (media) => {
+      const mediaId = safeText(media.instagram_media_id, 160);
+      const recordId = safeText(media.id, 100);
+      if (!mediaId || !recordId) return;
+      try {
+        const payload = await graphJson(
+          fetchImpl,
+          `${context.host}/${encodeURIComponent(mediaId)}?fields=${encodeURIComponent(INSTAGRAM_MEDIA_FIELDS)}`,
+          context.token,
+        );
+        const patch = {
+          media_url: safeUrl(payload?.media_url) || safeUrl(media.media_url),
+          thumbnail_url: safeUrl(payload?.thumbnail_url) || safeUrl(payload?.media_url) || safeUrl(media.thumbnail_url),
+          permalink: safeUrl(payload?.permalink) || safeUrl(media.permalink),
+          instagram_product_type: safeText(payload?.media_product_type, 80) || safeText(media.instagram_product_type, 80),
+          tipo_midia: String(payload?.media_type || "").toUpperCase() === "VIDEO" ? "video" : safeText(media.tipo_midia, 40),
+          sincronizado_em: now.toISOString(),
+        };
+        const next = { ...media, ...patch };
+        refreshed.set(recordId, next);
+        await entities.MidiaPortfolio.update(recordId, patch).catch(() => null);
+      } catch {
+        // Mantém o último snapshot conhecido. O permalink continua disponível como fallback externo.
+      }
+    }));
+  }
+
+  return mediaRows.map((media) => refreshed.get(safeText(media.id, 100)) || media);
+}
 
 export async function handleRequest(
   request: Request,
