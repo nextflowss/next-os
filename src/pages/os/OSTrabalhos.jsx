@@ -6,6 +6,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
+import { getInstagramEmbedUrl } from "@/lib/instagram-media";
 
 export default function OSTrabalhos() {
   const [items, setItems] = useState([]);
@@ -227,7 +228,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate, onEdit, onDele
           return (
             <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
-                {media.tipo_midia === "video" && media.media_url && isGoogleDrivePreviewUrl(media.media_url) ? <iframe src={getGoogleDrivePreviewUrl(media.media_url)} title={`Vídeo da colaboração ${index + 1}`} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" /> : media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
+                {media.tipo_midia === "video" && media.media_url && isGoogleDrivePreviewUrl(media.media_url) ? <iframe src={getGoogleDrivePreviewUrl(media.media_url)} title={`Vídeo da colaboração ${index + 1}`} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" /> : media.origem === "instagram" && getInstagramEmbedUrl(media.permalink) ? <iframe src={getInstagramEmbedUrl(media.permalink)} title={`Publicação do Instagram ${index + 1}`} allow="autoplay; encrypted-media; fullscreen" allowFullScreen loading="lazy" className="h-full w-full border-0 bg-black" /> : media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
                 <div className="absolute left-3 top-3 flex gap-2">
                   <span className="rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">#{index + 1} ranking</span>
                   <span className="rounded-full bg-next-pink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">{media.instagram_product_type || media.tipo_midia}</span>
