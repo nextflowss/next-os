@@ -472,6 +472,14 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
   const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
   const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
+  const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id));
+  const structuralOriginLabel = tarefa?.peca_conteudo_id
+    ? "Entregável"
+    : tarefa?.ciclo_mensal_id
+      ? "Ciclo"
+      : tarefa?.projeto_id
+        ? "Projeto"
+        : "origem";
 
   const handleEnsureDrive = async () => {
     if (!selectedCliente?.id || !selectedCycle?.id) return;
@@ -502,20 +510,20 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       // objeto inteiro faz a camada autorizada rejeitar qualquer campo técnico.
       const payload = {
         titulo: form.titulo || "",
-        ciclo_mensal_id: form.ciclo_mensal_id || "",
-        projeto_id: form.projeto_id || "",
-        cliente_id: form.cliente_id || "",
-        peca_conteudo_id: form.peca_conteudo_id || "",
+        ciclo_mensal_id: structuralContextLocked ? (tarefa?.ciclo_mensal_id || "") : (form.ciclo_mensal_id || ""),
+        projeto_id: structuralContextLocked ? (tarefa?.projeto_id || "") : (form.projeto_id || ""),
+        cliente_id: structuralContextLocked ? (tarefa?.cliente_id || "") : (form.cliente_id || ""),
+        peca_conteudo_id: structuralContextLocked ? (tarefa?.peca_conteudo_id || "") : (form.peca_conteudo_id || ""),
         template_tarefa_id: form.template_tarefa_id || "",
         link_arquivo: form.link_arquivo || "",
-        ordem: Number(form.ordem || 0),
+        ordem: structuralContextLocked ? Number(tarefa?.ordem || 0) : Number(form.ordem || 0),
         prazo: form.prazo || "",
         prioridade: form.prioridade || "normal",
-        produto: form.produto || "",
+        produto: structuralContextLocked ? (tarefa?.produto || "") : (form.produto || ""),
         responsavel: form.responsavel || "",
         responsavel_id: form.responsavel_id || "",
         status: form.status || "pendente",
-        tipo: form.tipo || "outro",
+        tipo: structuralContextLocked ? (tarefa?.tipo || "outro") : (form.tipo || "outro"),
         checklist: form.checklist || "",
         dependencias: Array.isArray(form.dependencias) ? form.dependencias : [],
         comentario_ia: form.comentario_ia || "",
@@ -559,6 +567,15 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
         </div>
 
+        {structuralContextLocked ? (
+          <div className="mb-5 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3 text-sm">
+            <p className="font-semibold text-next-cyan">Contexto estrutural bloqueado</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Esta tarefa pertence a um {structuralOriginLabel}. Cliente, origem, produto, tipo e ordem devem ser ajustados na entidade pai para manter o fluxo consistente. Aqui ficam disponíveis apenas os ajustes operacionais da execução.
+            </p>
+          </div>
+        ) : null}
+
         {/* Briefing IA */}
         <div className="mb-5">
           <div className="flex flex-wrap gap-2">
@@ -584,7 +601,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             <input value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
           </Field>
           <Field label="Ciclo mensal">
-            <select value={form.ciclo_mensal_id || ""} onChange={(event) => {
+            <select disabled={structuralContextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
             }} className={inputClass}>
@@ -593,7 +610,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             </select>
           </Field>
           <Field label="Projeto One-Demand">
-            <select value={form.projeto_id || ""} onChange={(event) => {
+            <select disabled={structuralContextLocked} value={form.projeto_id || ""} onChange={(event) => {
               const project = projetos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, projeto_id: event.target.value, ciclo_mensal_id: event.target.value ? "" : current.ciclo_mensal_id, cliente_id: project?.cliente_id || current.cliente_id }));
             }} className={inputClass}>
@@ -602,7 +619,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             </select>
           </Field>
           <Field label="Cliente">
-            <select value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={inputClass}>
+            <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={inputClass}>
               <option value="">Selecionar...</option>
               {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
             </select>
@@ -619,15 +636,15 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             />
           </Field>
           <Field label="Tipo *">
-            <select value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
+            <select disabled={structuralContextLocked} value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
               {["onboarding", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
-            <input value={form.produto || ""} onChange={(event) => setForm((current) => ({ ...current, produto: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} value={form.produto || ""} onChange={(event) => setForm((current) => ({ ...current, produto: event.target.value }))} className={inputClass} />
           </Field>
           <Field label="Ordem">
-            <input type="number" value={form.ordem || 0} onChange={(event) => setForm((current) => ({ ...current, ordem: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} type="number" value={form.ordem || 0} onChange={(event) => setForm((current) => ({ ...current, ordem: event.target.value }))} className={inputClass} />
           </Field>
           <Field label="Prazo *">
             <input type="date" value={form.prazo || ""} onChange={(event) => setForm((current) => ({ ...current, prazo: event.target.value }))} className={inputClass} />
@@ -740,4 +757,4 @@ function Field({ label, children }) {
   );
 }
 
-const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50 placeholder:text-muted-foreground";
+const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60 read-only:cursor-not-allowed read-only:opacity-60";
