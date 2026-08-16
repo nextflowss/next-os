@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Play, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getGoogleDrivePreviewUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
-import PublicPortfolioVideo from "@/components/PublicPortfolioVideo";
+import { getInstagramEmbedUrl } from "@/lib/instagram-media";
 
 // ─── Thumbnail card ───────────────────────────────────────────────────────────
 function WorkThumb({ work, isActive, onClick }) {
@@ -99,11 +99,14 @@ function ExpandedPanel({ work, onClose }) {
                         allowFullScreen
                         className="absolute inset-0 h-full w-full border-0"
                       />
-                    ) : media.tipo_midia === "video" && media.origem === "instagram" ? (
-                      <PublicPortfolioVideo
-                        media={media}
-                        poster={media.thumbnail_url || work.capa}
-                        className="absolute inset-0 h-full w-full object-contain"
+                    ) : media.origem === "instagram" && getInstagramEmbedUrl(media.permalink) ? (
+                      <iframe
+                        src={getInstagramEmbedUrl(media.permalink)}
+                        title={`Instagram: ${work.nome_do_trabalho}`}
+                        allow="autoplay; encrypted-media; fullscreen"
+                        allowFullScreen
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full border-0 bg-black"
                       />
                     ) : media.tipo_midia === "video" && media.media_url ? (
                       <video
