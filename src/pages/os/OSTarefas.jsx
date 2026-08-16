@@ -509,7 +509,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       // um registro já carregado e pode conter metadados de leitura; reenviar o
       // objeto inteiro faz a camada autorizada rejeitar qualquer campo técnico.
       const payload = {
-        titulo: form.titulo || "",
+        titulo: structuralContextLocked ? (tarefa?.titulo || "") : (form.titulo || ""),
         ciclo_mensal_id: structuralContextLocked ? (tarefa?.ciclo_mensal_id || "") : (form.ciclo_mensal_id || ""),
         projeto_id: structuralContextLocked ? (tarefa?.projeto_id || "") : (form.projeto_id || ""),
         cliente_id: structuralContextLocked ? (tarefa?.cliente_id || "") : (form.cliente_id || ""),
@@ -571,7 +571,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <div className="mb-5 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3 text-sm">
             <p className="font-semibold text-next-cyan">Contexto estrutural bloqueado</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Esta tarefa pertence a um {structuralOriginLabel}. Cliente, origem, produto, tipo e ordem devem ser ajustados na entidade pai para manter o fluxo consistente. Aqui ficam disponíveis apenas os ajustes operacionais da execução.
+              Esta tarefa pertence a um {structuralOriginLabel}. Título, cliente, origem, produto, tipo e ordem fazem parte da estrutura do fluxo e não devem ser alterados nesta tela. Aqui ficam disponíveis apenas os ajustes operacionais da execução.
             </p>
           </div>
         ) : null}
@@ -598,7 +598,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Título *">
-            <input value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
           </Field>
           <Field label="Ciclo mensal">
             <select disabled={structuralContextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
