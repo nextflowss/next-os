@@ -7,7 +7,7 @@ const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interaction
 const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
 const NEXT_META_APP_ID = "1384767436954840";
 
-type GraphContext = {
+export type GraphContext = {
   mode: "next_meta_app" | "facebook_pages" | "instagram_login";
   host: "https://graph.facebook.com" | "https://graph.instagram.com";
   token: string;
@@ -60,7 +60,7 @@ function portfolioScore(metrics: Record<string, number>) {
   return Math.round((metrics.views * 0.02) + (metrics.reach * 0.04) + metrics.likes + (metrics.comments * 3) + (metrics.saved * 4) + (metrics.shares * 5));
 }
 
-async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
+export async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
   const response = await fetchImpl(url, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(12_000),
@@ -323,7 +323,7 @@ async function resolveInstagramLoginContext(base44: any): Promise<GraphContext |
   };
 }
 
-async function resolveGraphContext(
+export async function resolveGraphContext(
   base44: any,
   fetchImpl: typeof fetch,
   envGet: (name: string) => string | undefined,
