@@ -226,43 +226,6 @@ function shouldRefreshInstagramMedia(media: Record<string, unknown>, now: Date) 
   return !Number.isFinite(syncedAt) || now.getTime() - syncedAt >= INSTAGRAM_MEDIA_REFRESH_MS;
 }
 
-async function resolveFreshInstagramMedia(
-  base44: any,
-  entities: any,
-  media: Record<string, unknown>,
-  deps: PublicPortfolioDependencies,
-) {
-  const fetchImpl = deps.fetchImpl || fetch;
-  const envGet = deps.envGet || Deno.env.get;
-  const now = deps.now?.() || new Date();
-  const mediaId = safeText(media.instagram_media_id, 160);
-  const recordId = safeText(media.id, 100);
-  if (!mediaId || !recordId) return media;
-
-  const context = await resolvePublicGraphContext(base44, fetchImpl, envGet).catch(() => null);
-  if (!context) return media;
-
-  try {
-    const payload = await graphJson(
-      fetchImpl,
-      `${context.host}/${encodeURIComponent(mediaId)}?fields=${encodeURIComponent(INSTAGRAM_MEDIA_FIELDS)}`,
-      context.token,
-    );
-    const patch = {
-      media_url: safeUrl(payload?.media_url) || safeUrl(media.media_url),
-      thumbnail_url: safeUrl(payload?.thumbnail_url) || safeUrl(payload?.media_url) || safeUrl(media.thumbnail_url),
-      permalink: safeUrl(payload?.permalink) || safeUrl(media.permalink),
-      instagram_product_type: safeText(payload?.media_product_type, 80) || safeText(media.instagram_product_type, 80),
-      tipo_midia: String(payload?.media_type || "").toUpperCase() === "VIDEO" ? "video" : safeText(media.tipo_midia, 40),
-      sincronizado_em: now.toISOString(),
-    };
-    await entities.MidiaPortfolio.update(recordId, patch).catch(() => null);
-    return { ...media, ...patch };
-  } catch {
-    return media;
-  }
-}
-
 async function refreshInstagramMedia(
   base44: any,
   entities: any,
@@ -275,12 +238,36 @@ async function refreshInstagramMedia(
   const candidates = mediaRows.filter((media) => shouldRefreshInstagramMedia(media, now));
   if (!candidates.length) return mediaRows;
 
+  const context = await resolvePublicGraphContext(base44, fetchImpl, envGet).catch(() => null);
+  if (!context) return mediaRows;
+
   const refreshed = new Map<string, Record<string, unknown>>();
   for (let start = 0; start < candidates.length; start += 6) {
     const chunk = candidates.slice(start, start + 6);
     await Promise.all(chunk.map(async (media) => {
-      const next = await resolveFreshInstagramMedia(base44, entities, media, deps);
-      refreshed.set(safeText(media.id, 100), next);
+      const mediaId = safeText(media.instagram_media_id, 160);
+      const recordId = safeText(media.id, 100);
+      if (!mediaId || !recordId) return;
+      try {
+        const payload = await graphJson(
+          fetchImpl,
+          `${context.host}/${encodeURIComponent(mediaId)}?fields=${encodeURIComponent(INSTAGRAM_MEDIA_FIELDS)}`,
+          context.token,
+        );
+        const patch = {
+          media_url: safeUrl(payload?.media_url) || safeUrl(media.media_url),
+          thumbnail_url: safeUrl(payload?.thumbnail_url) || safeUrl(payload?.media_url) || safeUrl(media.thumbnail_url),
+          permalink: safeUrl(payload?.permalink) || safeUrl(media.permalink),
+          instagram_product_type: safeText(payload?.media_product_type, 80) || safeText(media.instagram_product_type, 80),
+          tipo_midia: String(payload?.media_type || "").toUpperCase() === "VIDEO" ? "video" : safeText(media.tipo_midia, 40),
+          sincronizado_em: now.toISOString(),
+        };
+        const next = { ...media, ...patch };
+        refreshed.set(recordId, next);
+        await entities.MidiaPortfolio.update(recordId, patch).catch(() => null);
+      } catch {
+        // Mantém o último snapshot conhecido. O permalink continua disponível como fallback externo.
+      }
     }));
   }
 
@@ -296,60 +283,8 @@ export async function handleRequest(
   try {
     const entities = base44.asServiceRole.entities;
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-    const operation = safeText(body.operation, 40);
 
-    if (operation === "media") {
-      const mediaRecordId = safeText(body.media_id, 100);
-      if (!mediaRecordId) {
-        return Response.json({ error: "Mídia não informada.", code: "MEDIA_ID_REQUIRED" }, { status: 400 });
-      }
-
-      let media = await entities.MidiaPortfolio.get(mediaRecordId).catch(() => null);
-      if (!media || media.visivel_no_site !== true || safeText(media.tipo_midia, 40) !== "video") {
-        return Response.json({ error: "Vídeo não encontrado.", code: "MEDIA_NOT_FOUND" }, { status: 404 });
-      }
-
-      const workId = safeText(media.trabalho_id, 100);
-      const work = workId ? await entities.Trabalho.get(workId).catch(() => null) : null;
-      if (!work || work.visivel_no_site !== true || work.arquivado === true) {
-        return Response.json({ error: "Case não disponível.", code: "WORK_NOT_PUBLIC" }, { status: 404 });
-      }
-
-      if (safeText(media.origem, 40) === "instagram") {
-        media = await resolveFreshInstagramMedia(base44, entities, media, deps);
-      }
-
-      const playbackUrl = safeUrl(media.media_url);
-      if (!playbackUrl) {
-        return Response.json({ error: "O vídeo está temporariamente indisponível.", code: "MEDIA_URL_UNAVAILABLE" }, { status: 424 });
-      }
-
-      const fetchImpl = deps.fetchImpl || fetch;
-      let upstream: Response;
-      try {
-        upstream = await fetchImpl(playbackUrl, {
-          headers: { accept: "video/mp4,video/*;q=0.9,*/*;q=0.5" },
-          signal: AbortSignal.timeout(30_000),
-        });
-      } catch {
-        return Response.json({ error: "Não foi possível carregar o vídeo agora.", code: "MEDIA_FETCH_FAILED" }, { status: 502 });
-      }
-      if (!upstream.ok || !upstream.body) {
-        return Response.json({ error: "Não foi possível carregar o vídeo agora.", code: "MEDIA_FETCH_FAILED" }, { status: 502 });
-      }
-
-      const headers = new Headers({
-        "content-type": upstream.headers.get("content-type") || "video/mp4",
-        "cache-control": "private, max-age=300",
-        "content-disposition": "inline",
-        "x-content-type-options": "nosniff",
-      });
-      const contentLength = upstream.headers.get("content-length");
-      if (contentLength) headers.set("content-length", contentLength);
-      return new Response(upstream.body, { status: 200, headers });
-    }
-
-    if (operation === "catalog") {
+    if (safeText(body.operation, 40) === "catalog") {
       const rows = await entities.Catalogo.list("ordem_exibicao_site", 200);
       const products = rows
         .filter((item: Record<string, unknown>) => (
