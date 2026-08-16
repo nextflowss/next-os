@@ -149,6 +149,18 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith("A conta Base44 já existe. O acesso do Next OS foi vinculado ao usuário."));
   });
 
+  it("nunca oferece convite quando a conta nativa já está vinculada", async () => {
+    await renderLoaded([profile({
+      status: "convidado",
+      user_id: "native-2",
+      convite_nativo_enviado_em: "",
+      nativeAccount: { id: "native-2", role: "user", email: "alvo@next.test" },
+    })]);
+    expect(screen.getByText("Conta vinculada")).toBeTruthy();
+    expect(screen.getByText("ativo")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Convidar" })).toBeNull();
+  });
+
   it("não renderiza sugestões de cadastro hardcoded", async () => {
     await renderLoaded();
     expect(screen.queryByText(/Sugestões de cadastro/i)).toBeNull();
