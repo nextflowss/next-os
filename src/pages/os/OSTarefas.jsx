@@ -33,14 +33,24 @@ function taskResponsibleKey(task) {
   return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
 }
 
-function whatsappHref(value = "") {
+function whatsappHref(value = "", message = "") {
   let digits = String(value || "").replace(/\D/g, "");
   if ([10, 11].includes(digits.length)) digits = `55${digits}`;
-  return digits ? `https://wa.me/${digits}` : "";
+  if (!digits) return "";
+  return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+}
+
+function monthlyBriefingMessage(cliente, ciclo) {
+  const month = String(ciclo?.mes_referencia || "").match(/^(\d{4})-(\d{2})$/);
+  const monthLabel = month
+    ? new Date(Number(month[1]), Number(month[2]) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : "próximo mês";
+  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
+  return `Olá, ${firstName}! Vamos montar o planejamento de conteúdo de ${monthLabel}. Para preparar as campanhas e roteiros, me conta rapidinho:\n\n1. Tem alguma campanha, promoção ou oferta que precisa entrar este mês?\n2. Tem alguma data, evento ou novidade importante?\n3. Quais produtos, serviços ou temas você quer destacar?\n4. Que dúvidas seus clientes têm feito com mais frequência?\n5. Tem algum conteúdo/referência que você gostou e quer usar como inspiração?\n6. Existe algum assunto que devemos evitar?\n\nPode responder por texto ou áudio mesmo. Com isso organizamos as pautas do mês.`;
 }
 
 function isBriefingContactTask(task = {}) {
-  return Number(task.ordem || 0) === 1 || /coletar pauta|briefing do mês/i.test(String(task.titulo || ""));
+  return Number(task.ordem || 0) === 1 || task.tipo === "briefing" || /coletar .*pauta|briefing.*mês/i.test(String(task.titulo || ""));
 }
 
 function isSchedulingTask(task = {}) {
@@ -370,8 +380,8 @@ export default function OSTarefas() {
                                 <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
                                 <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                    <a href={whatsappHref(cliente.telefone_whatsapp)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
-                                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                                    <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
+                                      <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) ? (() => {
@@ -576,16 +586,16 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           </div>
         ) : null}
 
-        {/* Briefing IA */}
+        {/* IA contextual da tarefa */}
         <div className="mb-5">
           <div className="flex flex-wrap gap-2">
-            <button
+            {isBriefingContactTask(form) ? <button
               type="button"
               onClick={() => setBriefingModalOpen(true)}
               className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
             >
-              <Wand2 className="h-4 w-4" /> Organizar briefing com IA
-            </button>
+              <Wand2 className="h-4 w-4" /> Organizar briefing e pautas com IA
+            </button> : null}
             <button
               type="button"
               onClick={() => setRevisarModalOpen(true)}
@@ -637,7 +647,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           </Field>
           <Field label="Tipo *">
             <select disabled={structuralContextLocked} value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
-              {["onboarding", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+              {["briefing", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
@@ -719,12 +729,15 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
         <OrganizarBriefingIAModal
           open={briefingModalOpen}
+          mode={isBriefingContactTask(form) ? "monthly" : "generic"}
+          cliente={selectedCliente}
+          ciclo={selectedCycle}
           onClose={() => setBriefingModalOpen(false)}
-          onSave={({ briefingFormatado, tarefasSugeridas, prazo }) => {
+          onSave={({ briefingFormatado, tarefasSugeridas, checklist, prazo }) => {
             setForm((current) => ({
               ...current,
               descricao: briefingFormatado || current.descricao,
-              checklist: tarefasSugeridas || current.checklist,
+              checklist: checklist || tarefasSugeridas || current.checklist,
               prazo: prazo || current.prazo,
             }));
           }}
