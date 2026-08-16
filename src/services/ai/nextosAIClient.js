@@ -7,7 +7,7 @@ import {
   unwrapBase44FunctionResponse,
 } from "@/services/ai/aiResponse";
 
-const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
+const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "organizar-briefing-mensal": "organizar_briefing_mensal", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
 const TEXT_OPERATIONS = new Set(["central_operacional", "gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
 
 async function invokeFunction(functionName, payload) {
