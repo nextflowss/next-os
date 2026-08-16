@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getGoogleDrivePreviewUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
-import { getInstagramEmbedUrl } from "@/lib/instagram-media";
 
 function formatMetric(value, available = true) {
   return available ? Number(value || 0).toLocaleString("pt-BR") : "—";
@@ -131,16 +130,6 @@ export default function WorkDetailPanel({ work, onClose }) {
                         allowFullScreen
                         className="h-full w-full border-0"
                       />
-                    ) : currentMedia?.origem === "instagram" && getInstagramEmbedUrl(currentMedia?.permalink) ? (
-                      <iframe
-                        key={currentMedia.id}
-                        src={getInstagramEmbedUrl(currentMedia.permalink)}
-                        title={`Instagram: ${work.nome_do_trabalho}`}
-                        allow="autoplay; encrypted-media; fullscreen"
-                        allowFullScreen
-                        loading="lazy"
-                        className="h-full w-full border-0 bg-black"
-                      />
                     ) : currentMedia?.tipo_midia === "video" && currentMedia?.media_url ? (
                       <video
                         key={currentMedia.id}
@@ -215,9 +204,6 @@ export default function WorkDetailPanel({ work, onClose }) {
                         alt=""
                         className="h-full w-full object-cover"
                         loading="lazy"
-                        onError={(event) => {
-                          if (work.capa && event.currentTarget.src !== work.capa) event.currentTarget.src = work.capa;
-                        }}
                       />
                     </button>
                   ))}

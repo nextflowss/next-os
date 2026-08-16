@@ -39,7 +39,7 @@ function adaptWork(work, media) {
     ...work,
     id: work.id,
     cliente: work.nome_do_trabalho,
-    capa: featuredCover || work.capa || "",
+    capa: isDriveFeatured ? featuredCover || work.capa || "" : work.capa || featuredCover || "",
     cor: "from-next-pink/35 via-next-purple/20 to-black",
     tags: services.slice(0, 4),
     servicos_prestados: services,
