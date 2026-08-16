@@ -291,9 +291,27 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const retry = operation === "retry_native_invite";
 
       if (existing) {
-        const updated = String(target.user_id || "") === String(existing.id || "")
-          ? target
-          : await entities.UsuarioAcesso.update(target.id, { user_id: String(existing.id || "") });
+        const needsActivation = target.status === "convidado" || String(target.user_id || "") !== String(existing.id || "");
+        const updated = needsActivation
+          ? await entities.UsuarioAcesso.update(target.id, {
+              user_id: String(existing.id || ""),
+              status: target.status === "convidado" ? "ativo" : target.status,
+              ativado_em: target.ativado_em || now().toISOString(),
+              suspenso_em: target.status === "convidado" ? "" : target.suspenso_em,
+              revogado_em: target.status === "convidado" ? "" : target.revogado_em,
+              arquivado: target.status === "convidado" ? false : target.arquivado,
+            })
+          : target;
+        if (needsActivation) {
+          await appendAccessEvent(entities, {
+            action: "native_user_linked",
+            targetId: target.id,
+            actorId: String(user.id),
+            command: operation,
+            role: target.papel,
+            modules: target.modulos_habilitados,
+          }, now);
+        }
         return Response.json({
           invited: false,
           alreadyCompleted: true,
