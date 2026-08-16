@@ -1,8 +1,13 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { graphJson, resolveGraphContext } from "../syncInstagramPortfolio/handler.ts";
 
 const INSTAGRAM_MEDIA_FIELDS = "id,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSTAGRAM_MEDIA_REFRESH_MS = 30 * 60 * 1000;
+const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
+
+type PublicGraphContext = {
+  host: "https://graph.facebook.com" | "https://graph.instagram.com";
+  token: string;
+};
 
 const PUBLIC_METRICS = [
   "views",
@@ -150,6 +155,70 @@ const defaultDependencies: PublicPortfolioDependencies = {
   createClient: createClientFromRequest,
 };
 
+async function graphJson(fetchImpl: typeof fetch, url: string, token: string) {
+  const response = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(12_000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.error?.message || "Meta indisponível.");
+  return payload;
+}
+
+async function resolveFacebookContext(fetchImpl: typeof fetch, token: string): Promise<PublicGraphContext | null> {
+  if (!token) return null;
+  try {
+    const accounts = await graphJson(
+      fetchImpl,
+      "https://graph.facebook.com/me/accounts?fields=id,access_token,instagram_business_account,connected_instagram_account&limit=100",
+      token,
+    );
+    const pages = Array.isArray(accounts?.data) ? accounts.data : [];
+    const page = pages.find((item: any) => String(item?.id || "") === NEXT_FLOWSS_FACEBOOK_PAGE_ID)
+      || pages.find((item: any) => item?.instagram_business_account?.id || item?.connected_instagram_account?.id);
+    if (page?.access_token) return { host: "https://graph.facebook.com", token: String(page.access_token) };
+  } catch {
+    // O token pode já ser um Page Access Token.
+  }
+
+  try {
+    const page = await graphJson(
+      fetchImpl,
+      "https://graph.facebook.com/me?fields=id,instagram_business_account,connected_instagram_account",
+      token,
+    );
+    if (
+      String(page?.id || "") === NEXT_FLOWSS_FACEBOOK_PAGE_ID
+      || page?.instagram_business_account?.id
+      || page?.connected_instagram_account?.id
+    ) return { host: "https://graph.facebook.com", token };
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function resolvePublicGraphContext(
+  base44: any,
+  fetchImpl: typeof fetch,
+  envGet: (name: string) => string | undefined,
+): Promise<PublicGraphContext | null> {
+  const ownedFacebookToken = String(envGet("NEXT_META_FACEBOOK_TOKEN") || "").trim();
+  const ownedFacebook = await resolveFacebookContext(fetchImpl, ownedFacebookToken);
+  if (ownedFacebook) return ownedFacebook;
+
+  const instagramToken = String(envGet("NEXT_META_INSTAGRAM_TOKEN") || "").trim();
+  if (instagramToken) return { host: "https://graph.instagram.com", token: instagramToken };
+
+  const facebookConnection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
+  const facebook = await resolveFacebookContext(fetchImpl, String(facebookConnection?.accessToken || "").trim());
+  if (facebook) return facebook;
+
+  const instagramConnection = await base44.asServiceRole.connectors.getConnection("instagram").catch(() => null);
+  const connectorToken = String(instagramConnection?.accessToken || "").trim();
+  return connectorToken ? { host: "https://graph.instagram.com", token: connectorToken } : null;
+}
+
 function shouldRefreshInstagramMedia(media: Record<string, unknown>, now: Date) {
   if (safeText(media.origem, 40) !== "instagram" || !safeText(media.instagram_media_id, 160)) return false;
   if (!safeUrl(media.media_url) || !safeUrl(media.thumbnail_url)) return true;
@@ -169,12 +238,8 @@ async function refreshInstagramMedia(
   const candidates = mediaRows.filter((media) => shouldRefreshInstagramMedia(media, now));
   if (!candidates.length) return mediaRows;
 
-  let context: Awaited<ReturnType<typeof resolveGraphContext>>["context"];
-  try {
-    ({ context } = await resolveGraphContext(base44, fetchImpl, envGet));
-  } catch {
-    return mediaRows;
-  }
+  const context = await resolvePublicGraphContext(base44, fetchImpl, envGet).catch(() => null);
+  if (!context) return mediaRows;
 
   const refreshed = new Map<string, Record<string, unknown>>();
   for (let start = 0; start < candidates.length; start += 6) {
@@ -260,11 +325,12 @@ export async function handleRequest(
         safeNumber(a.ordem_exibicao) - safeNumber(b.ordem_exibicao)
         || safeNumber(b.score_portfolio) - safeNumber(a.score_portfolio)
       ));
+    const refreshedVisibleMedia = await refreshInstagramMedia(base44, entities, visibleMedia, deps);
 
     return Response.json(
       {
         works: visibleWorks.map(publicWork),
-        media: visibleMedia.map(publicMedia),
+        media: refreshedVisibleMedia.map(publicMedia),
       },
       {
         status: 200,
