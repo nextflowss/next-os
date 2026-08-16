@@ -383,6 +383,21 @@ export async function handleRequest(
     const entities = base44.asServiceRole.entities;
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
 
+    if (safeText(body.operation, 40) === "storage_debug") {
+      const rows = await entities.MidiaPortfolio.filter({ visivel_no_site: true, origem: "instagram", tipo_midia: "video" }, "ordem_exibicao", 1);
+      const media = Array.isArray(rows) ? rows[0] : null;
+      if (!media) return Response.json({ ok: false, stage: "lookup", error: "Nenhuma mídia encontrada." }, { status: 404 });
+      try {
+        const fresh = await resolveFreshInstagramMedia(base44, entities, media, deps);
+        const freshUrl = safeUrl(fresh.media_url);
+        if (!freshUrl) return Response.json({ ok: false, stage: "refresh", error: "Meta não retornou media_url." }, { status: 424 });
+        const stored = await uploadRemoteFileToBase44(base44, deps.fetchImpl || fetch, freshUrl, `debug-${safeText(media.id, 100)}`, ".mp4");
+        return Response.json({ ok: Boolean(stored), stage: "upload", stored: stored ? stored.slice(0, 120) : "" });
+      } catch (caught) {
+        return Response.json({ ok: false, stage: "upload", error: caught instanceof Error ? caught.message : String(caught) }, { status: 500 });
+      }
+    }
+
     if (safeText(body.operation, 40) === "catalog") {
       const rows = await entities.Catalogo.list("ordem_exibicao_site", 200);
       const products = rows
