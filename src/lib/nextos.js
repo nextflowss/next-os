@@ -15,7 +15,7 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
-  { titulo: "Coletar pauta e briefing do mês", tipo: "onboarding", ordem: 1 },
+  { titulo: "Coletar briefing e pautas do mês", tipo: "briefing", ordem: 1 },
   { titulo: "Planejamento do mês (pilares + calendário)", tipo: "planejamento", ordem: 2 },
   { titulo: "Preparar roteiros dos 4 vídeos", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
