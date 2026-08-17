@@ -67,6 +67,12 @@ export default function OSHoje() {
   const firstName = String(user?.full_name || "").trim().split(/\s+/)[0];
   const partialTasks = scope.truncated.includes("tarefas");
   const partialPieces = scope.truncated.includes("pecas");
+  const hasTodayAgenda = agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true);
+  const allClear = operations.summary.dueToday === 0
+    && operations.summary.overdue === 0
+    && operations.summary.blocked === 0
+    && operations.summary.approvals === 0
+    && !hasTodayAgenda;
 
   const runTaskAction = async (task, action) => {
     setActionTaskId(task.id);
@@ -111,23 +117,26 @@ export default function OSHoje() {
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
           <TodayAgenda agenda={agenda} today={today} clientsById={clientsById} />
           <TodayFilters filters={filters} onChange={setFilters} owners={owners} clients={clientes} canFilterMine={identityValues.length > 0} />
-          {operations.summary.dueToday === 0 && operations.summary.overdue === 0 && operations.summary.blocked === 0 && operations.summary.approvals === 0 && !agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true) ? (
+          {allClear ? (
             <div className="rounded-2xl border border-green-500/20 bg-green-500/5 px-4 py-4 text-sm text-green-400">
               <p className="font-semibold">Tudo em dia</p>
               <p className="mt-1 text-xs text-green-300/80">Nenhuma tarefa, compromisso ou aprovação exige sua atenção agora.</p>
             </div>
-          ) : null}
-          <TodayTaskQueue
-            items={filteredQueue}
-            clientsById={clientsById}
-            cyclesById={cyclesById}
-            piecesById={piecesById}
-            onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
-            onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
-            actionTaskId={actionTaskId}
-            responsibleDirectory={responsibleDirectory}
-          />
-          <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
+          ) : (
+            <>
+              <TodayTaskQueue
+                items={filteredQueue}
+                clientsById={clientsById}
+                cyclesById={cyclesById}
+                piecesById={piecesById}
+                onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
+                onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
+                actionTaskId={actionTaskId}
+                responsibleDirectory={responsibleDirectory}
+              />
+              <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
+            </>
+          )}
         </>
       )}
     </div>
