@@ -665,7 +665,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             </select>
           </Field>
           <Field label="Status *">
-            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={`${editableInputClass} border-next-pink/30 bg-next-pink/[0.04]`}>
+            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={`${editableInputClass} border-next-pink/30 bg-next-pink/[0.04] [color-scheme:dark] [&>option]:bg-[#111111] [&>option]:text-white`}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
