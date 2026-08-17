@@ -33,6 +33,7 @@ function baseState(overrides = {}) {
       { id: "blocked", titulo: "Tarefa bloqueada", status: "bloqueada", prioridade: "urgente", prazo: today, cliente_id: "client-2", ciclo_mensal_id: "cycle-1", responsavel: "" },
     ],
     pecas: [{ id: "piece-1", nome_peca: "Peça para aprovar", status_da_peca: "aguardando_aprovacao", prazo: today, cliente_id: "client-1", ciclo_mensal_id: "cycle-1", responsavel: "ana@next.com" }],
+    agenda: [{ id: "agenda-1", titulo: "Gravação Cliente Um", data: today, hora_inicio: "10:00", status: "agendado", cliente_id: "client-1" }],
     scope: { limit: 500, potentiallyTruncated: false, truncated: [] },
     isLoading: false,
     isFetching: false,
@@ -57,26 +58,29 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("OSHoje", () => {
-  it("mostra resumo acionável, ordena atrasadas primeiro e identifica ausência de responsável", () => {
+  it("mostra resumo acionável, agenda e prioridades ordenadas", () => {
     const { container } = renderPage();
-    expect(screen.getByText("Tarefas para hoje")).toBeTruthy();
-    expect(screen.getAllByText("Aprovações pendentes").length).toBeGreaterThan(0);
+    expect(screen.getByText("Hoje")).toBeTruthy();
+    expect(screen.getAllByText("Aprovações").length).toBeGreaterThan(0);
+    expect(screen.getByText("Agenda de hoje")).toBeTruthy();
+    expect(screen.getByText("Gravação Cliente Um")).toBeTruthy();
+    expect(screen.getByText("10:00")).toBeTruthy();
     expect(screen.getAllByText("Sem responsável").length).toBeGreaterThan(0);
     expect(Array.from(container.querySelectorAll("article h3")).map((node) => node.textContent)).toEqual(["Tarefa atrasada", "Tarefa bloqueada", "Gravação principal"]);
     expect(screen.getByText("Gravações de hoje")).toBeTruthy();
     expect(screen.getByText("Peça para aprovar")).toBeTruthy();
   });
 
-  it("filtra minhas tarefas, cliente, atrasadas e bloqueadas em controles responsivos", () => {
+  it("filtra minhas tarefas, cliente e usa os KPIs como atalhos de foco", () => {
     const { container } = renderPage();
-    expect(screen.getByText("Filtros da fila").closest("div").parentElement.className).toContain("space-y-3");
-    expect(container.querySelector(".overflow-x-auto").className).toContain("sm:flex-wrap");
+    expect(screen.getByText("Exibir")).toBeTruthy();
     expect(container.querySelector("article .flex-col").className).toContain("lg:flex-row");
     fireEvent.click(screen.getByRole("button", { name: "Minhas tarefas" }));
     expect(screen.getAllByText("Gravação principal").length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading", { name: "Tarefa atrasada" })).toBeNull();
+    expect(screen.queryByLabelText("Filtrar por responsável")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Bloqueadas" }));
+    fireEvent.click(screen.getByRole("button", { name: /Bloqueadas/ }));
     expect(screen.getByRole("heading", { name: "Tarefa bloqueada" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Filtrar por cliente"), { target: { value: "client-1" } });
     expect(screen.getByText("Nenhuma tarefa corresponde aos filtros atuais.")).toBeTruthy();
