@@ -64,12 +64,11 @@ export function DataScopeNotice({ scope, partialError = false, partialLoading = 
       </div>
     );
   }
+  if (!scope.potentiallyTruncated) return null;
   return (
-    <div className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${scope.potentiallyTruncated ? "border-yellow-500/20 bg-yellow-500/5 text-yellow-300" : "border-border bg-secondary/40 text-muted-foreground"}`}>
+    <div className="flex items-start gap-2 rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300">
       <Info className="mt-0.5 h-4 w-4 shrink-0" />
-      {scope.potentiallyTruncated
-        ? `Dados parciais: ao menos uma consulta atingiu o limite de ${scope.limit} registros. As contagens são mínimos do conjunto carregado.`
-        : `Contagens derivadas dos registros ativos autorizados e carregados (limite técnico de ${scope.limit} por entidade).`}
+      Dados parciais: ao menos uma consulta atingiu o limite de {scope.limit} registros. As contagens são mínimos do conjunto carregado.
     </div>
   );
 }
