@@ -60,7 +60,7 @@ afterEach(cleanup);
 describe("OSHoje", () => {
   it("mostra resumo acionável, agenda e prioridades ordenadas", () => {
     const { container } = renderPage();
-    expect(screen.getByText("Hoje")).toBeTruthy();
+    expect(screen.getAllByText("Hoje").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Aprovações").length).toBeGreaterThan(0);
     expect(screen.getByText("Agenda de hoje")).toBeTruthy();
     expect(screen.getByText("Gravação Cliente Um")).toBeTruthy();
