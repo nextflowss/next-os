@@ -90,7 +90,7 @@ export function DashboardSection({ title, description = "", action = null, child
 
 export function ProductionKpiGrid({ items, partialByEntity = {} }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {items.map(({ icon: Icon, label, value, tone = "pink", to, entity, help }) => (
         <Link
           key={label}
