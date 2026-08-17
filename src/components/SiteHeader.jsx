@@ -90,7 +90,7 @@ export default function SiteHeader() {
             </a>
             <Link to="/login" onClick={() => setOpen(false)} className="flex items-center gap-2 text-sm text-foreground/70">
               <LogIn className="h-4 w-4" />
-              Login para funcionários
+              Entrar
             </Link>
           </div>
         </div>
