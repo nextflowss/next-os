@@ -12,6 +12,7 @@ export const nextOsKeys = {
     peca: (id) => [...nextOsKeys.pecas(), id],
     tarefas: () => [...nextOsKeys.all, "tarefas"],
     tarefa: (id) => [...nextOsKeys.tarefas(), id],
+    agenda: () => [...nextOsKeys.all, "agenda"],
     responsibleDirectory: (resource = "all") => [...nextOsKeys.all, "responsible-directory", resource],
     conversasRoot: () => [...nextOsKeys.all, "conversas"],
     conversas: (tipo = "todas") => [...nextOsKeys.conversasRoot(), tipo],
