@@ -226,105 +226,6 @@ function shouldRefreshInstagramMedia(media: Record<string, unknown>, now: Date) 
   return !Number.isFinite(syncedAt) || now.getTime() - syncedAt >= INSTAGRAM_MEDIA_REFRESH_MS;
 }
 
-function extensionFromContentType(contentType: string, fallback: string) {
-  const normalized = String(contentType || "").toLowerCase();
-  if (normalized.includes("video/mp4")) return ".mp4";
-  if (normalized.includes("video/webm")) return ".webm";
-  if (normalized.includes("image/jpeg")) return ".jpg";
-  if (normalized.includes("image/png")) return ".png";
-  if (normalized.includes("image/webp")) return ".webp";
-  return fallback;
-}
-
-async function uploadRemoteFileToBase44(
-  base44: any,
-  fetchImpl: typeof fetch,
-  url: string,
-  filenameBase: string,
-  fallbackExtension: string,
-) {
-  if (!url) return "";
-  const response = await fetchImpl(url, {
-    headers: { accept: fallbackExtension === ".mp4" ? "video/*,*/*;q=0.8" : "image/*,*/*;q=0.8" },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new Error(`Falha ao baixar mídia (${response.status}).`);
-  const blob = await response.blob();
-  if (!blob.size) throw new Error("Mídia vazia.");
-  const contentType = response.headers.get("content-type") || blob.type || "application/octet-stream";
-  const extension = extensionFromContentType(contentType, fallbackExtension);
-  const file = new File([blob], `${filenameBase}${extension}`, { type: contentType });
-  const uploaded = await base44.asServiceRole.integrations.Core.UploadFile({ file });
-  return safeUrl(uploaded?.file_url);
-}
-
-async function ensureStableInstagramStorage(
-  base44: any,
-  entities: any,
-  mediaRows: Record<string, unknown>[],
-  deps: PublicPortfolioDependencies,
-) {
-  const fetchImpl = deps.fetchImpl || fetch;
-  const now = deps.now?.() || new Date();
-  const output = new Map<string, Record<string, unknown>>();
-
-  for (const media of mediaRows) {
-    const recordId = safeText(media.id, 100);
-    if (!recordId || safeText(media.origem, 40) !== "instagram" || safeText(media.tipo_midia, 40) !== "video") {
-      if (recordId) output.set(recordId, media);
-      continue;
-    }
-
-    const hasVideo = Boolean(safeUrl(media.media_storage_url));
-    const hasThumb = Boolean(safeUrl(media.thumbnail_storage_url));
-    if (hasVideo && hasThumb) {
-      output.set(recordId, media);
-      continue;
-    }
-
-    try {
-      const fresh = await resolveFreshInstagramMedia(base44, entities, media, deps);
-      const mediaId = safeText(fresh.instagram_media_id, 160) || recordId;
-      const patch: Record<string, unknown> = {};
-
-      if (!hasVideo) {
-        const storedVideo = await uploadRemoteFileToBase44(
-          base44,
-          fetchImpl,
-          safeUrl(fresh.media_url),
-          `portfolio-${mediaId}`,
-          ".mp4",
-        );
-        if (storedVideo) patch.media_storage_url = storedVideo;
-      }
-
-      if (!hasThumb) {
-        const thumbnailSource = safeUrl(fresh.thumbnail_url);
-        if (thumbnailSource) {
-          const storedThumbnail = await uploadRemoteFileToBase44(
-            base44,
-            fetchImpl,
-            thumbnailSource,
-            `portfolio-${mediaId}-thumb`,
-            ".jpg",
-          );
-          if (storedThumbnail) patch.thumbnail_storage_url = storedThumbnail;
-        }
-      }
-
-      if (Object.keys(patch).length) {
-        patch.storage_synced_em = now.toISOString();
-        await entities.MidiaPortfolio.update(recordId, patch).catch(() => null);
-      }
-      output.set(recordId, { ...fresh, ...patch });
-    } catch {
-      output.set(recordId, media);
-    }
-  }
-
-  return mediaRows.map((media) => output.get(safeText(media.id, 100)) || media);
-}
-
 async function refreshInstagramMedia(
   base44: any,
   entities: any,
@@ -425,7 +326,7 @@ export async function handleRequest(
         || safeNumber(b.score_portfolio) - safeNumber(a.score_portfolio)
       ));
     const refreshedVisibleMedia = await refreshInstagramMedia(base44, entities, visibleMedia, deps);
-    const stableVisibleMedia = await ensureStableInstagramStorage(base44, entities, refreshedVisibleMedia, deps);
+    const stableVisibleMedia = refreshedVisibleMedia;
 
     const featuredByWork = new Map<string, Record<string, unknown>>();
     for (const item of stableVisibleMedia) {
