@@ -7,6 +7,7 @@ import { concluirTarefa, iniciarTarefa } from "@/commands/producao/tarefa.comman
 import { ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { DataScopeNotice } from "@/features/os/dashboard/ProductionDashboardComponents";
 import {
+  TodayAgenda,
   TodayFilters,
   TodayOperationalGrid,
   TodaySummary,
@@ -39,6 +40,7 @@ export default function OSHoje() {
     ciclos,
     tarefas,
     pecas,
+    agenda = [],
     responsibleDirectory = [],
     scope,
     isLoading,
@@ -99,9 +101,22 @@ export default function OSHoje() {
         <ErrorBlock message="Não foi possível carregar a fila operacional." onRetry={() => void refetchAll()} />
       ) : (
         <>
-          <TodaySummary summary={operations.summary} partialTasks={partialTasks} partialPieces={partialPieces} />
+          <TodaySummary
+            summary={operations.summary}
+            partialTasks={partialTasks}
+            partialPieces={partialPieces}
+            activeFocus={filters.focus}
+            onFocus={(focus) => setFilters((current) => ({ ...current, focus }))}
+          />
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
+          <TodayAgenda agenda={agenda} today={today} clientsById={clientsById} />
           <TodayFilters filters={filters} onChange={setFilters} owners={owners} clients={clientes} canFilterMine={identityValues.length > 0} />
+          {operations.summary.dueToday === 0 && operations.summary.overdue === 0 && operations.summary.blocked === 0 && operations.summary.approvals === 0 && !agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true) ? (
+            <div className="rounded-2xl border border-green-500/20 bg-green-500/5 px-4 py-4 text-sm text-green-400">
+              <p className="font-semibold">Tudo em dia</p>
+              <p className="mt-1 text-xs text-green-300/80">Nenhuma tarefa, compromisso ou aprovação exige sua atenção agora.</p>
+            </div>
+          ) : null}
           <TodayTaskQueue
             items={filteredQueue}
             clientsById={clientsById}
