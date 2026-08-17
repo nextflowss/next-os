@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarClock,
+  CalendarDays,
   Check,
   CheckSquare2,
   CirclePlay,
@@ -40,59 +41,60 @@ function formatDate(value) {
   return year && month && day ? `${day}/${month}/${year}` : value;
 }
 
-export function TodaySummary({ summary, partialTasks = false, partialPieces = false }) {
+export function TodaySummary({ summary, partialTasks = false, partialPieces = false, onFocus, activeFocus = "all" }) {
   const items = [
-    { label: "Tarefas para hoje", value: summary.dueToday, icon: CheckSquare2, color: "text-next-cyan", partial: partialTasks },
-    { label: "Atrasadas", value: summary.overdue, icon: Clock3, color: "text-red-400", partial: partialTasks },
-    { label: "Bloqueadas", value: summary.blocked, icon: LockKeyhole, color: "text-orange-400", partial: partialTasks },
-    { label: "Aprovações pendentes", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces },
+    { label: "Hoje", value: summary.dueToday, icon: CheckSquare2, color: "text-next-cyan", partial: partialTasks, focus: "today" },
+    { label: "Atrasadas", value: summary.overdue, icon: Clock3, color: "text-red-400", partial: partialTasks, focus: "overdue" },
+    { label: "Bloqueadas", value: summary.blocked, icon: LockKeyhole, color: "text-orange-400", partial: partialTasks, focus: "blocked" },
+    { label: "Aprovações", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces, to: "/os/pecas" },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map(({ label, value, icon: Icon, color, partial }) => (
-        <div key={label} className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex items-start justify-between gap-2"><p className="text-xs text-muted-foreground">{label}</p><Icon className={`h-4 w-4 ${color}`} /></div>
-          <p className={`mt-2 text-2xl font-black ${color}`}>{partial ? `≥${value}` : value}</p>
-        </div>
-      ))}
+      {items.map(({ label, value, icon: Icon, color, partial, focus, to }) => {
+        const content = <><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{label}</p><Icon className={`h-4 w-4 ${color}`} /></div><p className={`mt-2 text-2xl font-black ${color}`}>{partial ? `≥${value}` : value}</p></>;
+        const className = `rounded-2xl border bg-card p-4 text-left transition hover:-translate-y-0.5 hover:border-white/20 ${activeFocus === focus ? "border-next-pink/40 ring-1 ring-next-pink/10" : "border-border"}`;
+        return to ? <Link key={label} to={to} className={className}>{content}</Link> : <button key={label} type="button" onClick={() => onFocus?.(activeFocus === focus ? "all" : focus)} className={className}>{content}</button>;
+      })}
     </div>
   );
 }
 
 export function TodayFilters({ filters, onChange, owners, clients, canFilterMine }) {
-  const focusOptions = [
-    { value: "all", label: "Todos" },
-    ...(canFilterMine ? [{ value: "mine", label: "Minhas tarefas" }] : []),
-    { value: "overdue", label: "Atrasadas" },
-    { value: "blocked", label: "Bloqueadas" },
-  ];
   return (
-    <div className="space-y-3 rounded-2xl border border-border bg-card p-3 sm:p-4">
-      <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><ListFilter className="h-4 w-4" /> Filtros da fila</div>
-      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
-        {focusOptions.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange({ ...filters, focus: option.value })}
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${filters.focus === option.value ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}
-          >
-            {option.label}
-          </button>
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3">
+      <div className="mr-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><ListFilter className="h-4 w-4" /> Exibir</div>
+      <button type="button" onClick={() => onChange({ ...filters, focus: "all" })} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${filters.focus === "all" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Todas</button>
+      {canFilterMine ? <button type="button" onClick={() => onChange({ ...filters, focus: "mine" })} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${filters.focus === "mine" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Minhas tarefas</button> : null}
+      <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="min-w-[180px] flex-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-foreground sm:max-w-[260px]">
+        <option value="all">Todos os clientes</option>
+        {clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
+      </select>
+      {filters.focus !== "mine" ? <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="min-w-[180px] flex-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-foreground sm:max-w-[260px]">
+        <option value="all">Todos os responsáveis</option>
+        <option value="">Sem responsável</option>
+        {owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+      </select> : null}
+    </div>
+  );
+}
+
+export function TodayAgenda({ agenda = [], today, clientsById }) {
+  const events = agenda
+    .filter((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true)
+    .sort((a, b) => String(a.hora_inicio || "").localeCompare(String(b.hora_inicio || "")));
+  if (!events.length) return null;
+  return (
+    <DashboardSection title="Agenda de hoje" description={`${events.length} compromisso(s) agendado(s)`} action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink">Abrir agenda →</Link>}>
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        {events.slice(0, 6).map((event) => (
+          <Link key={event.id} to="/os/tarefas" className="flex items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3 transition hover:border-next-cyan/30">
+            <div className="flex h-10 min-w-[64px] items-center justify-center rounded-lg bg-next-cyan/10 text-sm font-black text-next-cyan">{event.hora_inicio || "—"}</div>
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-foreground">{event.titulo}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{clientsById.get(event.cliente_id)?.nome || "Sem cliente"}{event.local ? ` · ${event.local}` : ""}</p></div>
+            <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
-          <option value="all">Todos os responsáveis</option>
-          <option value="">Sem responsável</option>
-          {owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-        </select>
-        <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
-          <option value="all">Todos os clientes</option>
-          {clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
-        </select>
-      </div>
-    </div>
+    </DashboardSection>
   );
 }
 
@@ -105,7 +107,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
     >
       {!items.length ? <CompactEmpty message="Nenhuma tarefa corresponde aos filtros atuais." success /> : (
         <div className="divide-y divide-border">
-          {items.slice(0, 24).map((item) => {
+          {items.slice(0, 8).map((item) => {
             const task = item.task;
             const client = clientsById.get(task.cliente_id);
             const cycle = cyclesById.get(task.ciclo_mensal_id);
@@ -149,7 +151,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
               </article>
             );
           })}
-          {items.length > 24 ? <p className="pt-3 text-xs text-muted-foreground">Mais {items.length - 24} tarefa(s) correspondem aos filtros. Abra Tarefas para ver o conjunto completo.</p> : null}
+          {items.length > 8 ? <p className="pt-3 text-xs text-muted-foreground">Mais {items.length - 8} tarefa(s) correspondem aos filtros. Abra Tarefas para ver o conjunto completo.</p> : null}
         </div>
       )}
     </DashboardSection>
@@ -183,7 +185,7 @@ export function TodayOperationalGrid({ operations, clientsById, cyclesById, resp
     content: operations.blocked.slice(0, 6).map(({ task, blockers }) => ({ id: task.id, title: task.titulo, detail: blockers.length ? `${blockers.length} dependência(s) pendente(s)` : "Bloqueio registrado na tarefa", deadline: responsibleIdentity(task, responsibleDirectory).name, to: "/os/tarefas" })),
   });
 
-  if (!cards.length) return <CompactEmpty message="Sem gravações, aprovações, entregas próximas ou bloqueios para destacar." success />;
+  if (!cards.length) return null;
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       {cards.map(({ key, title, icon: Icon, tone, content }) => (
