@@ -64,6 +64,9 @@ export function usePecas() {
 export function useTarefas() {
     return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
 }
+export function useAgenda() {
+    return useQuery({ queryKey: nextOsKeys.agenda(), queryFn: async () => (await authorizedDataService.listResource("Agenda", "data")).filter((item) => item.arquivado !== true && item.status !== "cancelado") });
+}
 export function useResponsibleDirectory(resource) {
     return useQuery({
         queryKey: nextOsKeys.responsibleDirectory(resource),
@@ -574,17 +577,19 @@ export function useDashboardPageData() {
     const ciclosQuery = useCiclosMensais();
     const tarefasQuery = useTarefas();
     const pecasQuery = usePecas();
+    const agendaQuery = useAgenda();
     const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
     const clientes = clientesQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const pecas = pecasQuery.data ?? [];
+    const agenda = agendaQuery.data ?? [];
     const responsibleDirectory = responsibleDirectoryQuery.data ?? [];
-    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, responsibleDirectoryQuery];
+    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, agendaQuery, responsibleDirectoryQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
-    const scope = useMemo(() => getDashboardDataScope({ clientes, ciclos, tarefas, pecas }), [clientes, ciclos, tarefas, pecas]);
+    const scope = useMemo(() => getDashboardDataScope({ clientes, ciclos, tarefas, pecas, agenda }), [clientes, ciclos, tarefas, pecas, agenda]);
     const errors = queries.map((query) => query.error).filter(Boolean);
     const hasLoadedData = queries.some((query) => query.data !== undefined);
     return {
@@ -592,6 +597,7 @@ export function useDashboardPageData() {
         ciclos,
         tarefas,
         pecas,
+        agenda,
         responsibleDirectory,
         scope,
         isLoading: !hasLoadedData && queries.some((query) => query.isPending),
