@@ -5,8 +5,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Film,
-  LockKeyhole,
-  PlayCircle,
   RefreshCw,
 } from "lucide-react";
 
@@ -57,13 +55,12 @@ export default function OSDashboard() {
     pecas: scope.truncated.includes("pecas"),
   };
   const kpis = [
-    { icon: RefreshCw, label: "Ciclos ativos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Planejamento até aprovação" },
-    { icon: PlayCircle, label: "Tarefas em andamento", value: overview.kpis.tasksInProgress, tone: "cyan", to: "/os/tarefas", entity: "tarefas" },
-    { icon: AlertTriangle, label: "Tarefas atrasadas", value: overview.kpis.overdueTasks, tone: "red", to: "/os/tarefas", entity: "tarefas" },
-    { icon: LockKeyhole, label: "Tarefas bloqueadas", value: overview.kpis.blockedTasks, tone: "yellow", to: "/os/tarefas", entity: "tarefas" },
-    { icon: Film, label: "Peças em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", help: "Produção e revisão interna" },
-    { icon: CheckCircle2, label: "Aprovações pendentes", value: overview.kpis.pendingApprovals, tone: "green", to: "/os/pecas", entity: "pecas" },
+    { icon: RefreshCw, label: "Ciclos ativos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Operação mensal em curso" },
+    { icon: AlertTriangle, label: "Atrasadas", value: overview.kpis.overdueTasks, tone: "red", to: "/os/tarefas", entity: "tarefas", help: "Tarefas com prazo vencido" },
+    { icon: Film, label: "Em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", help: "Peças em edição e revisão" },
+    { icon: CheckCircle2, label: "Aprovações", value: overview.kpis.pendingApprovals, tone: "green", to: "/os/pecas", entity: "pecas", help: "Aguardando retorno do cliente" },
   ];
+  const cycleItems = overview.cycleHealth.slice(0, 8);
 
   return (
     <div className="space-y-6">
@@ -85,46 +82,46 @@ export default function OSDashboard() {
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
 
           <DashboardSection
-            title="Saúde dos ciclos ativos"
-            description="Saúde derivada das tarefas e peças; o status canônico permanece separado."
-            action={<Link to="/os/ciclos" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir ciclos →</Link>}
+            title="Saúde da operação"
+            description="Ciclos que merecem atenção aparecem primeiro."
+            action={<Link to="/os/ciclos" className="text-xs font-semibold text-next-pink hover:text-foreground">Ver todos →</Link>}
           >
-            <CycleHealthList items={overview.cycleHealth.slice(0, 12)} />
-            {overview.cycleHealth.length > 12 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.cycleHealth.length - 12} ciclo(s) no conjunto carregado.</p> : null}
+            <CycleHealthList items={cycleItems} />
+            {overview.cycleHealth.length > 8 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.cycleHealth.length - 8} ciclo(s) ativos.</p> : null}
           </DashboardSection>
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <DashboardSection
-              title="Carga por responsável"
-              description="Distribuição operacional para apoiar capacidade, sem ranking de desempenho."
+              title="Capacidade da equipe"
+              description="Carga aberta por responsável para redistribuir trabalho quando necessário."
               action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir tarefas →</Link>}
             >
-              <WorkloadByOwner items={overview.workload.slice(0, 12)} />
-              {overview.workload.length > 12 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.workload.length - 12} responsável(is) no conjunto carregado.</p> : null}
+              <WorkloadByOwner items={overview.workload.slice(0, 6)} />
+              {overview.workload.length > 6 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.workload.length - 6} responsável(is).</p> : null}
             </DashboardSection>
 
             <DashboardSection
               title="Entregas da semana"
-              description="Peças e tarefas avulsas de publicação, sem duplicar tarefas vinculadas a peças."
-              action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir peças →</Link>}
+              description="O que estava previsto, o que foi concluído e o que precisa de atenção."
+              action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir entregáveis →</Link>}
             >
               <WeeklyDeliveries data={overview.weeklyDeliveries} />
             </DashboardSection>
           </div>
 
           <DashboardSection
-            title="Funil operacional das peças"
-            description="Distribuição pelos estados canônicos atuais; nenhuma etapa nova é persistida."
-            action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir board →</Link>}
+            title="Pontos de atenção"
+            description="Somente gargalos que podem exigir uma decisão ou redistribuição."
           >
-            <PiecePipeline stages={overview.pipeline} cancelled={overview.cancelledPieces} />
+            <OperationalAlerts data={overview.bottlenecks} />
           </DashboardSection>
 
           <DashboardSection
-            title="Atrasos e gargalos"
-            description="Resumo agregado. O detalhe operacional permanece em Hoje, Tarefas, Ciclos e Peças."
+            title="Fluxo dos entregáveis"
+            description="Visão secundária de onde as peças estão no processo."
+            action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir board →</Link>}
           >
-            <OperationalAlerts data={overview.bottlenecks} />
+            <PiecePipeline stages={overview.pipeline} cancelled={overview.cancelledPieces} />
           </DashboardSection>
         </>
       )}
