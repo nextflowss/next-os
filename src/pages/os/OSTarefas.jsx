@@ -608,13 +608,13 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Título *">
-            <input readOnly={structuralContextLocked} value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass} />
           </Field>
           <Field label="Ciclo mensal">
             <select disabled={structuralContextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
-            }} className={inputClass}>
+            }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem ciclo</option>
               {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
             </select>
@@ -623,13 +623,13 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             <select disabled={structuralContextLocked} value={form.projeto_id || ""} onChange={(event) => {
               const project = projetos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, projeto_id: event.target.value, ciclo_mensal_id: event.target.value ? "" : current.ciclo_mensal_id, cliente_id: project?.cliente_id || current.cliente_id }));
-            }} className={inputClass}>
+            }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem projeto</option>
               {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
             </select>
           </Field>
           <Field label="Cliente">
-            <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={inputClass}>
+            <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Selecionar...</option>
               {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
             </select>
@@ -646,26 +646,26 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             />
           </Field>
           <Field label="Tipo *">
-            <select disabled={structuralContextLocked} value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={inputClass}>
+            <select disabled={structuralContextLocked} value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               {["briefing", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
-            <input readOnly={structuralContextLocked} value={form.produto || ""} onChange={(event) => setForm((current) => ({ ...current, produto: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} value={form.produto || ""} onChange={(event) => setForm((current) => ({ ...current, produto: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass} />
           </Field>
           <Field label="Ordem">
-            <input readOnly={structuralContextLocked} type="number" value={form.ordem || 0} onChange={(event) => setForm((current) => ({ ...current, ordem: event.target.value }))} className={inputClass} />
+            <input readOnly={structuralContextLocked} type="number" value={form.ordem || 0} onChange={(event) => setForm((current) => ({ ...current, ordem: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass} />
           </Field>
           <Field label="Prazo *">
-            <input type="date" value={form.prazo || ""} onChange={(event) => setForm((current) => ({ ...current, prazo: event.target.value }))} className={inputClass} />
+            <input type="date" value={form.prazo || ""} onChange={(event) => setForm((current) => ({ ...current, prazo: event.target.value }))} className={editableInputClass} />
           </Field>
           <Field label="Prioridade *">
-            <select value={form.prioridade || "normal"} onChange={(event) => setForm((current) => ({ ...current, prioridade: event.target.value }))} className={inputClass}>
+            <select value={form.prioridade || "normal"} onChange={(event) => setForm((current) => ({ ...current, prioridade: event.target.value }))} className={editableInputClass}>
               {["baixa", "normal", "alta", "urgente"].map((status) => <option key={status} value={status}>{status}</option>)}
             </select>
           </Field>
           <Field label="Status *">
-            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={inputClass}>
+            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={`${editableInputClass} border-next-pink/30 bg-next-pink/[0.04]`}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
@@ -674,10 +674,10 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         {/* Descrição e orçamento */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
           <Field label="Descrição">
-            <textarea rows={3} value={form.descricao || ""} onChange={(event) => setForm((current) => ({ ...current, descricao: event.target.value }))} className={`${inputClass} resize-none`} />
+            <textarea rows={3} value={form.descricao || ""} onChange={(event) => setForm((current) => ({ ...current, descricao: event.target.value }))} className={`${editableInputClass} resize-none`} />
           </Field>
           {isAdmin ? <Field label="Orçamento interno">
-            <input type="number" value={form.orcamento || ""} onChange={(event) => setForm((current) => ({ ...current, orcamento: event.target.value }))} className={inputClass} />
+            <input type="number" value={form.orcamento || ""} onChange={(event) => setForm((current) => ({ ...current, orcamento: event.target.value }))} className={editableInputClass} />
           </Field> : null}
         </div>
 
@@ -687,7 +687,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             <select multiple value={form.dependencias || []} onChange={(event) => {
               const selected = Array.from(event.target.selectedOptions).map((o) => o.value);
               setForm((current) => ({ ...current, dependencias: selected }));
-            }} className={inputClass + " h-32"}>
+            }} className={editableInputClass + " h-32"}>
               {tarefas && tarefas.filter((t) => (!form.id || t.id !== form.id)
                 && (!form.ciclo_mensal_id || t.ciclo_mensal_id === form.ciclo_mensal_id)
                 && (!form.projeto_id || t.projeto_id === form.projeto_id)).map((t) => (
@@ -708,10 +708,10 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
           />
           <Field label="Checklist">
-            <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${inputClass} resize-none`} />
+            <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${editableInputClass} resize-none`} />
           </Field>
           <Field label="Link / arquivo">
-            <input value={form.link_arquivo || ""} onChange={(event) => setForm((current) => ({ ...current, link_arquivo: event.target.value }))} className={inputClass} />
+            <input value={form.link_arquivo || ""} onChange={(event) => setForm((current) => ({ ...current, link_arquivo: event.target.value }))} className={editableInputClass} />
           </Field>
         </div>
 
@@ -770,4 +770,5 @@ function Field({ label, children }) {
   );
 }
 
-const inputClass = "w-full bg-background border border-border/90 rounded-xl px-4 py-2.5 text-foreground text-sm transition-colors focus:outline-none focus:bg-card focus:border-next-pink/60 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-muted/35 disabled:text-muted-foreground disabled:border-border/50 disabled:opacity-100 read-only:cursor-not-allowed read-only:bg-muted/35 read-only:text-muted-foreground read-only:border-border/50 read-only:opacity-100";
+const editableInputClass = "w-full rounded-xl border border-white/20 bg-[#0a0a0a] px-4 py-2.5 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-white/30 focus:outline-none focus:border-next-pink/70 focus:ring-1 focus:ring-next-pink/20";
+const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40";
