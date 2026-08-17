@@ -118,7 +118,7 @@ export default function WorkDetailPanel({ work, onClose }) {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.97 }}
                     transition={{ duration: 0.24 }}
-                    className="relative h-full max-h-[72dvh] w-full max-w-[430px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#050505] shadow-2xl shadow-black/50"
+                    className="relative h-[68dvh] max-h-[760px] w-auto max-w-[min(430px,82vw)] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#050505] shadow-2xl shadow-black/50"
                     style={{ aspectRatio: "9 / 16" }}
                   >
                     {currentMedia?.tipo_midia === "video" && currentMedia?.media_url && isGoogleDrivePreviewUrl(currentMedia.media_url) ? (
