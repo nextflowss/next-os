@@ -151,6 +151,7 @@ export function filterTodayQueue(queue, filters = {}, identityValues = []) {
   return queue.filter((item) => {
     const task = item.task;
     if (filters.focus === "mine" && (!identity.size || !identity.has(recordOwnerKey(task)))) return false;
+    if (filters.focus === "today" && !item.isToday) return false;
     if (filters.focus === "overdue" && !item.isOverdue) return false;
     if (filters.focus === "blocked" && !item.isBlocked) return false;
     if (filters.owner && filters.owner !== "all" && recordOwnerKey(task) !== ownerKey(filters.owner)) return false;
