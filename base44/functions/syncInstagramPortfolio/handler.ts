@@ -422,6 +422,53 @@ async function readInsights(fetchImpl: typeof fetch, mediaId: string, context: G
   return { metrics, raw, errors, available };
 }
 
+function extensionFromContentType(contentType: string, fallback: string) {
+  const normalized = String(contentType || "").toLowerCase();
+  if (normalized.includes("video/mp4")) return ".mp4";
+  if (normalized.includes("video/webm")) return ".webm";
+  if (normalized.includes("image/jpeg")) return ".jpg";
+  if (normalized.includes("image/png")) return ".png";
+  if (normalized.includes("image/webp")) return ".webp";
+  return fallback;
+}
+
+async function uploadRemotePortfolioFile(base44: any, fetchImpl: typeof fetch, url: string, filenameBase: string, fallbackExtension: string) {
+  const source = String(url || "").trim();
+  if (!source) return "";
+  const response = await fetchImpl(source, {
+    headers: { accept: fallbackExtension === ".mp4" ? "video/*,*/*;q=0.8" : "image/*,*/*;q=0.8" },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) throw new Error(`Falha ao baixar mídia (${response.status}).`);
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("Mídia vazia.");
+  const contentType = response.headers.get("content-type") || blob.type || "application/octet-stream";
+  const extension = extensionFromContentType(contentType, fallbackExtension);
+  const file = new File([blob], `${filenameBase}${extension}`, { type: contentType });
+  const uploaded = await base44.integrations.Core.UploadFile({ file });
+  return String(uploaded?.file_url || "").trim();
+}
+
+async function persistStablePortfolioMedia(base44: any, fetchImpl: typeof fetch, record: Record<string, unknown>, synchronizedAt: string) {
+  if (String(record.origem || "") !== "instagram" || String(record.tipo_midia || "") !== "video") return record;
+  const mediaId = String(record.instagram_media_id || "portfolio").replace(/[^a-zA-Z0-9_-]/g, "-");
+  const stable: Record<string, unknown> = {};
+  try {
+    const storedVideo = await uploadRemotePortfolioFile(base44, fetchImpl, String(record.media_url || ""), `portfolio-${mediaId}`, ".mp4");
+    if (storedVideo) stable.media_storage_url = storedVideo;
+  } catch {
+    // Mantém a URL da Meta como fallback; a próxima sincronização tenta novamente.
+  }
+  try {
+    const storedThumb = await uploadRemotePortfolioFile(base44, fetchImpl, String(record.thumbnail_url || ""), `portfolio-${mediaId}-thumb`, ".jpg");
+    if (storedThumb) stable.thumbnail_storage_url = storedThumb;
+  } catch {
+    // A ausência de thumbnail estável não impede o vídeo.
+  }
+  if (Object.keys(stable).length) stable.storage_synced_em = synchronizedAt;
+  return { ...record, ...stable };
+}
+
 async function upsertMedia(entities: any, record: Record<string, unknown>) {
   const mediaId = String(record.instagram_media_id || "");
   const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId }, "-updated_date", 2);
@@ -1043,7 +1090,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
           metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
         }
 
-        const record = {
+        let record = {
           origem: "instagram",
           tipo_vinculo: "proprio",
           metricas_origem: "instagram_insights",
@@ -1080,6 +1127,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
           score_portfolio: portfolioScore(metrics),
           sincronizado_em: synchronizedAt,
         };
+        record = await persistStablePortfolioMedia(base44, fetchImpl, record, synchronizedAt);
         return upsertMedia(entities, record);
       }));
       synced.push(...batchResults);
