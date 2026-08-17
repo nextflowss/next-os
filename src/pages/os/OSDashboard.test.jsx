@@ -41,19 +41,20 @@ function renderPage() {
 }
 
 describe("OSDashboard", () => {
-  it("mostra somente KPIs operacionais, saúde, capacidade, funil e entregas", () => {
+  it("mostra resumo executivo, saúde, capacidade, entregas e pontos de atenção", () => {
     const { container } = renderPage();
-    for (const label of ["Ciclos ativos", "Tarefas em andamento", "Tarefas atrasadas", "Tarefas bloqueadas", "Peças em produção", "Aprovações pendentes"]) {
+    for (const label of ["Ciclos ativos", "Atrasadas", "Em produção", "Aprovações"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
-    expect(screen.getByText("Saúde dos ciclos ativos")).toBeTruthy();
-    expect(screen.getByText("Carga por responsável")).toBeTruthy();
-    expect(screen.getByText("Funil operacional das peças")).toBeTruthy();
+    expect(screen.getByText("Saúde da operação")).toBeTruthy();
+    expect(screen.getByText("Capacidade da equipe")).toBeTruthy();
+    expect(screen.getByText("Fluxo dos entregáveis")).toBeTruthy();
     expect(screen.getByText("Entregas da semana")).toBeTruthy();
+    expect(screen.getByText("Pontos de atenção")).toBeTruthy();
     expect(screen.getAllByText("Sem responsável").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Financeiro/i)).toBeNull();
     expect(screen.queryByText(/R\$/)).toBeNull();
-    expect(container.querySelector(".grid-cols-2.sm\\:grid-cols-3").className).toContain("xl:grid-cols-6");
+    expect(container.querySelector(".grid-cols-2.lg\\:grid-cols-4")).toBeTruthy();
     expect(screen.getByText("Briefing").closest("div").className).toContain("grid-cols-2");
   });
 
