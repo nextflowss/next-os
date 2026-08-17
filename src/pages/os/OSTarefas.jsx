@@ -770,4 +770,4 @@ function Field({ label, children }) {
   );
 }
 
-const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60 read-only:cursor-not-allowed read-only:opacity-60";
+const inputClass = "w-full bg-background border border-border/90 rounded-xl px-4 py-2.5 text-foreground text-sm transition-colors focus:outline-none focus:bg-card focus:border-next-pink/60 placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:bg-muted/35 disabled:text-muted-foreground disabled:border-border/50 disabled:opacity-100 read-only:cursor-not-allowed read-only:bg-muted/35 read-only:text-muted-foreground read-only:border-border/50 read-only:opacity-100";
