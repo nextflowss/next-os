@@ -79,6 +79,18 @@ async function assertCanComplete(task) {
 async function normalizeTaskPatch(before, payload) {
   const patch = { ...payload };
   if (patch.dependencias !== undefined) patch.dependencias = dependencyIds(patch);
+  if (patch.responsaveis_ids !== undefined || patch.responsavel_id !== undefined) {
+    const sourceIds = patch.responsaveis_ids !== undefined
+      ? (Array.isArray(patch.responsaveis_ids) ? patch.responsaveis_ids : [])
+      : Array.isArray(before?.responsaveis_ids) ? before.responsaveis_ids : [];
+    const primaryId = String(patch.responsavel_id ?? before?.responsavel_id ?? "").trim();
+    const responsibleIds = [...new Set([primaryId, ...sourceIds]
+      .filter(Boolean)
+      .map((id) => String(id).trim())
+      .filter(Boolean))];
+    patch.responsaveis_ids = responsibleIds;
+    patch.responsavel_id = responsibleIds[0] || "";
+  }
   const nextStatus = patch.status ?? before?.status ?? "pendente";
   if (!TASK_STATUSES.has(nextStatus)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa inválido.");
   patch.status = nextStatus;
