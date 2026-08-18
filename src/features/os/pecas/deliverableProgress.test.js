@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDeliverableProgress, safeExternalHref } from "./deliverableProgress";
+import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "./deliverableProgress";
 
 describe("progresso de entregáveis em lote", () => {
   it("gera resumo natural e percentual para Reels", () => {
@@ -19,6 +19,33 @@ describe("progresso de entregáveis em lote", () => {
 
   it("limita progresso inválido ao total", () => {
     expect(getDeliverableProgress({ tipo_de_peca: "reels", quantidade_total: 4, quantidade_concluida: 8 })).toEqual(expect.objectContaining({ done: 4, percent: 100 }));
+  });
+});
+
+describe("progresso agregado do grupo", () => {
+  it("pondera o percentual pela quantidade total dos entregáveis", () => {
+    expect(getDeliverableGroupProgress([
+      { controle_entregavel: "lote", quantidade_total: 4, quantidade_concluida: 3 },
+      { controle_entregavel: "lote", quantidade_total: 8, quantidade_concluida: 5 },
+    ])).toEqual({
+      total: 12,
+      done: 8,
+      remaining: 4,
+      percent: 67,
+    });
+  });
+
+  it("considera entregável individual finalizado e ignora cancelados", () => {
+    expect(getDeliverableGroupProgress([
+      { controle_entregavel: "individual", quantidade_total: 1, status_da_peca: "publicado" },
+      { controle_entregavel: "lote", quantidade_total: 4, quantidade_concluida: 2 },
+      { controle_entregavel: "lote", quantidade_total: 10, quantidade_concluida: 0, status_da_peca: "cancelado" },
+    ])).toEqual({
+      total: 5,
+      done: 3,
+      remaining: 2,
+      percent: 60,
+    });
   });
 });
 
