@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Search, UserRound } from "lucide-react";
+import { AlertTriangle, Search, UserRound, X } from "lucide-react";
 
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import {
@@ -22,12 +22,17 @@ export function ResponsibleUserSelect({
   required = false,
   label = "Responsável",
   disabled = false,
+  multiple = false,
 }) {
   const directoryQuery = useResponsibleDirectory(resource);
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(!recommendedCategory);
   const directory = directoryQuery.data || [];
-  const selected = directory.find((profile) => profile.id === value) || null;
+  const selectedIds = useMemo(() => {
+    const values = multiple ? (Array.isArray(value) ? value : [value]) : [value];
+    return [...new Set(values.filter(Boolean).map(String))];
+  }, [multiple, value]);
+  const selectedProfiles = selectedIds.map((id) => directory.find((profile) => profile.id === id)).filter(Boolean);
   const selectable = useMemo(() => directory.filter((profile) => isSelectableResponsible(profile, resource)), [directory, resource]);
   const recommended = useMemo(() => recommendedCategory
     ? selectable.filter((profile) => profile.categorias_responsabilidade?.includes(recommendedCategory))
@@ -39,8 +44,19 @@ export function ResponsibleUserSelect({
       const bRecommended = recommendedCategory && b.categorias_responsabilidade?.includes(recommendedCategory) ? 0 : 1;
       return aRecommended - bRecommended || a.nome.localeCompare(b.nome, "pt-BR");
     });
-  const selectedInactive = selected && !isSelectableResponsible(selected, resource);
-  const selectedUnavailable = Boolean(value && !selected);
+  const selectedInactive = selectedProfiles.find((profile) => !isSelectableResponsible(profile, resource)) || null;
+  const selectedUnavailable = selectedIds.find((id) => !directory.some((profile) => profile.id === id)) || "";
+
+  const toggleProfile = (profile) => {
+    if (!multiple) {
+      onChange?.(profile.id, profile);
+      return;
+    }
+    const nextIds = selectedIds.includes(profile.id)
+      ? selectedIds.filter((id) => id !== profile.id)
+      : [...selectedIds, profile.id];
+    onChange?.(nextIds, profile);
+  };
 
   return (
     <div className="space-y-2">
@@ -53,10 +69,25 @@ export function ResponsibleUserSelect({
         ) : null}
       </div>
 
+      {multiple ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2">
+          {selectedProfiles.length ? selectedProfiles.map((profile, index) => (
+            <span key={profile.id} className="inline-flex items-center gap-1.5 rounded-full border border-next-pink/20 bg-next-pink/10 px-2.5 py-1 text-xs text-foreground">
+              {index === 0 ? <span className="font-semibold text-next-pink">Principal</span> : null}
+              <span>{profile.nome}</span>
+              <button type="button" onClick={() => toggleProfile(profile)} disabled={disabled} className="text-muted-foreground hover:text-foreground disabled:opacity-50" title={`Remover ${profile.nome}`}>
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )) : <span className="text-xs text-muted-foreground">Nenhum responsável selecionado.</span>}
+          <span className="ml-auto text-[11px] text-muted-foreground">{selectedIds.length} selecionado(s)</span>
+        </div>
+      ) : null}
+
       {selectedInactive || selectedUnavailable ? (
         <div className="flex items-start gap-2 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs text-orange-300">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{selected?.nome || "Responsável atual"}: responsável sem acesso ativo ou vínculo canônico indisponível. Selecione outra pessoa antes de salvar.</span>
+          <span>{selectedInactive?.nome || "Responsável atual"}: responsável sem acesso ativo ou vínculo canônico indisponível. Selecione outra pessoa antes de salvar.</span>
         </div>
       ) : null}
 
@@ -80,13 +111,13 @@ export function ResponsibleUserSelect({
           </p>
         ) : null}
         {visible.map((profile) => {
-          const checked = profile.id === value;
+          const checked = selectedIds.includes(profile.id);
           return (
             <button
               key={profile.id}
               type="button"
               disabled={disabled}
-              onClick={() => onChange?.(profile.id, profile)}
+              onClick={() => toggleProfile(profile)}
               className={`w-full rounded-lg border p-3 text-left transition disabled:opacity-50 ${checked ? "border-next-pink/40 bg-next-pink/10" : "border-border bg-card hover:border-next-cyan/30"}`}
             >
               <div className="flex items-start gap-2">
@@ -107,7 +138,7 @@ export function ResponsibleUserSelect({
           );
         })}
       </div>
-      {value ? <button type="button" onClick={() => onChange?.("", null)} disabled={disabled} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">Limpar seleção</button> : null}
+      {selectedIds.length ? <button type="button" onClick={() => onChange?.(multiple ? [] : "", null)} disabled={disabled} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">Limpar seleção</button> : null}
     </div>
   );
 }
