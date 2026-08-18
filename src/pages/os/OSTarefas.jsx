@@ -29,8 +29,19 @@ const STATUS_C = {
   cancelada: "bg-red-500/10 text-red-400 border-red-500/20",
 };
 
-function taskResponsibleKey(task) {
-  return task.responsavel_id || (task.responsavel ? `legacy:${task.responsavel}` : "");
+function taskResponsibleKeys(task) {
+  const ids = Array.isArray(task?.responsaveis_ids) && task.responsaveis_ids.length
+    ? task.responsaveis_ids
+    : [task?.responsavel_id].filter(Boolean);
+  if (ids.length) return [...new Set(ids.map(String))];
+  return task?.responsavel ? [`legacy:${task.responsavel}`] : [];
+}
+
+function taskResponsibleNames(task, directory) {
+  return taskResponsibleKeys(task).map((key) => {
+    if (key.startsWith("legacy:")) return key.slice(7);
+    return directory.find((profile) => profile.id === key)?.nome || key;
+  });
 }
 
 function whatsappHref(value = "", message = "") {
@@ -133,14 +144,21 @@ export default function OSTarefas() {
     await load();
   };
 
-  const responsaveis = useMemo(() => [...new Map(tarefas.map((task) => {
-    const identity = responsibleIdentity(task, responsibleDirectory);
-    return [taskResponsibleKey(task), { value: taskResponsibleKey(task), label: identity.name }];
-  }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
+  const responsaveis = useMemo(() => [...new Map(tarefas.flatMap((task) => (
+    taskResponsibleKeys(task).map((key) => [
+      key,
+      {
+        value: key,
+        label: key.startsWith("legacy:")
+          ? key.slice(7)
+          : responsibleDirectory.find((profile) => profile.id === key)?.nome || key,
+      },
+    ])
+  ))).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
 
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
-    const identity = responsibleIdentity(tarefa, responsibleDirectory);
-    const matchSearch = !search || [tarefa.titulo, tarefa.produto, identity.name].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
+    const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
+    const matchSearch = !search || [tarefa.titulo, tarefa.produto, ...responsibleNames].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
     const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
     const matchProject = projectFilter === "todos" || tarefa.projeto_id === projectFilter;
     const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
@@ -148,7 +166,7 @@ export default function OSTarefas() {
       || (statusFilter === "abertas" ? !["concluida", "cancelada"].includes(tarefa.status)
         : statusFilter === "concluidas" ? isTaskComplete(tarefa)
           : effectiveStatus === statusFilter);
-    const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKey(tarefa) === responsavelFilter;
+    const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKeys(tarefa).includes(responsavelFilter);
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
     return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece;
   }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
@@ -351,7 +369,7 @@ export default function OSTarefas() {
                       const peca = getPeca(tarefa.peca_conteudo_id);
                       const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
-                      const responsible = responsibleIdentity(tarefa, responsibleDirectory);
+                      const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
                       const completed = isTaskComplete(tarefa);
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
@@ -391,6 +409,7 @@ export default function OSTarefas() {
                                   <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                                 </div>
                               </div>
+                              {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
                               {showDrive ? (
                                 <div className="mt-3" onClick={(event) => event.stopPropagation()}>
                                   {driveFolder.url ? (
@@ -455,6 +474,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         descricao: tarefa.descricao || "",
         orcamento: tarefa.orcamento ?? "",
         dependencias: tarefa.dependencias || [],
+        responsaveis_ids: Array.isArray(tarefa.responsaveis_ids) && tarefa.responsaveis_ids.length ? tarefa.responsaveis_ids : [tarefa.responsavel_id].filter(Boolean),
       };
     }
     return {
@@ -467,6 +487,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       concluida: false,
       tipo: "outro",
       responsavel_id: "",
+      responsaveis_ids: [],
       descricao: "",
       orcamento: "",
       dependencias: [],
@@ -532,6 +553,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         produto: structuralContextLocked ? (tarefa?.produto || "") : (form.produto || ""),
         responsavel: form.responsavel || "",
         responsavel_id: form.responsavel_id || "",
+        responsaveis_ids: Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean),
         status: form.status || "pendente",
         tipo: structuralContextLocked ? (tarefa?.tipo || "outro") : (form.tipo || "outro"),
         checklist: form.checklist || "",
@@ -637,12 +659,23 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <Field label="Responsável operacional *">
             <ResponsibleUserSelect
               resource="Tarefa"
-              value={form.responsavel_id || ""}
-              onChange={(responsavel_id, profile) => setForm((current) => ({ ...current, responsavel_id, responsavel: profile?.nome || "" }))}
+              value={form.tipo === "gravacao"
+                ? (Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean))
+                : (form.responsavel_id || "")}
+              onChange={(value, profile) => {
+                const responsibleIds = Array.isArray(value) ? value : [value].filter(Boolean);
+                setForm((current) => ({
+                  ...current,
+                  responsaveis_ids: responsibleIds,
+                  responsavel_id: responsibleIds[0] || "",
+                  responsavel: responsibleIds.length === 1 ? (profile?.nome || current.responsavel || "") : current.responsavel,
+                }));
+              }}
               recommendedCategory={recommendedCategoryForTaskType(form.tipo)}
               required
               disabled={saving}
-              label="Responsável"
+              label={form.tipo === "gravacao" ? "Responsáveis" : "Responsável"}
+              multiple={form.tipo === "gravacao"}
             />
           </Field>
           <Field label="Tipo *">
