@@ -16,7 +16,7 @@ const ROLE_LABELS = {
 
 export function ResponsibleUserSelect({
   resource,
-  value = "",
+  value = undefined,
   onChange,
   recommendedCategory = "",
   required = false,
