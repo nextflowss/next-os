@@ -131,7 +131,6 @@ function normalizePayload(payload: unknown) {
     origem: "quiz_site_next",
     origem_detalhada: "site_next_quero_saber_mais",
     duplicidade_sinalizada: false,
-    arquivado: false,
   };
 }
 
@@ -139,6 +138,7 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
   const base44 = deps.createClient(req);
   const now = deps.now || (() => new Date());
   const uuid = deps.uuid || (() => crypto.randomUUID());
+  let operation: "lead" | "contact" = "lead";
   try {
     const body = await req.json().catch(() => null);
     if (
@@ -147,6 +147,7 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
       && !Array.isArray(body)
       && (body as Record<string, unknown>).operation === "contact"
     ) {
+      operation = "contact";
       return await sendContact(base44, body as Record<string, unknown>);
     }
     const payload = normalizePayload(body);
@@ -177,7 +178,9 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
   } catch (caught) {
     const error = caught instanceof PublicLeadError
       ? caught
-      : new PublicLeadError(503, "Não foi possível enviar sua mensagem agora.", "CONTACT_EMAIL_UNAVAILABLE");
+      : operation === "contact"
+        ? new PublicLeadError(503, "Não foi possível enviar sua mensagem agora.", "CONTACT_EMAIL_UNAVAILABLE")
+        : new PublicLeadError(503, "Não foi possível concluir seu cadastro agora.", "PUBLIC_LEAD_UNAVAILABLE");
     deps.log?.({ function: "capturePublicLead", status: error.status, code: error.code });
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   } finally {
