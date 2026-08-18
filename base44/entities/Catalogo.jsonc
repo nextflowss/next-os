@@ -58,6 +58,14 @@
         "type": "string"
       }
     },
+    "recursos_projeto": {
+      "type": "array",
+      "title": "Recursos do projeto",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
     "entregaveis": {
       "type": "array",
       "title": "Entreg\u00e1veis",
