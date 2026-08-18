@@ -35,6 +35,28 @@ export function getDeliverableProgress(piece) {
   };
 }
 
+export function getDeliverableGroupProgress(pieces = []) {
+  const activePieces = Array.isArray(pieces)
+    ? pieces.filter((piece) => piece?.status_da_peca !== "cancelado")
+    : [];
+  const aggregate = activePieces.reduce((result, piece) => {
+    const progress = getDeliverableProgress(piece);
+    const statusCompleted = ["aprovado", "publicado", "concluida"].includes(piece?.status_da_peca);
+    const done = progress.isBatch ? progress.done : Math.max(progress.done, statusCompleted ? 1 : 0);
+    return {
+      total: result.total + progress.total,
+      done: result.done + Math.min(progress.total, done),
+    };
+  }, { total: 0, done: 0 });
+  const percent = aggregate.total > 0 ? Math.round((aggregate.done / aggregate.total) * 100) : 0;
+
+  return {
+    ...aggregate,
+    remaining: Math.max(0, aggregate.total - aggregate.done),
+    percent,
+  };
+}
+
 export function safeExternalHref(value) {
   const raw = String(value || "").trim();
   if (!raw) return "";
