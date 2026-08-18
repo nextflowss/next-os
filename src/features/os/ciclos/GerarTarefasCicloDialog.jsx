@@ -4,7 +4,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { createTasksForCycle, normalizeTaskTemplates } from "@/lib/nextos";
 
 export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) {
-  const [assignments, setAssignments] = useState({ gravacao: "", edicao: "" });
+  const [assignments, setAssignments] = useState({ gravacao: [], edicao: "" });
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
   const templates = useMemo(() => normalizeTaskTemplates(produto || 4), [produto]);
@@ -66,14 +66,14 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
 
             <div className="space-y-4 rounded-xl border border-border bg-secondary/40 p-4">
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
-              <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required label="Responsável por gravação" />
+              <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required label="Responsáveis por gravação" multiple />
               <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required label="Responsável por edição" />
-              <p className="text-xs text-muted-foreground">As demais etapas ficam com o responsável operacional do ciclo. Ao iniciar a tarefa de edição, o Next OS cria as peças previstas no produto automaticamente e sem duplicar.</p>
+              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4 e 5. As demais etapas continuam com o responsável operacional do ciclo; por isso uma tarefa de briefing pode mostrar Douglas mesmo quando Jacob foi escolhido para a gravação. Ao iniciar a tarefa de edição, o Next OS cria as peças previstas no produto automaticamente e sem duplicar.</p>
             </div>
 
             <div className="flex justify-end gap-3">
               <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button>
-              <button type="button" onClick={() => void handleGenerate()} disabled={saving || !ciclo.responsavel_id || !assignments.gravacao || !assignments.edicao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" onClick={() => void handleGenerate()} disabled={saving || !ciclo.responsavel_id || assignments.gravacao.length === 0 || !assignments.edicao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
                 {saving ? "Gerando..." : "Gerar tarefas"}
               </button>
