@@ -10,28 +10,28 @@ vi.mock("@/services/clientes/public-lead.service", () => ({
   publicLeadService: { capture: mocks.capture },
 }));
 
-function completeQuiz() {
+async function completeQuiz() {
   fireEvent.click(screen.getByRole("button", { name: "Iniciar análise" }));
 
   fireEvent.change(screen.getByPlaceholderText("Seu nome completo"), { target: { value: "Maria Silva" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.change(screen.getByPlaceholderText("seu@email.com"), { target: { value: "maria@example.com" } });
+  fireEvent.change(await screen.findByPlaceholderText("seu@email.com"), { target: { value: "maria@example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.change(screen.getByPlaceholderText("(99) 99999-9999"), { target: { value: "98999999999" } });
+  fireEvent.change(await screen.findByPlaceholderText("(99) 99999-9999"), { target: { value: "98999999999" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.change(screen.getByPlaceholderText("@suamarca"), { target: { value: "@maria" } });
+  fireEvent.change(await screen.findByPlaceholderText("@suamarca"), { target: { value: "@maria" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.change(screen.getByPlaceholderText(/www\.suamarca/), { target: { value: "https://maria.example.com" } });
+  fireEvent.change(await screen.findByPlaceholderText(/www\.suamarca/), { target: { value: "https://maria.example.com" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.click(screen.getByRole("button", { name: "Ainda não" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ainda não" }));
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
-  fireEvent.click(screen.getByRole("button", { name: "Até R$10.000" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Até R$10.000" }));
   fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 }
 
@@ -44,7 +44,7 @@ describe("Quiz", () => {
     mocks.capture.mockResolvedValue({ accepted: true });
     render(<MemoryRouter><Quiz /></MemoryRouter>);
 
-    completeQuiz();
+    await completeQuiz();
 
     expect(await screen.findByText("Parabéns!")).toBeTruthy();
     expect(mocks.capture).toHaveBeenCalledWith({
@@ -64,10 +64,10 @@ describe("Quiz", () => {
       .mockResolvedValueOnce({ accepted: true });
     render(<MemoryRouter><Quiz /></MemoryRouter>);
 
-    completeQuiz();
+    await completeQuiz();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("CRM temporariamente indisponível.");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" })).not.toBeDisabled());
+    expect((await screen.findByRole("alert")).textContent).toContain("CRM temporariamente indisponível.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" }).disabled).toBe(false));
 
     fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
 
