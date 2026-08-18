@@ -17,6 +17,9 @@ import { formatDateBR } from "@/lib/date-format";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
+const editableControlClassName = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+const lockedControlClassName = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40 outline-none";
+
 export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [] }) {
     const { canPerform } = useAuth();
     const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
@@ -62,6 +65,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         setSyncedCycle(null);
     }, [selectedCycle?.id]);
     const isEditing = Boolean(peca?.id);
+    const structuralContextLocked = Boolean(isEditing && (peca?.ciclo_mensal_id || peca?.projeto_id));
+    const structuralOriginLabel = peca?.ciclo_mensal_id ? "ciclo mensal" : peca?.projeto_id ? "projeto One-Demand" : "origem";
     const handleEnsureDrive = async () => {
         if (!selectedCliente?.id || !selectedCycle?.id) return;
         const result = await ensureDrive.mutateAsync({
@@ -72,9 +77,25 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, ...result.ciclo });
     };
     const onSubmit = handleSubmit(async (values) => {
+        // Campos estruturais preservam a fonte de verdade do ciclo/projeto e do catálogo.
+        // Mesmo que o DOM seja manipulado, a edição operacional não altera essa estrutura.
+        const structuralValues = structuralContextLocked ? {
+            nome_peca: peca?.nome_peca || values.nome_peca,
+            ciclo_mensal_id: peca?.ciclo_mensal_id || "",
+            projeto_id: peca?.projeto_id || "",
+            cliente_id: peca?.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
+            tipo_de_peca: peca?.tipo_de_peca || values.tipo_de_peca,
+            ordem_da_peca: Number(peca?.ordem_da_peca ?? values.ordem_da_peca ?? 0),
+            produto: peca?.produto ?? values.produto,
+            controle_entregavel: peca?.controle_entregavel || values.controle_entregavel,
+            quantidade_total: Math.max(1, Number(peca?.quantidade_total ?? values.quantidade_total ?? 1)),
+        } : {};
         const payload = {
             ...values,
-            cliente_id: values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
+            ...structuralValues,
+            cliente_id: structuralContextLocked
+                ? structuralValues.cliente_id
+                : values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
             publicado: values.status_da_peca === "publicado" ? true : values.publicado,
         };
         const { id: _id, ...data } = payload;
@@ -95,6 +116,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description="Entregável operacional de ciclo ou projeto" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
+          {structuralContextLocked ? (
+            <div className="rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3 text-sm">
+              <p className="font-semibold text-next-cyan">Contexto estrutural bloqueado</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Este entregável pertence a um {structuralOriginLabel}. Os campos em cinza vêm do ciclo, projeto ou catálogo e permanecem visíveis, mas não podem ser alterados aqui. Tema, canal, status, datas, responsável, progresso, links e legenda continuam editáveis.
+              </p>
+            </div>
+          ) : null}
+
           {/* IA Buttons */}
           <div className="flex justify-end gap-2">
             <button
@@ -114,18 +144,22 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <FormField label="Nome do entregável" required error={errors.nome_peca?.message}>
-              <input {...register("nome_peca")} className={formControlClassName}/>
+              <input {...register("nome_peca")} readOnly={structuralContextLocked} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}/>
             </FormField>
 
             <FormField label="Tema / título" error={errors.tema_titulo?.message}>
-              <input {...register("tema_titulo")} className={formControlClassName}/>
+              <input {...register("tema_titulo")} className={editableControlClassName}/>
             </FormField>
 
             <FormField label="Ciclo mensal" error={errors.ciclo_mensal_id?.message}>
               <select value={cicloId || ""} onChange={(event) => {
                 setValue("ciclo_mensal_id", event.target.value, { shouldDirty: true });
                 if (event.target.value) setValue("projeto_id", "", { shouldDirty: true });
-              }} className={formControlClassName}>
+              }} aria-disabled={structuralContextLocked} tabIndex={structuralContextLocked ? -1 : undefined} onPointerDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} onKeyDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}>
                 <option value="">Sem ciclo</option>
                 {ciclos.map((ciclo) => (<option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>))}
               </select>
@@ -135,14 +169,22 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <select value={projetoId || ""} onChange={(event) => {
                 setValue("projeto_id", event.target.value, { shouldDirty: true });
                 if (event.target.value) setValue("ciclo_mensal_id", "", { shouldDirty: true });
-              }} className={formControlClassName}>
+              }} aria-disabled={structuralContextLocked} tabIndex={structuralContextLocked ? -1 : undefined} onPointerDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} onKeyDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}>
                 <option value="">Sem projeto</option>
                 {projetos.map((projeto) => (<option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>))}
               </select>
             </FormField>
 
             <FormField label="Cliente" error={errors.cliente_id?.message}>
-              <select {...register("cliente_id")} className={formControlClassName}>
+              <select {...register("cliente_id")} aria-disabled={structuralContextLocked} tabIndex={structuralContextLocked ? -1 : undefined} onPointerDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} onKeyDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}>
                 <option value="">Selecionar...</option>
                 {clientes.map((cliente) => (<option key={cliente.id} value={cliente.id}>
                     {cliente.nome}
@@ -151,7 +193,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
 
             <FormField label="Canal" error={errors.canal?.message}>
-              <select {...register("canal")} className={formControlClassName}>
+              <select {...register("canal")} className={editableControlClassName}>
                 {["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"].map((item) => (<option key={item} value={item}>
                     {item}
                   </option>))}
@@ -159,7 +201,11 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
 
             <FormField label="Tipo de entregável" error={errors.tipo_de_peca?.message}>
-              <select {...register("tipo_de_peca")} className={formControlClassName}>
+              <select {...register("tipo_de_peca")} aria-disabled={structuralContextLocked} tabIndex={structuralContextLocked ? -1 : undefined} onPointerDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} onKeyDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}>
                 {["video_curto", "reels", "storytelling", "criativo_campanha", "video_institucional", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "foto", "outro"].map((item) => (<option key={item} value={item}>
                     {item}
                   </option>))}
@@ -167,7 +213,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
 
             <FormField label="Status" error={errors.status_da_peca?.message}>
-              <select {...register("status_da_peca")} className={formControlClassName}>
+              <select {...register("status_da_peca")} className={editableControlClassName}>
                 {PECA_STATUS_OPTIONS.map((item) => (
                   <option key={item.value} value={item.value}>
                     {item.label}
@@ -177,18 +223,18 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
 
             <FormField label="Prazo operacional" error={errors.prazo?.message}>
-              <input type="date" {...register("prazo")} className={formControlClassName}/>
+              <input type="date" {...register("prazo")} className={editableControlClassName}/>
               <p className="mt-1 text-xs text-muted-foreground">Data limite para o entregável ficar pronto.</p>
             </FormField>
 
             <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message}>
-              <input type="date" {...register("data_publicacao_prevista")} className={formControlClassName}/>
+              <input type="date" {...register("data_publicacao_prevista")} className={editableControlClassName}/>
               <p className="mt-1 text-xs text-muted-foreground">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
               {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
             </FormField>
 
             <FormField label="Ordem" error={errors.ordem_da_peca?.message}>
-              <input type="number" {...register("ordem_da_peca")} className={formControlClassName}/>
+              <input type="number" {...register("ordem_da_peca")} readOnly={structuralContextLocked} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}/>
             </FormField>
 
             <FormField label="Responsável operacional" required error={errors.responsavel_id?.message}>
@@ -202,31 +248,35 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
 
             <FormField label="Produto" error={errors.produto?.message}>
-              <input {...register("produto")} className={formControlClassName}/>
+              <input {...register("produto")} readOnly={structuralContextLocked} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}/>
             </FormField>
 
             <FormField label="Controle do entregável" error={errors.controle_entregavel?.message}>
-              <select {...register("controle_entregavel")} className={formControlClassName}>
+              <select {...register("controle_entregavel")} aria-disabled={structuralContextLocked} tabIndex={structuralContextLocked ? -1 : undefined} onPointerDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} onKeyDown={(event) => {
+                if (structuralContextLocked) event.preventDefault();
+              }} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}>
                 <option value="lote">Em lote</option>
                 <option value="individual">Individual</option>
               </select>
             </FormField>
 
             <FormField label="Quantidade total" error={errors.quantidade_total?.message}>
-              <input type="number" min="1" {...register("quantidade_total")} className={formControlClassName}/>
+              <input type="number" min="1" {...register("quantidade_total")} readOnly={structuralContextLocked} className={structuralContextLocked ? lockedControlClassName : editableControlClassName}/>
             </FormField>
 
             <FormField label="Quantidade concluída" error={errors.quantidade_concluida?.message}>
-              <input type="number" min="0" {...register("quantidade_concluida")} className={formControlClassName}/>
+              <input type="number" min="0" max={Math.max(1, Number(watch("quantidade_total") || 1))} {...register("quantidade_concluida")} className={editableControlClassName}/>
               <p className="mt-1 text-xs text-muted-foreground">Atualize o progresso do lote sem criar um card para cada arquivo.</p>
             </FormField>
 
             <FormField label="Link dos brutos / takes / fotos" error={errors.link_brutos?.message} className="md:col-span-2">
-              <input {...register("link_brutos")} placeholder="Pasta do Drive com material de origem" className={formControlClassName} />
+              <input {...register("link_brutos")} placeholder="Pasta do Drive com material de origem" className={editableControlClassName} />
             </FormField>
 
             <FormField label="Link final / pasta de entrega" error={errors.link_do_arquivo?.message} className="md:col-span-2">
-              <input {...register("link_do_arquivo")} placeholder="Arquivo ou pasta com os entregáveis finalizados" className={formControlClassName} />
+              <input {...register("link_do_arquivo")} placeholder="Arquivo ou pasta com os entregáveis finalizados" className={editableControlClassName} />
             </FormField>
           </div>
 
@@ -251,7 +301,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
 
           <div className="space-y-3">
             <FormField label="Legenda pronta" error={errors.legenda_pronta?.message}>
-              <textarea rows={4} {...register("legenda_pronta")} className={`${formControlClassName} resize-none`}/>
+              <textarea rows={4} {...register("legenda_pronta")} className={`${editableControlClassName} resize-none`}/>
             </FormField>
 
           </div>
