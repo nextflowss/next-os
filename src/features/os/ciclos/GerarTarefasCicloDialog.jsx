@@ -68,7 +68,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
               <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required label="Responsáveis por gravação" multiple />
               <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required label="Responsável por edição" />
-              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4 e 5. As demais etapas continuam com o responsável operacional do ciclo; por isso uma tarefa de briefing pode mostrar Douglas mesmo quando Jacob foi escolhido para a gravação. Ao iniciar a tarefa de edição, o Next OS cria as peças previstas no produto automaticamente e sem duplicar.</p>
+              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4 e 5. As demais etapas continuam com o responsável operacional do ciclo; por isso uma tarefa de briefing pode mostrar o responsável do ciclo mesmo quando outra pessoa foi escolhida para a gravação. Ao iniciar a tarefa de edição, o Next OS cria as peças previstas no produto automaticamente e sem duplicar.</p>
             </div>
 
             <div className="flex justify-end gap-3">
