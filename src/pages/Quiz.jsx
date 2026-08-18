@@ -94,6 +94,7 @@ export default function Quiz() {
   };
 
   const handleNext = () => {
+    if (submitting) return;
     if (!canNext()) {setError("Por favor, preencha este campo.");return;}
     if (step < total - 1) {
       setStep((s) => s + 1);
@@ -103,7 +104,9 @@ export default function Quiz() {
   };
 
   const handleSubmit = async () => {
+    if (submitting) return;
     setSubmitting(true);
+    setError("");
     const payload = {
       nome: answers.nome,
       email: answers.email,
@@ -113,9 +116,16 @@ export default function Quiz() {
       investe_em_marketing: answers.investe_em_marketing,
       faturamento_mensal: answers.faturamento_mensal,
     };
-    await publicLeadService.capture(payload);
-    setDone(true);
-    setSubmitting(false);
+    try {
+      await publicLeadService.capture(payload);
+      setDone(true);
+    } catch (submitError) {
+      setError(submitError instanceof Error && submitError.message
+        ? submitError.message
+        : "Não foi possível enviar seus dados agora. Tente novamente.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (!started) {
@@ -249,7 +259,7 @@ export default function Quiz() {
             </div>
           }
 
-          {error && <p className="text-next-pink text-sm mt-3">{error}</p>}
+          {error && <p role="alert" className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>}
         </motion.div>
       </AnimatePresence>
 
