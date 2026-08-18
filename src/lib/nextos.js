@@ -313,7 +313,13 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
   const tasks = [];
 
   for (const template of templates) {
-    const responsibleId = String(assignmentsByType[template.tipo] || cycle.responsavel_id || "").trim();
+    const assignment = assignmentsByType[template.tipo];
+    const assignedIds = Array.isArray(assignment) ? assignment : assignment ? [assignment] : [];
+    const responsibleIds = [...new Set((assignedIds.length ? assignedIds : [cycle.responsavel_id])
+      .filter(Boolean)
+      .map((id) => String(id).trim())
+      .filter(Boolean))];
+    const responsibleId = responsibleIds[0] || "";
     if (!responsibleId) throw new Error(`Selecione o responsável para tarefas do tipo ${template.tipo}.`);
     const task = unwrapCommandResult(await criarTarefa({
       titulo: template.titulo,
@@ -325,6 +331,7 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
       prioridade: template.ordem >= 7 ? "alta" : "normal",
       produto: product?.nome_produto || "",
       responsavel_id: responsibleId,
+      responsaveis_ids: responsibleIds,
       status: "pendente",
       tipo: template.tipo,
       checklist: "",
