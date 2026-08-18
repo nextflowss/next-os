@@ -65,7 +65,15 @@
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Respons\u00e1vel ID"
+      "title": "Respons\u00e1vel principal ID"
+    },
+    "responsaveis_ids": {
+      "type": "array",
+      "title": "Respons\u00e1veis IDs",
+      "items": {
+        "type": "string"
+      },
+      "default": []
     },
     "status": {
       "type": "string",
