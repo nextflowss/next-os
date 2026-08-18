@@ -39,6 +39,7 @@ Deno.test("captura publica aceita apenas payload minimo e fixa metadados interno
   assertEquals(state.clients[0].email, "lead@example.com");
   assertEquals(state.clients[0].origem, "quiz_site_next");
   assertEquals(state.clients[0].status, "lead");
+  assert(!Object.prototype.hasOwnProperty.call(state.clients[0], "arquivado"), "não deve enviar campo inexistente ao CRM");
   const serializedEvent = JSON.stringify(state.events[0]);
   assert(!serializedEvent.includes("lead@example.com"));
   assert(!serializedEvent.includes("11999999999"));
@@ -80,6 +81,7 @@ Deno.test("erro interno da captura publica e sanitizado", async () => {
   const state = setup({ fail: true });
   const response = await result(await handleRequest(request(valid), state.deps));
   assertEquals(response.status, 503);
+  assertEquals(response.body.code, "PUBLIC_LEAD_UNAVAILABLE");
   assert(!JSON.stringify(response.body).includes("secret-database-error"));
 });
 
