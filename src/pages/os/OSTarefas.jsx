@@ -503,14 +503,16 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
   const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
   const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
-  const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id));
+  const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id || tarefa?.template_tarefa_id));
   const structuralOriginLabel = tarefa?.peca_conteudo_id
-    ? "Entregável"
+    ? "entregável"
     : tarefa?.ciclo_mensal_id
-      ? "Ciclo"
+      ? "ciclo mensal"
       : tarefa?.projeto_id
-        ? "Projeto"
-        : "origem";
+        ? "projeto One-Demand"
+        : tarefa?.template_tarefa_id
+          ? "modelo de tarefa"
+          : "origem";
 
   const handleEnsureDrive = async () => {
     if (!selectedCliente?.id || !selectedCycle?.id) return;
@@ -545,7 +547,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         projeto_id: structuralContextLocked ? (tarefa?.projeto_id || "") : (form.projeto_id || ""),
         cliente_id: structuralContextLocked ? (tarefa?.cliente_id || "") : (form.cliente_id || ""),
         peca_conteudo_id: structuralContextLocked ? (tarefa?.peca_conteudo_id || "") : (form.peca_conteudo_id || ""),
-        template_tarefa_id: form.template_tarefa_id || "",
+        template_tarefa_id: structuralContextLocked ? (tarefa?.template_tarefa_id || "") : (form.template_tarefa_id || ""),
         link_arquivo: form.link_arquivo || "",
         ordem: structuralContextLocked ? Number(tarefa?.ordem || 0) : Number(form.ordem || 0),
         prazo: form.prazo || "",
@@ -593,17 +595,20 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
-          <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
+      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div>
+            <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Tarefa operacional de ciclo, projeto ou entregável</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar modal"><X className="w-5 h-5 text-foreground/40" /></button>
         </div>
 
         {structuralContextLocked ? (
           <div className="mb-5 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3 text-sm">
             <p className="font-semibold text-next-cyan">Contexto estrutural bloqueado</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Esta tarefa pertence a um {structuralOriginLabel}. Título, cliente, origem, produto, tipo e ordem fazem parte da estrutura do fluxo e não devem ser alterados nesta tela. Aqui ficam disponíveis apenas os ajustes operacionais da execução.
+              Esta tarefa pertence a um {structuralOriginLabel}. Os campos em cinza vêm do ciclo, projeto, entregável ou modelo e permanecem visíveis, mas não podem ser alterados aqui. Responsáveis, prazo, prioridade, status, descrição, dependências, checklist e arquivos continuam editáveis.
             </p>
           </div>
         ) : null}
@@ -650,6 +655,13 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
               {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
             </select>
           </Field>
+          {form.peca_conteudo_id ? <Field label="Entregável vinculado">
+            <input
+              readOnly
+              value={selectedPiece?.nome_peca || "Entregável vinculado"}
+              className={lockedInputClass}
+            />
+          </Field> : null}
           <Field label="Cliente">
             <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Selecionar...</option>
@@ -804,4 +816,4 @@ function Field({ label, children }) {
 }
 
 const editableInputClass = "w-full rounded-xl border border-white/20 bg-[#0a0a0a] px-4 py-2.5 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-white/30 focus:outline-none focus:border-next-pink/70 focus:ring-1 focus:ring-next-pink/20";
-const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40";
+const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40 outline-none";
