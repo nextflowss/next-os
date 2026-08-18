@@ -13,7 +13,7 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
-import { getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
+import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
 
 const BOARD_STATUS_ORDER = ["producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
@@ -210,7 +210,7 @@ export default function OSPecas() {
               </div>
               <div className="min-h-24 space-y-3">
                 {(grouped[column.key] || []).map((bundle) => {
-                  const done = bundle.pieces.filter((piece) => ["aprovado", "publicado"].includes(boardStatusForPiece(piece))).length;
+                  const groupProgress = getDeliverableGroupProgress(bundle.pieces);
                   const overdue = bundle.pieces.filter((piece) => piece.prazo && piece.prazo < today && !["aprovado", "publicado", "cancelado"].includes(boardStatusForPiece(piece))).length;
                   const dueDates = bundle.pieces.map((piece) => piece.prazo).filter(Boolean).sort();
                   const dueDate = dueDates.at(-1) || "";
@@ -233,11 +233,11 @@ export default function OSPecas() {
                         <span className="shrink-0 rounded-full border border-next-pink/20 bg-next-pink/10 px-2 py-0.5 text-[10px] font-semibold text-next-pink">{bundle.pieces.length} entregável(is)</span>
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span>{done}/{bundle.pieces.length} finalizados</span>
+                        <span>{groupProgress.percent}% de progresso</span>
                         {dueDate ? <span>{formatDateBR(dueDate)}</span> : null}
                       </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
-                        <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${bundle.pieces.length ? Math.round((done / bundle.pieces.length) * 100) : 0}%` }} />
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70" role="progressbar" aria-label="Progresso do grupo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={groupProgress.percent}>
+                        <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${groupProgress.percent}%` }} />
                       </div>
                       {overdue ? <p className="mt-2 text-[11px] font-semibold text-red-400">{overdue} com prazo vencido</p> : null}
                       <p className="mt-3 text-[11px] font-semibold text-next-cyan">Abrir grupo de entregáveis</p>
