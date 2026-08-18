@@ -20,6 +20,7 @@ import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
+import { formControlClassName } from "@/components/shared/FormField";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -710,7 +711,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             </select>
           </Field>
           <Field label="Status *">
-            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={`${editableInputClass} border-next-pink/30 bg-next-pink/[0.04] [color-scheme:dark] [&>option]:bg-[#111111] [&>option]:text-white`}>
+            <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={editableInputClass}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
@@ -815,5 +816,5 @@ function Field({ label, children }) {
   );
 }
 
-const editableInputClass = "w-full rounded-xl border border-white/20 bg-[#0a0a0a] px-4 py-2.5 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-white/30 focus:outline-none focus:border-next-pink/70 focus:ring-1 focus:ring-next-pink/20";
+const editableInputClass = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
 const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40 outline-none";
