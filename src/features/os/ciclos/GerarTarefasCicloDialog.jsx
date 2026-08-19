@@ -27,7 +27,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={saving ? undefined : onClose}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-black text-foreground">Gerar tarefas do ciclo</h2>
