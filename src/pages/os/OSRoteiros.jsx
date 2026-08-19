@@ -97,22 +97,22 @@ export default function OSRoteiros() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-96px)] w-full min-h-0 flex-col gap-0 overflow-hidden">
+    <div className="flex h-[calc(100dvh-96px)] w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
       <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground md:hidden"
+            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
             title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}
           >
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground md:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
+          <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} disabled={creatingChat} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:hidden">{creatingChat ? "Criando..." : "Novo chat"}</button>
+          <button type="button" onClick={() => void handleNewChat()} disabled={creatingChat} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 xl:hidden">{creatingChat ? "Criando..." : "Novo chat"}</button>
           <AIAssistantAvatar className="h-10 w-10" />
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-foreground">
@@ -129,7 +129,7 @@ export default function OSRoteiros() {
       <div className="flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
         {sidebarOpen && (
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
           <ConversasSidebar
             activeConversaId={activeConversaId}
             onSelect={handleSelectConversa}
