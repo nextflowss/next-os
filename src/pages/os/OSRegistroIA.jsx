@@ -122,8 +122,8 @@ export default function OSRegistroIA() {
         ]} />
 
       {/* Filtros */}
-      <div className="mb-4 rounded-2xl border border-border bg-card p-4">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+      <div className="mb-4 rounded-xl border border-border bg-card p-3">
+        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-foreground">
           <Filter className="h-4 w-4 text-muted-foreground" />
           Filtros
           {hasFilters && (
@@ -132,7 +132,7 @@ export default function OSRegistroIA() {
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="os-filter-fields grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <div>
             <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">Data</label>
             <input type="date" value={filtroData} onChange={(e) => setFiltroData(e.target.value)} className={inputClass} />
