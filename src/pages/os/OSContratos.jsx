@@ -179,11 +179,6 @@ export default function OSContratos() {
             className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
           />
         </div>
-        <select value={view} onChange={(e) => setView(e.target.value)}
-          className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-          {VIEW_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-
       </div>
 
       <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
