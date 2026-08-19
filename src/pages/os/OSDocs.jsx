@@ -293,7 +293,7 @@ export default function OSDocs() {
             <h1 className="text-2xl font-black text-foreground sm:text-3xl">Manual de Operação do Next OS</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">Fluxo operacional: CRM → Proposta → Contrato → Cobrança → Ciclo → Tarefas → Entregáveis, preservando IA, PDFs, Drive e controles de acesso.</p>
           </div>
-          <div className="relative w-full xl:max-w-sm">
+          <div className="os-filter-fields relative w-full xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar: calendário, contrato, Drive..." className="w-full rounded-xl border border-border bg-secondary py-3 pl-10 pr-4 text-sm text-foreground outline-none focus:border-next-pink/50" />
           </div>
