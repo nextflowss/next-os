@@ -742,7 +742,7 @@ function Relatorios({ items, totals }) {
           </button>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="os-filter-fields mt-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
           <Field label="Visão">
             <select value={dreMode} onChange={(event) => setDreMode(event.target.value)} className={inputClass}>
               <option value="realizado">Realizado</option>
