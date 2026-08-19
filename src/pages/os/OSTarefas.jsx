@@ -254,9 +254,9 @@ export default function OSTarefas() {
         </button> : null}
       </div>
 
-      <div className="mb-6 flex w-fit rounded-xl border border-border bg-card p-1">
-        <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Tarefas</button>
-        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
+      <div className="mb-4 flex w-fit rounded-lg border border-border bg-card p-1">
+        <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Tarefas</button>
+        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
       </div>
 
       {viewMode === "tarefas" ? <>
