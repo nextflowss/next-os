@@ -159,7 +159,7 @@ export default function OSLayout() {
           type="button"
           onClick={() => setCollapsed((value) => !value)}
           aria-label={isCollapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
-          className="hidden rounded p-1 text-foreground/50 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 lg:flex"
+          className="hidden rounded p-1 text-foreground/50 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 xl:flex"
         >
           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
@@ -259,13 +259,13 @@ export default function OSLayout() {
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
-      <aside className={`hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 lg:flex ${collapsed ? "w-16" : "w-64"}`}>
+    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
+      <aside className={`hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-64"}`}>
         {renderSidebarContent({ navigationLabel: "Navegação principal", isCollapsed: collapsed })}
       </aside>
 
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex xl:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
           <aside className="relative flex w-72 flex-col border-r border-sidebar-border bg-sidebar">
             {renderSidebarContent({ navigationLabel: "Navegação mobile", isCollapsed: false })}
@@ -274,7 +274,7 @@ export default function OSLayout() {
       ) : null}
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-3 lg:hidden">
+        <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-3 xl:hidden">
           <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="rounded text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
             <Menu className="h-5 w-5" />
           </button>
