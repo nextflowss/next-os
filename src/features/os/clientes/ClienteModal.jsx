@@ -119,7 +119,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
           <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <FormField label="Pessoa" required error={errors.tipo_pessoa?.message}>
                 <select {...register("tipo_pessoa")} className={formControlClassName}>
                   <option value="pf">Pessoa Física</option>
@@ -127,7 +127,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                 </select>
               </FormField>
 
-              <FormField label={tipoPessoa === "pj" ? "Nome de contato" : "Nome completo"} required error={errors.nome?.message} className="md:col-span-2">
+              <FormField label={tipoPessoa === "pj" ? "Nome de contato" : "Nome completo"} required error={errors.nome?.message} className="lg:col-span-2">
                 <input {...register("nome")} className={formControlClassName}/>
               </FormField>
             </div>
@@ -178,23 +178,23 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
             <div className="rounded-2xl border border-border bg-secondary/50 p-4">
               <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                <FormField label={`CEP${cepLoading ? " (buscando...)" : ""}`} error={cepError || errors.cep?.message} className="md:col-span-1">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
+                <FormField label={`CEP${cepLoading ? " (buscando...)" : ""}`} error={cepError || errors.cep?.message} className="lg:col-span-1">
                   <input {...register("cep")} placeholder="00000-000" className={formControlClassName}/>
                 </FormField>
-                <FormField label="Rua" error={errors.rua?.message} className="md:col-span-3">
+                <FormField label="Rua" error={errors.rua?.message} className="lg:col-span-3">
                   <input {...register("rua")} className={formControlClassName}/>
                 </FormField>
                 <FormField label="Número" error={errors.numero?.message}>
                   <input {...register("numero")} className={formControlClassName}/>
                 </FormField>
-                <FormField label="Complemento" error={errors.complemento?.message} className="md:col-span-2">
+                <FormField label="Complemento" error={errors.complemento?.message} className="lg:col-span-2">
                   <input {...register("complemento")} className={formControlClassName}/>
                 </FormField>
                 <FormField label="Bairro" error={errors.bairro?.message}>
                   <input {...register("bairro")} className={formControlClassName}/>
                 </FormField>
-                <FormField label="Cidade" error={errors.cidade?.message} className="md:col-span-2">
+                <FormField label="Cidade" error={errors.cidade?.message} className="lg:col-span-2">
                   <input {...register("cidade")} className={formControlClassName}/>
                 </FormField>
                 <FormField label="Estado" error={errors.estado?.message}>
