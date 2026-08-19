@@ -61,15 +61,15 @@ export function TodaySummary({ summary, partialTasks = false, partialPieces = fa
 
 export function TodayFilters({ filters, onChange, owners, clients, canFilterMine }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3">
+    <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card p-2">
       <div className="mr-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><ListFilter className="h-4 w-4" /> Exibir</div>
-      <button type="button" onClick={() => onChange({ ...filters, focus: "all" })} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${filters.focus === "all" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Todas</button>
-      {canFilterMine ? <button type="button" onClick={() => onChange({ ...filters, focus: "mine" })} className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${filters.focus === "mine" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Minhas tarefas</button> : null}
-      <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="min-w-[180px] flex-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-foreground sm:max-w-[260px]">
+      <button type="button" onClick={() => onChange({ ...filters, focus: "all" })} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${filters.focus === "all" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Todas</button>
+      {canFilterMine ? <button type="button" onClick={() => onChange({ ...filters, focus: "mine" })} className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${filters.focus === "mine" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Minhas tarefas</button> : null}
+      <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="min-w-[150px] flex-1 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-[11px] text-foreground sm:max-w-[260px]">
         <option value="all">Todos os clientes</option>
         {clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
       </select>
-      {filters.focus !== "mine" ? <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="min-w-[180px] flex-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-foreground sm:max-w-[260px]">
+      {filters.focus !== "mine" ? <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="min-w-[150px] flex-1 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-[11px] text-foreground sm:max-w-[260px]">
         <option value="all">Todos os responsáveis</option>
         <option value="">Sem responsável</option>
         {owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
