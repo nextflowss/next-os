@@ -68,7 +68,7 @@ export default function OSCatalogo() {
         </div>
       </div>
 
-      <MetricGrid className="sm:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
             { label: "Produtos", value: stats.total },
             { label: "Visíveis no site", value: stats.visiveis },
             { label: "Ativos", value: stats.ativos },
