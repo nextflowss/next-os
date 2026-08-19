@@ -78,7 +78,7 @@ export default function OSProjetos() {
       <div className="flex gap-2"><button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0 })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo projeto</button> : null}</div>
     </div>
 
-    <div className="mb-5 max-w-lg"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} /></div>
+    <div className="os-filter-bar max-w-lg"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} /></div>
 
     {loading ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
       const cliente = clientes.find((c) => c.id === projeto.cliente_id);
