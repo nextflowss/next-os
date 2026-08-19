@@ -218,8 +218,8 @@ export default function OSCiclos() {
         ]} />
 
       {/* Filters */}
-      <div className="mb-5 flex flex-col gap-3 xl:flex-row">
-        <div className="relative flex-1">
+      <div className="os-filter-bar">
+        <div className="os-filter-search relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
           <input
             value={search}
@@ -248,7 +248,7 @@ export default function OSCiclos() {
           <option value="">Sem responsável</option>
           {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
-        <div className="flex rounded-xl border border-border bg-card p-1" aria-label="Visualização dos ciclos">
+        <div className="os-filter-segment flex rounded-xl border border-border bg-card p-1" aria-label="Visualização dos ciclos">
           <button
             type="button"
             onClick={() => setCycleView("active")}
