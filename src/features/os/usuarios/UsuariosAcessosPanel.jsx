@@ -49,7 +49,7 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
   const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
   return (
     <div className="space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         <input value={draft.nome} onChange={(event) => setDraft({ ...draft, nome: event.target.value })} placeholder="Nome" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
         {includeEmail ? <input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="E-mail" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
         <select value={draft.papel} onChange={(event) => setRole(event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-sm">
