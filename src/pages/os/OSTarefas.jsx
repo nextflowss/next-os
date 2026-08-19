@@ -260,7 +260,7 @@ export default function OSTarefas() {
       </div>
 
       {viewMode === "tarefas" ? <>
-      <MetricGrid className="sm:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Total", value: stats.total },
           { label: "Concluídas", value: stats.concluidas },
           { label: "Atrasadas", value: stats.atrasadas },
@@ -596,7 +596,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[92vh] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
