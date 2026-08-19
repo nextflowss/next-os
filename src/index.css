@@ -117,14 +117,20 @@
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
 
+.os-filter-bar > :not(.os-filter-search) {
+  order: 1;
+}
+
 .os-filter-bar > .os-filter-search {
+  order: 2;
   grid-column: 1 / -1;
+  width: 100%;
 }
 
 .os-filter-bar :is(input, select, button),
@@ -135,6 +141,12 @@
   border-radius: 0.625rem;
   font-size: 0.75rem;
   line-height: 1rem;
+}
+
+.os-filter-bar > select {
+  min-width: 0;
+  padding-left: 0.625rem;
+  padding-right: 1.75rem;
 }
 
 .os-filter-bar > :is(select, button),
@@ -149,29 +161,8 @@
   font-size: 0.6875rem;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 480px) {
   .os-filter-bar {
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  }
-
-  .os-filter-bar > .os-filter-search {
-    grid-column: span 2;
-  }
-}
-
-@media (min-width: 1024px) {
-  .os-filter-bar {
-    display: flex;
-    flex-wrap: nowrap;
-  }
-
-  .os-filter-bar > .os-filter-search {
-    flex: 1 1 18rem;
-  }
-
-  .os-filter-bar > :is(select, button),
-  .os-filter-bar > .os-filter-segment {
-    width: auto;
-    flex: 0 1 12rem;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   }
 }
