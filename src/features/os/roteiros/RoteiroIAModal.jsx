@@ -32,7 +32,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
       />
 
       {/* Panel */}
-      <div className="relative z-10 w-full max-w-6xl mt-4 rounded-2xl border border-border bg-background shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative z-10 w-full max-w-6xl mt-4 rounded-2xl border border-border bg-background shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
