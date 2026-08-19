@@ -447,18 +447,18 @@ export default function OSCentralIA() {
   };
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 96px)" }}>
+    <div className="flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
-            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground md:hidden"
+            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
             title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground md:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
+          <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white md:hidden">Novo chat</button>
+          <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden">Novo chat</button>
           <AIAssistantAvatar className="h-10 w-10" />
           <div>
             <h1 className="text-2xl font-black text-foreground">Central IA</h1>
@@ -469,7 +469,7 @@ export default function OSCentralIA() {
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
         {sidebarOpen && (
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
           <ConversasSidebar
             activeConversaId={activeConversaId}
             onSelect={handleSelectConversa}
