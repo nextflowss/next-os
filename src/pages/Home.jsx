@@ -81,7 +81,7 @@ export default function Home() {
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Talvez você já tenha sentido isso</p>
             <h2 className="text-3xl font-black leading-tight sm:text-5xl">O problema nem sempre é falta de marketing. É marketing sem direção.</h2>
           </motion.div>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {pains.map((item, index) => (
               <motion.div key={item.title} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }} className="rounded-2xl border border-border bg-card p-7">
                 <div className="mb-5 flex h-8 w-8 items-center justify-center rounded-full border border-next-pink/30 bg-next-pink/10 text-next-pink">{index + 1}</div>
@@ -120,7 +120,7 @@ export default function Home() {
             <h2 className="mx-auto max-w-3xl text-3xl font-black sm:text-5xl">Você não precisa contratar mais do que precisa.</h2>
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-foreground/55 sm:text-base">Temos soluções mensais, produções pontuais e projetos fechados. O ponto de partida é o problema que você precisa resolver agora.</p>
           </motion.div>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {paths.map((item) => (
               <div key={item.title} className="rounded-2xl border border-border bg-card p-7">
                 <Check className="mb-5 h-5 w-5 text-next-cyan" />
