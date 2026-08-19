@@ -137,7 +137,7 @@ export default function OSPecas() {
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Entregáveis</h1>
           <p className="text-sm text-muted-foreground">Entregáveis do ciclo · produção, aprovação e publicação</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
             className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
@@ -150,7 +150,7 @@ export default function OSPecas() {
         </div>
       </div>
 
-      <MetricGrid className="sm:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Total de entregáveis", value: stats.total },
           { label: "Publicadas", value: stats.publicadas },
           { label: "Aguardando aprovação", value: stats.aprovacao },
