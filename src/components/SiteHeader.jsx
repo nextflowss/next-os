@@ -25,7 +25,7 @@ export default function SiteHeader() {
           <NextLogo size="header" />
         </Link>
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-8 lg:flex">
           {navLinks.map(({ label, to }) => (
             <Link
               key={to}
@@ -39,7 +39,7 @@ export default function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-4 md:flex">
+        <div className="hidden items-center gap-4 lg:flex">
           <a
             href={`https://wa.me/${WA_NUMBER}`}
             target="_blank"
@@ -59,13 +59,13 @@ export default function SiteHeader() {
           </Link>
         </div>
 
-        <button className="text-foreground md:hidden" onClick={() => setOpen((value) => !value)}>
+        <button className="text-foreground lg:hidden" onClick={() => setOpen((value) => !value)}>
           {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
       </div>
 
       {open ? (
-        <div className="border-t border-border bg-background px-4 py-6 md:hidden">
+        <div className="border-t border-border bg-background px-4 py-6 lg:hidden">
           <div className="flex flex-col gap-4">
             {navLinks.map(({ label, to }) => (
               <Link
