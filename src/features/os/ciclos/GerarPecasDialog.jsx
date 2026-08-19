@@ -118,7 +118,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={step === "saving" ? undefined : onClose}>
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-xl font-black text-foreground">Gerar peças do ciclo</h2>
