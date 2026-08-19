@@ -194,3 +194,37 @@
     grid-column: span 2;
   }
 }
+
+@media (min-width: 480px) {
+  .os-filter-bar.os-filter-bar--paired {
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, 1fr)
+      0.75rem
+      minmax(0, 1fr)
+      minmax(0, 1fr);
+    column-gap: 0.375rem;
+  }
+
+  .os-filter-bar--paired > select {
+    font-size: 0.625rem;
+    padding-left: 0.45rem;
+    padding-right: 1.25rem;
+  }
+
+  .os-filter-bar--paired > select:nth-of-type(1) {
+    grid-column: 1;
+  }
+
+  .os-filter-bar--paired > select:nth-of-type(2) {
+    grid-column: 2;
+  }
+
+  .os-filter-bar--paired > select:nth-of-type(3) {
+    grid-column: 4;
+  }
+
+  .os-filter-bar--paired > select:nth-of-type(4) {
+    grid-column: 5;
+  }
+}
