@@ -71,7 +71,7 @@ Retorne APENAS o JSON com esta estrutura exata:` });
       onClick={handleClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
