@@ -42,7 +42,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
       onClick={step === "saving" ? undefined : onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
