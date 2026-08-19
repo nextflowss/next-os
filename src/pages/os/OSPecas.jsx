@@ -158,8 +158,8 @@ export default function OSPecas() {
         ]} />
 
       {/* Filters */}
-      <div className="mb-5 flex flex-col gap-3 xl:flex-row">
-        <div className="relative flex-1">
+      <div className="os-filter-bar">
+        <div className="os-filter-search relative">
           <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar peça ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
         </div>
