@@ -118,7 +118,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="space-y-6" noValidate>
-          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+          <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <FormField label="Pessoa" required error={errors.tipo_pessoa?.message}>
                 <select {...register("tipo_pessoa")} className={formControlClassName}>
