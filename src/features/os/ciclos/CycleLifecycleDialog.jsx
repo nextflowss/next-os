@@ -106,7 +106,7 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
-      <AlertDialogContent className="max-h-[92vh] w-[calc(100%-2rem)] overflow-y-auto border-border bg-card text-foreground sm:max-w-lg">
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto border-border bg-card text-foreground sm:max-w-lg">
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription className="text-muted-foreground">{copy.description}</AlertDialogDescription>
