@@ -133,7 +133,7 @@ export function EditorialCalendar({
         </div>
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-border bg-card lg:block">
         <div className="grid grid-cols-7 border-b border-border bg-secondary/50">
           {WEEKDAYS.map((day) => <div key={day} className="px-2 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{day}</div>)}
         </div>
@@ -159,7 +159,7 @@ export function EditorialCalendar({
         </div>
       </div>
 
-      <div className="space-y-3 md:hidden">
+      <div className="space-y-3 lg:hidden">
         {agendaDays.length === 0 ? <div className="rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">Nenhuma publicação planejada neste mês.</div> : agendaDays.map(([key, pieces]) => {
           const date = new Date(`${key}T12:00:00`);
           return (
