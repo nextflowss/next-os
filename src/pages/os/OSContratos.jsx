@@ -168,8 +168,8 @@ export default function OSContratos() {
           { label: "Encerrados", value: contratos.filter((item) => item.status_contrato === "encerrado").length },
         ]} />
 
-      <div className="mb-4 flex flex-col gap-3 xl:flex-row">
-        <div className="relative flex-1">
+      <div className="os-filter-bar">
+        <div className="os-filter-search relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
           <input
             type="text"
@@ -186,10 +186,10 @@ export default function OSContratos() {
 
       </div>
 
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {VIEW_OPTIONS.map((item) => (
           <button key={item.id} type="button" onClick={() => setView(item.id)}
-            className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
+            className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
               view === item.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"
             }`}>
             {item.label}
