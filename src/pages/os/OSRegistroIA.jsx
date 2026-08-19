@@ -114,7 +114,7 @@ export default function OSRegistroIA() {
         </button>
       </div>
 
-      <MetricGrid className="sm:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Total de registros", value: stats.total, color: "text-foreground" },
           { label: "Executados", value: stats.executados, color: "text-green-400" },
           { label: "Pendentes", value: stats.pendentes, color: "text-yellow-400" },
