@@ -161,7 +161,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={resetAndClose}>
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card" onClick={(event) => event.stopPropagation()}>
+      <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div className="flex items-center gap-2">
             <Wand2 className="h-5 w-5 text-next-pink" />
