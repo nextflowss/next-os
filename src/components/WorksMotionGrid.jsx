@@ -84,7 +84,7 @@ function DesktopGrid({ works, onSelect }) {
   const scrollZoneH = Math.max(1800, n * 320);
 
   return (
-    <div ref={containerRef} className="relative hidden md:block" style={{ height: scrollZoneH }}>
+    <div ref={containerRef} className="relative hidden lg:block" style={{ height: scrollZoneH }}>
       <div className="sticky top-0 h-screen overflow-hidden flex items-center">
         {/* Edge fades */}
         <div className="absolute left-0 top-0 bottom-0 w-32 bg-gradient-to-r from-black to-transparent z-30 pointer-events-none" />
@@ -123,7 +123,7 @@ function DesktopGrid({ works, onSelect }) {
 // Mobile: CSS snap scroll — zero JS, smooth, premium feel
 function MobileGrid({ works, onSelect }) {
   return (
-    <div className="block md:hidden py-4">
+    <div className="block lg:hidden py-4">
       <div
         className="flex gap-4 overflow-x-auto px-6 pb-4"
         style={{
