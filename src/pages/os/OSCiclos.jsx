@@ -210,7 +210,7 @@ export default function OSCiclos() {
       </div>
 
       {/* Stats */}
-      <MetricGrid className="sm:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Ativos", value: stats.ativos, color: "text-foreground" },
           { label: "Em atenção / risco", value: stats.risco, color: "text-yellow-400" },
           { label: "Com prazo vencido", value: stats.atrasados, color: "text-red-400" },
@@ -618,7 +618,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-xl font-black text-foreground">{modal.mode === "edit" ? "Editar ciclo" : "Novo ciclo do mês"}</h2>
           <button onClick={onClose} className="text-foreground/40 transition-colors hover:text-foreground"><X className="h-5 w-5" /></button>
