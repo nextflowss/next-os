@@ -485,7 +485,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
 
   return (
     <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Use um vídeo público do Google Drive e preencha as métricas manualmente. O Instagram é opcional.</p></div>
           <button onClick={onClose}><X className="h-5 w-5 text-foreground/40" /></button>
@@ -593,7 +593,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-black text-foreground">{form.id ? "Editar trabalho" : "Novo trabalho"}</h2>
           <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
@@ -617,7 +617,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
               <textarea rows={3} value={form[field] || ""} onChange={(e) => setForm((c) => ({ ...c, [field]: e.target.value }))} className={`${inputClass} resize-none`} />
             </Field>
           ))}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <Field label="Ordem exibição"><input type="number" value={form.ordem_exibicao || 0} onChange={(e) => setForm((c) => ({ ...c, ordem_exibicao: e.target.value }))} className={inputClass} /></Field>
             <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70"><input type="checkbox" checked={!!form.visivel_no_site} onChange={(e) => setForm((c) => ({ ...c, visivel_no_site: e.target.checked }))} className="accent-pink-500" /> Visível no site</label>
             <label className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground/70"><input type="checkbox" checked={!!form.destaque_home} onChange={(e) => setForm((c) => ({ ...c, destaque_home: e.target.checked }))} className="accent-pink-500" /> Destaque na home</label>
