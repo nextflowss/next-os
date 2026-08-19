@@ -267,8 +267,8 @@ export default function OSTarefas() {
           { label: "Pendentes", value: stats.pendentes },
         ]} />
 
-      <div className="flex flex-col xl:flex-row gap-3 mb-6">
-        <div className="relative flex-1">
+      <div className="os-filter-bar">
+        <div className="os-filter-search relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
