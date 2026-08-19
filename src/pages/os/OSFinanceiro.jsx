@@ -722,7 +722,7 @@ function Relatorios({ items, totals }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-3">
         <Metric label="Saldo realizado" value={formatCurrencyBRL(totals.saldo)} />
         <Metric label="Entradas realizadas" value={formatCurrencyBRL(totals.entradas)} />
         <Metric label="Saídas realizadas" value={formatCurrencyBRL(totals.saidas)} />
@@ -742,7 +742,7 @@ function Relatorios({ items, totals }) {
           </button>
         </div>
 
-        <div className="mt-5 grid gap-3 lg:grid-cols-5">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <Field label="Visão">
             <select value={dreMode} onChange={(event) => setDreMode(event.target.value)} className={inputClass}>
               <option value="realizado">Realizado</option>
