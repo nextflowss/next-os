@@ -113,3 +113,65 @@
     color: #ffffff !important;
   }
 }
+
+/* Compact list filters used only inside NextOS list/report views. */
+.os-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.os-filter-bar > .os-filter-search {
+  grid-column: 1 / -1;
+}
+
+.os-filter-bar :is(input, select, button),
+.os-filter-fields :is(input, select) {
+  min-height: 2rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  border-radius: 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.os-filter-bar > :is(select, button),
+.os-filter-bar > .os-filter-segment {
+  width: 100%;
+}
+
+.os-filter-bar .os-filter-segment button {
+  min-height: 1.75rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.6875rem;
+}
+
+@media (min-width: 640px) {
+  .os-filter-bar {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+
+  .os-filter-bar > .os-filter-search {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .os-filter-bar {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  .os-filter-bar > .os-filter-search {
+    flex: 1 1 18rem;
+  }
+
+  .os-filter-bar > :is(select, button),
+  .os-filter-bar > .os-filter-segment {
+    width: auto;
+    flex: 0 1 12rem;
+  }
+}
