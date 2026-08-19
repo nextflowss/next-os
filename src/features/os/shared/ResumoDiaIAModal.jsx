@@ -135,7 +135,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
       onClick={handleClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
