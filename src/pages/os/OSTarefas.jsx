@@ -412,9 +412,9 @@ export default function OSTarefas() {
                               {completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 ? <AlertTriangle className="w-5 h-5" /> : <Square className="w-5 h-5" />}
                             </button>
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-3 flex-wrap">
-                                <p className={`text-sm font-medium ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                                <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                              <div className="flex items-start justify-between gap-3">
+                                <p className={`min-w-0 flex-1 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                <div className="ml-auto flex max-w-[62%] shrink-0 flex-wrap items-center justify-end gap-2" onClick={(event) => event.stopPropagation()}>
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
                                     <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
                                       <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
