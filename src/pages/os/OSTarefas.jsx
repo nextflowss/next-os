@@ -65,6 +65,20 @@ function isBriefingContactTask(task = {}) {
   return Number(task.ordem || 0) === 1 || task.tipo === "briefing" || /coletar .*pauta|briefing.*mês/i.test(String(task.titulo || ""));
 }
 
+function recordingSchedulingMessage(cliente, ciclo, event) {
+  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
+  const scheduledDate = event?.data ? formatDateBR(event.data) : "";
+  const scheduledTime = String(event?.hora_inicio || "").trim();
+  const scheduleLabel = [scheduledDate, scheduledTime ? `às ${scheduledTime}` : ""].filter(Boolean).join(" ");
+
+  if (scheduleLabel) {
+    return `Olá, ${firstName}! 👋\n\nSua gravação está agendada para *${scheduleLabel}*. Podemos confirmar esse horário?\n\nSe precisar ajustar, me avise por aqui.`;
+  }
+
+  const cycleLabel = String(ciclo?.nome_ciclo || "").trim();
+  return `Olá, ${firstName}! 👋\n\nVamos agendar a gravação${cycleLabel ? ` referente ao *${cycleLabel}*` : ""}. Qual dia e horário funcionam melhor para você?`;
+}
+
 function isSchedulingTask(task = {}) {
   return task.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(task.titulo || ""));
 }
@@ -375,6 +389,9 @@ export default function OSTarefas() {
                       const completed = isTaskComplete(tarefa);
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id);
+                      const schedulingEvent = isSchedulingTask(tarefa)
+                        ? agenda.find((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado")
+                        : null;
                       return (
                         <div
                           key={tarefa.id}
@@ -403,10 +420,14 @@ export default function OSTarefas() {
                                       <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
                                     </a>
                                   ) : null}
-                                  {isSchedulingTask(tarefa) ? (() => {
-                                    const currentEvent = agenda.find((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado");
-                                    return <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: currentEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(currentEvent)}</button>;
-                                  })() : null}
+                                  {isSchedulingTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                    <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
+                                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                                    </a>
+                                  ) : null}
+                                  {isSchedulingTask(tarefa) ? (
+                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(schedulingEvent)}</button>
+                                  ) : null}
                                   <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                                 </div>
                               </div>
