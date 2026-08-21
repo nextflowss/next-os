@@ -37,6 +37,23 @@ function bundleBoardStatus(pieces = []) {
   return BOARD_STATUS_ORDER.find((status) => status !== "cancelado" && statuses.has(status)) || "producao";
 }
 
+const BUNDLE_STATUS_META = {
+  producao: { label: "Edição", className: "border-next-pink/20 bg-next-pink/10 text-next-pink" },
+  revisao_interna: { label: "Aprovação interna", className: "border-violet-400/20 bg-violet-400/10 text-violet-300" },
+  aguardando_aprovacao: { label: "Aprovação cliente", className: "border-amber-400/20 bg-amber-400/10 text-amber-300" },
+  aprovado: { label: "Aprovados", className: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" },
+  publicado: { label: "Publicados", className: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" },
+  cancelado: { label: "Cancelados", className: "border-border bg-card text-muted-foreground" },
+};
+
+function bundleStatusDistribution(pieces = []) {
+  const counts = Object.fromEntries(BOARD_STATUS_ORDER.map((status) => [status, 0]));
+  for (const piece of pieces) counts[boardStatusForPiece(piece)] += 1;
+  return BOARD_STATUS_ORDER
+    .filter((status) => counts[status] > 0)
+    .map((status) => ({ status, count: counts[status], ...BUNDLE_STATUS_META[status] }));
+}
+
 function pieceResponsibleKey(piece) {
   return piece.responsavel_id || (piece.responsavel ? `legacy:${piece.responsavel}` : "");
 }
@@ -252,6 +269,12 @@ export default function OSPecas() {
               <div className="min-h-24 space-y-3">
                 {(grouped[column.key] || []).map((bundle) => {
                   const groupProgress = getDeliverableGroupProgress(bundle.pieces);
+                  const statusDistribution = bundleStatusDistribution(bundle.pieces);
+                  const activeDistribution = statusDistribution.filter((item) => item.status !== "cancelado");
+                  const publishedCount = statusDistribution.find((item) => item.status === "publicado")?.count || 0;
+                  const activeCount = bundle.pieces.filter((piece) => boardStatusForPiece(piece) !== "cancelado").length;
+                  const fullyPublished = activeCount > 0 && publishedCount === activeCount;
+                  const mixedStatuses = activeDistribution.length > 1;
                   const overdue = bundle.pieces.filter((piece) => piece.prazo && piece.prazo < today && !["aprovado", "publicado", "cancelado"].includes(boardStatusForPiece(piece))).length;
                   const dueDates = bundle.pieces.map((piece) => piece.prazo).filter(Boolean).sort();
                   const dueDate = dueDates.at(-1) || "";
@@ -280,6 +303,24 @@ export default function OSPecas() {
                       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70" role="progressbar" aria-label="Progresso do grupo" aria-valuemin={0} aria-valuemax={100} aria-valuenow={groupProgress.percent}>
                         <div className="h-full rounded-full bg-next-cyan transition-all" style={{ width: `${groupProgress.percent}%` }} />
                       </div>
+
+                      <div className="mt-3 border-t border-border/70 pt-3">
+                        <p className={`text-[11px] font-semibold ${fullyPublished ? "text-next-cyan" : "text-muted-foreground"}`}>
+                          {fullyPublished
+                            ? `Concluído · ${publishedCount}/${activeCount} publicados`
+                            : mixedStatuses
+                              ? "Em andamento · status mistos"
+                              : "Em andamento"}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {statusDistribution.map((item) => (
+                            <span key={item.status} className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${item.className}`}>
+                              {item.count} {item.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
                       {overdue ? <p className="mt-2 text-[11px] font-semibold text-red-400">{overdue} com prazo vencido</p> : null}
                       <p className="mt-3 text-[11px] font-semibold text-next-cyan">Abrir grupo de entregáveis</p>
                     </button>
