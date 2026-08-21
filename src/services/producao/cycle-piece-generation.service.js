@@ -5,23 +5,13 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
   const pieces = [];
-  const addDeliverable = (quantity, prefix, type, duration = 0, control = "lote") => {
+  const addDeliverable = (quantity, prefix, type, duration = 0) => {
     const total = Number(quantity || 0);
     if (total <= 0) return;
-    if (control !== "individual") {
-      pieces.push({
-        nome_peca: prefix,
-        tipo_de_peca: type,
-        duracao_max_segundos: Number(duration || 0),
-        controle_entregavel: "lote",
-        quantidade_total: total,
-        quantidade_concluida: 0,
-      });
-      return;
-    }
+    const itemPrefix = type === "reels" ? "Vídeo" : prefix;
     for (let index = 1; index <= total; index += 1) {
       pieces.push({
-        nome_peca: total === 1 ? prefix : `${prefix} ${String(index).padStart(2, "0")}`,
+        nome_peca: total === 1 ? itemPrefix : `${itemPrefix} ${String(index).padStart(2, "0")}`,
         tipo_de_peca: type,
         duracao_max_segundos: Number(duration || 0),
         controle_entregavel: "individual",
