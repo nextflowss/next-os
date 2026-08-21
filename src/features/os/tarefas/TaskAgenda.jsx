@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
+import { criarTarefa } from "@/commands/producao/tarefa.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
+import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
 
 const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50";
@@ -21,7 +24,7 @@ function mondayOf(date = new Date()) {
   return d;
 }
 
-export function WeeklyTaskAgenda({ agenda = [], clientes = [], onEdit }) {
+export function WeeklyTaskAgenda({ agenda = [], clientes = [], ciclos = [], projetos = [], onEdit, onCreate }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const days = useMemo(() => {
     const start = mondayOf();
@@ -42,6 +45,7 @@ export function WeeklyTaskAgenda({ agenda = [], clientes = [], onEdit }) {
           <p className="mt-1 text-xs text-muted-foreground">Gravações, reuniões, visitas e outros compromissos operacionais.</p>
         </div>
         <div className="flex items-center gap-2">
+          {onCreate ? <button type="button" onClick={onCreate} className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white"><Plus className="h-3.5 w-3.5" /> Nova tarefa agendada</button> : null}
           <button type="button" onClick={() => setWeekOffset((value) => value - 1)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
           <button type="button" onClick={() => setWeekOffset(0)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">Hoje</button>
           <button type="button" onClick={() => setWeekOffset((value) => value + 1)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronRight className="h-4 w-4" /></button>
@@ -61,11 +65,14 @@ export function WeeklyTaskAgenda({ agenda = [], clientes = [], onEdit }) {
               <div className="space-y-2">
                 {events.length ? events.map((event) => {
                   const cliente = clientes.find((item) => item.id === event.cliente_id);
+                  const ciclo = ciclos.find((item) => item.id === event.ciclo_mensal_id);
+                  const projeto = projetos.find((item) => item.id === event.projeto_id);
                   return (
                     <button key={event.id} type="button" onClick={() => onEdit(event)} className="w-full rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-2.5 text-left hover:border-next-cyan/40">
                       <p className="text-xs font-bold text-foreground">{event.hora_inicio}{event.hora_fim ? `–${event.hora_fim}` : ""}</p>
                       <p className="mt-1 text-xs font-semibold text-next-cyan">{event.titulo}</p>
                       {cliente?.nome ? <p className="mt-1 text-[10px] text-muted-foreground">{cliente.nome}</p> : null}
+                      {ciclo?.nome_ciclo || projeto?.nome_projeto ? <p className="mt-0.5 text-[10px] text-muted-foreground/80">{ciclo?.nome_ciclo || projeto?.nome_projeto}</p> : null}
                       {event.local ? <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{event.local}</p> : null}
                     </button>
                   );
@@ -79,11 +86,15 @@ export function WeeklyTaskAgenda({ agenda = [], clientes = [], onEdit }) {
   );
 }
 
-export function AgendaTaskModal({ task, event, cliente, open, onClose, onSaved }) {
+export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
-    titulo: event?.titulo || `Gravação · ${cliente?.nome || task?.titulo || "Cliente"}`,
-    tipo: event?.tipo || "gravacao",
+    titulo: event?.titulo || task?.titulo || `Gravação · ${cliente?.nome || "Cliente"}`,
+    tipo: event?.tipo || task?.tipo || "gravacao",
+    contexto_tipo: event?.ciclo_mensal_id || task?.ciclo_mensal_id ? "ciclo" : event?.projeto_id || task?.projeto_id ? "projeto" : "ciclo",
+    contexto_id: event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
+    responsavel_id: task?.responsavel_id || event?.responsavel_id || "",
+    prioridade: task?.prioridade || "normal",
     data: event?.data || task?.prazo || "",
     hora_inicio: event?.hora_inicio || "09:00",
     hora_fim: event?.hora_fim || "",
@@ -94,21 +105,43 @@ export function AgendaTaskModal({ task, event, cliente, open, onClose, onSaved }
   if (!open) return null;
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const isStandalone = !task?.id && !event?.id;
+  const selectedCycle = form.contexto_tipo === "ciclo" ? ciclos.find((item) => item.id === form.contexto_id) : null;
+  const selectedProject = form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
+  const contextClient = clientes.find((item) => item.id === (selectedCycle?.cliente_id || selectedProject?.cliente_id)) || cliente;
   const save = async () => {
-    if (!form.titulo || !form.data || !form.hora_inicio) return;
+    if (!form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
     setSaving(true);
     try {
+      let linkedTask = task || null;
+      if (isStandalone) {
+        linkedTask = unwrapCommandResult(await criarTarefa({
+          titulo: form.titulo,
+          cliente_id: contextClient?.id || "",
+          ciclo_mensal_id: form.contexto_tipo === "ciclo" ? form.contexto_id : "",
+          projeto_id: form.contexto_tipo === "projeto" ? form.contexto_id : "",
+          tipo: form.tipo,
+          responsavel_id: form.responsavel_id,
+          responsaveis_ids: [form.responsavel_id],
+          prazo: form.data,
+          prioridade: form.prioridade,
+          status: "pendente",
+          concluida: false,
+          descricao: form.observacoes || "",
+        }));
+      }
+      const { contexto_tipo: _contextoTipo, contexto_id: _contextoId, prioridade: _prioridade, responsavel_id: _responsavelId, ...agendaForm } = form;
       const data = {
-        ...form,
-        cliente_id: task?.cliente_id || cliente?.id || event?.cliente_id || "",
-        ciclo_mensal_id: task?.ciclo_mensal_id || event?.ciclo_mensal_id || "",
-        projeto_id: task?.projeto_id || event?.projeto_id || "",
-        tarefa_id: task?.id || event?.tarefa_id || "",
-        responsavel_id: task?.responsavel_id || event?.responsavel_id || "",
+        ...agendaForm,
+        cliente_id: linkedTask?.cliente_id || contextClient?.id || event?.cliente_id || "",
+        ciclo_mensal_id: linkedTask?.ciclo_mensal_id || event?.ciclo_mensal_id || "",
+        projeto_id: linkedTask?.projeto_id || event?.projeto_id || "",
+        tarefa_id: linkedTask?.id || event?.tarefa_id || "",
+        responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
       if (event?.id) await authorizedDataService.command("Agenda", "update", { id: event.id, data });
       else await authorizedDataService.command("Agenda", "create", { data });
-      toast.success(event?.id ? "Agendamento atualizado." : "Agendamento criado.");
+      toast.success(event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
       await onSaved();
       onClose();
     } catch (error) {
@@ -121,9 +154,15 @@ export function AgendaTaskModal({ task, event, cliente, open, onClose, onSaved }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-xl rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : "Agendar compromisso"}</h2>{cliente?.nome ? <p className="text-sm text-muted-foreground">{cliente.nome}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
+        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient?.nome || cliente?.nome) ? <p className="text-sm text-muted-foreground">{contextClient?.nome || cliente?.nome}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
+          {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-xs uppercase tracking-wider text-muted-foreground">Vincular a<select value={form.contexto_tipo} onChange={(e) => setForm((current) => ({ ...current, contexto_tipo: e.target.value, contexto_id: "" }))} className={`${inputClass} mt-1`}><option value="ciclo">Ciclo mensal</option><option value="projeto">Projeto</option></select></label>
+            <label className="block text-xs uppercase tracking-wider text-muted-foreground">{form.contexto_tipo === "ciclo" ? "Ciclo" : "Projeto"}<select value={form.contexto_id} onChange={(e) => set("contexto_id", e.target.value)} className={`${inputClass} mt-1`}><option value="">Selecionar...</option>{form.contexto_tipo === "ciclo" ? ciclos.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo}</option>) : projetos.map((item) => <option key={item.id} value={item.id}>{item.nome_projeto}</option>)}</select></label>
+          </div> : null}
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">Título<input value={form.titulo} onChange={(e) => set("titulo", e.target.value)} className={`${inputClass} mt-1`} /></label>
+          {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-xs uppercase tracking-wider text-muted-foreground">Tipo<select value={form.tipo} onChange={(e) => set("tipo", e.target.value)} className={`${inputClass} mt-1`}><option value="gravacao">Gravação</option><option value="reuniao">Reunião</option><option value="visita">Visita</option><option value="outro">Outro</option></select></label><label className="block text-xs uppercase tracking-wider text-muted-foreground">Prioridade<select value={form.prioridade} onChange={(e) => set("prioridade", e.target.value)} className={`${inputClass} mt-1`}><option value="baixa">Baixa</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></label></div> : null}
+          {isStandalone ? <div><p className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Responsável *</p><ResponsibleUserSelect resource="Tarefa" value={form.responsavel_id} onChange={(value) => set("responsavel_id", value)} required /></div> : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Data<input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className={`${inputClass} mt-1`} /></label>
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Início<input type="time" value={form.hora_inicio} onChange={(e) => set("hora_inicio", e.target.value)} className={`${inputClass} mt-1`} /></label>
@@ -133,7 +172,7 @@ export function AgendaTaskModal({ task, event, cliente, open, onClose, onSaved }
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">Observações<textarea rows={3} value={form.observacoes} onChange={(e) => set("observacoes", e.target.value)} className={`${inputClass} mt-1 resize-none`} /></label>
           {event?.id ? <label className="block text-xs uppercase tracking-wider text-muted-foreground">Status<select value={form.status} onChange={(e) => set("status", e.target.value)} className={`${inputClass} mt-1`}><option value="agendado">Agendado</option><option value="realizado">Realizado</option><option value="cancelado">Cancelado</option></select></label> : null}
         </div>
-        <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button><button type="button" onClick={save} disabled={saving || !form.titulo || !form.data || !form.hora_inicio} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar agendamento"}</button></div>
+        <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button><button type="button" onClick={save} disabled={saving || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : event?.id ? "Salvar alterações" : isStandalone ? "Criar tarefa e agendar" : "Adicionar nova data"}</button></div>
       </div>
     </div>
   );
