@@ -120,7 +120,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           cliente_id: contextClient?.id || "",
           ciclo_mensal_id: form.contexto_tipo === "ciclo" ? form.contexto_id : "",
           projeto_id: form.contexto_tipo === "projeto" ? form.contexto_id : "",
-          tipo: form.tipo,
+          tipo: ["gravacao", "publicacao", "outro"].includes(form.tipo) ? form.tipo : "outro",
           responsavel_id: form.responsavel_id,
           responsaveis_ids: [form.responsavel_id],
           prazo: form.data,
