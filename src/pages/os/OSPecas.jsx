@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
@@ -15,6 +16,8 @@ import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
+import { atualizarPeca } from "@/commands/producao/peca.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
 
 const BOARD_STATUS_ORDER = ["producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -114,6 +117,16 @@ export default function OSPecas() {
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
   const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
   const handleEdit = (peca) => { setSelectedPeca(peca); setModalOpen(true); };
+  const handleRescheduleBatch = async (pieces, newDate, oldDate) => {
+    try {
+      await Promise.all(pieces.map(async (piece) => unwrapCommandResult(await atualizarPeca(piece.id, { data_publicacao_prevista: newDate }))));
+      await refetchAll();
+      toast.success(`${pieces.length} entregável(is) reagendado(s) de ${formatDateBR(oldDate)} para ${formatDateBR(newDate)}.`);
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível reagendar o lote editorial.");
+      throw error;
+    }
+  };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedPeca(null); };
   const handleTogglePublished = async (peca) => { await togglePublishedMutation.mutateAsync(peca); };
   const handleOpenRoteiro = (peca) => {
@@ -198,6 +211,7 @@ export default function OSPecas() {
           responsibleDirectory={responsibleDirectory}
           onEdit={handleEdit}
           onCreateAtDate={handleCreateAtDate}
+          onRescheduleBatch={canPerform("update", "PecaConteudo") ? handleRescheduleBatch : undefined}
           canCreate={canPerform("create", "PecaConteudo")}
         />
       ) : pecas.length === 0 ? <EmptyBlock message="Nenhum entregável cadastrado ainda." /> : (
