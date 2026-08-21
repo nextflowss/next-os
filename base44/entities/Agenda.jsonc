@@ -13,6 +13,7 @@
         "gravacao",
         "reuniao",
         "visita",
+        "publicacao",
         "outro"
       ],
       "default": "gravacao"
@@ -32,6 +33,10 @@
     "tarefa_id": {
       "type": "string",
       "title": "Tarefa ID"
+    },
+    "peca_conteudo_id": {
+      "type": "string",
+      "title": "Entreg\u00e1vel ID"
     },
     "responsavel_id": {
       "type": "string",
