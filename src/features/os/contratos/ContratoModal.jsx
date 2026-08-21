@@ -140,6 +140,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const product = catalogo.find((item) => item.id === productId);
         const currentValues = getValues();
         setValue("valor_mensal", Number(currentValues.valor_mensal || 0) || Number(product?.preco || 0), { shouldDirty: true });
+        setValue("custo_interno", Number(product?.custo_interno || 0), { shouldDirty: true });
         const productMinimumMonths = Number(product?.minimo_meses || 0);
         const durationMonths = Number(currentValues.duracao_minima_meses || 0) || productMinimumMonths;
         setValue("duracao_minima_meses", durationMonths, { shouldDirty: true });
@@ -284,6 +285,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
             <FormField label="Valor mensal (R$)" required error={errors.valor_mensal?.message}>
               <input id="valor_mensal" type="number" step="0.01" {...register("valor_mensal")} className={formControlClassName}/>
+            </FormField>
+
+            <FormField label="Custo interno (R$)" error={errors.custo_interno?.message}>
+              <input id="custo_interno" type="number" min="0" step="0.01" {...register("custo_interno")} className={formControlClassName}/>
+              <p className="mt-1 text-xs text-muted-foreground">Copiado do Catálogo e fixado neste contrato. Será lançado como saída quando cada ciclo mensal for concluído.</p>
             </FormField>
 
             <FormField label="Natureza do valor" required error={errors.tipo_valor?.message}>
