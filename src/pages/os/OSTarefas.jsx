@@ -12,7 +12,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { resolveDriveFolderForTask } from "@/services/drive/driveFolders";
+import { getTaskDriveShortcuts, resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -383,6 +383,7 @@ export default function OSTarefas() {
                       const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
                       const peca = getPeca(tarefa.peca_conteudo_id);
                       const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
+                      const driveShortcuts = getTaskDriveShortcuts(tarefa, ciclo || {}, cliente || {}, peca || {});
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
@@ -433,12 +434,11 @@ export default function OSTarefas() {
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
                               {showDrive ? (
-                                <div className="mt-3" onClick={(event) => event.stopPropagation()}>
-                                  {driveFolder.url ? (
-                                    <DriveFolderLink
-                                      url={driveFolder.url}
-                                      label={`Pasta da tarefa · ${driveFolder.label}`}
-                                    />
+                                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" onClick={(event) => event.stopPropagation()}>
+                                  {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
+                                    <DriveFolderLink key={shortcut.key} url={shortcut.url} label={shortcut.label} />
+                                  )) : driveFolder.url ? (
+                                    <DriveFolderLink url={driveFolder.url} label={`Pasta da tarefa · ${driveFolder.label}`} />
                                   ) : (
                                     <p className="text-xs text-muted-foreground">Pasta de destino: <span className="font-medium text-foreground">{driveFolder.label}</span> · crie a estrutura pelo ciclo.</p>
                                   )}
@@ -525,6 +525,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
   const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
   const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
+  const driveShortcuts = getTaskDriveShortcuts(form, selectedCycle || {}, selectedCliente || {}, selectedPiece || {});
   const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id || tarefa?.template_tarefa_id));
   const structuralOriginLabel = tarefa?.peca_conteudo_id
     ? "entregável"
@@ -766,14 +767,30 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         </div>
 
         <div className="space-y-3 mt-3">
-          <DriveFolderLink
-            url={driveFolder.url}
-            label={`Pasta da tarefa · ${driveFolder.label}`}
-            description="Destino calculado automaticamente pelo tipo da tarefa."
-            loading={ensureDrive.isPending}
-            onCreate={!driveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-            createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
-          />
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas de trabalho</p>
+            <div className="grid gap-2 md:grid-cols-2">
+              {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
+                <DriveFolderLink
+                  key={shortcut.key}
+                  url={shortcut.url}
+                  label={shortcut.label}
+                  loading={ensureDrive.isPending}
+                  onCreate={!shortcut.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                  createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                />
+              )) : (
+                <DriveFolderLink
+                  url={driveFolder.url}
+                  label={`Pasta da tarefa · ${driveFolder.label}`}
+                  description="Destino calculado automaticamente pelo tipo da tarefa."
+                  loading={ensureDrive.isPending}
+                  onCreate={!driveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                  createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                />
+              )}
+            </div>
+          </div>
           <Field label="Checklist">
             <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${editableInputClass} resize-none`} />
           </Field>
