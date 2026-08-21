@@ -41,7 +41,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             <CheckCircle2 className="mx-auto h-12 w-12 text-green-400" />
             <div>
               <p className="font-bold text-foreground">Tarefas prontas</p>
-              <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. As peças só serão abertas quando a tarefa de edição entrar em andamento.</p>
+              <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. O videomaker organiza os brutos e a seleção para edição; os entregáveis são abertos quando a tarefa de edição entra em andamento.</p>
             </div>
             <button type="button" onClick={onClose} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Fechar</button>
           </div>
@@ -68,7 +68,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
               <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required label="Responsáveis por gravação" multiple />
               <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required label="Responsável por edição" />
-              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4 e 5. As demais etapas continuam com o responsável operacional do ciclo; por isso uma tarefa de briefing pode mostrar o responsável do ciclo mesmo quando outra pessoa foi escolhida para a gravação. Ao iniciar a tarefa de edição, o Next OS cria as peças previstas no produto automaticamente e sem duplicar.</p>
+              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4, 5 e 6, incluindo a seleção dos takes para edição. O responsável por edição assume a etapa 7. As demais etapas continuam com o responsável operacional do ciclo. Ao iniciar a edição, o Next OS cria os entregáveis previstos no produto automaticamente e sem duplicar.</p>
             </div>
 
             <div className="flex justify-end gap-3">
