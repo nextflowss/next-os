@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
@@ -40,6 +40,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [syncedCycle, setSyncedCycle] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
+    const autoDriveSyncRef = useRef("");
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
@@ -97,6 +98,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.cliente) setSyncedCliente({ ...selectedCliente, id: selectedCliente.id, ...result.cliente });
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
     };
+    useEffect(() => {
+        if (!open || !selectedCliente?.id || !selectedCycle?.id || fixedAssetsFolder.url || ensureDrive.isPending) return;
+        const syncKey = `${selectedCliente.id}:${selectedCycle.id}`;
+        if (autoDriveSyncRef.current === syncKey) return;
+        autoDriveSyncRef.current = syncKey;
+        void handleEnsureDrive().catch(() => {
+            autoDriveSyncRef.current = "";
+        });
+    }, [open, selectedCliente?.id, selectedCycle?.id, selectedCycle?.mes_referencia, fixedAssetsFolder.url, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
     const onSubmit = handleSubmit(async (values) => {
         // Campos estruturais preservam a fonte de verdade do ciclo/projeto e do catálogo.
         // Mesmo que o DOM seja manipulado, a edição operacional não altera essa estrutura.
