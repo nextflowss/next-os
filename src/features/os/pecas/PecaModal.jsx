@@ -28,6 +28,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [briefingModalOpen, setBriefingModalOpen] = useState(false);
     const [syncedCycle, setSyncedCycle] = useState(null);
+    const [syncedCliente, setSyncedCliente] = useState(null);
     const savePeca = useSavePecaMutation();
     const deletePeca = useDeletePecaMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
@@ -47,6 +48,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const selectedCycle = useMemo(() => ciclos.find((item) => item.id === cicloId) ?? null, [ciclos, cicloId]);
     const selectedProject = useMemo(() => projetos.find((item) => item.id === projetoId) ?? null, [projetos, projetoId]);
     const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id || selectedProject?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle, selectedProject]);
+    const effectiveCliente = syncedCliente?.id === selectedCliente?.id ? { ...selectedCliente, ...syncedCliente } : selectedCliente;
     const effectiveCycle = syncedCycle?.id === selectedCycle?.id ? { ...selectedCycle, ...syncedCycle } : selectedCycle;
     const pieceDriveContext = {
         ...peca,
@@ -55,7 +57,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     };
     const monthlyFolder = getCycleDriveFolder(effectiveCycle || {});
     const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {});
-    const fixedAssetsFolder = getClientFixedAssetsFolder(selectedCliente || {});
+    const fixedAssetsFolder = getClientFixedAssetsFolder(effectiveCliente || {});
     const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
     const finalDeliverablesFolder = getCycleDeliverablesFolder(effectiveCycle || {});
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
@@ -67,6 +69,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     useEffect(() => {
         setSyncedCycle(null);
     }, [selectedCycle?.id]);
+    useEffect(() => {
+        setSyncedCliente(null);
+    }, [selectedCliente?.id]);
     const isEditing = Boolean(peca?.id);
     const structuralContextLocked = Boolean(isEditing && (peca?.ciclo_mensal_id || peca?.projeto_id));
     const structuralOriginLabel = peca?.ciclo_mensal_id ? "ciclo mensal" : peca?.projeto_id ? "projeto One-Demand" : "origem";
@@ -77,7 +82,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             cicloId: selectedCycle.id,
             mesReferencia: selectedCycle.mes_referencia,
         });
-        if (result?.ciclo) setSyncedCycle({ ...selectedCycle, ...result.ciclo });
+        if (result?.cliente) setSyncedCliente({ ...selectedCliente, id: selectedCliente.id, ...result.cliente });
+        if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
     };
     const onSubmit = handleSubmit(async (values) => {
         // Campos estruturais preservam a fonte de verdade do ciclo/projeto e do catálogo.
