@@ -447,6 +447,40 @@ async function applyPiece(context: Context, piece: any, calculation: PieceCalcul
   return { record: updated, changed: true, skipped: "", warnings };
 }
 
+async function ensureCycleInternalCostExpense(context: Context, cycle: any, resultingStatus: string) {
+  if (resultingStatus !== "concluido" || !cycle?.id || !cycle?.contrato_id) return null;
+  const contract = await context.entities.Contrato.get(cycle.contrato_id).catch(() => null);
+  const cost = Number(contract?.custo_interno || 0);
+  if (!(cost > 0)) return null;
+  const key = `custo-interno:ciclo:${cycle.id}`;
+  const existing = await safeFilter(context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
+  if (existing.length > 0) return existing[0];
+  const date = context.now().toISOString().slice(0, 10);
+  return context.entities.Financeiro.create({
+    registro_financeiro: `Custo interno | ${String(cycle.nome_ciclo || cycle.mes_referencia || "Ciclo mensal")}`,
+    tipo_movimento: "saida",
+    natureza: "saida_avulsa",
+    origem_lancamento: "ciclo",
+    ciclo_mensal_id: String(cycle.id),
+    cliente_id: String(cycle.cliente_id || contract?.cliente_id || ""),
+    contrato_id: String(cycle.contrato_id || ""),
+    categoria: "Custo interno",
+    favorecido: "Custo interno da assinatura",
+    descricao: `Custo interno fixo da assinatura após conclusão do ciclo ${String(cycle.mes_referencia || "")}`.trim(),
+    data_pagamento: date,
+    data_vencimento: date,
+    dias_para_vencer: 0,
+    dre_classificacao: "custo_direto",
+    saude_financeira: "em_dia",
+    status_pagamento: "pago",
+    total_previsto: cost,
+    valor_mensal: cost,
+    tipo_agendamento: "unica",
+    chave_idempotencia: key,
+    observacoes: "Lançamento automático do custo interno fixado no contrato após conclusão dos entregáveis do ciclo.",
+  });
+}
+
 async function applyCycle(context: Context, cycle: any, calculation: CycleCalculation, options: { reason: string; resumeOverride?: boolean } = { reason: "cycle_recalculated" }) {
   if (cycle.arquivado === true) return { record: cycle, changed: false, skipped: "archived", warnings: [] };
   const overrideActive = cycle.status_override_ativo === true && options.resumeOverride !== true;
@@ -479,9 +513,13 @@ async function applyCycle(context: Context, cycle: any, calculation: CycleCalcul
     && Number(cycle.percentual_do_ciclo || 0) === calculation.percentual
     && cycle.saude_do_ciclo === legacyCycleHealth(calculation.health)
     && options.resumeOverride !== true
-  )) return { record: cycle, changed: false, skipped: "idempotent", warnings: [] };
+  )) {
+    await ensureCycleInternalCostExpense(context, cycle, nextStatus);
+    return { record: cycle, changed: false, skipped: "idempotent", warnings: [] };
+  }
 
   const updated = await context.entities.CicloMensal.update(cycle.id, changed);
+  await ensureCycleInternalCostExpense(context, updated, cycleStatus(updated));
   const command = options.resumeOverride ? "production_status_override_removed" : "cycle_status_recalculated";
   const warnings = await auditWithWarning(context, {
     entity: "CicloMensal",
