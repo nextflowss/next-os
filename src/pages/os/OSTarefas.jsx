@@ -89,7 +89,7 @@ function taskDriveIsUseful(task = {}) {
   if (["roteiro", "edicao", "producao", "revisao", "aprovacao", "publicacao", "material_fotografico"].includes(type)) return true;
   if (type === "gravacao") {
     if (/agendar|agenda|data\/hora|lista de takes/.test(title)) return false;
-    return /realizar|grava|bruto|captar|captação|filmagem/.test(title);
+    return /realizar|grava|bruto|captar|captação|filmagem|selecion|seleção|selecao|separar.*edição|separar.*edicao/.test(title);
   }
   return false;
 }
