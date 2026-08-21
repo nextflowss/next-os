@@ -113,6 +113,33 @@ export default function OSPecas() {
   }, [bundles]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
+  const selectedBundleGroups = useMemo(() => {
+    if (!selectedBundle) return [];
+    const labels = {
+      reels: "Reels",
+      video_curto: "Vídeos",
+      storytelling: "Storytelling",
+      criativo_campanha: "Criativos de campanha",
+      video_institucional: "Vídeos institucionais",
+      carrossel: "Carrosséis",
+      arte_estatica: "Artes estáticas",
+      stories: "Stories",
+      capa: "Capas",
+      thumbnail: "Thumbnails",
+      foto: "Fotos",
+      outro: "Outros",
+    };
+    const map = new Map();
+    for (const piece of selectedBundle.pieces) {
+      const key = piece.tipo_de_peca || "outro";
+      if (!map.has(key)) map.set(key, { key, label: labels[key] || key.replaceAll("_", " "), pieces: [] });
+      map.get(key).pieces.push(piece);
+    }
+    return [...map.values()].map((group) => ({
+      ...group,
+      progress: getDeliverableGroupProgress(group.pieces),
+    }));
+  }, [selectedBundle]);
 
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
   const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
