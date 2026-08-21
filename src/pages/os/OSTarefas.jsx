@@ -390,9 +390,10 @@ export default function OSTarefas() {
                       const completed = isTaskComplete(tarefa);
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id);
-                      const schedulingEvent = isSchedulingTask(tarefa)
-                        ? agenda.find((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado")
-                        : null;
+                      const schedulingEvents = isSchedulingTask(tarefa)
+                        ? agenda.filter((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado").sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`))
+                        : [];
+                      const schedulingEvent = schedulingEvents[0] || null;
                       return (
                         <div
                           key={tarefa.id}
@@ -427,7 +428,10 @@ export default function OSTarefas() {
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) ? (
-                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(schedulingEvent)}</button>
+                                    <>
+                                      <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(schedulingEvent)}</button>
+                                      {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/20 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3.5 w-3.5" /> Nova data</button> : null}
+                                    </>
                                   ) : null}
                                   <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                                 </div>
@@ -457,13 +461,16 @@ export default function OSTarefas() {
         </div>
       )}
 
-      </> : <WeeklyTaskAgenda agenda={agenda} clientes={clientes} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
+      </> : <WeeklyTaskAgenda agenda={agenda} clientes={clientes} ciclos={ciclos} projetos={projetos} onCreate={() => setAgendaModal({ task: null, event: null })} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
 
       {agendaModal ? <AgendaTaskModal
         open
         task={agendaModal.task}
         event={agendaModal.event}
         cliente={getCliente(agendaModal.task?.cliente_id || agendaModal.event?.cliente_id)}
+        clientes={clientes}
+        ciclos={ciclos}
+        projetos={projetos}
         onClose={() => setAgendaModal(null)}
         onSaved={load}
       /> : null}
