@@ -26,7 +26,7 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Projeto: ["cliente_id", "contrato_id"],
   CicloMensal: ["contrato_id"],
   Tarefa: ["ciclo_mensal_id", "projeto_id"],
-  Agenda: ["tarefa_id", "ciclo_mensal_id", "projeto_id", "cliente_id"],
+  Agenda: ["tarefa_id", "peca_conteudo_id", "ciclo_mensal_id", "projeto_id", "cliente_id"],
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
   Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
@@ -41,7 +41,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda", "custo_interno"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
-  Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
+  Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
@@ -155,8 +155,14 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   if (resource === "CicloMensal" && !hasText(data.cliente_id) && !hasText(data.contrato_id)) {
     throw new SafeDataError(400, "Cliente ou contrato é obrigatório para o ciclo.", "OPERATIONAL_FIELD_REQUIRED");
   }
-  if (["Tarefa", "PecaConteudo"].includes(resource) && !hasText(data.ciclo_mensal_id) && !hasText(data.projeto_id)) {
+  if (["Tarefa", "PecaConteudo", "Agenda"].includes(resource) && !hasText(data.ciclo_mensal_id) && !hasText(data.projeto_id)) {
     throw new SafeDataError(400, "Ciclo ou projeto é obrigatório para a operação.", "OPERATIONAL_CONTEXT_REQUIRED");
+  }
+  if (resource === "Agenda" && hasText(data.ciclo_mensal_id) && hasText(data.projeto_id)) {
+    throw new SafeDataError(400, "O agendamento deve pertencer a um ciclo ou a um projeto, nunca aos dois ao mesmo tempo.", "AGENDA_CONTEXT_CONFLICT");
+  }
+  if (resource === "Agenda" && data.tipo === "publicacao" && !hasText(data.peca_conteudo_id)) {
+    throw new SafeDataError(400, "Selecione o entregável que será publicado.", "PUBLICATION_DELIVERABLE_REQUIRED");
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
     throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
