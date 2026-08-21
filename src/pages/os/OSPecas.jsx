@@ -308,8 +308,21 @@ export default function OSPecas() {
               </button>
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-              {selectedBundle.pieces.map((peca) => {
+            <div className="mt-5 space-y-4">
+              {selectedBundleGroups.map((group) => (
+                <section key={group.key} className="rounded-2xl border border-border bg-secondary/40 p-4">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                    <div>
+                      <h3 className="text-base font-black text-foreground">{group.label}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">{group.progress.done}/{group.progress.total} concluído(s)</p>
+                    </div>
+                    <div className="min-w-36">
+                      <div className="flex items-center justify-between text-[11px]"><span className="text-muted-foreground">Progresso</span><span className="font-bold text-next-cyan">{group.progress.percent}%</span></div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border/70"><div className="h-full rounded-full bg-next-cyan" style={{ width: `${group.progress.percent}%` }} /></div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {group.pieces.map((peca) => {
                 const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
                 const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
@@ -364,8 +377,11 @@ export default function OSPecas() {
                       {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-1.5 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
                     </div>
                   </article>
-                );
-              })}
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           </div>
         </div>
