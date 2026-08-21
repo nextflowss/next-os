@@ -6,7 +6,7 @@ import { atualizarCliente } from "@/commands/clientes/cliente.commands";
 import { atualizarContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
-import { arquivarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
+import { arquivarTarefa, atualizarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { DEFAULT_CATALOG_ITEMS, LEGACY_CATALOG_SLUGS_BY_TARGET, REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
@@ -300,8 +300,55 @@ export async function createTasksForCycle({ cycle, product, overwrite = false, a
   const existing = await authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", cycle.id, "ordem");
 
   if (existing.length > 0 && !overwrite) {
+    const templates = normalizeTaskTemplates(product || 4);
+    const current = [...existing];
+
+    // Compatibilidade com ciclos criados antes da etapa explícita de seleção.
+    const legacyEditing = current.find((task) => task.tipo === "edicao" && Number(task.ordem || 0) === 6);
+    if (legacyEditing) {
+      const updated = unwrapCommandResult(await atualizarTarefa(legacyEditing.id, {
+        titulo: templates.find((template) => template.tipo === "edicao")?.titulo || legacyEditing.titulo,
+        ordem: 7,
+      }, { deferProductionSync: true }));
+      const index = current.findIndex((task) => task.id === legacyEditing.id);
+      if (index >= 0) current[index] = { ...current[index], ...updated };
+    }
+
+    for (const template of templates) {
+      const alreadyExists = current.some((task) => (
+        task.arquivado !== true
+        && task.tipo === template.tipo
+        && (Number(task.ordem || 0) === Number(template.ordem) || task.titulo === template.titulo)
+      ));
+      if (alreadyExists) continue;
+      const assignment = assignmentsByType[template.tipo];
+      const assignedIds = Array.isArray(assignment) ? assignment : assignment ? [assignment] : [];
+      const responsibleIds = [...new Set((assignedIds.length ? assignedIds : [cycle.responsavel_id])
+        .filter(Boolean)
+        .map((id) => String(id).trim())
+        .filter(Boolean))];
+      const responsibleId = responsibleIds[0] || "";
+      if (!responsibleId) throw new Error(`Selecione o responsável para tarefas do tipo ${template.tipo}.`);
+      const created = unwrapCommandResult(await criarTarefa({
+        titulo: template.titulo,
+        ciclo_mensal_id: cycle.id,
+        cliente_id: cycle.cliente_id,
+        concluida: false,
+        ordem: template.ordem,
+        prazo: cycle.prazo_do_mes || "",
+        prioridade: template.ordem >= 7 ? "alta" : "normal",
+        produto: product?.nome_produto || "",
+        responsavel_id: responsibleId,
+        responsaveis_ids: responsibleIds,
+        status: "pendente",
+        tipo: template.tipo,
+        checklist: "",
+      }, { deferProductionSync: true }));
+      current.push(created);
+    }
+
     await syncCycleMetrics(cycle.id);
-    return existing;
+    return current.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0));
   }
 
   if (existing.length > 0 && overwrite) {
