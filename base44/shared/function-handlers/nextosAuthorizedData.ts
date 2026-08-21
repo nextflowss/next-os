@@ -48,7 +48,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
 };
 
-const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "created_date", "updated_date"]; 
+const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "driveFolderId", "driveAtivosFixosFolderId", "created_date", "updated_date"]; 
 const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "responsavel_interno_nome_snapshot", "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 const OPERATIONAL_CATALOG_FIELDS = ["id", "nome_produto", "linha", "categoria_produto", "tipo_contrato", "entrega_padrao", "ideal_para", "servicos_incluidos", "entregaveis", "descricao_operacional", "prazo_padrao_dias", "status", "arquivado"];
 const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produto_catalogo_id", "responsavel_id", "responsavel_nome_snapshot", "status_contrato"];
