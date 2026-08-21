@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask } from "./driveFolders";
+import { getTaskDriveShortcuts, getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask } from "./driveFolders";
 
 const cycle = {
   mes_referencia: "2027-03",
@@ -35,8 +35,14 @@ describe("resolução de pastas do Drive", () => {
     expect(resolveDriveFolderForPiece({ status_da_peca: "producao", tipo_de_peca: "reels" }, cycle)).toEqual({
       folderId: "projects",
       url: "https://drive.google.com/drive/folders/projects",
-      label: "03_PROJETOS",
+      label: "03_PROJETOS · Seleção para edição",
     });
     expect(getCycleDriveFolder(cycle).url).toBe("https://drive.test/month");
+  });
+
+  it("videomaker vê brutos e seleção; editor vê seleção, ativos fixos e entregáveis", () => {
+    const client = { driveAtivosFixosFolderId: "fixed" };
+    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Selecionar takes e separar material para edição" }, cycle, client).map((item) => item.key)).toEqual(["brutos", "selecao"]);
+    expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Iniciar edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "fixos", "entregaveis"]);
   });
 });
