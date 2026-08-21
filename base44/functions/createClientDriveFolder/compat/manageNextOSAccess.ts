@@ -251,7 +251,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
     if (operation === "list_responsible_directory") {
       const resource = String(body?.resource || "");
-      if (!["Tarefa", "PecaConteudo", "CicloMensal", "Cliente", "Contrato"].includes(resource)) {
+      if (!["Tarefa", "PecaConteudo", "Projeto", "CicloMensal", "Cliente", "Contrato"].includes(resource)) {
         throw new SafeAccessError(400, "Área de responsabilidade inválida.", "INVALID_RESPONSIBLE_RESOURCE");
       }
       if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
