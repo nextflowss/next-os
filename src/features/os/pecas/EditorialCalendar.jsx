@@ -12,7 +12,7 @@ import {
   subMonths,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, RefreshCw, X } from "lucide-react";
 import { PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
@@ -79,10 +79,14 @@ export function EditorialCalendar({
   responsibleDirectory = [],
   onEdit,
   onCreateAtDate,
+  onRescheduleBatch,
   canCreate = false,
   initialMonth = null,
 }) {
   const [month, setMonth] = useState(() => initialMonth || new Date());
+  const [reschedule, setReschedule] = useState(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduling, setRescheduling] = useState(false);
   const today = new Date();
   const currentMonthKey = monthKey(month);
 
@@ -111,6 +115,24 @@ export function EditorialCalendar({
   const createAt = (date) => {
     if (!canCreate || !onCreateAtDate) return;
     onCreateAtDate(typeof date === "string" ? date : dateKey(date));
+  };
+  const openReschedule = (sourceDate, pieces) => {
+    const movable = pieces.filter((piece) => !["publicado", "cancelado"].includes(piece.status_da_peca));
+    if (!movable.length || !onRescheduleBatch) return;
+    setReschedule({ sourceDate, pieces: movable });
+    setRescheduleDate(sourceDate);
+  };
+  const confirmReschedule = async () => {
+    if (!reschedule || !rescheduleDate || rescheduleDate === reschedule.sourceDate) return;
+    setRescheduling(true);
+    try {
+      await onRescheduleBatch(reschedule.pieces, rescheduleDate, reschedule.sourceDate);
+      setReschedule(null);
+      setRescheduleDate("");
+      setMonth(new Date(`${rescheduleDate}T12:00:00`));
+    } finally {
+      setRescheduling(false);
+    }
   };
 
   return (
@@ -147,7 +169,10 @@ export function EditorialCalendar({
               <div key={key} className={`min-h-36 border-b border-r border-border p-2 ${outside ? "bg-secondary/20" : "bg-card"}`}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${todayCell ? "bg-next-pink text-white" : outside ? "text-muted-foreground/40" : "text-muted-foreground"}`}>{format(day, "d")}</span>
-                  {canCreate && !outside ? <button type="button" onClick={() => createAt(day)} aria-label={`Criar peça em ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-pink/10 hover:text-next-pink"><Plus className="h-3.5 w-3.5" /></button> : null}
+                  <div className="flex items-center gap-1">
+                    {events.some((piece) => !["publicado", "cancelado"].includes(piece.status_da_peca)) && onRescheduleBatch ? <button type="button" onClick={() => openReschedule(key, events)} aria-label={`Reagendar publicações de ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-cyan/10 hover:text-next-cyan"><RefreshCw className="h-3.5 w-3.5" /></button> : null}
+                    {canCreate && !outside ? <button type="button" onClick={() => createAt(day)} aria-label={`Criar peça em ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-pink/10 hover:text-next-pink"><Plus className="h-3.5 w-3.5" /></button> : null}
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   {events.slice(0, 4).map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} compact />)}
@@ -166,7 +191,10 @@ export function EditorialCalendar({
             <section key={key} className="rounded-2xl border border-border bg-card p-3">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div><p className="text-sm font-bold capitalize text-foreground">{format(date, "EEEE, d", { locale: ptBR })}</p><p className="text-[10px] text-muted-foreground">{pieces.length} {pieces.length === 1 ? "publicação" : "publicações"}</p></div>
-                {canCreate ? <button type="button" onClick={() => createAt(key)} className="flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground"><Plus className="h-3.5 w-3.5" /> Adicionar</button> : null}
+                <div className="flex items-center gap-2">
+                  {pieces.some((piece) => !["publicado", "cancelado"].includes(piece.status_da_peca)) && onRescheduleBatch ? <button type="button" onClick={() => openReschedule(key, pieces)} className="flex items-center gap-1 rounded-lg border border-next-cyan/20 px-2 py-1.5 text-xs text-next-cyan"><RefreshCw className="h-3.5 w-3.5" /> Reagendar lote</button> : null}
+                  {canCreate ? <button type="button" onClick={() => createAt(key)} className="flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground"><Plus className="h-3.5 w-3.5" /> Adicionar</button> : null}
+                </div>
               </div>
               <div className="space-y-2">{pieces.map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} />)}</div>
             </section>
@@ -174,6 +202,17 @@ export function EditorialCalendar({
         })}
         {agendaDays.length === 0 && canCreate ? <button type="button" onClick={() => createAt(`${currentMonthKey}-01`)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-4 py-3 text-sm font-semibold text-next-pink"><Plus className="h-4 w-4" /> Planejar primeira publicação</button> : null}
       </div>
+
+      {reschedule ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-black text-foreground">Reagendar publicação em lote</h3><p className="mt-1 text-xs text-muted-foreground">{reschedule.pieces.length} entregável(is) planejado(s) para {formatDateBR(reschedule.sourceDate)} serão movidos juntos.</p></div><button type="button" onClick={() => setReschedule(null)} disabled={rescheduling}><X className="h-5 w-5 text-muted-foreground" /></button></div>
+            <label className="mt-5 block text-xs uppercase tracking-wider text-muted-foreground">Nova data de publicação<input type="date" value={rescheduleDate} onChange={(event) => setRescheduleDate(event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground" /></label>
+            <p className="mt-2 text-xs text-muted-foreground">A data anterior deixa de ser a data planejada. Entregáveis já publicados não são alterados.</p>
+            <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={() => setReschedule(null)} disabled={rescheduling} className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button><button type="button" onClick={() => void confirmReschedule()} disabled={rescheduling || !rescheduleDate || rescheduleDate === reschedule.sourceDate} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{rescheduling ? "Reagendando..." : "Confirmar nova data"}</button></div>
+          </div>
+        </div>
+      ) : null}
 
       {unscheduled.length > 0 ? (
         <section className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4">
