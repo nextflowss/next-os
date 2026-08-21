@@ -75,7 +75,7 @@ export default function OSProjetos() {
   return <div>
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços One-Demand e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
-      <div className="flex gap-2"><button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0 })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo projeto</button> : null}</div>
+      <div className="flex gap-2"><button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo projeto</button> : null}</div>
     </div>
 
     <div className="os-filter-fields mb-4 max-w-lg"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} /></div>
@@ -103,9 +103,9 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
   const save = async () => {
     setSaving(true);
     try {
-      const data = { ...form, valor_venda: isAdmin ? Number(form.valor_venda || 0) : undefined };
+      const data = { ...form, valor_venda: isAdmin ? Number(form.valor_venda || 0) : undefined, custo_interno: isAdmin ? Number(form.custo_interno || 0) : undefined };
       delete data.id;
-      if (!isAdmin) delete data.valor_venda;
+      if (!isAdmin) { delete data.valor_venda; delete data.custo_interno; }
       await authorizedDataService.command("Projeto", form.id ? "update" : "create", { ...(form.id ? { id: form.id } : {}), data });
       await onSave(); onClose();
     } catch (error) { toast.error(error?.message || "Não foi possível salvar o projeto."); }
@@ -116,14 +116,14 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Nome do projeto *"><input value={form.nome_projeto || ""} onChange={(e) => set("nome_projeto", e.target.value)} className={inputClass} /></Field>
       <Field label="Cliente *"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Selecionar...</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
-      <Field label="Serviço"><select value={form.produto_catalogo_id || ""} onChange={(e) => set("produto_catalogo_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Personalizado</option>{catalogo.filter((p) => ["Projeto", "One-demand"].includes(p.linha)).map((p) => <option key={p.id} value={p.id}>{p.nome_produto}</option>)}</select></Field>
+      <Field label="Serviço"><select value={form.produto_catalogo_id || ""} onChange={(e) => { const productId = e.target.value; const product = catalogo.find((item) => item.id === productId); setForm((current) => ({ ...current, produto_catalogo_id: productId, ...(product ? { valor_venda: Number(product.preco || 0), custo_interno: Number(product.custo_interno || 0) } : {}) })); }} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Personalizado</option>{catalogo.filter((p) => ["Projeto", "One-Demand", "One-demand"].includes(p.linha)).map((p) => <option key={p.id} value={p.id}>{p.nome_produto}</option>)}</select></Field>
       <Field label="Tipo"><select value={form.tipo_projeto || "servico_avulso"} onChange={(e) => set("tipo_projeto", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="servico_avulso">One-Demand</option><option value="projeto">Projeto</option></select></Field>
       <Field label="Status"><select value={form.status || "planejamento"} onChange={(e) => set("status", e.target.value)} className={inputClass}>{STATUS.map((s) => <option key={s} value={s}>{s.replaceAll("_", " ")}</option>)}</select></Field>
       <Field label="Data de início"><input type="date" value={form.data_inicio || ""} onChange={(e) => set("data_inicio", e.target.value)} className={inputClass} /></Field>
       <Field label="Data de gravação"><input type="date" value={form.data_gravacao || ""} onChange={(e) => set("data_gravacao", e.target.value)} className={inputClass} /></Field>
       <Field label="Prazo"><input type="date" value={form.prazo || ""} onChange={(e) => set("prazo", e.target.value)} className={inputClass} /></Field>
       <div className="md:col-span-2"><ResponsibleUserSelect resource="Projeto" value={form.responsavel_id || ""} onChange={(value) => set("responsavel_id", value)} required disabled={saving || (!isAdmin && !!form.id)} label="Responsável operacional do projeto" /></div>
-      {isAdmin ? <Field label="Valor de venda (R$)"><input type="number" step="0.01" value={form.valor_venda ?? 0} onChange={(e) => set("valor_venda", e.target.value)} className={inputClass} /></Field> : null}
+      {isAdmin ? <><Field label="Valor de venda (R$)"><input type="number" step="0.01" value={form.valor_venda ?? 0} onChange={(e) => set("valor_venda", e.target.value)} className={inputClass} /></Field><Field label="Custo interno (R$)"><input type="number" min="0" step="0.01" value={form.custo_interno ?? 0} onChange={(e) => set("custo_interno", e.target.value)} className={inputClass} /><p className="mt-1 text-xs text-muted-foreground">Copiado do Catálogo quando houver serviço selecionado. Em projeto personalizado, informe manualmente.</p></Field></> : null}
     </div>
     <div className="mt-3 space-y-3"><Field label="Briefing"><textarea rows={4} value={form.briefing || ""} onChange={(e) => set("briefing", e.target.value)} className={`${inputClass} resize-none`} /></Field><Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} className={`${inputClass} resize-none`} /></Field></div>
     <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm">Cancelar</button>{canSave ? <button onClick={() => void save()} disabled={saving || !form.nome_projeto || !form.cliente_id || !form.responsavel_id} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar projeto"}</button> : null}</div>
