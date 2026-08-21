@@ -10,7 +10,7 @@ import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getCycleDriveFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -55,6 +55,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     };
     const monthlyFolder = getCycleDriveFolder(effectiveCycle || {});
     const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {});
+    const fixedAssetsFolder = getClientFixedAssetsFolder(selectedCliente || {});
+    const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
+    const finalDeliverablesFolder = getCycleDeliverablesFolder(effectiveCycle || {});
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
@@ -280,23 +283,42 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <DriveFolderLink
-              url={monthlyFolder.url}
-              label="Pasta mensal do ciclo"
-              description={effectiveCycle?.mes_referencia || "Selecione um ciclo mensal."}
-              loading={ensureDrive.isPending}
-              onCreate={!monthlyFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-              createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
-            />
-            <DriveFolderLink
-              url={destinationFolder.url}
-              label={`Destino sugerido · ${destinationFolder.label}`}
-              description="A pasta é calculada pelo status e pelo tipo da peça."
-              loading={ensureDrive.isPending}
-              onCreate={!destinationFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-              createLabel="Criar estrutura"
-            />
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas para produção e edição</p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <DriveFolderLink
+                url={selectionFolder.url}
+                label="Material selecionado para edição"
+                description="Takes escolhidos pelo videomaker na pasta física 03_PROJETOS."
+                loading={ensureDrive.isPending}
+                onCreate={!selectionFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                createLabel="Criar estrutura"
+              />
+              <DriveFolderLink
+                url={fixedAssetsFolder.url}
+                label="Ativos fixos do cliente"
+                description="Logo, identidade visual e arquivos permanentes do cliente."
+                loading={ensureDrive.isPending}
+                onCreate={!fixedAssetsFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                createLabel="Criar estrutura"
+              />
+              <DriveFolderLink
+                url={finalDeliverablesFolder.url}
+                label="Entregáveis finalizados"
+                description="Destino dos arquivos finais enviados pelo editor."
+                loading={ensureDrive.isPending}
+                onCreate={!finalDeliverablesFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                createLabel="Criar estrutura"
+              />
+              <DriveFolderLink
+                url={destinationFolder.url || monthlyFolder.url}
+                label={`Destino atual · ${destinationFolder.label || monthlyFolder.label}`}
+                description="Destino sugerido conforme o status atual do entregável."
+                loading={ensureDrive.isPending}
+                onCreate={!destinationFolder.url && !monthlyFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+              />
+            </div>
           </div>
 
           <div className="space-y-3">
