@@ -272,6 +272,38 @@ function actorIdentifier(user: any) {
   return String(user?.id || "usuario-autenticado");
 }
 
+async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
+  const cost = Number(project?.custo_interno || 0);
+  if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
+  const key = `custo-interno:projeto:${project.id}`;
+  const existing = await entities.Financeiro.filter({ chave_idempotencia: key }, "-created_date", 10);
+  if (Array.isArray(existing) && existing.length > 0) return existing[0];
+  const date = now().toISOString().slice(0, 10);
+  return entities.Financeiro.create({
+    registro_financeiro: `Custo interno | ${String(project.nome_projeto || "Projeto")}`,
+    tipo_movimento: "saida",
+    natureza: "saida_avulsa",
+    origem_lancamento: project.tipo_projeto === "servico_avulso" ? "servico_avulso" : "projeto",
+    projeto_id: String(project.id),
+    cliente_id: String(project.cliente_id || ""),
+    contrato_id: String(project.contrato_id || ""),
+    categoria: "Custo interno",
+    favorecido: "Custo interno do serviço",
+    descricao: `Custo interno fixo do serviço concluído: ${String(project.nome_projeto || "Projeto")}`,
+    data_pagamento: date,
+    data_vencimento: date,
+    dias_para_vencer: 0,
+    dre_classificacao: "custo_direto",
+    saude_financeira: "em_dia",
+    status_pagamento: "pago",
+    total_previsto: cost,
+    valor_mensal: cost,
+    tipo_agendamento: "unica",
+    chave_idempotencia: key,
+    observacoes: "Lançamento automático do custo interno fixado no projeto após conclusão.",
+  });
+}
+
 async function appendEvent(entities: any, input: { resource: string; id: string; action: string; actor: string }, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
@@ -492,6 +524,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         };
       }
       record = await entity.create(data);
+      if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
     } else {
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
@@ -537,6 +570,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
+        if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
       }
     }
     let auditRecorded = true;
