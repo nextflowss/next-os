@@ -1,3 +1,5 @@
+import { getDeliverableGroupProgress } from "@/features/os/pecas/deliverableProgress";
+
 const CLOSED_TASK_STATUSES = new Set(["concluida", "cancelada"]);
 const CLOSED_PIECE_STATUSES = new Set(["publicado", "cancelado"]);
 
@@ -75,9 +77,11 @@ export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now
   });
   const blocked = cycleTasks.filter((task) => getEffectiveTaskStatus(task, cycleTasks) === "bloqueada");
 
+  const deliverableProgress = getDeliverableGroupProgress(cyclePieces);
+
   return {
     tasks: { completed: cycleTasks.filter(isTaskComplete).length, total: cycleTasks.length },
-    pieces: { completed: cyclePieces.filter((piece) => CLOSED_PIECE_STATUSES.has(piece.status_da_peca)).length, total: cyclePieces.length },
+    pieces: { completed: deliverableProgress.done, total: deliverableProgress.total },
     overdue: overdue.length,
     blocked: blocked.length,
     health: deriveCycleOperationalHealth({ cycle, tasks: cycleTasks, pieces: cyclePieces, now }),
