@@ -20,7 +20,8 @@ export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Preparar roteiros dos 4 vídeos", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
   { titulo: "Realizar gravação e organizar brutos", tipo: "gravacao", ordem: 5 },
-  { titulo: "Iniciar edição e abrir peças do mês", tipo: "edicao", ordem: 6 },
+  { titulo: "Selecionar takes e separar material para edição", tipo: "gravacao", ordem: 6 },
+  { titulo: "Iniciar edição e abrir entregáveis do mês", tipo: "edicao", ordem: 7 },
 ];
 
 export function formatCurrencyBRL(value) {
