@@ -399,6 +399,44 @@ async function auditWithWarning(context: Context, options: Parameters<typeof app
   }
 }
 
+async function ensureProjectInternalCostFromDeliverables(context: Context, piece: any) {
+  const projectId = String(piece?.projeto_id || "");
+  if (!projectId) return null;
+  const project = await context.entities.Projeto.get(projectId).catch(() => null);
+  const cost = Number(project?.custo_interno || 0);
+  if (!project || !(cost > 0)) return null;
+  const pieces = await safeFilter(context.entities.PecaConteudo, { projeto_id: projectId }, "ordem_da_peca");
+  const activePieces = pieces.filter((item: any) => item.arquivado !== true && pieceStatus(item) !== "cancelado");
+  if (activePieces.length === 0 || !activePieces.every((item: any) => pieceStatus(item) === "publicado")) return null;
+  const key = `custo-interno:projeto:${projectId}`;
+  const existing = await safeFilter(context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
+  if (existing.length > 0) return existing[0];
+  const date = context.now().toISOString().slice(0, 10);
+  return context.entities.Financeiro.create({
+    registro_financeiro: `Custo interno | ${String(project.nome_projeto || "Projeto")}`,
+    tipo_movimento: "saida",
+    natureza: "saida_avulsa",
+    origem_lancamento: project.tipo_projeto === "servico_avulso" ? "servico_avulso" : "projeto",
+    projeto_id: projectId,
+    cliente_id: String(project.cliente_id || ""),
+    contrato_id: String(project.contrato_id || ""),
+    categoria: "Custo interno",
+    favorecido: "Custo interno do serviço",
+    descricao: `Custo interno fixo após finalização dos entregáveis: ${String(project.nome_projeto || "Projeto")}`,
+    data_pagamento: date,
+    data_vencimento: date,
+    dias_para_vencer: 0,
+    dre_classificacao: "custo_direto",
+    saude_financeira: "em_dia",
+    status_pagamento: "pago",
+    total_previsto: cost,
+    valor_mensal: cost,
+    tipo_agendamento: "unica",
+    chave_idempotencia: key,
+    observacoes: "Lançamento automático do custo interno após todos os entregáveis do projeto serem finalizados.",
+  });
+}
+
 async function applyPiece(context: Context, piece: any, calculation: PieceCalculation, options: { reason: string; resumeOverride?: boolean } = { reason: "piece_recalculated" }) {
   if (piece.arquivado === true) return { record: piece, changed: false, skipped: "archived", warnings: [] };
   const overrideActive = piece.status_override_ativo === true && options.resumeOverride !== true;
@@ -431,9 +469,13 @@ async function applyPiece(context: Context, piece: any, calculation: PieceCalcul
     && nextStatus === current
     && options.resumeOverride !== true
     && piece.publicado === (current === "publicado")
-  )) return { record: piece, changed: false, skipped: "idempotent", warnings: [] };
+  )) {
+    await ensureProjectInternalCostFromDeliverables(context, piece);
+    return { record: piece, changed: false, skipped: "idempotent", warnings: [] };
+  }
 
   const updated = await context.entities.PecaConteudo.update(piece.id, changed);
+  await ensureProjectInternalCostFromDeliverables(context, updated);
   const command = options.resumeOverride ? "production_status_override_removed" : "piece_status_recalculated";
   const warnings = await auditWithWarning(context, {
     entity: "PecaConteudo",
