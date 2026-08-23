@@ -60,6 +60,13 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
 }
 
+async function platformCompany(base44: any) {
+  const rows = await base44.asServiceRole.entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5);
+  const company = Array.isArray(rows) ? rows[0] : null;
+  if (!company?.id) throw new PublicLeadError(503, "Não foi possível concluir o atendimento agora.", "PLATFORM_COMPANY_UNAVAILABLE");
+  return company;
+}
+
 async function sendContact(base44: any, body: Record<string, unknown>) {
   if (safeText(body.website, 200)) {
     return Response.json({ sent: true }, { status: 200 });
@@ -72,7 +79,8 @@ async function sendContact(base44: any, body: Record<string, unknown>) {
     throw new PublicLeadError(400, "Preencha nome, e-mail e mensagem corretamente.", "INVALID_CONTACT_FORM");
   }
 
-  const configs = await base44.asServiceRole.entities.AppConfig.list(undefined, 20);
+  const company = await platformCompany(base44);
+  const configs = await base44.asServiceRole.entities.AppConfig.filter({ empresa_id: String(company.id) }, "-updated_date", 20);
   const config = configs.find((item: Record<string, unknown>) => item.config_key === "next_legal_contracting_party")
     || configs.find((item: Record<string, unknown>) => isValidEmail(safeText(item.email, 254)));
   const recipient = safeText(config?.email, 254).toLowerCase();
@@ -152,11 +160,14 @@ export async function handleRequest(req: Request, deps: CapturePublicLeadDepende
     }
     const payload = normalizePayload(body);
     const entities = base44.asServiceRole.entities;
-    const created = await entities.Cliente.create(payload);
+    const company = await platformCompany(base44);
+    const empresaId = String(company.id);
+    const created = await entities.Cliente.create({ ...payload, empresa_id: empresaId });
     const timestamp = now().toISOString();
     let auditRecorded = true;
     try {
       await entities.EventoSistema.create({
+        empresa_id: empresaId,
         entidade: "Cliente",
         registro_id: String(created.id),
         acao: "create",
