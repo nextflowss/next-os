@@ -293,6 +293,41 @@ async function requireProductionManageScope(entities: any, profile: any, resourc
   }
 }
 
+async function buildProductionReadScope(entities: any, profile: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return null;
+  const profileId = String(profile?.id || "").trim();
+  if (!profileId) return { profileId: "", cycleIds: new Set<string>(), projectIds: new Set<string>() };
+  const [cycles, projects] = await Promise.all([
+    entities.CicloMensal.filter({ responsavel_id: profileId }, "-created_date", 500),
+    entities.Projeto.filter({ responsavel_id: profileId }, "-created_date", 500),
+  ]);
+  return {
+    profileId,
+    cycleIds: new Set((Array.isArray(cycles) ? cycles : []).map((item: any) => String(item?.id || "")).filter(Boolean)),
+    projectIds: new Set((Array.isArray(projects) ? projects : []).map((item: any) => String(item?.id || "")).filter(Boolean)),
+  };
+}
+
+function filterProductionRows(resource: string, rows: any[], scope: any) {
+  if (!scope) return rows;
+  const profileId = String(scope.profileId || "");
+  if (!profileId) return [];
+  if (["Projeto", "CicloMensal"].includes(resource)) {
+    return rows.filter((record: any) => String(record?.responsavel_id || "").trim() === profileId);
+  }
+  if (["Tarefa", "PecaConteudo"].includes(resource)) {
+    return rows.filter((record: any) => {
+      if (String(record?.responsavel_id || "").trim() === profileId) return true;
+      if (resource === "Tarefa" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+      const cycleId = String(record?.ciclo_mensal_id || "").trim();
+      if (cycleId && scope.cycleIds.has(cycleId)) return true;
+      const projectId = String(record?.projeto_id || "").trim();
+      return Boolean(projectId && scope.projectIds.has(projectId));
+    });
+  }
+  return rows;
+}
+
 function ownsRecord(user: any, record: any) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
@@ -478,21 +513,19 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
-      const result: Record<string, unknown[]> = {};
-      for (const resource of resources) {
-        requireRead(profile, resource);
+      for (const resource of resources) requireRead(profile, resource);
+      const productionScope = resources.some((resource) => ["Projeto", "CicloMensal", "Tarefa", "PecaConteudo"].includes(resource))
+        ? await buildProductionReadScope(entities, profile)
+        : null;
+      const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
           ? await listOwned(entities[resource], user, sort)
           : await entities[resource].list(sort, 500);
-        let visibleRows = Array.isArray(rows) ? rows : [];
-        if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal", "Tarefa", "PecaConteudo"].includes(resource)) {
-          const checks = await Promise.all(visibleRows.map(async (record: any) => [record, await productionCanManageRecord(entities, profile, resource, record)] as const));
-          visibleRows = checks.filter(([, allowed]) => allowed).map(([record]) => record);
-        }
-        result[resource] = visibleRows.map((record: any) => projectRecord(resource, record, profile));
-      }
-      return Response.json({ resources: result });
+        const visibleRows = filterProductionRows(resource, Array.isArray(rows) ? rows : [], productionScope);
+        return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
+      }));
+      return Response.json({ resources: Object.fromEntries(entries) });
     }
 
     if (operation === "list_related_records") {
