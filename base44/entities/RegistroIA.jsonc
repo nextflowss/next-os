@@ -2,10 +2,13 @@
   "name": "RegistroIA",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "tipo_acao": {
       "type": "string",
-      "title": "Tipo de A\u00e7\u00e3o",
+      "title": "Tipo de Ação",
       "enum": [
         "criar_ciclo",
         "gerar_pecas",
@@ -45,7 +48,7 @@
     },
     "descricao": {
       "type": "string",
-      "title": "Descri\u00e7\u00e3o da A\u00e7\u00e3o"
+      "title": "Descrição da Ação"
     },
     "dados_antes": {
       "type": "string",
@@ -68,7 +71,7 @@
     },
     "precisa_aprovacao": {
       "type": "boolean",
-      "title": "Precisa de Aprova\u00e7\u00e3o",
+      "title": "Precisa de Aprovação",
       "default": false
     },
     "aprovado_por": {
@@ -77,11 +80,11 @@
     },
     "usuario_solicitante": {
       "type": "string",
-      "title": "Usu\u00e1rio Solicitante"
+      "title": "Usuário Solicitante"
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es"
+      "title": "Observações"
     },
     "erro_detalhes": {
       "type": "string",
@@ -94,17 +97,9 @@
     "descricao"
   ],
   "rls": {
-    "create": {},
-    "read": {},
-    "update": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "delete": {
-      "user_condition": {
-        "role": "admin"
-      }
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

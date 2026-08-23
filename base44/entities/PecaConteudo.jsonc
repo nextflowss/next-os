@@ -2,10 +2,13 @@
   "name": "PecaConteudo",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "nome_peca": {
       "type": "string",
-      "title": "Nome da Pe\u00e7a"
+      "title": "Nome da Peça"
     },
     "canal": {
       "type": "string",
@@ -48,7 +51,7 @@
     },
     "controle_entregavel": {
       "type": "string",
-      "title": "Controle do Entreg\u00e1vel",
+      "title": "Controle do Entregável",
       "enum": [
         "lote",
         "individual"
@@ -61,7 +64,7 @@
     },
     "quantidade_concluida": {
       "type": "number",
-      "title": "Quantidade Conclu\u00edda"
+      "title": "Quantidade Concluída"
     },
     "ordem_da_peca": {
       "type": "number",
@@ -75,7 +78,7 @@
     "data_publicacao_prevista": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publica\u00e7\u00e3o Prevista"
+      "title": "Data de Publicação Prevista"
     },
     "produto": {
       "type": "string",
@@ -88,15 +91,15 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Respons\u00e1vel"
+      "title": "Responsável"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Respons\u00e1vel ID"
+      "title": "Responsável ID"
     },
     "responsavel_nome_snapshot": {
       "type": "string",
-      "title": "Nome do respons\u00e1vel"
+      "title": "Nome do responsável"
     },
     "status_da_peca": {
       "type": "string",
@@ -115,7 +118,7 @@
     },
     "tema_titulo": {
       "type": "string",
-      "title": "Tema / T\u00edtulo"
+      "title": "Tema / Título"
     },
     "tipo_de_peca": {
       "type": "string",
@@ -137,12 +140,12 @@
     },
     "duracao_max_segundos": {
       "type": "number",
-      "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
+      "title": "Duração máxima (s)"
     },
     "data_publicacao_real": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publica\u00e7\u00e3o Real"
+      "title": "Data de Publicação Real"
     },
     "roteiro_id": {
       "type": "string",
@@ -150,7 +153,7 @@
     },
     "comentario_cliente": {
       "type": "string",
-      "title": "Coment\u00e1rio do Cliente"
+      "title": "Comentário do Cliente"
     },
     "prompt_ia": {
       "type": "string",
@@ -180,7 +183,7 @@
     },
     "status_automatico_calculado": {
       "type": "string",
-      "title": "Status autom\u00e1tico calculado"
+      "title": "Status automático calculado"
     },
     "status_recalculado_em": {
       "type": "string",
@@ -189,11 +192,11 @@
     },
     "status_recalculo_motivo": {
       "type": "string",
-      "title": "Motivo do rec\u00e1lculo"
+      "title": "Motivo do recálculo"
     },
     "status_recalculo_hash": {
       "type": "string",
-      "title": "Hash do rec\u00e1lculo"
+      "title": "Hash do recálculo"
     },
     "roteiro_conversa_id": {
       "type": "string",
@@ -260,34 +263,9 @@
     "nome_peca"
   ],
   "rls": {
-    "create": {},
-    "read": {},
-    "update": {
-      "$or": [
-        {
-          "data.responsavel": "{{user.email}}"
-        },
-        {
-          "created_by": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "delete": {
-      "$or": [
-        {
-          "created_by": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

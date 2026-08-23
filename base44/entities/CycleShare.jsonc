@@ -2,14 +2,17 @@
   "name": "CycleShare",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "cycle_id": {
       "type": "string",
       "title": "Ciclo ID"
     },
     "token": {
       "type": "string",
-      "title": "Token p\u00fablico"
+      "title": "Token público"
     },
     "enabled": {
       "type": "boolean",
@@ -36,25 +39,9 @@
     "token"
   ],
   "rls": {
-    "create": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "read": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "update": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "delete": {
-      "user_condition": {
-        "role": "admin"
-      }
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

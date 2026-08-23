@@ -2,7 +2,10 @@
   "name": "MensagemIA",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "conversa_id": {
       "type": "string",
       "title": "Conversa ID"
@@ -19,7 +22,7 @@
     },
     "conteudo": {
       "type": "string",
-      "title": "Conte\u00fado"
+      "title": "Conteúdo"
     },
     "tipo_conteudo": {
       "type": "string",
@@ -52,15 +55,9 @@
     "role"
   ],
   "rls": {
-    "create": {},
-    "read": {
-      "created_by": "{{user.email}}"
-    },
-    "update": {
-      "created_by": "{{user.email}}"
-    },
-    "delete": {
-      "created_by": "{{user.email}}"
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

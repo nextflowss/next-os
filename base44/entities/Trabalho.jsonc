@@ -2,7 +2,10 @@
   "name": "Trabalho",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "cliente_id": {
       "type": "string",
       "title": "Cliente ID"
@@ -29,11 +32,11 @@
     },
     "solucao": {
       "type": "string",
-      "title": "Solu\u00e7\u00e3o"
+      "title": "Solução"
     },
     "servicos_prestados": {
       "type": "string",
-      "title": "Servi\u00e7os Prestados"
+      "title": "Serviços Prestados"
     },
     "materiais_produzidos": {
       "type": "string",
@@ -49,7 +52,7 @@
     },
     "galeria": {
       "type": "string",
-      "title": "Galeria (URLs separadas por v\u00edrgula)"
+      "title": "Galeria (URLs separadas por vírgula)"
     },
     "destaque_home": {
       "type": "boolean",
@@ -58,33 +61,21 @@
     },
     "visivel_no_site": {
       "type": "boolean",
-      "title": "Vis\u00edvel no Site",
+      "title": "Visível no Site",
       "default": false
     },
     "ordem_exibicao": {
       "type": "number",
-      "title": "Ordem de Exibi\u00e7\u00e3o"
+      "title": "Ordem de Exibição"
     }
   },
   "required": [
     "nome_do_trabalho"
   ],
   "rls": {
-    "create": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "read": {},
-    "update": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "delete": {
-      "user_condition": {
-        "role": "admin"
-      }
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

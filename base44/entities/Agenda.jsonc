@@ -2,10 +2,13 @@
   "name": "Agenda",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "titulo": {
       "type": "string",
-      "title": "T\u00edtulo"
+      "title": "Título"
     },
     "tipo": {
       "type": "string",
@@ -37,11 +40,11 @@
     },
     "peca_conteudo_id": {
       "type": "string",
-      "title": "Entreg\u00e1vel ID"
+      "title": "Entregável ID"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Respons\u00e1vel ID"
+      "title": "Responsável ID"
     },
     "data": {
       "type": "string",
@@ -58,11 +61,11 @@
     },
     "local": {
       "type": "string",
-      "title": "Local / endere\u00e7o"
+      "title": "Local / endereço"
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es"
+      "title": "Observações"
     },
     "status": {
       "type": "string",
@@ -116,31 +119,9 @@
     "hora_inicio"
   ],
   "rls": {
-    "create": {},
-    "read": {},
-    "update": {
-      "$or": [
-        {
-          "data.responsavel_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "delete": {
-      "$or": [
-        {
-          "data.responsavel_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

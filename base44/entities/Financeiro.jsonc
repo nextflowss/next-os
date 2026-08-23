@@ -2,7 +2,10 @@
   "name": "Financeiro",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "registro_financeiro": {
       "type": "string",
       "title": "Registro"
@@ -34,7 +37,8 @@
         "contrato",
         "projeto",
         "servico_avulso",
-        "manual"
+        "manual",
+        "ciclo"
       ],
       "default": "manual"
     },
@@ -52,7 +56,7 @@
     },
     "descricao": {
       "type": "string",
-      "title": "Descri\u00e7\u00e3o"
+      "title": "Descrição"
     },
     "ciclo_mensal_id": {
       "type": "string",
@@ -82,7 +86,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es"
+      "title": "Observações"
     },
     "plano": {
       "type": "string",
@@ -90,7 +94,7 @@
     },
     "renovacao": {
       "type": "boolean",
-      "title": "Renova\u00e7\u00e3o autom\u00e1tica",
+      "title": "Renovação automática",
       "default": false
     },
     "tipo_agendamento": {
@@ -105,11 +109,11 @@
     },
     "recorrencia_grupo_id": {
       "type": "string",
-      "title": "Grupo de recorr\u00eancia"
+      "title": "Grupo de recorrência"
     },
     "recorrencia_indice": {
       "type": "number",
-      "title": "\u00cdndice da ocorr\u00eancia"
+      "title": "Índice da ocorrência"
     },
     "recorrencia_total": {
       "type": "number",
@@ -127,7 +131,7 @@
     },
     "dre_classificacao": {
       "type": "string",
-      "title": "Classifica\u00e7\u00e3o DRE",
+      "title": "Classificação DRE",
       "enum": [
         "automatico",
         "receita_bruta",
@@ -142,7 +146,7 @@
     },
     "saude_financeira": {
       "type": "string",
-      "title": "Sa\u00fade Financeira",
+      "title": "Saúde Financeira",
       "enum": [
         "em_dia",
         "atencao",
@@ -172,7 +176,7 @@
     },
     "verba_anuncio": {
       "type": "number",
-      "title": "Verba de An\u00fancio (R$)"
+      "title": "Verba de Anúncio (R$)"
     },
     "link_boleto": {
       "type": "string",
@@ -180,7 +184,7 @@
     },
     "metodo_pagamento": {
       "type": "string",
-      "title": "M\u00e9todo de Pagamento",
+      "title": "Método de Pagamento",
       "enum": [
         "pix",
         "boleto",
@@ -196,7 +200,7 @@
     },
     "chave_idempotencia": {
       "type": "string",
-      "title": "Chave de Idempot\u00eancia"
+      "title": "Chave de Idempotência"
     },
     "cancelamento_origem": {
       "type": "string",
@@ -211,11 +215,11 @@
     },
     "cancelamento_operacao_id": {
       "type": "string",
-      "title": "Opera\u00e7\u00e3o que Cancelou"
+      "title": "Operação que Cancelou"
     },
     "cancelamento_reversivel": {
       "type": "boolean",
-      "title": "Cancelamento Revers\u00edvel",
+      "title": "Cancelamento Reversível",
       "default": false
     },
     "status_antes_cancelamento": {
@@ -259,46 +263,9 @@
     "registro_financeiro"
   ],
   "rls": {
-    "create": {
-      "user_condition": {
-        "role": "admin"
-      }
-    },
-    "read": {
-      "$or": [
-        {
-          "created_by": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "update": {
-      "$or": [
-        {
-          "created_by": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "delete": {
-      "$or": [
-        {
-          "created_by": "{{user.email}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }

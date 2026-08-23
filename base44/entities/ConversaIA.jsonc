@@ -2,10 +2,13 @@
   "name": "ConversaIA",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "titulo": {
       "type": "string",
-      "title": "T\u00edtulo"
+      "title": "Título"
     },
     "tipo": {
       "type": "string",
@@ -40,16 +43,16 @@
     },
     "peca_conteudo_id": {
       "type": "string",
-      "title": "Pe\u00e7a de Conte\u00fado ID"
+      "title": "Peça de Conteúdo ID"
     },
     "ultima_mensagem": {
       "type": "string",
-      "title": "\u00daltima Mensagem"
+      "title": "Última Mensagem"
     },
     "data_ultima_interacao": {
       "type": "string",
       "format": "date-time",
-      "title": "\u00daltima Intera\u00e7\u00e3o"
+      "title": "Última Interação"
     },
     "possui_roteiros": {
       "type": "boolean",
@@ -63,7 +66,7 @@
     },
     "possui_relatorio": {
       "type": "boolean",
-      "title": "Possui Relat\u00f3rio",
+      "title": "Possui Relatório",
       "default": false
     },
     "nextos_owner_user_id": {
@@ -73,6 +76,19 @@
     "nextos_owner_email": {
       "type": "string",
       "title": "Next OS Owner Email"
+    },
+    "drive_pdf_file_id": {
+      "type": "string",
+      "title": "Arquivo PDF no Drive"
+    },
+    "drive_pdf_url": {
+      "type": "string",
+      "title": "URL do PDF no Drive"
+    },
+    "drive_pdf_saved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "PDF salvo no Drive em"
     }
   },
   "required": [
@@ -80,15 +96,9 @@
     "tipo"
   ],
   "rls": {
-    "create": {},
-    "read": {
-      "created_by": "{{user.email}}"
-    },
-    "update": {
-      "created_by": "{{user.email}}"
-    },
-    "delete": {
-      "created_by": "{{user.email}}"
-    }
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
   }
 }
