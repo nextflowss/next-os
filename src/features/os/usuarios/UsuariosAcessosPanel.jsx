@@ -115,7 +115,7 @@ export default function UsuariosAcessosPanel() {
   const create = (draft) => run(async () => {
     await accessService.createProfile(draft);
     setCreating(false);
-  }, "Autorização criada. O convite Base44 ainda precisa ser enviado.");
+  }, "Usuário adicionado à empresa. Agora envie o convite de acesso.");
 
   const update = (draft) => run(async () => {
     await accessService.updateProfile(editing.id, draft);
@@ -192,8 +192,8 @@ export default function UsuariosAcessosPanel() {
       </div>
 
       <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
-        <p className="font-semibold">Convites e remoções Base44</p>
-        <p className="mt-1 text-xs text-amber-100/70">Somente o admin nativo pode solicitar convites ou remover contas. A nova tentativa reutiliza o endpoint oficial de convite da Base44; o Next OS registra a solicitação, mas não consegue confirmar a entrega do e-mail. A remoção exige revogação prévia e confirmação reforçada.</p>
+        <p className="font-semibold">Usuários da empresa</p>
+        <p className="mt-1 text-xs text-amber-100/70">O administrador desta empresa pode adicionar e convidar sua equipe. Cada usuário fica limitado aos dados, módulos e permissões deste workspace. A remoção definitiva da conta Base44 continua reservada ao Super Admin da plataforma.</p>
       </div>
 
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
@@ -236,9 +236,9 @@ export default function UsuariosAcessosPanel() {
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
-                  {profile.status === "convidado" && !profile.nativeAccount && nativeAdmin && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
+                  {profile.status === "convidado" && !profile.nativeAccount && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
                   {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em ? <span className="flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2 text-xs font-medium text-green-400" title={`Convite solicitado em ${new Date(profile.convite_nativo_enviado_em).toLocaleString("pt-BR")}. O Next OS registra a solicitação aceita pela Base44; isso não confirma a entrega na caixa de entrada.`}><Check className="h-4 w-4" /> Convite enviado</span> : null}
-                  {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em && nativeAdmin && nativeCapabilities.resend ? <button type="button" disabled={saving} onClick={() => invite(profile, true)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink hover:bg-next-pink/5 disabled:opacity-50" title="Solicitar novamente o envio do convite pela Base44"><RotateCcw className="h-4 w-4" /> Reenviar convite</button> : null}
+                  {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em && nativeCapabilities.resend ? <button type="button" disabled={saving} onClick={() => invite(profile, true)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink hover:bg-next-pink/5 disabled:opacity-50" title="Solicitar novamente o envio do convite pela Base44"><RotateCcw className="h-4 w-4" /> Reenviar convite</button> : null}
                   {profile.nativeAccount ? <span className="flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2 text-xs font-medium text-green-400"><Check className="h-4 w-4" /> Conta vinculada</span> : null}
                   {profile.status === "ativo" && !profile.nativeAccount ? <span className="rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-300">Vínculo nativo pendente</span> : null}
                   {profile.status === "ativo" ? <button type="button" onClick={() => requestAction("suspend", profile)} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
