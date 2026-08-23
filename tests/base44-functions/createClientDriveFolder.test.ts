@@ -88,7 +88,7 @@ function setup(options: {
   connector?: "ok" | "missing";
   parentId?: string;
   drive?: ReturnType<typeof driveMock>;
-  accessRole?: "admin" | "producao" | "comercial" | "leitura";
+  accessRole?: "admin" | "producao" | "comercial" | "financeiro";
 } = {}) {
   const cliente: Record<string, any> = {
     id: "cliente-1",
@@ -316,7 +316,7 @@ Deno.test("falha intermediária é recuperável sem recriar a parte já persisti
 });
 
 Deno.test("bloqueia usuário sem permissão antes de acessar o Drive", async () => {
-  const state = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" }, accessRole: "leitura" });
+  const state = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" }, accessRole: "financeiro" });
   const response = await result(await handleRequest(request(), state.dependencies));
 
   assertEquals(response.status, 403);
