@@ -528,6 +528,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   let operation = "";
   let body: any = null;
   let requestedResource = "";
+  let access: any = null;
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -535,7 +536,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
+    access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
