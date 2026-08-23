@@ -26,7 +26,7 @@ function client(options: {
   user?: unknown;
   invoke?: (payload: Record<string, unknown>) => unknown | Promise<unknown>;
   cleanup?: () => void;
-  accessRole?: "admin" | "producao" | "comercial" | "leitura";
+  accessRole?: "admin" | "producao" | "comercial" | "financeiro";
   accessOverrides?: Record<string, unknown>;
   entities?: Record<string, any>;
 } = {}) {
