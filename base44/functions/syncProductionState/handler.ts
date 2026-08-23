@@ -803,12 +803,12 @@ export async function handleRequest(request: Request, dependencies: SyncProducti
   try {
     const user = await base44.auth.me();
     if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
-    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    body = await request.json().catch(() => ({}));
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "update", "Tarefa")) {
       throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
     }
     user.nextos_profile = access.rawProfile;
-    body = await request.json().catch(() => ({}));
     const operation = String(body.operation || "").trim();
     if (!OPERATIONS.has(operation)) throw new SafeFunctionError(400, "Operação de recálculo inválida.", "INVALID_OPERATION");
     const requestIdCandidate = String(body.requestId || "");
