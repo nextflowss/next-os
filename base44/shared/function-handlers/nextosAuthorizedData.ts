@@ -149,6 +149,30 @@ function requireTenantRecord(profile: any, record: any) {
   return record;
 }
 
+const TENANT_REFERENCE_FIELDS: Record<string, string> = {
+  cliente_id: "Cliente",
+  contrato_id: "Contrato",
+  produto_catalogo_id: "Catalogo",
+  produto_id: "Catalogo",
+  projeto_id: "Projeto",
+  ciclo_mensal_id: "CicloMensal",
+  peca_conteudo_id: "PecaConteudo",
+  trabalho_id: "Trabalho",
+  conversa_id: "ConversaIA",
+};
+
+async function requireTenantReferences(entities: any, profile: any, data: Record<string, any>) {
+  const empresaId = tenantId(profile);
+  for (const [field, entityName] of Object.entries(TENANT_REFERENCE_FIELDS)) {
+    const id = String(data?.[field] || "").trim();
+    if (!id) continue;
+    const referenced = await entities[entityName].get(id).catch(() => null);
+    if (!referenced || String(referenced.empresa_id || "") !== empresaId) {
+      throw new SafeDataError(400, "Um vínculo informado não pertence a esta empresa.", "TENANT_REFERENCE_FORBIDDEN");
+    }
+  }
+}
+
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
