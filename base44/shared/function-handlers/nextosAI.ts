@@ -597,17 +597,19 @@ function pick(record: any, fields: string[]) {
   return Object.fromEntries(fields.filter((field) => record?.[field] !== undefined).map((field) => [field, record[field]]));
 }
 
-async function safeList(entity: any, sort: string, limit: number) {
-  const rows = await entity.list(sort, limit).catch(() => []);
+async function safeList(entity: any, sort: string, limit: number, empresaId: string) {
+  const rows = await entity.filter({ empresa_id: empresaId }, sort, limit).catch(() => []);
   return Array.isArray(rows) ? rows.filter((item) => item?.arquivado !== true) : [];
 }
 
 async function buildCentralContext(entities: any, profile: any) {
+  const empresaId = String(profile?.empresa_id || "").trim();
+  if (!empresaId) throw new Error("TENANT_REQUIRED");
   const role = normalizeRole(profile?.papel);
   if (role === "comercial") {
     const [clientes, catalogo, usuarios] = await Promise.all([
-      safeList(entities.Cliente, "-created_date", 200), safeList(entities.Catalogo, "-created_date", 200),
-      safeList(entities.UsuarioAcesso, "nome", 200),
+      safeList(entities.Cliente, "-created_date", 200, empresaId), safeList(entities.Catalogo, "-created_date", 200, empresaId),
+      safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
     ]);
     return {
       usuario_atual_id: String(profile?.id || ""),
@@ -617,9 +619,9 @@ async function buildCentralContext(entities: any, profile: any) {
     };
   }
   const [tarefas, pecas, ciclos, clientes, usuarios] = await Promise.all([
-    safeList(entities.Tarefa, "-prazo", 300), safeList(entities.PecaConteudo, "-updated_date", 200),
-    safeList(entities.CicloMensal, "-created_date", 200), safeList(entities.Cliente, "-created_date", 200),
-    safeList(entities.UsuarioAcesso, "nome", 200),
+    safeList(entities.Tarefa, "-prazo", 300, empresaId), safeList(entities.PecaConteudo, "-updated_date", 200, empresaId),
+    safeList(entities.CicloMensal, "-created_date", 200, empresaId), safeList(entities.Cliente, "-created_date", 200, empresaId),
+    safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
   ]);
   const operational = {
     usuario_atual_id: String(profile?.id || ""),
@@ -631,7 +633,7 @@ async function buildCentralContext(entities: any, profile: any) {
   };
   if (role !== "admin") return operational;
   const [contratos, financeiro] = await Promise.all([
-    safeList(entities.Contrato, "-created_date", 200), safeList(entities.Financeiro, "data_vencimento", 200),
+    safeList(entities.Contrato, "-created_date", 200, empresaId), safeList(entities.Financeiro, "data_vencimento", 200, empresaId),
   ]);
   return {
     ...operational,
@@ -708,7 +710,7 @@ export async function handleRequest(
   try {
     const user = await base44.auth.me(); if (!user) return error(401, "Sua sessão expirou. Entre novamente.");
     const body = await req.json().catch(() => null); const operation = body?.operation;
-    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) return error(403, "Seu acesso ao Next OS não está liberado.", "NEXTOS_ACCESS_DENIED");
     const profile = access.rawProfile;
     if (operation === "health") {
