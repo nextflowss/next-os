@@ -23,7 +23,7 @@ const PRODUCTION_MODULES = [
   "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
   "central_ia_producao",
 ];
-const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "central_ia_comercial"];
+const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"];
 const FINANCE_MODULES = ["financeiro"];
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
@@ -112,6 +112,7 @@ export function canPerform(profile: any, action: string, resource: string) {
   if (role === "producao") return MUTABLE_BY_PRODUCTION.has(resource) && ["create", "update", "archive", "restore", "approve", "publish"].includes(action);
   if (role === "comercial") {
     if (resource === "Cliente") return ["create", "update"].includes(action);
+    if (resource === "Contrato") return ["create", "update"].includes(action);
     if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
   }
   if (role === "financeiro" && resource === "Financeiro") {

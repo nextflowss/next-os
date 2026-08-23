@@ -52,6 +52,9 @@ const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", 
 const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "responsavel_interno_nome_snapshot", "driveFolderId", "driveFolderUrl", "driveAtivosFixosFolderId", "driveStructureVersion", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 const OPERATIONAL_CATALOG_FIELDS = ["id", "nome_produto", "linha", "categoria_produto", "tipo_contrato", "entrega_padrao", "ideal_para", "servicos_incluidos", "entregaveis", "descricao_operacional", "prazo_padrao_dias", "status", "arquivado"];
 const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produto_catalogo_id", "responsavel_id", "responsavel_nome_snapshot", "status_contrato"];
+const COMMERCIAL_CONTRACT_FIELDS = baseFields("Contrato").filter((field) => field !== "custo_interno");
+const FINANCE_CONTRACT_FIELDS = ["id", "codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "data_encerramento", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada", "created_date", "updated_date"]; 
+const FINANCE_PROJECT_FIELDS = ["id", "nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "valor_venda", "custo_interno", "created_date", "updated_date"]; 
 
 export type AuthorizedDataDependencies = {
   createClient: (request: Request) => any;
@@ -89,8 +92,13 @@ function projectRecord(resource: string, record: any, profile: any) {
     const commercial = canAccessModule(profile, "propostas_ia");
     return pick(record, commercial ? baseFields(resource).filter((field) => field !== "custo_interno") : OPERATIONAL_CATALOG_FIELDS);
   }
-  if (resource === "Contrato") return pick(record, OPERATIONAL_CONTRACT_FIELDS);
+  if (resource === "Contrato") {
+    if (role === "comercial") return pick(record, COMMERCIAL_CONTRACT_FIELDS);
+    if (role === "financeiro") return pick(record, FINANCE_CONTRACT_FIELDS);
+    return pick(record, OPERATIONAL_CONTRACT_FIELDS);
+  }
   if (resource === "Projeto") {
+    if (role === "financeiro") return pick(record, FINANCE_PROJECT_FIELDS);
     return pick(record, baseFields(resource).filter((field) => !["valor_venda", "custo_interno"].includes(field)));
   }
   if (resource === "CicloMensal") {
@@ -122,9 +130,12 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   if (forbidden) throw new SafeDataError(400, `Campo não permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
   const entries = Object.entries(payloadRecord).filter(([, value]) => value !== undefined);
   if (normalizeRole(profile?.papel) !== "admin") {
+    const role = normalizeRole(profile?.papel);
     const sensitive = resource === "CicloMensal"
       ? new Set(action === "create" ? ["cliente_id", "produto_id", "orcamento"] : ["contrato_id", "cliente_id", "produto_id", "orcamento"])
-      : resource === "Tarefa" ? new Set(["orcamento"]) : new Set<string>();
+      : resource === "Tarefa" ? new Set(["orcamento"])
+        : resource === "Contrato" && role === "comercial" ? new Set(["custo_interno"])
+          : new Set<string>();
     const denied = Object.keys(payloadRecord).find((field) => sensitive.has(field));
     if (denied) throw new SafeDataError(403, "Campo financeiro ou contratual não permitido para este perfil.", "SENSITIVE_FIELD_FORBIDDEN");
   }
