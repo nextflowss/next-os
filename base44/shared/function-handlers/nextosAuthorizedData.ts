@@ -462,7 +462,7 @@ async function appendResponsibleEvent(entities: any, input: {
   return entities.EventoSistema.create({
     empresa_id: input.empresaId,
     entidade: input.resource,
-    registro_id: input.id;
+    registro_id: input.id,
     acao: action,
     dados_anteriores: JSON.stringify({ previous_responsible_id: previousId }),
     dados_posteriores: JSON.stringify(metadata),
@@ -477,6 +477,7 @@ async function appendResponsibleEvent(entities: any, input: {
 }
 
 async function appendResponsibleValidationEvent(entities: any, input: {
+  empresaId: string;
   resource: string;
   id: string;
   actor: string;
@@ -486,6 +487,7 @@ async function appendResponsibleValidationEvent(entities: any, input: {
   const timestamp = now().toISOString();
   const action = input.code === "RESPONSIBLE_INACTIVE" ? "responsible_inactive_detected" : "responsible_required";
   return entities.EventoSistema.create({
+    empresa_id: input.empresaId,
     entidade: input.resource || "UsuarioAcesso",
     registro_id: input.id || input.actor,
     acao: action,
@@ -507,9 +509,10 @@ async function appendResponsibleValidationEvent(entities: any, input: {
   });
 }
 
-async function appendDenied(entities: any, user: any, operation: string, now: () => Date) {
+async function appendDenied(entities: any, user: any, empresaId: string, operation: string, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
+    empresa_id: empresaId,
     entidade: "UsuarioAcesso", registro_id: actorIdentifier(user), acao: "permission_denied",
     dados_anteriores: "{}", dados_posteriores: JSON.stringify({ operacao: operation, ator: actorIdentifier(user), resultado: "negado", codigo: "FORBIDDEN", timestamp }),
     usuario_id: actorIdentifier(user), origem: "funcao_backend", comando: "nextosAuthorizedData",
@@ -709,8 +712,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     let auditRecorded = true;
     try {
-      await appendEvent(entities, { resource, id: String(record.id), action, actor: actorIdentifier(user) }, now);
+      await appendEvent(entities, { empresaId, resource, id: String(record.id), action, actor: actorIdentifier(user) }, now);
       await appendResponsibleEvent(entities, {
+        empresaId,
         resource,
         id: String(record.id),
         before: previousRecord,
@@ -727,7 +731,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       ? caught
       : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
-      await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      if (failureEmpresaId) await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
+        empresaId: failureEmpresaId,
         resource: requestedResource,
         id: String(body?.id || ""),
         actor: actorIdentifier(user),
@@ -736,7 +742,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }, now).catch(() => undefined);
     }
     if (error.status === 403 && user?.id) {
-      await appendDenied(base44.asServiceRole.entities, user, operation, now).catch(() => undefined);
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      if (failureEmpresaId) await appendDenied(base44.asServiceRole.entities, user, failureEmpresaId, operation, now).catch(() => undefined);
     }
     if (deps.log) deps.log({ function: "nextosAuthorizedData", status: error.status, code: error.code });
     return errorResponse(error);
