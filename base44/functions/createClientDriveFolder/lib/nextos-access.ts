@@ -131,6 +131,7 @@ export function buildPermissions(profile: any) {
 export function publicAccessProfile(profile: any) {
   return {
     id: String(profile?.id || ""),
+    empresa_id: String(profile?.empresa_id || ""),
     user_id: String(profile?.user_id || ""),
     email_normalizado: normalizeEmail(profile?.email_normalizado),
     nome: String(profile?.nome || ""),
@@ -172,26 +173,31 @@ async function matchingProfiles(entities: any, userId: string, email: string) {
 export async function resolveAccessProfile(
   user: any,
   entities: any,
-  options: { now?: () => Date; allowBootstrap?: boolean; touchLastAccess?: boolean } = {},
+  options: { now?: () => Date; allowBootstrap?: boolean; touchLastAccess?: boolean; empresaId?: string } = {},
 ) {
   if (!user?.id || !normalizeEmail(user?.email)) return { allowed: false, reason: "unauthenticated", profile: null };
   const now = options.now || (() => new Date());
   const email = normalizeEmail(user.email);
   const userId = String(user.id);
   let matches = await matchingProfiles(entities, userId, email);
-  if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
+  const requestedEmpresaId = String(options.empresaId || "").trim();
+  if (requestedEmpresaId) matches = matches.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
 
-  let profile = matches[0] || null;
+  let profile = matches.find((item: any) => item?.status === "ativo") || matches[0] || null;
   const nativeAdmin = String(user.role || "").toLowerCase() === "admin";
   if (!profile && nativeAdmin && options.allowBootstrap !== false) {
     matches = await matchingProfiles(entities, userId, email);
-    if (matches.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
-    profile = matches[0] || null;
+    if (requestedEmpresaId) matches = matches.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
+    profile = matches.find((item: any) => item?.status === "ativo") || matches[0] || null;
   }
   if (!profile && nativeAdmin && options.allowBootstrap !== false) {
     const timestamp = now().toISOString();
     try {
+      const platformCompanies = await entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5);
+      const platformCompany = Array.isArray(platformCompanies) ? platformCompanies[0] : null;
+      if (!platformCompany?.id) throw new Error("Platform company missing");
       profile = await entities.UsuarioAcesso.create({
+        empresa_id: String(platformCompany.id),
         user_id: userId, email_normalizado: email, nome: String(user.full_name || email),
         status: "ativo", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
         categorias_responsabilidade: [], criado_por: userId, criado_em: timestamp,
@@ -203,11 +209,15 @@ export async function resolveAccessProfile(
       if (recovered.length !== 1) throw createError;
       profile = recovered[0];
     }
-    const confirmed = await matchingProfiles(entities, userId, email);
-    if (confirmed.length > 1) return { allowed: false, reason: "duplicate_profile", profile: null };
-    if (confirmed.length === 1) profile = confirmed[0];
+    let confirmed = await matchingProfiles(entities, userId, email);
+    if (requestedEmpresaId) confirmed = confirmed.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
+    if (confirmed.length >= 1) profile = confirmed.find((item: any) => item?.status === "ativo") || confirmed[0];
   }
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
+  const company = profile.empresa_id ? await entities.Empresa.get(String(profile.empresa_id)).catch(() => null) : null;
+  if (!company || company.arquivado === true || company.status !== "ativa") {
+    return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
+  }
 
   if (normalizeEmail(profile.email_normalizado) !== email) return { allowed: false, reason: "identity_mismatch", profile: null };
   if (profile.user_id && String(profile.user_id) !== String(user.id)) return { allowed: false, reason: "identity_mismatch", profile: null };
@@ -231,7 +241,7 @@ export async function resolveAccessProfile(
   }
 
   if (profile.status !== "ativo") return { allowed: false, reason: profile.status, profile: publicAccessProfile(profile) };
-  return { allowed: true, reason: "active", profile: publicAccessProfile(profile), rawProfile: profile };
+  return { allowed: true, reason: "active", profile: { ...publicAccessProfile(profile), empresa_nome: String(company.nome || ""), empresa_plano: String(company.plano || ""), empresa_is_plataforma: company.is_plataforma === true }, rawProfile: profile, company };
 }
 
 export function policyMetadata() {

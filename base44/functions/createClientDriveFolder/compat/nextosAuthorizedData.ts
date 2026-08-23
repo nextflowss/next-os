@@ -16,7 +16,7 @@ const OPERATIONS = new Set([
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
-  "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
+  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
@@ -44,7 +44,6 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
-  RegistroIA: [],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
 };
@@ -91,9 +90,11 @@ function projectRecord(resource: string, record: any, profile: any) {
     return pick(record, commercial ? baseFields(resource).filter((field) => field !== "custo_interno") : OPERATIONAL_CATALOG_FIELDS);
   }
   if (resource === "Contrato") return pick(record, OPERATIONAL_CONTRACT_FIELDS);
-  if (resource === "Projeto") return pick(record, baseFields(resource).filter((field) => !["valor_venda", "custo_interno"].includes(field)));
+  if (resource === "Projeto") {
+    return pick(record, baseFields(resource).filter((field) => !["valor_venda", "custo_interno"].includes(field)));
+  }
   if (resource === "CicloMensal") {
-    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "responsavel_id", "responsaveis_ids", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
+    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "historico_tarefas_total", "historico_tarefas_concluidas", "historico_pecas_total", "historico_pecas_concluidas", "historico_financeiro_total", "historico_financeiro_itens", "observacoes_pendencias", "descricao", "responsavel_id", "responsaveis_ids", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
   }
   if (resource === "Tarefa") return pick(record, baseFields(resource).filter((field) => field !== "orcamento"));
   if (resource === "PecaConteudo") return pick(record, baseFields(resource));
@@ -134,6 +135,44 @@ function hasText(value: unknown) {
   return Boolean(String(value || "").trim());
 }
 
+function tenantId(profile: any) {
+  const id = String(profile?.empresa_id || "").trim();
+  if (!id) throw new SafeDataError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
+  return id;
+}
+
+function requireTenantRecord(profile: any, record: any) {
+  const empresaId = tenantId(profile);
+  if (!record || String(record?.empresa_id || "") !== empresaId) {
+    throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+  }
+  return record;
+}
+
+const TENANT_REFERENCE_FIELDS: Record<string, string> = {
+  cliente_id: "Cliente",
+  contrato_id: "Contrato",
+  produto_catalogo_id: "Catalogo",
+  produto_id: "Catalogo",
+  projeto_id: "Projeto",
+  ciclo_mensal_id: "CicloMensal",
+  peca_conteudo_id: "PecaConteudo",
+  trabalho_id: "Trabalho",
+  conversa_id: "ConversaIA",
+};
+
+async function requireTenantReferences(entities: any, profile: any, data: Record<string, any>) {
+  const empresaId = tenantId(profile);
+  for (const [field, entityName] of Object.entries(TENANT_REFERENCE_FIELDS)) {
+    const id = String(data?.[field] || "").trim();
+    if (!id) continue;
+    const referenced = await entities[entityName].get(id).catch(() => null);
+    if (!referenced || String(referenced.empresa_id || "") !== empresaId) {
+      throw new SafeDataError(400, "Um vínculo informado não pertence a esta empresa.", "TENANT_REFERENCE_FORBIDDEN");
+    }
+  }
+}
+
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
@@ -145,6 +184,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
       ["nome_peca", "título/tema"], ["cliente_id", "cliente"],
       ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
     ],
+    Projeto: [["nome_projeto", "nome do projeto"], ["cliente_id", "cliente"]],
     CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
   };
@@ -196,7 +236,7 @@ async function requireContractClientUnchanged(
 function responsibilityRequired(resource: ResourceName, _action: string, _merged: Record<string, any>) {
   // A responsabilidade individual começa no handoff operacional do Ciclo.
   // Cliente e Contrato pertencem ao fluxo Comercial e não exigem owner individual.
-  return ["Tarefa", "PecaConteudo", "CicloMensal"].includes(resource);
+  return ["Tarefa", "PecaConteudo", "Projeto", "CicloMensal"].includes(resource);
 }
 
 async function normalizeResponsible(
@@ -224,11 +264,12 @@ async function normalizeResponsible(
     }
     return data;
   }
+  const empresaId = tenantId(merged);
   const responsibleProfiles = await Promise.all(responsibleIds.map((responsibleId) => (
     entities.UsuarioAcesso.get(responsibleId).catch(() => null)
   )));
   for (const responsible of responsibleProfiles) {
-    if (!responsible) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
+    if (!responsible || String(responsible.empresa_id || "") !== empresaId) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
     if (responsible.arquivado === true || responsible.status !== "ativo" || !hasText(responsible.user_id)) {
       throw new SafeDataError(400, "Um dos responsáveis selecionados não possui acesso ativo.", "RESPONSIBLE_INACTIVE");
     }
@@ -259,6 +300,74 @@ function responsibleCategory(resource: string, record: any) {
   return resource === "Tarefa" ? responsibilityCategoryForTask(record?.tipo) : "";
 }
 
+async function productionCanManageRecord(entities: any, profile: any, resource: string, record: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return true;
+  const profileId = String(profile?.id || "").trim();
+  if (!profileId) return false;
+  if (["Projeto", "CicloMensal"].includes(resource)) {
+    return String(record?.responsavel_id || "").trim() === profileId;
+  }
+  if (["Tarefa", "PecaConteudo"].includes(resource)) {
+    if (String(record?.responsavel_id || "").trim() === profileId) return true;
+    if (resource === "Tarefa" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+    const cycleId = String(record?.ciclo_mensal_id || "").trim();
+    if (cycleId) {
+      const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+      if (String(cycle?.responsavel_id || "").trim() === profileId) return true;
+    }
+    const projectId = String(record?.projeto_id || "").trim();
+    if (projectId) {
+      const project = await entities.Projeto.get(projectId).catch(() => null);
+      if (String(project?.responsavel_id || "").trim() === profileId) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+async function requireProductionManageScope(entities: any, profile: any, resource: string, record: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return;
+  if (!await productionCanManageRecord(entities, profile, resource, record)) {
+    throw new SafeDataError(403, "Você só pode alterar itens atribuídos a você ou a um projeto/ciclo sob sua responsabilidade.", "RESPONSIBILITY_SCOPE_FORBIDDEN");
+  }
+}
+
+async function buildProductionReadScope(entities: any, profile: any) {
+  if (normalizeRole(profile?.papel) !== "producao") return null;
+  const profileId = String(profile?.id || "").trim();
+  if (!profileId) return { profileId: "", cycleIds: new Set<string>(), projectIds: new Set<string>() };
+  const empresaId = tenantId(profile);
+  const [cycles, projects] = await Promise.all([
+    entities.CicloMensal.filter({ responsavel_id: profileId, empresa_id: empresaId }, "-created_date", 500),
+    entities.Projeto.filter({ responsavel_id: profileId, empresa_id: empresaId }, "-created_date", 500),
+  ]);
+  return {
+    profileId,
+    cycleIds: new Set((Array.isArray(cycles) ? cycles : []).map((item: any) => String(item?.id || "")).filter(Boolean)),
+    projectIds: new Set((Array.isArray(projects) ? projects : []).map((item: any) => String(item?.id || "")).filter(Boolean)),
+  };
+}
+
+function filterProductionRows(resource: string, rows: any[], scope: any) {
+  if (!scope) return rows;
+  const profileId = String(scope.profileId || "");
+  if (!profileId) return [];
+  if (["Projeto", "CicloMensal"].includes(resource)) {
+    return rows.filter((record: any) => String(record?.responsavel_id || "").trim() === profileId);
+  }
+  if (["Tarefa", "PecaConteudo"].includes(resource)) {
+    return rows.filter((record: any) => {
+      if (String(record?.responsavel_id || "").trim() === profileId) return true;
+      if (resource === "Tarefa" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+      const cycleId = String(record?.ciclo_mensal_id || "").trim();
+      if (cycleId && scope.cycleIds.has(cycleId)) return true;
+      const projectId = String(record?.projeto_id || "").trim();
+      return Boolean(projectId && scope.projectIds.has(projectId));
+    });
+  }
+  return rows;
+}
+
 function ownsRecord(user: any, record: any) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
@@ -285,10 +394,11 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   const cost = Number(project?.custo_interno || 0);
   if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
   const key = `custo-interno:projeto:${project.id}`;
-  const existing = await entities.Financeiro.filter({ chave_idempotencia: key }, "-created_date", 10);
+  const existing = await entities.Financeiro.filter({ chave_idempotencia: key, empresa_id: String(project.empresa_id || "") }, "-created_date", 10);
   if (Array.isArray(existing) && existing.length > 0) return existing[0];
   const date = now().toISOString().slice(0, 10);
   return entities.Financeiro.create({
+    empresa_id: String(project.empresa_id || ""),
     registro_financeiro: `Custo interno | ${String(project.nome_projeto || "Projeto")}`,
     tipo_movimento: "saida",
     natureza: "saida_avulsa",
@@ -419,15 +529,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
+    const empresaId = tenantId(profile);
 
     if (operation === "get_proposal_company_identity") {
       if (!canPerform(profile, "use_ai", "PropostaIA")) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
-      const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY }, "-updated_date", 10);
+      const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
       const settings = Array.isArray(rows) ? rows : [];
       if (settings.length > 1) {
         throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
@@ -445,12 +556,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
       for (const resource of resources) requireRead(profile, resource);
+      const productionScope = resources.some((resource) => ["Projeto", "CicloMensal", "Tarefa", "PecaConteudo"].includes(resource))
+        ? await buildProductionReadScope(entities, profile)
+        : null;
       const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
-          ? await listOwned(entities[resource], user, sort)
-          : await entities[resource].list(sort, 500);
-        return [resource, (Array.isArray(rows) ? rows : []).map((record: any) => projectRecord(resource, record, profile))] as const;
+          ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
+          : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
+        const visibleRows = filterProductionRows(resource, Array.isArray(rows) ? rows : [], productionScope);
+        return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
       }));
       return Response.json({ resources: Object.fromEntries(entries) });
     }
@@ -466,7 +581,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const value = String(body?.value || "").trim();
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
-      const rows = await entities[resource].filter({ [field]: value }, sort, 500);
+      const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
       const records = Array.isArray(rows) ? rows : [];
       if (records.length >= 500) {
         throw new SafeDataError(
@@ -485,10 +600,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const record = await entities[resource].get(id).catch(() => null);
-      if (!record) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      requireTenantRecord(profile, record);
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
+      await requireProductionManageScope(entities, profile, resource, record);
       return Response.json({ record: projectRecord(resource, record, profile) });
     }
 
@@ -501,12 +617,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
-      let data = normalizePayload(resource, body?.data, profile, action);
+      let data = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
+      if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal"].includes(resource)) {
+        throw new SafeDataError(403, "A abertura de projetos e ciclos é feita pelo Admin. A Produção atua após a atribuição.", "PRODUCTION_HANDOFF_REQUIRED");
+      }
       if (resource === "CicloMensal" && normalizeRole(profile?.papel) === "producao") {
         const contractId = String(data.contrato_id || "").trim();
         if (!contractId) throw new SafeDataError(400, "A referência operacional do contrato é obrigatória.", "OPERATIONAL_CONTRACT_REQUIRED");
         const contract = await entities.Contrato.get(contractId).catch(() => null);
-        if (!contract || contract.arquivado === true || contract.status_contrato === "encerrado") {
+        if (!contract || String(contract.empresa_id || "") !== empresaId || contract.arquivado === true || contract.status_contrato === "encerrado") {
           throw new SafeDataError(400, "Referência operacional de contrato inválida.", "INVALID_OPERATIONAL_CONTRACT");
         }
         data = {
@@ -516,14 +635,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         };
       }
       requireCreateFields(resource, data);
+      await requireTenantReferences(entities, profile, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
-        const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia) }, "-created_date", 10);
+        const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
         const existing = (Array.isArray(duplicates) ? duplicates : []).find((item: any) => item.arquivado !== true);
         if (existing) {
           return Response.json({ record: projectRecord(resource, existing, profile), auditRecorded: true, idempotentReplay: true });
         }
       }
       data = await normalizeResponsible(entities, resource, action, data, null);
+      await requireProductionManageScope(entities, profile, resource, data);
       if (["ConversaIA", "MensagemIA"].includes(resource)) {
         data = {
           ...data,
@@ -537,7 +658,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
-      if (!current) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      requireTenantRecord(profile, current);
+      await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -549,10 +671,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource !== "Contrato") throw new SafeDataError(400, "Exclusão permanente não permitida para este recurso.", "DELETE_NOT_ALLOWED");
         if (current.status_contrato !== "encerrado") throw new SafeDataError(409, "Somente contratos encerrados podem ser excluídos permanentemente.", "CONTRACT_NOT_CLOSED");
         const [financeRows, cycleRows, projectRows, documentRows] = await Promise.all([
-          entities.Financeiro.filter({ contrato_id: id }, "-created_date", 1),
-          entities.CicloMensal.filter({ contrato_id: id }, "-created_date", 1),
-          entities.Projeto.filter({ contrato_id: id }, "-created_date", 1),
-          entities.ContratoDocumento.filter({ contrato_id: id }, "-generated_at", 1),
+          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.CicloMensal.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.Projeto.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.ContratoDocumento.filter({ contrato_id: id, empresa_id: empresaId }, "-generated_at", 1),
         ]);
         const blockers = [
           Array.isArray(financeRows) && financeRows.length ? "financeiro" : "",
@@ -576,6 +698,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
+        await requireTenantReferences(entities, profile, { ...current, ...data });
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
