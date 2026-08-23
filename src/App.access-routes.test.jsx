@@ -100,12 +100,18 @@ describe("protecoes de URL direta por papel", () => {
     cleanup();
   });
 
-  it("COMERCIAL recebe Acesso negado nas URLs diretas de producao, financeiro e configuracoes", async () => {
-    const modules = ["clientes", "propostas_ia", "central_ia_comercial"];
+  it("COMERCIAL acessa clientes, propostas, contratos e catalogo, mas nao producao, financeiro ou configuracoes", async () => {
+    const modules = ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"];
     for (const path of [
       "/os/hoje", "/os/ciclos", "/os/tarefas", "/os/pecas", "/os/roteiros", "/os/financeiro",
-      "/os/contratos", "/os/config", "/os/config/usuarios",
+      "/os/config", "/os/config/usuarios",
     ]) await expectDenied(path, modules);
+    renderDirectUrl("/os/contratos", modules);
+    expect(await screen.findByText("CONTRATOS")).toBeTruthy();
+    cleanup();
+    renderDirectUrl("/os/catalogo", modules);
+    expect(await screen.findByText("CATALOGO")).toBeTruthy();
+    cleanup();
   });
 
   it("FINANCEIRO abre somente o módulo financeiro no recorte principal", async () => {
