@@ -130,9 +130,12 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   if (forbidden) throw new SafeDataError(400, `Campo não permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
   const entries = Object.entries(payloadRecord).filter(([, value]) => value !== undefined);
   if (normalizeRole(profile?.papel) !== "admin") {
+    const role = normalizeRole(profile?.papel);
     const sensitive = resource === "CicloMensal"
       ? new Set(action === "create" ? ["cliente_id", "produto_id", "orcamento"] : ["contrato_id", "cliente_id", "produto_id", "orcamento"])
-      : resource === "Tarefa" ? new Set(["orcamento"]) : new Set<string>();
+      : resource === "Tarefa" ? new Set(["orcamento"])
+        : resource === "Contrato" && role === "comercial" ? new Set(["custo_interno"])
+          : new Set<string>();
     const denied = Object.keys(payloadRecord).find((field) => sensitive.has(field));
     if (denied) throw new SafeDataError(403, "Campo financeiro ou contratual não permitido para este perfil.", "SENSITIVE_FIELD_FORBIDDEN");
   }
