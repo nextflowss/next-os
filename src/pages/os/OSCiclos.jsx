@@ -10,7 +10,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -22,6 +22,8 @@ import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFi
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
+import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -69,6 +71,7 @@ export default function OSCiclos() {
   const [modal, setModal] = useState(null);
   const [syncingId, setSyncingId] = useState("");
   const [driveSyncingId, setDriveSyncingId] = useState("");
+  const [sharingId, setSharingId] = useState("");
   const [tarefasDialog, setTarefasDialog] = useState(null);
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [cycleView, setCycleView] = useState("active");
@@ -192,6 +195,24 @@ export default function OSCiclos() {
     const ids = new Set(ciclos.map((c) => c.cliente_id).filter(Boolean));
     return clientes.filter((c) => ids.has(c.id));
   }, [ciclos, clientes]);
+
+  const handleShareCycle = async (ciclo) => {
+    setSharingId(ciclo.id);
+    try {
+      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+        operation: "get_or_create",
+        cycleId: ciclo.id,
+      }));
+      if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
+      const url = `${window.location.origin}/acompanhar/${result.token}`;
+      await navigator.clipboard.writeText(url);
+      toast.success("Link do cliente copiado. Ele verá apenas progresso e entregáveis do ciclo.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível gerar o link do cliente.");
+    } finally {
+      setSharingId("");
+    }
+  };
 
   return (
     <div>
