@@ -3,6 +3,7 @@ import { NEXTOS_MODULES, ROLE_MAX_MODULES, type NextOSRole } from "../../base44/
 export function accessProfile(user: any, role: NextOSRole = "admin", overrides: Record<string, unknown> = {}) {
   return {
     id: `access-${String(user?.id || "user")}`,
+    empresa_id: "empresa-teste",
     user_id: String(user?.id || "user"),
     email_normalizado: String(user?.email || "admin@next.test").trim().toLowerCase(),
     nome: String(user?.full_name || "Usuário de teste"),
@@ -34,8 +35,14 @@ export function withAccessEntities(
     "AppConfig", "ContratoDocumento", "User",
   ];
   const defaults = Object.fromEntries(resources.map((name) => [name, emptyEntity]));
+  const defaultCompany = { id: "empresa-teste", nome: "Empresa Teste", status: "ativa", plano: "business", limite_usuarios: 15, arquivado: false };
   return {
     ...defaults,
+    Empresa: entities.Empresa || {
+      get: async (id: string) => id === String(profile.empresa_id || "") ? { ...defaultCompany, id } : null,
+      filter: async (query: Record<string, unknown>) => query.is_plataforma === true ? [{ ...defaultCompany, is_plataforma: true }] : [],
+      list: async () => [defaultCompany],
+    },
     ...entities,
     UsuarioAcesso: {
       filter: async (query: Record<string, unknown>) => {
