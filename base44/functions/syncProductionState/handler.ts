@@ -421,11 +421,11 @@ async function ensureProjectInternalCostFromDeliverables(context: Context, piece
   const project = await context.entities.Projeto.get(projectId).catch(() => null);
   const cost = Number(project?.custo_interno || 0);
   if (!project || !(cost > 0)) return null;
-  const pieces = await safeFilter(context.entities.PecaConteudo, { projeto_id: projectId }, "ordem_da_peca");
+  const pieces = await safeTenantFilter(context, context.entities.PecaConteudo, { projeto_id: projectId }, "ordem_da_peca");
   const activePieces = pieces.filter((item: any) => item.arquivado !== true && pieceStatus(item) !== "cancelado");
   if (activePieces.length === 0 || !activePieces.every((item: any) => pieceStatus(item) === "publicado")) return null;
   const key = `custo-interno:projeto:${projectId}`;
-  const existing = await safeFilter(context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
+  const existing = await safeTenantFilter(context, context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
   if (existing.length > 0) return existing[0];
   const date = context.now().toISOString().slice(0, 10);
   return context.entities.Financeiro.create({
@@ -511,7 +511,7 @@ async function ensureCycleInternalCostExpense(context: Context, cycle: any, resu
   const cost = Number(contract?.custo_interno || 0);
   if (!(cost > 0)) return null;
   const key = `custo-interno:ciclo:${cycle.id}`;
-  const existing = await safeFilter(context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
+  const existing = await safeTenantFilter(context, context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
   if (existing.length > 0) return existing[0];
   const date = context.now().toISOString().slice(0, 10);
   return context.entities.Financeiro.create({
@@ -593,7 +593,7 @@ async function applyCycle(context: Context, cycle: any, calculation: CycleCalcul
 
 async function verifiedHumanGate(context: Context, task: any) : Promise<PieceCalculation["confirmedGate"]> {
   if (!context.correlationId || taskStatus(task) !== "concluida" || !["aprovacao", "publicacao"].includes(task.tipo)) return "";
-  const events = await safeFilter(context.entities.EventoSistema, { entidade: "Tarefa", registro_id: task.id }, "-data_evento");
+  const events = await safeTenantFilter(context, context.entities.EventoSistema, { entidade: "Tarefa", registro_id: task.id }, "-data_evento");
   const latest = [...events].sort((left: any, right: any) => String(right.data_evento || "").localeCompare(String(left.data_evento || "")))[0];
   const confirmed = latest?.correlation_id === context.correlationId
     && latest?.comando === "ConcluirTarefa"
@@ -603,15 +603,15 @@ async function verifiedHumanGate(context: Context, task: any) : Promise<PieceCal
 }
 
 async function loadPieceTasks(context: Context, piece: any) {
-  const tasks = await safeFilter(context.entities.Tarefa, { peca_conteudo_id: piece.id }, "ordem");
+  const tasks = await safeTenantFilter(context, context.entities.Tarefa, { peca_conteudo_id: piece.id }, "ordem");
   for (const task of tasks) validateTaskPiece(task, piece);
   return tasks;
 }
 
 async function loadCycleGraph(context: Context, cycle: any) {
   const [tasks, pieces] = await Promise.all([
-    safeFilter(context.entities.Tarefa, { ciclo_mensal_id: cycle.id }, "ordem"),
-    safeFilter(context.entities.PecaConteudo, { ciclo_mensal_id: cycle.id }, "ordem_da_peca"),
+    safeTenantFilter(context, context.entities.Tarefa, { ciclo_mensal_id: cycle.id }, "ordem"),
+    safeTenantFilter(context, context.entities.PecaConteudo, { ciclo_mensal_id: cycle.id }, "ordem_da_peca"),
   ]);
   const piecesById = new Map(pieces.map((piece: any) => [piece.id, piece]));
   for (const piece of pieces) validatePieceCycle(piece, cycle);
@@ -632,7 +632,7 @@ async function recalculateCycleOnly(context: Context, cycle: any, reason: string
 }
 
 async function recalculateFromTask(context: Context, taskId: string, reason: string) {
-  const task = await getRecord(context.entities.Tarefa, taskId, "task");
+  const task = await getContextRecord(context, context.entities.Tarefa, taskId, "task");
   assertPermission(canUpdateOwnedRecord(context.user, task));
   const affected: Record<string, unknown> = { taskId };
   const warnings: string[] = [];
@@ -640,13 +640,13 @@ async function recalculateFromTask(context: Context, taskId: string, reason: str
   let piece: any = null;
   let cycle: any = null;
   if (task.peca_conteudo_id) {
-    piece = await getRecord(context.entities.PecaConteudo, task.peca_conteudo_id, "piece");
+    piece = await getContextRecord(context, context.entities.PecaConteudo, task.peca_conteudo_id, "piece");
     validateTaskPiece(task, piece);
     assertPermission(canUpdateOwnedRecord(context.user, piece));
   }
   const cycleId = task.ciclo_mensal_id || piece?.ciclo_mensal_id || "";
   if (cycleId) {
-    cycle = await getRecord(context.entities.CicloMensal, cycleId, "cycle");
+    cycle = await getContextRecord(context, context.entities.CicloMensal, cycleId, "cycle");
     if (piece) validatePieceCycle(piece, cycle);
     assertPermission(canUpdateCycle(context.user, cycle));
   }
@@ -678,7 +678,7 @@ async function recalculateFromTask(context: Context, taskId: string, reason: str
 async function recalculatePieceAndCycle(context: Context, piece: any, reason: string, resumeOverride = false) {
   let cycle: any = null;
   if (piece.ciclo_mensal_id) {
-    cycle = await getRecord(context.entities.CicloMensal, piece.ciclo_mensal_id, "cycle");
+    cycle = await getContextRecord(context, context.entities.CicloMensal, piece.ciclo_mensal_id, "cycle");
     validatePieceCycle(piece, cycle);
     assertPermission(canUpdateCycle(context.user, cycle));
   }
@@ -731,12 +731,12 @@ async function recalculateCycleGraph(context: Context, cycle: any, reason: strin
 
 async function preview(context: Context, entity: string, id: string) {
   if (entity === "piece") {
-    const piece = await getRecord(context.entities.PecaConteudo, id, "piece");
+    const piece = await getContextRecord(context, context.entities.PecaConteudo, id, "piece");
     assertPermission(canUpdateOwnedRecord(context.user, piece));
     const calculation = calculatePiece(piece, await loadPieceTasks(context, piece));
     return { ok: true, operation: "preview_recalculation", entity, id, currentStatus: pieceStatus(piece), automaticStatus: calculation.status, overrideActive: piece.status_override_ativo === true, wouldChange: pieceStatus(piece) !== calculation.status, summary: calculation.taskSummary, reason: calculation.reason };
   }
-  const cycle = await getRecord(context.entities.CicloMensal, id, "cycle");
+  const cycle = await getContextRecord(context, context.entities.CicloMensal, id, "cycle");
   assertPermission(canUpdateCycle(context.user, cycle));
   const graph = await loadCycleGraph(context, cycle);
   const calculation = calculateCycle(cycle, graph.tasks, graph.pieces, context.now());
@@ -748,19 +748,19 @@ async function executeOperation(context: Context, body: any) {
   const reason = safeReason(body.reason, operation);
   if (operation === "recalculate_from_task") return recalculateFromTask(context, String(body.taskId || ""), reason);
   if (operation === "recalculate_piece") {
-    const piece = await getRecord(context.entities.PecaConteudo, String(body.pieceId || ""), "piece");
+    const piece = await getContextRecord(context, context.entities.PecaConteudo, String(body.pieceId || ""), "piece");
     assertPermission(canUpdateOwnedRecord(context.user, piece));
     const result = await recalculatePieceAndCycle(context, piece, reason);
     return { ok: true, operation, affected: { pieceId: piece.id, cycleId: piece.ciclo_mensal_id || "" }, piece: result.calculation, cycle: result.cycleResult?.calculation || null, warnings: result.warnings };
   }
   if (operation === "recalculate_cycle") {
-    const cycle = await getRecord(context.entities.CicloMensal, String(body.cycleId || ""), "cycle");
+    const cycle = await getContextRecord(context, context.entities.CicloMensal, String(body.cycleId || ""), "cycle");
     assertPermission(canUpdateCycle(context.user, cycle));
     const result = await recalculateCycleOnly(context, cycle, reason);
     return { ok: true, operation, affected: { cycleId: cycle.id }, cycle: result.calculation, warnings: result.applied.warnings };
   }
   if (operation === "recalculate_cycle_graph") {
-    const cycle = await getRecord(context.entities.CicloMensal, String(body.cycleId || ""), "cycle");
+    const cycle = await getContextRecord(context, context.entities.CicloMensal, String(body.cycleId || ""), "cycle");
     assertPermission(canUpdateCycle(context.user, cycle));
     return recalculateCycleGraph(context, cycle, reason);
   }
@@ -768,12 +768,12 @@ async function executeOperation(context: Context, body: any) {
     const entity = String(body.entity || "");
     const id = String(body.id || "");
     if (entity === "piece") {
-      const piece = await getRecord(context.entities.PecaConteudo, id, "piece");
+      const piece = await getContextRecord(context, context.entities.PecaConteudo, id, "piece");
       assertPermission(canUpdateOwnedRecord(context.user, piece));
       const result = await recalculatePieceAndCycle(context, piece, "resume_automatic_status", true);
       return { ok: true, operation, affected: { pieceId: id, cycleId: piece.ciclo_mensal_id || "" }, piece: result.calculation, warnings: result.warnings };
     }
-    const cycle = await getRecord(context.entities.CicloMensal, id, "cycle");
+    const cycle = await getContextRecord(context, context.entities.CicloMensal, id, "cycle");
     assertPermission(canUpdateCycle(context.user, cycle));
     const result = await recalculateCycleOnly(context, cycle, "resume_automatic_status", true);
     return { ok: true, operation, affected: { cycleId: id }, cycle: result.calculation, warnings: result.applied.warnings };
