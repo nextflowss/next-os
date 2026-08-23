@@ -1,0 +1,156 @@
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
+
+function safeText(value: unknown, max = 500) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function publicStatus(value: unknown) {
+  const status = safeText(value, 80);
+  const labels: Record<string, string> = {
+    briefing: "Planejamento",
+    roteiro: "Roteiro",
+    producao: "Em produção",
+    revisao_interna: "Revisão interna",
+    aguardando_aprovacao: "Aguardando aprovação",
+    aprovado: "Aprovado",
+    publicado: "Publicado",
+    cancelado: "Cancelado",
+  };
+  return labels[status] || status.replaceAll("_", " ");
+}
+
+function cycleStatus(value: unknown) {
+  const status = safeText(value, 80);
+  const labels: Record<string, string> = {
+    planejamento: "Planejamento",
+    em_andamento: "Em andamento",
+    revisao: "Revisão",
+    aprovacao: "Aprovação",
+    concluido: "Concluído",
+    cancelado: "Cancelado",
+  };
+  return labels[status] || status.replaceAll("_", " ");
+}
+
+function randomToken() {
+  return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
+}
+
+function driveUrl(id: unknown) {
+  const value = safeText(id, 200);
+  return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
+}
+
+export async function handleRequest(request: Request) {
+  const base44 = createClientFromRequest(request);
+  try {
+    const body = await request.json().catch(() => ({}));
+    const operation = safeText(body?.operation, 80);
+    const entities = base44.asServiceRole.entities;
+
+    if (operation === "public_view") {
+      const token = safeText(body?.token, 200);
+      if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+
+      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+      if (!cycle || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      const [client, contract, product, tasks, pieces] = await Promise.all([
+        entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
+        cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
+        cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
+        entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem", 500),
+        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem_da_peca", 500),
+      ]);
+
+      const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
+      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
+      const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
+      const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
+      const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
+      const progress = Math.round(((taskPct + piecePct) / 2) * 100);
+
+      return Response.json({
+        cycle: {
+          name: safeText(cycle.nome_ciclo, 240),
+          month: safeText(cycle.mes_referencia, 20),
+          dueDate: safeText(cycle.prazo_do_mes, 30),
+          status: cycleStatus(cycle.status_do_ciclo),
+          progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
+          clientName: safeText(client?.nome, 240),
+          planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
+          deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+        },
+        metrics: {
+          tasksCompleted: taskDone,
+          tasksTotal: activeTasks.length,
+          deliverablesCompleted: pieceDone,
+          deliverablesTotal: activePieces.length,
+        },
+        deliverables: activePieces.map((item: any) => ({
+          id: safeText(item.id, 120),
+          name: safeText(item.nome_peca, 240),
+          title: safeText(item.tema_titulo, 500),
+          type: safeText(item.tipo_de_peca, 80),
+          channel: safeText(item.canal, 80),
+          status: publicStatus(item.status_da_peca),
+          statusKey: safeText(item.status_da_peca, 80),
+          publicationDate: safeText(item.data_publicacao_real || item.data_publicacao_prevista, 30),
+          finalUrl: ["aprovado", "publicado"].includes(String(item.status_da_peca || "")) ? safeText(item.link_do_arquivo, 5000) : "",
+        })),
+      }, {
+        headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },
+      });
+    }
+
+    const user = await base44.auth.me();
+    if (!user) return Response.json({ error: "Autenticação necessária." }, { status: 401 });
+    const access = await resolveAccessProfile(user, entities, { now: () => new Date(), allowBootstrap: true, touchLastAccess: false });
+    if (!access.allowed || !access.rawProfile || !canAccessModule(access.rawProfile, "ciclos")) {
+      return Response.json({ error: "Acesso negado." }, { status: 403 });
+    }
+
+    const cycleId = safeText(body?.cycleId, 120);
+    if (!cycleId) return Response.json({ error: "Ciclo não informado." }, { status: 400 });
+    const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+    if (!cycle) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
+
+    if (operation === "get_or_create") {
+      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, enabled: true }, "-created_date", 10);
+      let share = Array.isArray(existing) ? existing[0] : null;
+      if (!share) {
+        share = await entities.CycleShare.create({
+          cycle_id: cycleId,
+          token: randomToken(),
+          enabled: true,
+          created_at: new Date().toISOString(),
+          created_by_user_id: safeText(user.id, 160),
+        });
+      }
+      return Response.json({ token: share.token, enabled: true });
+    }
+
+    if (operation === "revoke") {
+      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, enabled: true }, "-created_date", 20);
+      await Promise.all((Array.isArray(existing) ? existing : []).map((share: any) => entities.CycleShare.update(share.id, {
+        enabled: false,
+        revoked_at: new Date().toISOString(),
+      })));
+      return Response.json({ revoked: true });
+    }
+
+    return Response.json({ error: "Operação inválida." }, { status: 400 });
+  } catch {
+    return Response.json({ error: "Não foi possível processar o compartilhamento agora." }, { status: 500 });
+  } finally {
+    base44.cleanup?.();
+  }
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
+}
