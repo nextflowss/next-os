@@ -64,8 +64,14 @@ const defaultDependencies: PublicSiteDependencies = {
   createClient: createClientFromRequest,
 };
 
+async function platformCompanyId(base44: any) {
+  const rows = await base44.asServiceRole.entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5);
+  return String((Array.isArray(rows) ? rows[0] : null)?.id || "");
+}
+
 async function catalogResponse(base44: any) {
-  const rows = await base44.asServiceRole.entities.Catalogo.list("ordem_exibicao_site", 200);
+  const empresaId = await platformCompanyId(base44);
+  const rows = empresaId ? await base44.asServiceRole.entities.Catalogo.filter({ empresa_id: empresaId }, "ordem_exibicao_site", 200) : [];
   const products = rows
     .filter((item: Record<string, unknown>) => (
       item.visivel_no_site === true
@@ -104,7 +110,8 @@ async function contactResponse(base44: any, body: Record<string, unknown>) {
     );
   }
 
-  const configs = await base44.asServiceRole.entities.AppConfig.list(undefined, 20);
+  const empresaId = await platformCompanyId(base44);
+  const configs = empresaId ? await base44.asServiceRole.entities.AppConfig.filter({ empresa_id: empresaId }, undefined, 20) : [];
   const config = configs.find((item: Record<string, unknown>) => item.config_key === "next_legal_contracting_party")
     || configs.find((item: Record<string, unknown>) => isValidEmail(safeText(item.email, 254)));
   const recipient = safeText(config?.email, 254).toLowerCase();
