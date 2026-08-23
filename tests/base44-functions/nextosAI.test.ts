@@ -156,14 +156,14 @@ Deno.test("Central IA usa InvokeLLM mockado", async () => {
 Deno.test("Central IA PRODUCAO nunca carrega Financeiro ou Contrato no contexto enviado ao modelo", async () => {
   let receivedPrompt = "";
   let sensitiveReads = 0;
-  const list = (rows: unknown[]) => async () => rows;
+  const scoped = (rows: unknown[]) => ({ filter: async () => rows });
   const entities = {
-    Tarefa: { list: list([{ id: "task-1", titulo: "MARCADOR_OPERACIONAL_TAREFA" }]) },
-    PecaConteudo: { list: list([{ id: "piece-1", nome_peca: "MARCADOR_OPERACIONAL_PECA" }]) },
-    CicloMensal: { list: list([{ id: "cycle-1", nome_ciclo: "MARCADOR_OPERACIONAL_CICLO" }]) },
-    Cliente: { list: list([{ id: "client-1", nome: "Cliente permitido", faturamento_mensal: "SEGREDO_CLIENTE" }]) },
-    Contrato: { list: async () => { sensitiveReads += 1; return [{ id: "contract-1", valor_mensal: "SEGREDO_CONTRATO" }]; } },
-    Financeiro: { list: async () => { sensitiveReads += 1; return [{ id: "finance-1", total_previsto: "SEGREDO_FINANCEIRO" }]; } },
+    Tarefa: scoped([{ id: "task-1", empresa_id: "empresa-teste", titulo: "MARCADOR_OPERACIONAL_TAREFA" }]),
+    PecaConteudo: scoped([{ id: "piece-1", empresa_id: "empresa-teste", nome_peca: "MARCADOR_OPERACIONAL_PECA" }]),
+    CicloMensal: scoped([{ id: "cycle-1", empresa_id: "empresa-teste", nome_ciclo: "MARCADOR_OPERACIONAL_CICLO" }]),
+    Cliente: scoped([{ id: "client-1", empresa_id: "empresa-teste", nome: "Cliente permitido", faturamento_mensal: "SEGREDO_CLIENTE" }]),
+    Contrato: { filter: async () => { sensitiveReads += 1; return [{ id: "contract-1", valor_mensal: "SEGREDO_CONTRATO" }]; } },
+    Financeiro: { filter: async () => { sensitiveReads += 1; return [{ id: "finance-1", total_previsto: "SEGREDO_FINANCEIRO" }]; } },
   };
   const response = await result(await handleRequest(
     request({
@@ -202,7 +202,7 @@ Deno.test("Central IA PRODUCAO restringe perguntas financeiras, pagamentos, cont
   ];
   let sensitiveReads = 0;
   let modelCalls = 0;
-  const sensitive = { list: async () => { sensitiveReads += 1; return [{ segredo: "NAO_PODE_SAIR" }]; } };
+  const sensitive = { filter: async () => { sensitiveReads += 1; return [{ segredo: "NAO_PODE_SAIR" }]; } };
 
   for (const prompt of prompts) {
     let receivedPrompt = "";
@@ -236,7 +236,7 @@ Deno.test("Central IA COMERCIAL nao carrega dados de producao mesmo diante de te
   ];
   let productionReads = 0;
   let modelCalls = 0;
-  const production = { list: async () => { productionReads += 1; return [{ titulo: "SEGREDO_PRODUCAO" }]; } };
+  const production = { filter: async () => { productionReads += 1; return [{ titulo: "SEGREDO_PRODUCAO" }]; } };
 
   for (const prompt of productionPrompts) {
     let receivedPrompt = "";
