@@ -23,7 +23,7 @@ const PRODUCTION_MODULES = [
   "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
   "central_ia_producao",
 ];
-const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "central_ia_comercial"];
+const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"];
 const FINANCE_MODULES = ["financeiro"];
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
