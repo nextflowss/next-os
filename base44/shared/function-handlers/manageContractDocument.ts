@@ -448,8 +448,8 @@ function actorId(user: any) {
   return text(user?.id) || "usuario-autenticado";
 }
 
-async function findCompanyConfig(entities: any) {
-  const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY }, "-updated_date", 10);
+async function findCompanyConfig(entities: any, empresaId: string) {
+  const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
   const active = Array.isArray(rows) ? rows : [];
   if (active.length > 1) {
     throw new ContractDocumentError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
@@ -457,22 +457,23 @@ async function findCompanyConfig(entities: any) {
   return active[0] || null;
 }
 
-async function loadContractGraph(entities: any, contractId: string) {
+async function loadContractGraph(entities: any, contractId: string, empresaId: string) {
   const contract = await entities.Contrato.get(contractId).catch(() => null);
-  if (!contract) {
+  if (!contract || String(contract.empresa_id || "") !== empresaId) {
     throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
   }
   if (contract.arquivado === true || contract.status_contrato === "encerrado") {
     throw new ContractDocumentError(409, "Este contrato está encerrado. Consulte as versões já emitidas; novas emissões não são permitidas.", "CONTRACT_CLOSED");
   }
   const client = await entities.Cliente.get(text(contract.cliente_id)).catch(() => null);
-  if (!client || client.arquivado === true) {
+  if (!client || String(client.empresa_id || "") !== empresaId || client.arquivado === true) {
     throw new ContractDocumentError(422, "Não é possível gerar o contrato ainda.", "CONTRACT_DATA_INCOMPLETE", {
       missingFields: ["Contratante: cliente não encontrado"],
     });
   }
   const catalog = await entities.Catalogo.get(text(contract.produto_catalogo_id)).catch(() => null);
-  const company = await findCompanyConfig(entities);
+  if (catalog && String(catalog.empresa_id || "") !== empresaId) throw new ContractDocumentError(404, "Serviço do catálogo não encontrado.", "CATALOG_NOT_FOUND");
+  const company = await findCompanyConfig(entities, empresaId);
   return { contract, client, catalog, company };
 }
 
@@ -481,7 +482,7 @@ function normalizedContractIds(value: unknown) {
   return [...new Set(ids)].sort();
 }
 
-async function loadConsolidatedGraphs(entities: any, contractIdsValue: unknown) {
+async function loadConsolidatedGraphs(entities: any, contractIdsValue: unknown, empresaId: string) {
   const contractIds = normalizedContractIds(contractIdsValue);
   if (contractIds.length < 2) {
     throw new ContractDocumentError(400, "Selecione pelo menos dois contratos para consolidar.", "CONSOLIDATED_MIN_CONTRACTS");
@@ -489,7 +490,7 @@ async function loadConsolidatedGraphs(entities: any, contractIdsValue: unknown) 
   if (contractIds.length > 12) {
     throw new ContractDocumentError(400, "Selecione no máximo 12 contratos por documento consolidado.", "CONSOLIDATED_MAX_CONTRACTS");
   }
-  const graphs = await Promise.all(contractIds.map((contractId) => loadContractGraph(entities, contractId)));
+  const graphs = await Promise.all(contractIds.map((contractId) => loadContractGraph(entities, contractId, empresaId)));
   const clientIds = new Set(graphs.map((graph) => text(graph.contract?.cliente_id)));
   if (clientIds.size !== 1) {
     throw new ContractDocumentError(422, "Os contratos selecionados precisam pertencer ao mesmo cliente.", "CONSOLIDATED_CLIENT_MISMATCH");
@@ -516,7 +517,8 @@ async function buildConsolidatedSnapshot(entities: any, input: {
   documentVersion: string;
   status: "rascunho" | "emitido";
 }) {
-  const { contractIds, graphs } = await loadConsolidatedGraphs(entities, input.contractIds);
+  const empresaId = String(input.profile?.empresa_id || "");
+  const { contractIds, graphs } = await loadConsolidatedGraphs(entities, input.contractIds, empresaId);
   const missingFields: string[] = [];
   graphs.forEach((graph, index) => {
     validateContractPartyData(graph).forEach((field) => missingFields.push(`Serviço ${index + 1}: ${field}`));
@@ -642,7 +644,8 @@ async function validatedSnapshot(entities: any, input: {
   documentVersion: string;
   status: "rascunho" | "emitido";
 }) {
-  const graph = await loadContractGraph(entities, input.contractId);
+  const empresaId = String(input.profile?.empresa_id || "");
+  const graph = await loadContractGraph(entities, input.contractId, empresaId);
   const missingFields = validateContractPartyData(graph);
   if (missingFields.length > 0) {
     await appendContractEvent(entities, {
@@ -668,13 +671,13 @@ async function validatedSnapshot(entities: any, input: {
   return { graph, snapshot: { ...snapshot, document_hash: await calculateContractDocumentHash(snapshot) } };
 }
 
-async function getLinkedDocument(entities: any, contractId: string, documentId: string) {
+async function getLinkedDocument(entities: any, contractId: string, documentId: string, empresaId: string) {
   const contract = await entities.Contrato.get(contractId).catch(() => null);
-  if (!contract) {
+  if (!contract || String(contract.empresa_id || "") !== empresaId) {
     throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
   }
   const document = await entities.ContratoDocumento.get(documentId).catch(() => null);
-  if (!document) throw new ContractDocumentError(404, "Versão do contrato não encontrada.", "DOCUMENT_NOT_FOUND");
+  if (!document || String(document.empresa_id || "") !== empresaId) throw new ContractDocumentError(404, "Versão do contrato não encontrada.", "DOCUMENT_NOT_FOUND");
   if (text(document.contrato_id) !== contractId) {
     throw new ContractDocumentError(403, "Acesso negado.", "INVALID_DOCUMENT_RELATIONSHIP");
   }
@@ -720,23 +723,24 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     const operation = text(body?.operation);
     if (!OPERATIONS.has(operation)) throw new ContractDocumentError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new ContractDocumentError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
+    const empresaId = String(profile.empresa_id || "");
 
     if (operation === "get_company_settings") {
       requireAdmin(profile, "configuracoes");
-      const settings = await findCompanyConfig(entities);
+      const settings = await findCompanyConfig(entities, empresaId);
       return Response.json({ settings: settings ? { id: settings.id, ...companySettingsResponse(settings) } : {} });
     }
 
     if (operation === "update_company_settings") {
       requireAdmin(profile, "configuracoes");
       const patch = normalizeCompanyPatch(body?.data);
-      const current = await findCompanyConfig(entities);
+      const current = await findCompanyConfig(entities, empresaId);
       const settings = current
         ? await entities.AppConfig.update(current.id, patch)
-        : await entities.AppConfig.create({ config_key: COMPANY_CONFIG_KEY, ...patch });
+        : await entities.AppConfig.create({ empresa_id: empresaId, config_key: COMPANY_CONFIG_KEY, ...patch });
       const timestamp = now().toISOString();
       const auditRecorded = await entities.EventoSistema.create({
         entidade: "AppConfig", registro_id: text(settings.id), acao: "contract_company_settings_updated",
@@ -941,15 +945,15 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
 
     if (operation === "list_versions") {
       const contract = await entities.Contrato.get(contractId).catch(() => null);
-      if (!contract) throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
-      const rows = await entities.ContratoDocumento.filter({ contrato_id: contractId }, "-generated_at", 100);
+      if (!contract || String(contract.empresa_id || "") !== empresaId) throw new ContractDocumentError(404, "Contrato não encontrado.", "CONTRACT_NOT_FOUND");
+      const rows = await entities.ContratoDocumento.filter({ contrato_id: contractId, empresa_id: empresaId }, "-generated_at", 100);
       const documents = await Promise.all((Array.isArray(rows) ? rows : []).map(documentMetadata));
       return Response.json({ documents });
     }
 
     const documentId = text(body?.documentId);
     if (!documentId) throw new ContractDocumentError(400, "Versão não informada.", "DOCUMENT_ID_REQUIRED");
-    const document = await getLinkedDocument(entities, contractId, documentId);
+    const document = await getLinkedDocument(entities, contractId, documentId, empresaId);
     const integrityValid = await verifyContractDocumentIntegrity(document);
     if (operation === "record_download" && !integrityValid) {
       throw new ContractDocumentError(
