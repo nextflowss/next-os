@@ -98,8 +98,8 @@ function linkedNativeUser(profile: any, users: any[]) {
   ) || null;
 }
 
-async function listProfiles(entities: any) {
-  const rows = await entities.UsuarioAcesso.list("-created_date", 500);
+async function listProfiles(entities: any, empresaId: string) {
+  const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-created_date", 500);
   const users = await nativeUsers(entities);
   return (Array.isArray(rows) ? rows : []).map((profile) => ({
     ...publicAccessProfile(profile),
@@ -122,24 +122,24 @@ async function listProfiles(entities: any) {
   }));
 }
 
-async function listResponsibleDirectory(entities: any) {
-  const rows = await entities.UsuarioAcesso.list("nome", 500);
+async function listResponsibleDirectory(entities: any, empresaId: string) {
+  const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "nome", 500);
   return (Array.isArray(rows) ? rows : [])
     .filter((profile) => profile?.arquivado !== true)
     .map(publicResponsibleProfile)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-async function getProfile(entities: any, id: unknown) {
+async function getProfile(entities: any, id: unknown, empresaId: string) {
   const targetId = String(id || "").trim();
   if (!targetId) throw new SafeAccessError(400, "Perfil de acesso não informado.", "PROFILE_ID_REQUIRED");
   const profile = await entities.UsuarioAcesso.get(targetId).catch(() => null);
-  if (!profile) throw new SafeAccessError(404, "Perfil de acesso não encontrado.", "PROFILE_NOT_FOUND");
+  if (!profile || String(profile.empresa_id || "") !== empresaId) throw new SafeAccessError(404, "Perfil de acesso não encontrado.", "PROFILE_NOT_FOUND");
   return profile;
 }
 
-async function ensureUniqueEmail(entities: any, email: string, exceptId = "") {
-  const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email }))
+async function ensureUniqueEmail(entities: any, email: string, empresaId: string, exceptId = "") {
+  const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email, empresa_id: empresaId }))
     .filter((item: any) => item.id !== exceptId && item.arquivado !== true);
   if (matches.length > 0) throw new SafeAccessError(409, "Já existe uma autorização para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
 }
@@ -166,16 +166,16 @@ function normalizedCategories(values: unknown) {
   return normalized;
 }
 
-async function activeAdmins(entities: any) {
-  const rows = await filter(entities.UsuarioAcesso, { papel: "admin" });
+async function activeAdmins(entities: any, empresaId: string) {
+  const rows = await filter(entities.UsuarioAcesso, { papel: "admin", empresa_id: empresaId });
   return rows.filter((item: any) => item.status === "ativo" && item.arquivado !== true);
 }
 
-async function protectLastAdmin(entities: any, target: any, next: { papel?: string; status?: string }) {
+async function protectLastAdmin(entities: any, target: any, next: { papel?: string; status?: string }, empresaId: string) {
   if (target.papel !== "admin" || target.status !== "ativo") return;
   const remainsAdmin = (next.papel ?? target.papel) === "admin" && (next.status ?? target.status) === "ativo";
   if (remainsAdmin) return;
-  const admins = await activeAdmins(entities);
+  const admins = await activeAdmins(entities, empresaId);
   if (admins.filter((item: any) => item.id !== target.id).length === 0) {
     throw new SafeAccessError(409, "O último administrador ativo não pode ser removido, suspenso ou rebaixado.", "LAST_ACTIVE_ADMIN");
   }
@@ -237,7 +237,8 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true });
+    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true, empresaId: String(body?.empresaId || "") });
+    const empresaId = String(access.rawProfile?.empresa_id || "");
     stage = "dispatch_operation";
 
     if (operation === "resolve_current_access") {
@@ -257,21 +258,22 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
         throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
       }
-      return Response.json({ profiles: await listResponsibleDirectory(entities), policy: policyMetadata() });
+      return Response.json({ profiles: await listResponsibleDirectory(entities, empresaId), policy: policyMetadata() });
     }
 
     requireAdmin(access);
     if (operation === "list_access_profiles") {
-      return Response.json({ profiles: await listProfiles(entities), policy: policyMetadata() });
+      return Response.json({ profiles: await listProfiles(entities, empresaId), policy: policyMetadata() });
     }
 
     if (operation === "create_access_profile") {
       const email = validateEmail(body?.email);
-      await ensureUniqueEmail(entities, email);
+      await ensureUniqueEmail(entities, email, empresaId);
       const role = normalizeRole(body?.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
       const timestamp = now().toISOString();
       const created = await entities.UsuarioAcesso.create({
+        empresa_id: empresaId,
         user_id: "", email_normalizado: email, nome: safeName(body?.nome || email),
         status: "convidado", papel: role, modulos_habilitados: normalizedModules(role, body?.modulos_habilitados),
         categorias_responsabilidade: normalizedCategories(body?.categorias_responsabilidade),
@@ -282,7 +284,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       return Response.json({ profile: publicAccessProfile(created), nativeInvitePending: true });
     }
 
-    const target = await getProfile(entities, body?.id);
+    const target = await getProfile(entities, body?.id, empresaId);
     if (operation === "invite_native_user" || operation === "retry_native_invite") {
       requireNativeAdmin(user);
       const users = await nativeUsers(entities);
@@ -383,7 +385,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const role = normalizeRole(body?.papel ?? target.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
       protectSelfAccessChange(user, target, operation, role);
-      await protectLastAdmin(entities, target, { papel: role });
+      await protectLastAdmin(entities, target, { papel: role }, empresaId);
       patch = {
         nome: safeName(body?.nome ?? target.nome), papel: role,
         modulos_habilitados: normalizedModules(role, body?.modulos_habilitados ?? target.modulos_habilitados),
@@ -392,7 +394,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       };
     } else if (operation === "suspend") {
       protectSelfAccessChange(user, target, operation);
-      await protectLastAdmin(entities, target, { status: "suspenso" });
+      await protectLastAdmin(entities, target, { status: "suspenso" }, empresaId);
       patch = { status: "suspenso", suspenso_em: now().toISOString() };
       eventAction = "user_access_suspended";
     } else if (operation === "reactivate") {
@@ -410,7 +412,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
     } else if (operation === "revoke") {
       protectSelfAccessChange(user, target, operation);
-      await protectLastAdmin(entities, target, { status: "revogado" });
+      await protectLastAdmin(entities, target, { status: "revogado" }, empresaId);
       patch = { status: "revogado", revogado_em: now().toISOString() };
       eventAction = "user_access_revoked";
     }
