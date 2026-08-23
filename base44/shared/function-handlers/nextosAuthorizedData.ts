@@ -135,6 +135,20 @@ function hasText(value: unknown) {
   return Boolean(String(value || "").trim());
 }
 
+function tenantId(profile: any) {
+  const id = String(profile?.empresa_id || "").trim();
+  if (!id) throw new SafeDataError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
+  return id;
+}
+
+function requireTenantRecord(profile: any, record: any) {
+  const empresaId = tenantId(profile);
+  if (!record || String(record?.empresa_id || "") !== empresaId) {
+    throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+  }
+  return record;
+}
+
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
@@ -226,11 +240,12 @@ async function normalizeResponsible(
     }
     return data;
   }
+  const empresaId = tenantId(merged);
   const responsibleProfiles = await Promise.all(responsibleIds.map((responsibleId) => (
     entities.UsuarioAcesso.get(responsibleId).catch(() => null)
   )));
   for (const responsible of responsibleProfiles) {
-    if (!responsible) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
+    if (!responsible || String(responsible.empresa_id || "") !== empresaId) throw new SafeDataError(400, "Responsável não encontrado.", "RESPONSIBLE_NOT_FOUND");
     if (responsible.arquivado === true || responsible.status !== "ativo" || !hasText(responsible.user_id)) {
       throw new SafeDataError(400, "Um dos responsáveis selecionados não possui acesso ativo.", "RESPONSIBLE_INACTIVE");
     }
@@ -297,9 +312,10 @@ async function buildProductionReadScope(entities: any, profile: any) {
   if (normalizeRole(profile?.papel) !== "producao") return null;
   const profileId = String(profile?.id || "").trim();
   if (!profileId) return { profileId: "", cycleIds: new Set<string>(), projectIds: new Set<string>() };
+  const empresaId = tenantId(profile);
   const [cycles, projects] = await Promise.all([
-    entities.CicloMensal.filter({ responsavel_id: profileId }, "-created_date", 500),
-    entities.Projeto.filter({ responsavel_id: profileId }, "-created_date", 500),
+    entities.CicloMensal.filter({ responsavel_id: profileId, empresa_id: empresaId }, "-created_date", 500),
+    entities.Projeto.filter({ responsavel_id: profileId, empresa_id: empresaId }, "-created_date", 500),
   ]);
   return {
     profileId,
@@ -354,10 +370,11 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   const cost = Number(project?.custo_interno || 0);
   if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
   const key = `custo-interno:projeto:${project.id}`;
-  const existing = await entities.Financeiro.filter({ chave_idempotencia: key }, "-created_date", 10);
+  const existing = await entities.Financeiro.filter({ chave_idempotencia: key, empresa_id: String(project.empresa_id || "") }, "-created_date", 10);
   if (Array.isArray(existing) && existing.length > 0) return existing[0];
   const date = now().toISOString().slice(0, 10);
   return entities.Financeiro.create({
+    empresa_id: String(project.empresa_id || ""),
     registro_financeiro: `Custo interno | ${String(project.nome_projeto || "Projeto")}`,
     tipo_movimento: "saida",
     natureza: "saida_avulsa",
