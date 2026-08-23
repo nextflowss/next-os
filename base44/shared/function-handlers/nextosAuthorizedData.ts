@@ -635,6 +635,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         };
       }
       requireCreateFields(resource, data);
+      await requireTenantReferences(entities, profile, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
         const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
         const existing = (Array.isArray(duplicates) ? duplicates : []).find((item: any) => item.arquivado !== true);
@@ -697,6 +698,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
+        await requireTenantReferences(entities, profile, { ...current, ...data });
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
