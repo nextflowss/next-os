@@ -23,16 +23,16 @@ export function buildCyclePieceBlueprints(product) {
 
   if (Array.isArray(product.entregaveis) && product.entregaveis.length > 0) {
     for (const item of product.entregaveis) {
-      addDeliverable(item?.quantidade, item?.nome || "Entregável", item?.tipo || "outro", item?.duracao_max_segundos, item?.controle || "lote");
+      addDeliverable(item?.quantidade, item?.nome || "Entregável", item?.tipo || "outro", item?.duracao_max_segundos);
     }
     return pieces;
   }
 
   // Compatibilidade somente para produtos legados já vinculados a ciclos/projetos antigos.
-  addDeliverable(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos, "individual");
-  addDeliverable(product.qtd_cards, "Card", "carrossel", 0, "individual");
-  addDeliverable(product.qtd_stories, "Story", "stories", 0, "individual");
-  addDeliverable(product.qtd_pecas_extras, "Peça extra", "outro", 0, "individual");
+  addDeliverable(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
+  addDeliverable(product.qtd_cards, "Card", "carrossel", 0);
+  addDeliverable(product.qtd_stories, "Story", "stories", 0);
+  addDeliverable(product.qtd_pecas_extras, "Peça extra", "outro", 0);
   return pieces;
 }
 
