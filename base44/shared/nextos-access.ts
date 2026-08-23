@@ -112,6 +112,7 @@ export function canPerform(profile: any, action: string, resource: string) {
   if (role === "producao") return MUTABLE_BY_PRODUCTION.has(resource) && ["create", "update", "archive", "restore", "approve", "publish"].includes(action);
   if (role === "comercial") {
     if (resource === "Cliente") return ["create", "update"].includes(action);
+    if (resource === "Contrato") return ["create", "update"].includes(action);
     if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
   }
   if (role === "financeiro" && resource === "Financeiro") {
