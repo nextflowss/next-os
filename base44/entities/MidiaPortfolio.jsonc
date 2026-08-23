@@ -2,6 +2,7 @@
   "name": "MidiaPortfolio",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "trabalho_id": {
       "type": "string",
       "title": "Case / Trabalho ID"

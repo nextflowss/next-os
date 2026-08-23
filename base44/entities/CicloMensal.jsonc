@@ -2,6 +2,7 @@
   "name": "CicloMensal",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "nome_ciclo": {
       "type": "string",
       "title": "Nome do Ciclo"

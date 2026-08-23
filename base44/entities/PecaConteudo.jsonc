@@ -2,6 +2,7 @@
   "name": "PecaConteudo",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "nome_peca": {
       "type": "string",
       "title": "Nome da Pe\u00e7a"

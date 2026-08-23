@@ -2,6 +2,7 @@
   "name": "Catalogo",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "nome_produto": {
       "type": "string",
       "title": "Nome do Produto"

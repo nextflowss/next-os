@@ -2,6 +2,7 @@
   "name": "CycleShare",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "cycle_id": {
       "type": "string",
       "title": "Ciclo ID"

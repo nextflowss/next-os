@@ -2,6 +2,7 @@
   "name": "Cliente",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "tipo_pessoa": {
       "type": "string",
       "title": "Tipo de Pessoa",

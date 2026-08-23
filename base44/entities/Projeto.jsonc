@@ -2,6 +2,7 @@
   "name": "Projeto",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "nome_projeto": {
       "type": "string",
       "title": "Nome do Projeto"

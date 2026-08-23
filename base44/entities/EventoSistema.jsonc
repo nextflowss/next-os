@@ -2,6 +2,7 @@
   "name": "EventoSistema",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "entidade": {
       "type": "string",
       "title": "Entidade"

@@ -2,6 +2,7 @@
   "name": "Financeiro",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "registro_financeiro": {
       "type": "string",
       "title": "Registro"

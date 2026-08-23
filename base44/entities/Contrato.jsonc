@@ -2,6 +2,7 @@
   "name": "Contrato",
   "type": "object",
   "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "codigo_contrato": {
       "type": "string",
       "title": "C\u00f3digo do Contrato"
