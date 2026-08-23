@@ -21,7 +21,7 @@ function entities(seed: any[] = [], options: {
   updateError?: boolean;
   list429Failures?: number;
 } = {}) {
-  const rows = seed.map((row) => ({ ...row }));
+  const rows = seed.map((row) => ({ empresa_id: "empresa-teste", ...row }));
   let creates = 0;
   let listAttempts = 0;
   let remaining429Failures = options.list429Failures || 0;
@@ -29,19 +29,26 @@ function entities(seed: any[] = [], options: {
     rows,
     get creates() { return creates; },
     get listAttempts() { return listAttempts; },
+    Empresa: {
+      get: async (id: string) => id === "empresa-teste" ? { id, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false } : null,
+      filter: async (query: Record<string, unknown>) => query.is_plataforma === true
+        ? [{ id: "empresa-teste", nome: "Empresa Teste", status: "ativa", plano: "interno", is_plataforma: true, arquivado: false }]
+        : [],
+    },
     UsuarioAcesso: {
-      list: async () => {
+      filter: async (query: Record<string, unknown>) => {
         listAttempts += 1;
         if (remaining429Failures > 0) {
           remaining429Failures -= 1;
           throw Object.assign(new Error("rate limit private detail"), { status: 429 });
         }
         if (options.listError) throw new Error("database-private-detail");
-        return rows;
+        return rows.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
       },
+      list: async () => rows,
       create: async (data: Record<string, unknown>) => {
         creates += 1;
-        const created = { id: `access-${creates}`, ...data };
+        const created = { id: `access-${creates}`, empresa_id: "empresa-teste", ...data };
         rows.push(created);
         if (options.createMode === "recover") throw new Error("unique constraint private detail");
         return created;
