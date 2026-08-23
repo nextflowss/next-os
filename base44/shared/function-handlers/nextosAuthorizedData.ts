@@ -593,7 +593,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
-      let data = normalizePayload(resource, body?.data, profile, action);
+      let data = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
       if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal"].includes(resource)) {
         throw new SafeDataError(403, "A abertura de projetos e ciclos é feita pelo Admin. A Produção atua após a atribuição.", "PRODUCTION_HANDOFF_REQUIRED");
       }
@@ -601,7 +601,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         const contractId = String(data.contrato_id || "").trim();
         if (!contractId) throw new SafeDataError(400, "A referência operacional do contrato é obrigatória.", "OPERATIONAL_CONTRACT_REQUIRED");
         const contract = await entities.Contrato.get(contractId).catch(() => null);
-        if (!contract || contract.arquivado === true || contract.status_contrato === "encerrado") {
+        if (!contract || String(contract.empresa_id || "") !== empresaId || contract.arquivado === true || contract.status_contrato === "encerrado") {
           throw new SafeDataError(400, "Referência operacional de contrato inválida.", "INVALID_OPERATIONAL_CONTRACT");
         }
         data = {
@@ -646,10 +646,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource !== "Contrato") throw new SafeDataError(400, "Exclusão permanente não permitida para este recurso.", "DELETE_NOT_ALLOWED");
         if (current.status_contrato !== "encerrado") throw new SafeDataError(409, "Somente contratos encerrados podem ser excluídos permanentemente.", "CONTRACT_NOT_CLOSED");
         const [financeRows, cycleRows, projectRows, documentRows] = await Promise.all([
-          entities.Financeiro.filter({ contrato_id: id }, "-created_date", 1),
-          entities.CicloMensal.filter({ contrato_id: id }, "-created_date", 1),
-          entities.Projeto.filter({ contrato_id: id }, "-created_date", 1),
-          entities.ContratoDocumento.filter({ contrato_id: id }, "-generated_at", 1),
+          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.CicloMensal.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.Projeto.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+          entities.ContratoDocumento.filter({ contrato_id: id, empresa_id: empresaId }, "-generated_at", 1),
         ]);
         const blockers = [
           Array.isArray(financeRows) && financeRows.length ? "financeiro" : "",
