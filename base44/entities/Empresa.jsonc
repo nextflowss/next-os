@@ -1,0 +1,98 @@
+{
+  "name": "Empresa",
+  "type": "object",
+  "properties": {
+    "nome": {
+      "type": "string",
+      "title": "Nome da empresa"
+    },
+    "slug": {
+      "type": "string",
+      "title": "Identificador"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "ativa",
+        "suspensa",
+        "cancelada"
+      ],
+      "default": "ativa"
+    },
+    "plano": {
+      "type": "string",
+      "title": "Plano",
+      "enum": [
+        "interno",
+        "start",
+        "business",
+        "pro"
+      ],
+      "default": "business"
+    },
+    "limite_usuarios": {
+      "type": "number",
+      "title": "Limite de usu\u00e1rios",
+      "default": 5
+    },
+    "nome_fantasia": {
+      "type": "string",
+      "title": "Nome fantasia"
+    },
+    "razao_social": {
+      "type": "string",
+      "title": "Raz\u00e3o social"
+    },
+    "cpf_cnpj": {
+      "type": "string",
+      "title": "CPF/CNPJ"
+    },
+    "email": {
+      "type": "string",
+      "title": "E-mail"
+    },
+    "telefone": {
+      "type": "string",
+      "title": "Telefone"
+    },
+    "logo_url": {
+      "type": "string",
+      "title": "Logo"
+    },
+    "drive_root_folder_id": {
+      "type": "string",
+      "title": "Pasta raiz do Drive"
+    },
+    "drive_root_folder_url": {
+      "type": "string",
+      "title": "URL da pasta raiz"
+    },
+    "is_plataforma": {
+      "type": "boolean",
+      "title": "Empresa da plataforma",
+      "default": false
+    },
+    "criado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    }
+  },
+  "required": [
+    "nome",
+    "slug",
+    "status"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
