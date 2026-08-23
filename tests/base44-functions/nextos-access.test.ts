@@ -58,7 +58,7 @@ function entities(seed: any[] = [], options: {
 
 const user = { id: "admin-1", email: "Admin@Next.Test", full_name: "Admin", role: "admin" };
 
-function activeProfile(papel: "admin" | "producao" | "comercial" | "leitura", modules = ROLE_MAX_MODULES[papel]) {
+function activeProfile(papel: "admin" | "producao" | "comercial" | "financeiro", modules = ROLE_MAX_MODULES[papel]) {
   return { status: "ativo", papel, modulos_habilitados: [...modules] };
 }
 
@@ -74,9 +74,9 @@ Deno.test("matriz ADMIN acessa todos os modulos, administra usuarios e executa o
 Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas comerciais, sensiveis e configuracoes", () => {
   const profile = activeProfile("producao");
   assertEquals(getEffectiveModules(profile), [
-    "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao",
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao",
   ]);
-  for (const module of ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"]) {
+  for (const module of ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"]) {
     assert(canAccessModule(profile, module), `PRODUCAO deveria acessar ${module}`);
   }
   for (const module of ["clientes", "financeiro", "contratos", "configuracoes", "usuarios"]) {
@@ -86,29 +86,35 @@ Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas
   assert(!canPerform(profile, "manage_users", "UsuarioAcesso"));
 });
 
-Deno.test("matriz COMERCIAL permite Clientes e Propostas IA, limita Cliente a criar/editar e bloqueia producao, financeiro e configuracoes", () => {
+Deno.test("matriz COMERCIAL permite clientes, propostas, contratos e catalogo sem financeiro ou producao", () => {
   const profile = activeProfile("comercial");
-  assertEquals(getEffectiveModules(profile), ["clientes", "propostas_ia", "central_ia_comercial"]);
-  assert(canAccessModule(profile, "clientes"));
-  assert(canAccessModule(profile, "propostas_ia"));
+  assertEquals(getEffectiveModules(profile), ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"]);
+  for (const module of ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"]) {
+    assert(canAccessModule(profile, module), `COMERCIAL deveria acessar ${module}`);
+  }
   assert(canPerform(profile, "create", "Cliente"));
   assert(canPerform(profile, "update", "Cliente"));
+  assert(canPerform(profile, "create", "Contrato"));
+  assert(canPerform(profile, "update", "Contrato"));
   assert(!canPerform(profile, "delete", "Cliente"));
   assert(!canPerform(profile, "archive", "Cliente"));
-  for (const module of ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro", "configuracoes"]) {
+  for (const module of ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro", "configuracoes"]) {
     assert(!canAccessModule(profile, module), `COMERCIAL nao deveria acessar ${module}`);
   }
 });
 
-Deno.test("matriz LEITURA le somente modulo habilitado e nega mutacoes e IA", () => {
-  const profile = activeProfile("leitura", ["clientes"]);
-  assert(canAccessModule(profile, "clientes"));
+Deno.test("matriz FINANCEIRO acessa somente financeiro e contexto de leitura necessario", () => {
+  const profile = activeProfile("financeiro");
+  assertEquals(getEffectiveModules(profile), ["financeiro"]);
+  assert(canAccessModule(profile, "financeiro"));
+  assert(canReadResource(profile, "Financeiro"));
   assert(canReadResource(profile, "Cliente"));
-  assert(!canAccessModule(profile, "tarefas"));
-  assert(!canReadResource(profile, "Tarefa"));
-  for (const action of ["create", "update", "archive", "restore", "delete", "purge", "approve", "publish"]) {
-    assert(!canPerform(profile, action, "Cliente"), `LEITURA nao deveria executar ${action}`);
-  }
+  assert(canReadResource(profile, "Contrato"));
+  assert(canReadResource(profile, "Projeto"));
+  assert(canPerform(profile, "create", "Financeiro"));
+  assert(canPerform(profile, "update", "Financeiro"));
+  assert(!canPerform(profile, "update", "Cliente"));
+  assert(!canPerform(profile, "update", "Contrato"));
   assert(!canPerform(profile, "use_ai", "CentralIA"));
   assert(!canPerform(profile, "use_ai", "PropostaIA"));
 });
