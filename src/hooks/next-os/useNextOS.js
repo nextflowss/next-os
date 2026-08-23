@@ -71,7 +71,7 @@ export function useResponsibleDirectory(resource) {
     return useQuery({
         queryKey: nextOsKeys.responsibleDirectory(resource),
         queryFn: () => accessService.listResponsibleDirectory(resource),
-        staleTime: 0,
+        staleTime: 60_000,
     });
 }
 export function useConversasIA(tipo = "roteiro") {
