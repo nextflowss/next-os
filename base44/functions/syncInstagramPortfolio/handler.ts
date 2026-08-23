@@ -469,9 +469,10 @@ async function persistStablePortfolioMedia(base44: any, fetchImpl: typeof fetch,
   return { ...record, ...stable };
 }
 
-async function upsertMedia(entities: any, record: Record<string, unknown>) {
-  const mediaId = String(record.instagram_media_id || "");
-  const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId }, "-updated_date", 2);
+async function upsertMedia(entities: any, record: Record<string, unknown>, empresaId: string) {
+  const scopedRecord = { ...record, empresa_id: empresaId };
+  const mediaId = String(scopedRecord.instagram_media_id || "");
+  const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId, empresa_id: empresaId }, "-updated_date", 2);
   const current = Array.isArray(existing) ? existing[0] : null;
   if (current?.id) {
     const preserved: Record<string, unknown> = {
@@ -509,9 +510,9 @@ async function upsertMedia(entities: any, record: Record<string, unknown>) {
       }
     }
 
-    return entities.MidiaPortfolio.update(current.id, { ...record, ...preserved });
+    return entities.MidiaPortfolio.update(current.id, { ...scopedRecord, ...preserved });
   }
-  return entities.MidiaPortfolio.create(record);
+  return entities.MidiaPortfolio.create(scopedRecord);
 }
 
 async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
@@ -626,6 +627,7 @@ async function importCollaboration(
   fetchImpl: typeof fetch,
   context: GraphContext,
   entities: any,
+  empresaId: string,
   input: any,
   collected: { owned: any[]; tagged: any[] },
   synchronizedAt: string,
@@ -637,7 +639,7 @@ async function importCollaboration(
   }
   const key = instagramPermalinkKey(permalink);
   const existingRows = await entities.MidiaPortfolio
-    .filter({ permalink }, "-updated_date", 1)
+    .filter({ permalink, empresa_id: empresaId }, "-updated_date", 1)
     .catch(() => []);
   const existingMedia = Array.isArray(existingRows) ? existingRows[0] : null;
   const ownedMatch = collected.owned.find((item: any) => instagramPermalinkKey(item?.permalink) === key);
@@ -780,7 +782,7 @@ async function importCollaboration(
     ordem_exibicao: 0,
     sincronizado_em: synchronizedAt,
   };
-  const saved = persist ? await upsertMedia(entities, record) : record;
+  const saved = persist ? await upsertMedia(entities, record, empresaId) : { ...record, empresa_id: empresaId };
   return { saved, metricSource, available, attempts, resolved: Boolean(media || oembed) };
 }
 
@@ -810,6 +812,7 @@ function googleDriveThumbnailUrl(fileId: string) {
 
 async function importDriveCollaboration(
   entities: any,
+  empresaId: string,
   input: any,
   synchronizedAt: string,
   persist = true,
@@ -926,7 +929,7 @@ async function importDriveCollaboration(
     ordem_exibicao: Math.max(0, asNumber(input?.ordem_exibicao)),
     sincronizado_em: synchronizedAt,
   };
-  const saved = persist ? await upsertMedia(entities, record) : record;
+  const saved = persist ? await upsertMedia(entities, record, empresaId) : { ...record, empresa_id: empresaId };
   return {
     saved,
     metricSource,
@@ -965,6 +968,10 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: true });
     if (!access.allowed || !access.profile) throw new InstagramPortfolioError(403, "Acesso negado.", "FORBIDDEN");
+    const empresaId = String(access.rawProfile?.empresa_id || "").trim();
+    if (!empresaId || access.company?.is_plataforma !== true) {
+      throw new InstagramPortfolioError(403, "A sincronização do Instagram está disponível apenas no workspace principal nesta versão.", "INSTAGRAM_PLATFORM_ONLY");
+    }
     if (normalizeRole(access.profile.papel) !== "admin" && !canAccessModule(access.profile, "trabalhos")) {
       throw new InstagramPortfolioError(403, "Seu perfil não pode sincronizar o portfólio.", "FORBIDDEN");
     }
@@ -976,7 +983,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       const id = String(body?.collaboration?.id || body?.id || "").trim();
       if (!id) throw new InstagramPortfolioError(400, "Colaboração não informada.", "COLLABORATION_ID_REQUIRED");
       const current = await entities.MidiaPortfolio.get(id).catch(() => null);
-      if (!current) throw new InstagramPortfolioError(404, "Colaboração não encontrada.", "COLLABORATION_NOT_FOUND");
+      if (!current || String(current.empresa_id || "") !== empresaId) throw new InstagramPortfolioError(404, "Colaboração não encontrada.", "COLLABORATION_NOT_FOUND");
       if (current.tipo_vinculo !== "colaboracao") {
         throw new InstagramPortfolioError(409, "Somente registros de colaboração podem ser excluídos por esta operação.", "COLLABORATION_DELETE_RESTRICTED");
       }
@@ -992,6 +999,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     if (operation === "import_collaboration" || operation === "resolve_collaboration") {
       const imported = await importDriveCollaboration(
         entities,
+        empresaId,
         body?.collaboration || {},
         synchronizedAt,
         operation === "import_collaboration",
@@ -1041,7 +1049,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
       // Persiste apenas o diagnóstico da tentativa; as métricas atuais não são
       // sobrescritas enquanto a Meta não devolver valores confiáveis.
       const matchingRows = await entities.MidiaPortfolio
-        .filter({ instagram_media_id: String(firstMedia?.id || "") }, "-updated_date", 1)
+        .filter({ instagram_media_id: String(firstMedia?.id || ""), empresa_id: empresaId }, "-updated_date", 1)
         .catch(() => []);
       const diagnosticTarget = Array.isArray(matchingRows) ? matchingRows[0] : null;
       if (diagnosticTarget?.id) {
@@ -1128,7 +1136,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
           sincronizado_em: synchronizedAt,
         };
         record = await persistStablePortfolioMedia(base44, fetchImpl, record, synchronizedAt);
-        return upsertMedia(entities, record);
+        return upsertMedia(entities, record, empresaId);
       }));
       synced.push(...batchResults);
     }
@@ -1189,7 +1197,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
         score_portfolio: portfolioScore(collaborationMetrics),
         sincronizado_em: synchronizedAt,
       };
-      collaborations.push(await upsertMedia(entities, collaborationRecord));
+      collaborations.push(await upsertMedia(entities, collaborationRecord, empresaId));
     }
 
     return Response.json({
