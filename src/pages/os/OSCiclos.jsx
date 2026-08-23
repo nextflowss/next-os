@@ -469,7 +469,7 @@ export default function OSCiclos() {
                           title="Gerar e copiar link de acompanhamento para o cliente"
                         >
                           <Share2 className="h-3.5 w-3.5" />
-                          {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar com cliente"}
+                          {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar"}
                         </button>
                         <button
                           onClick={() => void handleSync(ciclo.id)}
