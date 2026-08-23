@@ -178,7 +178,7 @@ function safeLog(dependencies: SaveRoteiroPdfDependencies, event: Record<string,
   else console.error("[saveRoteiroPdfToDrive]", event);
 }
 
-async function appendSanitizedAudit(base44: any, user: any, conversaId: string, fileId: string, savedAt: string) {
+async function appendSanitizedAudit(base44: any, user: any, empresaId: string, conversaId: string, fileId: string, savedAt: string) {
   const correlationId = crypto.randomUUID?.() || `drive-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const snapshot = JSON.stringify({
     id: conversaId,
@@ -187,6 +187,7 @@ async function appendSanitizedAudit(base44: any, user: any, conversaId: string, 
     politica_redacao: "conversa-drive-pdf-v1",
   });
   await base44.asServiceRole.entities.EventoSistema.create({
+    empresa_id: empresaId,
     entidade: "ConversaIA",
     registro_id: conversaId,
     acao: "update",
@@ -217,6 +218,7 @@ export async function handleRequest(
     if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
     const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
     user.nextos_profile = access.rawProfile;
+    const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!access.allowed || !user.nextos_profile) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
 
     let form: FormData;
@@ -255,6 +257,10 @@ export async function handleRequest(
       pecaId ? entities.PecaConteudo.get(pecaId).catch(() => null) : Promise.resolve(null),
     ]);
     if (!cliente || !ciclo || !conversa || (pecaId && !peca)) {
+      throw new SafeFunctionError(404, "Não foi possível localizar todo o contexto do roteiro.", "CONTEXT_NOT_FOUND");
+    }
+    const tenantRecords = [cliente, ciclo, conversa, ...(peca ? [peca] : [])];
+    if (!empresaId || tenantRecords.some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
       throw new SafeFunctionError(404, "Não foi possível localizar todo o contexto do roteiro.", "CONTEXT_NOT_FOUND");
     }
     if (!canOperateClient(user, cliente) || !ownsConversation(user, conversa)) {
@@ -342,7 +348,7 @@ export async function handleRequest(
       });
     }
 
-    await appendSanitizedAudit(base44, user, conversaId, fileId, savedAt).catch(() => {
+    await appendSanitizedAudit(base44, user, empresaId, conversaId, fileId, savedAt).catch(() => {
       safeLog(dependencies, { function: "saveRoteiroPdfToDrive", code: "AUDIT_APPEND_FAILED", status: 500 });
     });
 
