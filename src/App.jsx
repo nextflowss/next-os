@@ -16,6 +16,7 @@ import Trabalhos from "./pages/Trabalhos";
 import Produtos from "./pages/Produtos";
 import Contato from "./pages/Contato";
 import Quiz from "./pages/Quiz";
+import CycleClientView from "./pages/CycleClientView";
 import EntrarOS from "./pages/EntrarOS";
 import OSDashboard from "./pages/os/OSDashboard";
 import OSClientes from "./pages/os/OSClientes";
@@ -89,6 +90,7 @@ const AuthenticatedApp = () => {
         <Route path="/quiz" element={<Quiz />} />
       </Route>
 
+      <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
       <Route path="/login" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
 
       <Route
