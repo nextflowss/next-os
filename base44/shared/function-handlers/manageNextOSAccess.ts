@@ -245,7 +245,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       return Response.json({
         allowed: access.allowed, reason: access.reason, accessProfile: access.profile,
         policy: policyMetadata(), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
-        nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: true,
+        nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
       });
     }
@@ -269,6 +269,11 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (operation === "create_access_profile") {
       const email = validateEmail(body?.email);
       await ensureUniqueEmail(entities, email, empresaId);
+      const company = access.company;
+      const companyProfiles = await filter(entities.UsuarioAcesso, { empresa_id: empresaId });
+      const currentUsers = companyProfiles.filter((item: any) => item.arquivado !== true && item.status !== "revogado").length;
+      const limit = Math.max(1, Number(company?.limite_usuarios || 5));
+      if (currentUsers >= limit) throw new SafeAccessError(409, `O limite de ${limit} usuário(s) do plano foi atingido.`, "COMPANY_USER_LIMIT_REACHED");
       const role = normalizeRole(body?.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
       const timestamp = now().toISOString();
@@ -286,7 +291,6 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
     const target = await getProfile(entities, body?.id, empresaId);
     if (operation === "invite_native_user" || operation === "retry_native_invite") {
-      requireNativeAdmin(user);
       const users = await nativeUsers(entities);
       const existing = linkedNativeUser(target, users);
       const alreadyInvited = Boolean(target.convite_nativo_enviado_em);
