@@ -273,6 +273,7 @@ async function appendCascadeEvent(context: CascadeContext, options: {
   };
 
   return context.entities.EventoSistema.create({
+    empresa_id: String(context.user?.nextos_profile?.empresa_id || ""),
     entidade: "CicloMensal",
     registro_id: options.cycleId,
     acao: options.operation === "purge" ? "delete" : "update",
@@ -303,9 +304,10 @@ async function auditWithWarning(context: CascadeContext, options: Parameters<typ
   }
 }
 
-async function getCycle(entities: any, cycleId: string) {
-  const ciclo = await entities.CicloMensal.get(cycleId).catch(() => null);
-  if (!ciclo) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
+async function getCycle(context: CascadeContext, cycleId: string) {
+  const ciclo = await context.entities.CicloMensal.get(cycleId).catch(() => null);
+  const empresaId = String(context.user?.nextos_profile?.empresa_id || "");
+  if (!ciclo || !empresaId || String(ciclo.empresa_id || "") !== empresaId) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
   return ciclo;
 }
 
@@ -930,7 +932,7 @@ export async function handleRequest(
       entities: base44.asServiceRole.entities,
       user: {
         ...user,
-        nextos_profile: (await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false })).rawProfile,
+        nextos_profile: (await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") })).rawProfile,
       },
       now,
       uuid,
