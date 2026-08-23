@@ -112,14 +112,14 @@ async function result(response: Response) {
 
 function baseSeed(): Record<string, any[]> {
   return {
-    CicloMensal: [{ id: "cycle-1", nome_ciclo: "2027-04 Cliente", mes_referencia: "2027-04", cliente_id: "client-1", contrato_id: "contract-1", created_by: "owner@next.test", arquivado: false }],
+    CicloMensal: [{ id: "cycle-1", empresa_id: "empresa-teste", nome_ciclo: "2027-04 Cliente", mes_referencia: "2027-04", cliente_id: "client-1", contrato_id: "contract-1", created_by: "owner@next.test", arquivado: false }],
     Tarefa: [
-      { id: "task-1", ciclo_mensal_id: "cycle-1", titulo: "Roteiro", arquivado: false },
-      { id: "task-manual", ciclo_mensal_id: "cycle-1", titulo: "Manual", arquivado: true, motivo_arquivamento: "manual" },
+      { id: "task-1", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", titulo: "Roteiro", arquivado: false },
+      { id: "task-manual", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", titulo: "Manual", arquivado: true, motivo_arquivamento: "manual" },
     ],
     PecaConteudo: [
-      { id: "piece-1", ciclo_mensal_id: "cycle-1", nome_peca: "VÃ­deo", arquivado: false, roteiro_drive_file_id: "drive-file" },
-      { id: "piece-manual", ciclo_mensal_id: "cycle-1", nome_peca: "Manual", arquivado: true, motivo_arquivamento: "manual" },
+      { id: "piece-1", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", nome_peca: "VÃ­deo", arquivado: false, roteiro_drive_file_id: "drive-file" },
+      { id: "piece-manual", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", nome_peca: "Manual", arquivado: true, motivo_arquivamento: "manual" },
     ],
     Agenda: [],
     Financeiro: [],
