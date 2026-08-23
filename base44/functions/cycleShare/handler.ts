@@ -92,17 +92,26 @@ export async function handleRequest(request: Request) {
       const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
-      const financialItems = (Array.isArray(financialRows) ? financialRows : [])
+      const allFinancial = (Array.isArray(financialRows) ? financialRows : [])
+        .filter((item: any) => item.arquivado !== true && item.status_pagamento !== "cancelado");
+      const billingItems = allFinancial
         .filter((item: any) => {
-          if (item.arquivado === true || item.status_pagamento === "cancelado") return false;
           if (String(item.natureza || "") !== "conta_receber") return false;
           if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
           if (String(item.ciclo_mensal_id || "") === String(cycle.id || "")) return true;
           return Boolean(monthRef && String(item.data_vencimento || "").slice(0, 7) === monthRef);
-        })
+        });
+      const openItems = billingItems
+        .filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")))
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
-      const openItems = financialItems.filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")));
-      const paidItems = financialItems.filter((item: any) => String(item.status_pagamento || "") === "pago");
+      const paidItems = allFinancial
+        .filter((item: any) => (
+          String(item.tipo_movimento || "") === "entrada"
+          && String(item.status_pagamento || "") === "pago"
+          && Boolean(monthRef && String(item.data_pagamento || item.data_vencimento || "").slice(0, 7) === monthRef)
+        ))
+        .sort((left: any, right: any) => String(left.data_pagamento || left.data_vencimento || "").localeCompare(String(right.data_pagamento || right.data_vencimento || "")));
+      const financialItems = [...new Map([...openItems, ...paidItems].map((item: any) => [String(item.id || ""), item])).values()];
       const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
