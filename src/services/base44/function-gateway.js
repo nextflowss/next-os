@@ -16,6 +16,24 @@ const COMPATIBLE_FUNCTIONS = new Set([
 let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
 
+const RETRYABLE_READ_OPERATIONS = new Map([
+  ["manageNextOSAccess", new Set(["resolve_current_access", "list_access_profiles", "list_responsible_directory"])],
+  ["nextosAuthorizedData", new Set(["list_resources", "list_related_records", "get_record", "get_proposal_company_identity"])],
+  ["manageContractDocument", new Set(["preview"])],
+]);
+
+function isRetryableRead(functionName, payload) {
+  return RETRYABLE_READ_OPERATIONS.get(functionName)?.has(String(payload?.operation || "")) === true;
+}
+
+function retryableStatus(error) {
+  return Number(error?.response?.status ?? error?.status ?? error?.data?.status ?? 0);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function readBridgePayload(response) {
   const raw = await response.text().catch(() => "");
   if (!raw) return null;
@@ -115,14 +133,24 @@ function enqueueCompatibilityRoute(functionName, payload) {
 }
 
 async function invokeNextOSBackendFunctionNow(functionName, payload) {
-  try {
-    return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
-  } catch (error) {
-    if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
-      return enqueueCompatibilityRoute(functionName, payload);
+  const retryableRead = isRetryableRead(functionName, payload);
+  const maxAttempts = retryableRead ? 3 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
+    } catch (error) {
+      if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
+        return retryableRead
+          ? invokeCompatibilityRoute(functionName, payload)
+          : enqueueCompatibilityRoute(functionName, payload);
+      }
+      const status = retryableStatus(error);
+      const canRetry = retryableRead && attempt < maxAttempts - 1 && (status === 0 || status === 429 || status === 502 || status === 503 || status === 504);
+      if (!canRetry) throw normalizeBase44FunctionError(error);
+      await wait(Math.min(400 * (2 ** attempt) + Math.random() * 650, 2_500));
     }
-    throw normalizeBase44FunctionError(error);
   }
+  throw new Base44FunctionError("Não foi possível concluir a solicitação.");
 }
 
 export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
