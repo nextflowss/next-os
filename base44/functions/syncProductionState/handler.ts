@@ -165,6 +165,22 @@ async function getRecord(entity: any, id: string, label: string) {
   return record;
 }
 
+function contextTenantId(context: Context) {
+  return String(context.user?.nextos_profile?.empresa_id || "").trim();
+}
+
+async function getContextRecord(context: Context, entity: any, id: string, label: string) {
+  const record = await getRecord(entity, id, label);
+  if (!contextTenantId(context) || String(record?.empresa_id || "") !== contextTenantId(context)) {
+    throw new SafeFunctionError(404, `${label} não encontrada.`, `${label.toUpperCase()}_NOT_FOUND`);
+  }
+  return record;
+}
+
+function safeTenantFilter(context: Context, entity: any, filter: Record<string, unknown>, order = "-created_date") {
+  return safeFilter(entity, { ...filter, empresa_id: contextTenantId(context) }, order);
+}
+
 function validatePieceCycle(piece: any, cycle: any) {
   if (piece.ciclo_mensal_id && piece.ciclo_mensal_id !== cycle.id) {
     throw new SafeFunctionError(409, "A peça não pertence ao ciclo informado.", "INVALID_PIECE_CYCLE_RELATIONSHIP");
