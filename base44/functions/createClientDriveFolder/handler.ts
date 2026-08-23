@@ -265,6 +265,14 @@ function folderProperties(clientId: string, role: string, cycleId?: string) {
   };
 }
 
+function companyFolderProperties(companyId: string) {
+  return {
+    nextos_company_id: companyId,
+    nextos_folder_role: "company_root",
+    nextos_structure_version: String(STRUCTURE_VERSION),
+  };
+}
+
 function validMonthReference(value: unknown): value is string {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ""));
 }
@@ -291,11 +299,13 @@ export async function ensureClientDriveStructure(
   try {
     const user = await base44.auth.me();
     if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
-    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
-    user.nextos_profile = access.rawProfile;
-    if (!access.allowed || !user.nextos_profile) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
-
     const body = await request.json().catch(() => ({}));
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
+    user.nextos_profile = access.rawProfile;
+    if (!access.allowed || !user.nextos_profile || !access.company) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
+    const empresaId = String(user.nextos_profile.empresa_id || "");
+    const empresa = access.company;
+
     clienteId = String(body?.clienteId || body?.event?.entity_id || "").trim();
     cicloId = String(body?.cicloId || "").trim();
     if (!clienteId) throw new SafeFunctionError(400, "clienteId é obrigatório.", "INVALID_CLIENT");
@@ -303,13 +313,13 @@ export async function ensureClientDriveStructure(
     clienteEntity = base44.asServiceRole.entities.Cliente;
     cicloEntity = base44.asServiceRole.entities.CicloMensal;
     const cliente = await clienteEntity.get(clienteId).catch(() => null);
-    if (!cliente) throw new SafeFunctionError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
+    if (!cliente || String(cliente.empresa_id || "") !== empresaId) throw new SafeFunctionError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
     if (!canOperateClient(user, cliente)) {
       throw new SafeFunctionError(403, "Você não tem permissão para atualizar o Drive deste cliente.", "FORBIDDEN");
     }
 
     const ciclo = cicloId ? await cicloEntity.get(cicloId).catch(() => null) : null;
-    if (cicloId && !ciclo) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
+    if (cicloId && (!ciclo || String(ciclo.empresa_id || "") !== empresaId)) throw new SafeFunctionError(404, "Ciclo mensal não encontrado.", "CYCLE_NOT_FOUND");
     if (ciclo && ciclo.cliente_id !== clienteId) {
       throw new SafeFunctionError(400, "O ciclo mensal não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
     }
@@ -337,6 +347,27 @@ export async function ensureClientDriveStructure(
     }
 
     const parentFolderId = envGet("GOOGLE_DRIVE_PARENT_FOLDER_ID") || "";
+    if (!parentFolderId) {
+      throw new SafeFunctionError(503, "A pasta raiz do Google Drive não está configurada.", "DRIVE_PARENT_NOT_CONFIGURED");
+    }
+    let companyRoot = empresa.drive_root_folder_id
+      ? await getFolder(String(empresa.drive_root_folder_id), accessToken, fetchImpl)
+      : null;
+    if (!companyRoot) {
+      const ensuredCompanyRoot = await ensureFolder({
+        name: String(empresa.nome_fantasia || empresa.nome || "Empresa").trim() || "Empresa",
+        parentId: parentFolderId,
+        appProperties: companyFolderProperties(empresaId),
+        accessToken,
+        fetchImpl,
+      });
+      companyRoot = ensuredCompanyRoot.folder;
+      await base44.asServiceRole.entities.Empresa.update(empresaId, {
+        drive_root_folder_id: companyRoot.id,
+        drive_root_folder_url: buildDriveFolderUrl(companyRoot.id),
+      });
+    }
+
     let root = cliente.driveFolderId
       ? await getFolder(cliente.driveFolderId, accessToken, fetchImpl)
       : null;
@@ -344,12 +375,9 @@ export async function ensureClientDriveStructure(
     let createdRoot = false;
 
     if (!root) {
-      if (!parentFolderId) {
-        throw new SafeFunctionError(503, "A pasta raiz do Google Drive não está configurada.", "DRIVE_PARENT_NOT_CONFIGURED");
-      }
       const ensuredRoot = await ensureFolder({
         name: nomeCliente,
-        parentId: parentFolderId,
+        parentId: companyRoot.id,
         appProperties: folderProperties(clienteId, "client_root"),
         accessToken,
         fetchImpl,
