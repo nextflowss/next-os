@@ -42,6 +42,21 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
+function safeAmount(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}
+
+function financialStatus(value: unknown) {
+  const status = safeText(value, 40);
+  const labels: Record<string, string> = {
+    pendente: "Em aberto",
+    atrasado: "Vencido",
+    pago: "Pago",
+  };
+  return labels[status] || status.replaceAll("_", " ");
+}
+
 export async function handleRequest(request: Request) {
   const base44 = createClientFromRequest(request);
   try {
@@ -58,12 +73,15 @@ export async function handleRequest(request: Request) {
 
       const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
       if (!cycle || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
-      const [client, contract, product, tasks, pieces] = await Promise.all([
+      const [client, contract, product, tasks, pieces, financialRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
         entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem", 500),
         entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem_da_peca", 500),
+        cycle.contrato_id
+          ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id) }, "data_vencimento", 500)
+          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id) }, "data_vencimento", 500),
       ]);
 
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
@@ -73,6 +91,21 @@ export async function handleRequest(request: Request) {
       const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
       const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
+      const monthRef = safeText(cycle.mes_referencia, 20);
+      const financialItems = (Array.isArray(financialRows) ? financialRows : [])
+        .filter((item: any) => {
+          if (item.arquivado === true || item.status_pagamento === "cancelado") return false;
+          if (String(item.natureza || "") !== "conta_receber") return false;
+          if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
+          if (String(item.ciclo_mensal_id || "") === String(cycle.id || "")) return true;
+          return Boolean(monthRef && String(item.data_vencimento || "").slice(0, 7) === monthRef);
+        })
+        .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
+      const openItems = financialItems.filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")));
+      const paidItems = financialItems.filter((item: any) => String(item.status_pagamento || "") === "pago");
+      const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
+      const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
+      const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
 
       return Response.json({
         cycle: {
@@ -90,6 +123,19 @@ export async function handleRequest(request: Request) {
           tasksTotal: activeTasks.length,
           deliverablesCompleted: pieceDone,
           deliverablesTotal: activePieces.length,
+        },
+        finance: {
+          openTotal,
+          paidTotal,
+          nextDueDate,
+          items: financialItems.map((item: any) => ({
+            id: safeText(item.id, 120),
+            amount: safeAmount(item.total_previsto || item.valor_mensal),
+            dueDate: safeText(item.data_vencimento, 30),
+            paidDate: safeText(item.data_pagamento, 30),
+            statusKey: safeText(item.status_pagamento, 40),
+            status: financialStatus(item.status_pagamento),
+          })),
         },
         deliverables: activePieces.map((item: any) => ({
           id: safeText(item.id, 120),
