@@ -139,8 +139,11 @@ async function getProfile(entities: any, id: unknown, empresaId: string) {
 }
 
 async function ensureUniqueEmail(entities: any, email: string, empresaId: string, exceptId = "") {
-  const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email, empresa_id: empresaId }))
-    .filter((item: any) => item.id !== exceptId && item.arquivado !== true);
+  const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email }))
+    .filter((item: any) => item.id !== exceptId && item.arquivado !== true && item.status !== "revogado");
+  if (matches.some((item: any) => String(item.empresa_id || "") !== empresaId)) {
+    throw new SafeAccessError(409, "Este e-mail já pertence a outra empresa no Next OS.", "EMAIL_ALREADY_IN_ANOTHER_COMPANY");
+  }
   if (matches.length > 0) throw new SafeAccessError(409, "Já existe uma autorização para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
 }
 
@@ -198,7 +201,7 @@ function protectSelfAccessChange(user: any, target: any, operation: string, next
 }
 
 async function appendAccessEvent(entities: any, input: {
-  action: string; targetId: string; actorId: string; command: string; result?: string;
+  empresaId: string; action: string; targetId: string; actorId: string; command: string; result?: string;
   role?: string; modules?: string[]; code?: string;
 }, now: () => Date) {
   const timestamp = now().toISOString();
@@ -207,6 +210,7 @@ async function appendAccessEvent(entities: any, input: {
     ator: input.actorId, resultado: input.result || "sucesso", codigo: input.code || "", timestamp,
   });
   return entities.EventoSistema.create({
+    empresa_id: input.empresaId,
     entidade: "UsuarioAcesso", registro_id: input.targetId || input.actorId,
     acao: input.action, dados_anteriores: "{}", dados_posteriores: snapshot,
     usuario_id: input.actorId, origem: "funcao_backend", comando: input.command,
@@ -228,6 +232,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
   let body: any = null;
   let operation = "";
   let stage = "authenticate";
+  let empresaId = "";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeAccessError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -238,7 +243,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true, empresaId: String(body?.empresaId || "") });
-    const empresaId = String(access.rawProfile?.empresa_id || "");
+    empresaId = String(access.rawProfile?.empresa_id || "");
     stage = "dispatch_operation";
 
     if (operation === "resolve_current_access") {
@@ -285,7 +290,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         criado_por: String(user.id), criado_em: timestamp, ativado_em: "", suspenso_em: "",
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
       });
-      await appendAccessEvent(entities, { action: "access_profile_created", targetId: created.id, actorId: String(user.id), command: operation, role, modules: created.modulos_habilitados }, now);
+      await appendAccessEvent(entities, { empresaId, action: "access_profile_created", targetId: created.id, actorId: String(user.id), command: operation, role, modules: created.modulos_habilitados }, now);
       return Response.json({ profile: publicAccessProfile(created), nativeInvitePending: true });
     }
 
@@ -310,6 +315,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
           : target;
         if (needsActivation) {
           await appendAccessEvent(entities, {
+            empresaId,
             action: "native_user_linked",
             targetId: target.id,
             actorId: String(user.id),
@@ -345,7 +351,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
       const sentAt = now().toISOString();
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
-      await appendAccessEvent(entities, { action: retry ? "user_invite_retried" : "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      await appendAccessEvent(entities, { empresaId, action: retry ? "user_invite_retried" : "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
       return Response.json({ invited: true, retry, alreadyCompleted: false, requestedAt: sentAt, profile: publicAccessProfile(updated) });
     }
     if (operation === "remove_native_user") {
@@ -369,7 +375,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
       await entities.User.delete(String(nativeUser.id));
       const updated = await entities.UsuarioAcesso.update(target.id, { user_id: "" });
-      await appendAccessEvent(entities, { action: "native_user_removed", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      await appendAccessEvent(entities, { empresaId, action: "native_user_removed", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
       return Response.json({ removed: true, profile: publicAccessProfile(updated) });
     }
     if (operation === "record_native_invite") {
@@ -380,7 +386,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         throw new SafeAccessError(409, "O convite nativo já foi registrado para este perfil.", "INVITE_ALREADY_RECORDED");
       }
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: now().toISOString() });
-      await appendAccessEvent(entities, { action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
+      await appendAccessEvent(entities, { empresaId, action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
       return Response.json({ recorded: true, profile: publicAccessProfile(updated) });
     }
     let patch: Record<string, unknown> = {};
@@ -421,7 +427,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       eventAction = "user_access_revoked";
     }
     const updated = await entities.UsuarioAcesso.update(target.id, patch);
-    await appendAccessEvent(entities, { action: eventAction, targetId: updated.id, actorId: String(user.id), command: operation, role: updated.papel, modules: updated.modulos_habilitados }, now);
+    await appendAccessEvent(entities, { empresaId, action: eventAction, targetId: updated.id, actorId: String(user.id), command: operation, role: updated.papel, modules: updated.modulos_habilitados }, now);
     return Response.json({ profile: publicAccessProfile(updated) });
   } catch (caught) {
     const error = caught instanceof SafeAccessError
@@ -429,7 +435,8 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       : new SafeAccessError(500, "Não foi possível administrar os acessos.", "ACCESS_MANAGEMENT_FAILED");
     if (user?.id) {
       const entities = base44.asServiceRole?.entities;
-      await appendAccessEvent(entities, {
+      if (empresaId) await appendAccessEvent(entities, {
+        empresaId,
         action: error.status === 403 ? "permission_denied" : "access_operation_failed",
         targetId: String(body?.id || user.id), actorId: String(user.id),
         command: operation || "manageNextOSAccess", result: "falha", code: error.code,
