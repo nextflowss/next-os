@@ -42,7 +42,7 @@ function setup(options: {
 
   const entities = Object.fromEntries(names.map((name) => {
     const records = seed[name] || [];
-    const store = new Map(records.map((record) => [record.id, { ...record }]));
+    const store = new Map(records.map((record) => [record.id, { empresa_id: "empresa-teste", ...record }]));
     stores[name] = store;
     return [name, {
       get: async (id: string) => {
