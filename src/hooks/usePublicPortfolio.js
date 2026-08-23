@@ -60,8 +60,9 @@ export function usePublicPortfolio() {
       const media = Array.isArray(payload?.media) ? payload.media : [];
       return works.map((work) => adaptWork(work, media));
     },
-    staleTime: 60_000,
-    refetchOnWindowFocus: true,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+    refetchOnWindowFocus: false,
     retry: 2,
   });
 
