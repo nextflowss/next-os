@@ -382,7 +382,7 @@ async function markPartialFailure(context: CascadeContext, options: {
 }
 
 async function previewCycle(context: CascadeContext, cycleId: string) {
-  const ciclo = await getCycle(context.entities, cycleId);
+  const ciclo = await getCycle(context, cycleId);
   assertAdmin(context.user);
   assertNoConflictingOperation(ciclo, "purge");
   const graph = await loadChildren(context.entities, cycleId);
@@ -430,7 +430,7 @@ async function previewCycle(context: CascadeContext, cycleId: string) {
 }
 
 async function archiveCycle(context: CascadeContext, cycleId: string, reason: string) {
-  const ciclo = await getCycle(context.entities, cycleId);
+  const ciclo = await getCycle(context, cycleId);
   assertUpdatePermission(context.user, ciclo);
   assertNoConflictingOperation(ciclo, "archive");
 
@@ -601,7 +601,7 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
 }
 
 async function restoreCycle(context: CascadeContext, cycleId: string) {
-  const ciclo = await getCycle(context.entities, cycleId);
+  const ciclo = await getCycle(context, cycleId);
   assertUpdatePermission(context.user, ciclo);
   assertNoConflictingOperation(ciclo, "restore");
 
