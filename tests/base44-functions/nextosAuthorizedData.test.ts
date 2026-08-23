@@ -278,3 +278,35 @@ Deno.test("categoria operacional não amplia permissão do perfil", async () => 
   assertEquals(response.status, 403);
   assertEquals(response.body.code, "RESPONSIBLE_NOT_ELIGIBLE");
 });
+
+Deno.test("tenant A nao lista, le, altera nem referencia registros do tenant B", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Empresa.push({ id: "empresa-b", nome: "Empresa B", status: "ativa", plano: "business", arquivado: false });
+  state.stores.Cliente.push({ id: "client-b", empresa_id: "empresa-b", nome: "Cliente B", arquivado: false });
+  state.stores.Contrato.push({ id: "contract-b", empresa_id: "empresa-b", nome_contrato: "Contrato B", cliente_id: "client-b", status_contrato: "ativo" });
+  state.stores.CicloMensal.push({ id: "cycle-b", empresa_id: "empresa-b", nome_ciclo: "Ciclo B", cliente_id: "client-b", contrato_id: "contract-b", mes_referencia: "2027-01" });
+  state.stores.Tarefa.push({ id: "task-b", empresa_id: "empresa-b", titulo: "Tarefa B", ciclo_mensal_id: "cycle-b", tipo: "edicao", status: "pendente", prioridade: "normal", prazo: "2027-01-20" });
+  state.stores.PecaConteudo.push({ id: "piece-b", empresa_id: "empresa-b", nome_peca: "Peca B", cliente_id: "client-b", ciclo_mensal_id: "cycle-b", tipo_de_peca: "reels", status_da_peca: "producao", prazo: "2027-01-20" });
+  state.stores.Financeiro.push({ id: "finance-b", empresa_id: "empresa-b", registro_financeiro: "B", tipo_movimento: "entrada", natureza: "conta_receber", status_pagamento: "pendente", total_previsto: 1000 });
+
+  const listed = await result(await handleRequest(request({
+    operation: "list_resources",
+    resources: ["Cliente", "Contrato", "CicloMensal", "Tarefa", "PecaConteudo", "Financeiro"],
+  }), state.deps));
+  assertEquals(listed.status, 200);
+  for (const resource of ["Cliente", "Contrato", "CicloMensal", "Tarefa", "PecaConteudo", "Financeiro"]) {
+    assert(!(listed.body.resources[resource] || []).some((item: any) => String(item.id || "").endsWith("-b")), `${resource} vazou dados do tenant B`);
+  }
+
+  const directRead = await result(await handleRequest(request({ operation: "get_record", resource: "Cliente", id: "client-b" }), state.deps));
+  assertEquals(directRead.status, 404);
+  assertEquals(directRead.body.code, "RECORD_NOT_FOUND");
+
+  const directUpdate = await result(await handleRequest(request({ operation: "command", resource: "Cliente", action: "update", id: "client-b", data: { nome: "Tentativa" } }), state.deps));
+  assertEquals(directUpdate.status, 404);
+  assertEquals(directUpdate.body.code, "RECORD_NOT_FOUND");
+
+  const forgedReference = await result(await handleRequest(request({ operation: "command", resource: "Projeto", action: "create", data: { nome_projeto: "Projeto forjado", cliente_id: "client-b" } }), state.deps));
+  assertEquals(forgedReference.status, 400);
+  assertEquals(forgedReference.body.code, "TENANT_REFERENCE_FORBIDDEN");
+});
