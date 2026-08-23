@@ -505,15 +505,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     operation = String(body?.operation || "");
     if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
+    const empresaId = tenantId(profile);
 
     if (operation === "get_proposal_company_identity") {
       if (!canPerform(profile, "use_ai", "PropostaIA")) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
-      const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY }, "-updated_date", 10);
+      const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
       const settings = Array.isArray(rows) ? rows : [];
       if (settings.length > 1) {
         throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
@@ -537,8 +538,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
-          ? await listOwned(entities[resource], user, sort)
-          : await entities[resource].list(sort, 500);
+          ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
+          : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
         const visibleRows = filterProductionRows(resource, Array.isArray(rows) ? rows : [], productionScope);
         return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
       }));
@@ -556,7 +557,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const value = String(body?.value || "").trim();
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
-      const rows = await entities[resource].filter({ [field]: value }, sort, 500);
+      const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
       const records = Array.isArray(rows) ? rows : [];
       if (records.length >= 500) {
         throw new SafeDataError(
@@ -575,7 +576,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const record = await entities[resource].get(id).catch(() => null);
-      if (!record) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      requireTenantRecord(profile, record);
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
@@ -611,7 +612,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
-        const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia) }, "-created_date", 10);
+        const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
         const existing = (Array.isArray(duplicates) ? duplicates : []).find((item: any) => item.arquivado !== true);
         if (existing) {
           return Response.json({ record: projectRecord(resource, existing, profile), auditRecorded: true, idempotentReplay: true });
@@ -632,7 +633,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
-      if (!current) throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+      requireTenantRecord(profile, current);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
