@@ -540,6 +540,7 @@ async function buildConsolidatedSnapshot(entities: any, input: {
   }));
   const consolidationKey = contractIds.join("|");
   const snapshot: any = {
+    empresa_id: empresaId,
     contrato_id: contractIds[0],
     cliente_id: text(first.client?.id),
     numero_contrato: `${text(first.contract?.codigo_contrato) || "CONTRATO"}+${contractIds.length - 1}`,
@@ -668,7 +669,7 @@ async function validatedSnapshot(entities: any, input: {
     documentVersion: input.documentVersion,
     status: input.status,
   });
-  return { graph, snapshot: { ...snapshot, document_hash: await calculateContractDocumentHash(snapshot) } };
+  return { graph, snapshot: { empresa_id: empresaId, ...snapshot, document_hash: await calculateContractDocumentHash(snapshot) } };
 }
 
 async function getLinkedDocument(entities: any, contractId: string, documentId: string, empresaId: string) {
@@ -785,10 +786,12 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
       return await withIssuanceLock(`consolidated:${consolidationKey}`, async () => {
         const timestamp = now();
         const currentDocuments = await entities.ContratoDocumento.filter({
+          empresa_id: empresaId,
           consolidacao_chave: consolidationKey,
           status_documento: "emitido",
         }, "-generated_at", 100);
         const attemptDocuments = await entities.ContratoDocumento.filter({
+          empresa_id: empresaId,
           consolidacao_chave: consolidationKey,
           document_version: documentVersion,
         }, "generated_at", 10);
@@ -856,10 +859,12 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
       return await withIssuanceLock(contractId, async () => {
         const timestamp = now();
         const currentDocuments = await entities.ContratoDocumento.filter({
+          empresa_id: empresaId,
           contrato_id: contractId,
           status_documento: "emitido",
         }, "-generated_at", 100);
         const attemptDocuments = await entities.ContratoDocumento.filter({
+          empresa_id: empresaId,
           contrato_id: contractId,
           document_version: documentVersion,
         }, "generated_at", 10);
