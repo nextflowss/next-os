@@ -92,12 +92,14 @@ function setup(options: {
 } = {}) {
   const cliente: Record<string, any> = {
     id: "cliente-1",
+    empresa_id: "empresa-teste",
     nome: "Cliente Exato",
     responsavel_interno: "responsavel@next.test",
     ...(options.cliente || {}),
   };
   const ciclo: Record<string, any> = {
     id: "ciclo-1",
+    empresa_id: "empresa-teste",
     cliente_id: "cliente-1",
     mes_referencia: "2027-03",
     ...(options.ciclo || {}),
