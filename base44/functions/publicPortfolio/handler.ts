@@ -283,9 +283,11 @@ export async function handleRequest(
   try {
     const entities = base44.asServiceRole.entities;
     const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const platformCompanies = await entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5);
+    const empresaId = String((Array.isArray(platformCompanies) ? platformCompanies[0] : null)?.id || "");
 
     if (safeText(body.operation, 40) === "catalog") {
-      const rows = await entities.Catalogo.list("ordem_exibicao_site", 200);
+      const rows = empresaId ? await entities.Catalogo.filter({ empresa_id: empresaId }, "ordem_exibicao_site", 200) : [];
       const products = rows
         .filter((item: Record<string, unknown>) => (
           item.visivel_no_site === true
@@ -310,8 +312,8 @@ export async function handleRequest(
     }
 
     const [works, media] = await Promise.all([
-      entities.Trabalho.list("ordem_exibicao", 100),
-      entities.MidiaPortfolio.list("ordem_exibicao", 300),
+      empresaId ? entities.Trabalho.filter({ empresa_id: empresaId }, "ordem_exibicao", 100) : Promise.resolve([]),
+      empresaId ? entities.MidiaPortfolio.filter({ empresa_id: empresaId }, "ordem_exibicao", 300) : Promise.resolve([]),
     ]);
 
     const visibleWorks = works
