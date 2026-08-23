@@ -4,12 +4,12 @@ import {
   canPerform,
   normalizeRole,
   resolveAccessProfile,
-} from "../lib/nextos-access.ts";
+} from "../nextos-access.ts";
 import {
   ACTIVE_CONTRACT_TEMPLATE_VERSION,
   CONTRACT_TEMPLATE_REGISTRY,
   isSupportedContractTemplateVersion,
-} from "../lib/contract-template-registry.ts";
+} from "../contract-template-registry.ts";
 
 export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
 export const COMPANY_CONFIG_KEY = "next_legal_contracting_party";
@@ -589,6 +589,7 @@ async function withIssuanceLock<T>(contractId: string, operation: () => Promise<
 }
 
 async function appendContractEvent(entities: any, input: {
+  empresaId: string;
   action: string;
   contractId: string;
   clientId?: string;
@@ -610,6 +611,7 @@ async function appendContractEvent(entities: any, input: {
     error_code: input.errorCode,
   });
   return entities.EventoSistema.create({
+    empresa_id: input.empresaId,
     entidade: "ContratoDocumento",
     registro_id: input.documentId || input.contractId,
     acao: input.action,
@@ -629,6 +631,7 @@ async function appendContractEvent(entities: any, input: {
 async function ensureContractEvent(entities: any, input: Parameters<typeof appendContractEvent>[1]) {
   if (input.documentId) {
     const current = await entities.EventoSistema.filter({
+      empresa_id: input.empresaId,
       registro_id: input.documentId,
       acao: input.action,
     }, "-data_evento", 1);
@@ -650,6 +653,7 @@ async function validatedSnapshot(entities: any, input: {
   const missingFields = validateContractPartyData(graph);
   if (missingFields.length > 0) {
     await appendContractEvent(entities, {
+      empresaId,
       action: "contract_generation_blocked",
       contractId: input.contractId,
       clientId: text(graph.client?.id),
@@ -744,6 +748,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
         : await entities.AppConfig.create({ empresa_id: empresaId, config_key: COMPANY_CONFIG_KEY, ...patch });
       const timestamp = now().toISOString();
       const auditRecorded = await entities.EventoSistema.create({
+        empresa_id: empresaId,
         entidade: "AppConfig", registro_id: text(settings.id), acao: "contract_company_settings_updated",
         dados_anteriores: "{}",
         dados_posteriores: canonicalContractJson({ changed_fields: Object.keys(patch).sort(), actor: actorId(user), timestamp }),
@@ -819,6 +824,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
           }
         }
         await appendContractEvent(entities, {
+          empresaId,
           action: "consolidated_contract_issued",
           contractId: text(previewSnapshot.contrato_id),
           clientId: text(previewSnapshot.cliente_id),
@@ -844,6 +850,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
         contractId, user, profile, now: timestamp, documentVersion: "preview-current", status: "rascunho",
       });
       const auditRecorded = await appendContractEvent(entities, {
+        empresaId,
         action: "contract_preview_generated", contractId, clientId: text(snapshot.cliente_id),
         templateVersion: CONTRACT_TEMPLATE_VERSION, actor: actorId(user), timestamp: timestamp.toISOString(), result: "success",
       }).then(() => true).catch(() => false);
@@ -885,6 +892,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
         }
 
         const auditInput = {
+          empresaId,
           contractId,
           clientId: text(document.cliente_id),
           documentId: text(document.id),
@@ -970,6 +978,7 @@ export async function handleRequest(req: Request, deps: ContractDocumentDependen
     let auditRecorded = true;
     if (operation === "record_download") {
       auditRecorded = await appendContractEvent(entities, {
+        empresaId,
         action: "contract_pdf_downloaded", contractId, clientId: text(document.cliente_id), documentId,
         templateVersion: text(document.template_version), actor: actorId(user), timestamp: now().toISOString(), result: "success",
       }).then(() => true).catch(() => false);

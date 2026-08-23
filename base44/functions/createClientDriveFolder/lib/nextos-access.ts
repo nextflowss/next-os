@@ -147,27 +147,16 @@ export function publicAccessProfile(profile: any) {
   };
 }
 
-async function safeList(entity: any) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const rows = await entity.list("-updated_date", 500);
-      return Array.isArray(rows) ? rows : [];
-    } catch (error) {
-      const status = Number((error as any)?.status ?? (error as any)?.response?.status);
-      if (status !== 429 || attempt === 2) throw error;
-      const delay = 250 * (attempt + 1) + Math.floor(Math.random() * 120);
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
-  }
-  return [];
-}
-
 async function matchingProfiles(entities: any, userId: string, email: string) {
-  const rows = await safeList(entities.UsuarioAcesso);
-  if (rows.length >= 500) throw new Error("Access profile scan limit reached");
-  return rows
-    .filter((item: any) => String(item?.user_id || "") === userId || normalizeEmail(item?.email_normalizado) === email)
-    .filter((item: any) => item?.arquivado !== true);
+  const [byUserId, byEmail] = await Promise.all([
+    userId ? entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
+    email ? entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
+  ]);
+  const merged = new Map<string, any>();
+  for (const item of [...(Array.isArray(byUserId) ? byUserId : []), ...(Array.isArray(byEmail) ? byEmail : [])]) {
+    if (item?.id) merged.set(String(item.id), item);
+  }
+  return [...merged.values()].filter((item: any) => item?.arquivado !== true);
 }
 
 export async function resolveAccessProfile(
