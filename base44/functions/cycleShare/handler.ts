@@ -72,16 +72,17 @@ export async function handleRequest(request: Request) {
       if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
 
       const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-      if (!cycle || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      const empresaId = safeText(share.empresa_id, 120);
+      if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const [client, contract, product, tasks, pieces, financialRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
-        entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem", 500),
-        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id) }, "ordem_da_peca", 500),
+        entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem", 500),
+        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500),
         cycle.contrato_id
-          ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id) }, "data_vencimento", 500)
-          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id) }, "data_vencimento", 500),
+          ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500)
+          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
       ]);
 
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
@@ -164,21 +165,23 @@ export async function handleRequest(request: Request) {
 
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Autenticação necessária." }, { status: 401 });
-    const access = await resolveAccessProfile(user, entities, { now: () => new Date(), allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { now: () => new Date(), allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile || !canAccessModule(access.rawProfile, "ciclos")) {
       return Response.json({ error: "Acesso negado." }, { status: 403 });
     }
 
     const cycleId = safeText(body?.cycleId, 120);
     if (!cycleId) return Response.json({ error: "Ciclo não informado." }, { status: 400 });
+    const empresaId = String(access.rawProfile.empresa_id || "");
     const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
-    if (!cycle) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
+    if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
 
     if (operation === "get_or_create") {
-      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, enabled: true }, "-created_date", 10);
+      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "-created_date", 10);
       let share = Array.isArray(existing) ? existing[0] : null;
       if (!share) {
         share = await entities.CycleShare.create({
+          empresa_id: empresaId,
           cycle_id: cycleId,
           token: randomToken(),
           enabled: true,
@@ -190,7 +193,7 @@ export async function handleRequest(request: Request) {
     }
 
     if (operation === "revoke") {
-      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, enabled: true }, "-created_date", 20);
+      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "-created_date", 20);
       await Promise.all((Array.isArray(existing) ? existing : []).map((share: any) => entities.CycleShare.update(share.id, {
         enabled: false,
         revoked_at: new Date().toISOString(),
