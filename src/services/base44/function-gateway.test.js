@@ -75,7 +75,7 @@ describe("gateway de Functions do Next OS", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("serializa chamadas concorrentes ao host de compatibilidade", async () => {
+  it("não serializa leituras concorrentes no host de compatibilidade", async () => {
     let releaseFirst;
     const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
     mocks.fetch
@@ -88,11 +88,9 @@ describe("gateway de Functions do Next OS", () => {
     const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "list_access_profiles" });
     const second = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" });
 
-    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
-    releaseFirst(Response.json({ first: true }));
-    await expect(first).resolves.toEqual({ first: true });
     await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
-    await expect(second).resolves.toEqual({ second: true });
+    releaseFirst(Response.json({ first: true }));
+    await expect(Promise.all([first, second])).resolves.toEqual([{ first: true }, { second: true }]);
   });
 
   it.each([403, 500])("não usa a ponte para erro HTTP %s de Function arbitrária", async (status) => {
