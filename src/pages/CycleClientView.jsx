@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, FolderOpen, Layers3, ListChecks } from "lucide-react";
+import { CalendarClock, ExternalLink, FolderOpen, Layers3, ListChecks, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -19,6 +19,26 @@ function humanMonth(value) {
   const date = new Date(Number(year), Number(month) - 1, 1);
   return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 }
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
+}
+
+function deliverableGroupLabel(item) {
+  const type = String(item?.type || "").toLowerCase();
+  const name = String(item?.name || "").toLowerCase();
+  if (type === "storytelling" || name.includes("storytelling")) return "Storytelling";
+  if (type === "reels") return "Reels";
+  if (["video_curto", "video_institucional"].includes(type)) return "Vídeos";
+  if (type === "carrossel") return "Carrosséis";
+  if (type === "arte_estatica") return "Artes estáticas";
+  if (type === "stories") return "Stories";
+  if (type === "foto") return "Fotos";
+  if (type === "criativo_campanha") return "Criativos de campanha";
+  return "Outros entregáveis";
+}
+
+const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes estáticas", "Stories", "Fotos", "Criativos de campanha", "Outros entregáveis"];
 
 export default function CycleClientView() {
   const { token } = useParams();
@@ -45,7 +65,14 @@ export default function CycleClientView() {
     );
   }
 
-  const { cycle, metrics, deliverables = [] } = query.data;
+  const { cycle, metrics, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, deliverables = [] } = query.data;
+  const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
+    const label = deliverableGroupLabel(item);
+    if (!groups[label]) groups[label] = [];
+    groups[label].push(item);
+    return groups;
+  }, {})).sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right));
+  const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6">
       <div className="mx-auto max-w-5xl">
@@ -92,36 +119,93 @@ export default function CycleClientView() {
           ) : null}
         </section>
 
+        {hasFinancialData ? (
+          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
+            <div>
+              <h2 className="text-lg font-black">Financeiro do mês</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Acompanhe os valores desta competência.</p>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-background/40 p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Em aberto</div>
+                <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
+              </div>
+              <div className="rounded-2xl border border-border bg-background/40 p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
+                <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
+              </div>
+              <div className="rounded-2xl border border-border bg-background/40 p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-next-cyan" /> Pago no mês</div>
+                <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
+              </div>
+            </div>
+
+            <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+              {finance.items.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-semibold">{formatCurrency(item.amount)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}
+                    </p>
+                  </div>
+                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
+                    {item.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="mt-6">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-black">Entregáveis</h2>
-              <p className="text-sm text-muted-foreground">Acompanhe cada criativo individualmente.</p>
+              <p className="text-sm text-muted-foreground">Acompanhe cada tipo de conteúdo separadamente.</p>
             </div>
             <span className="text-xs text-muted-foreground">{deliverables.length} item(ns)</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {deliverables.map((item) => (
-              <article key={item.id} className="rounded-2xl border border-border bg-card p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-bold">{item.name}</h3>
-                    {item.title ? <p className="mt-1 text-sm text-muted-foreground">{item.title}</p> : null}
+          <div className="space-y-6">
+            {deliverableGroups.map(([groupLabel, items]) => {
+              const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
+              return (
+                <div key={groupLabel} className="rounded-3xl border border-border bg-card/40 p-4 sm:p-5">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-black">{groupLabel}</h3>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{completed}/{items.length} concluído(s)</p>
+                    </div>
+                    <span className="rounded-full border border-border bg-background/50 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">{items.length} item(ns)</span>
                   </div>
-                  <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold ${STATUS_CLASS[item.statusKey] || "border-border text-muted-foreground"}`}>{item.status}</span>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {items.map((item) => (
+                      <article key={item.id} className="rounded-2xl border border-border bg-card p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h4 className="font-bold">{item.name}</h4>
+                            {item.title ? <p className="mt-1 text-sm text-muted-foreground">{item.title}</p> : null}
+                          </div>
+                          <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold ${STATUS_CLASS[item.statusKey] || "border-border text-muted-foreground"}`}>{item.status}</span>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          {item.channel ? <span>{item.channel}</span> : null}
+                          {item.publicationDate ? <span>{item.statusKey === "publicado" ? "Publicado" : "Previsto"}: {formatDateBR(item.publicationDate)}</span> : null}
+                        </div>
+                        {item.finalUrl ? (
+                          <a href={item.finalUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-next-cyan hover:underline">
+                            Ver arquivo final <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        ) : null}
+                      </article>
+                    ))}
+                  </div>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  {item.channel ? <span>{item.channel}</span> : null}
-                  {item.publicationDate ? <span>{item.statusKey === "publicado" ? "Publicado" : "Previsto"}: {formatDateBR(item.publicationDate)}</span> : null}
-                </div>
-                {item.finalUrl ? (
-                  <a href={item.finalUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-next-cyan hover:underline">
-                    Ver arquivo final <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                ) : null}
-              </article>
-            ))}
+              );
+            })}
           </div>
         </section>
 
