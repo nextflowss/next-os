@@ -389,6 +389,7 @@ async function appendEvent(context: Context, options: {
     codigo_erro: options.errorCode || "",
   };
   return context.entities.EventoSistema.create({
+    empresa_id: contextTenantId(context),
     entidade: options.entity,
     registro_id: options.id,
     acao: "update",
@@ -420,7 +421,7 @@ async function ensureProjectInternalCostFromDeliverables(context: Context, piece
   if (!projectId) return null;
   const project = await context.entities.Projeto.get(projectId).catch(() => null);
   const cost = Number(project?.custo_interno || 0);
-  if (!project || !(cost > 0)) return null;
+  if (!project || String(project.empresa_id || "") !== contextTenantId(context) || !(cost > 0)) return null;
   const pieces = await safeTenantFilter(context, context.entities.PecaConteudo, { projeto_id: projectId }, "ordem_da_peca");
   const activePieces = pieces.filter((item: any) => item.arquivado !== true && pieceStatus(item) !== "cancelado");
   if (activePieces.length === 0 || !activePieces.every((item: any) => pieceStatus(item) === "publicado")) return null;
@@ -429,6 +430,7 @@ async function ensureProjectInternalCostFromDeliverables(context: Context, piece
   if (existing.length > 0) return existing[0];
   const date = context.now().toISOString().slice(0, 10);
   return context.entities.Financeiro.create({
+    empresa_id: contextTenantId(context),
     registro_financeiro: `Custo interno | ${String(project.nome_projeto || "Projeto")}`,
     tipo_movimento: "saida",
     natureza: "saida_avulsa",
@@ -509,12 +511,13 @@ async function ensureCycleInternalCostExpense(context: Context, cycle: any, resu
   if (resultingStatus !== "concluido" || !cycle?.id || !cycle?.contrato_id) return null;
   const contract = await context.entities.Contrato.get(cycle.contrato_id).catch(() => null);
   const cost = Number(contract?.custo_interno || 0);
-  if (!(cost > 0)) return null;
+  if (!contract || String(contract.empresa_id || "") !== contextTenantId(context) || !(cost > 0)) return null;
   const key = `custo-interno:ciclo:${cycle.id}`;
   const existing = await safeTenantFilter(context, context.entities.Financeiro, { chave_idempotencia: key }, "-created_date");
   if (existing.length > 0) return existing[0];
   const date = context.now().toISOString().slice(0, 10);
   return context.entities.Financeiro.create({
+    empresa_id: contextTenantId(context),
     registro_financeiro: `Custo interno | ${String(cycle.nome_ciclo || cycle.mes_referencia || "Ciclo mensal")}`,
     tipo_movimento: "saida",
     natureza: "saida_avulsa",
