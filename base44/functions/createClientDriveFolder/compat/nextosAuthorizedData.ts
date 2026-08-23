@@ -444,16 +444,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
-      const result: Record<string, unknown[]> = {};
-      for (const resource of resources) {
-        requireRead(profile, resource);
+      for (const resource of resources) requireRead(profile, resource);
+      const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
           ? await listOwned(entities[resource], user, sort)
           : await entities[resource].list(sort, 500);
-        result[resource] = (Array.isArray(rows) ? rows : []).map((record: any) => projectRecord(resource, record, profile));
-      }
-      return Response.json({ resources: result });
+        return [resource, (Array.isArray(rows) ? rows : []).map((record: any) => projectRecord(resource, record, profile))] as const;
+      }));
+      return Response.json({ resources: Object.fromEntries(entries) });
     }
 
     if (operation === "list_related_records") {
