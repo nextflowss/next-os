@@ -241,7 +241,7 @@ export async function resolveAccessProfile(
   }
 
   if (profile.status !== "ativo") return { allowed: false, reason: profile.status, profile: publicAccessProfile(profile) };
-  return { allowed: true, reason: "active", profile: { ...publicAccessProfile(profile), empresa_nome: String(company.nome || "") }, rawProfile: profile, company };
+  return { allowed: true, reason: "active", profile: { ...publicAccessProfile(profile), empresa_nome: String(company.nome || ""), empresa_plano: String(company.plano || ""), empresa_is_plataforma: company.is_plataforma === true }, rawProfile: profile, company };
 }
 
 export function policyMetadata() {
