@@ -42,7 +42,7 @@ const completeContract = {
 };
 
 function setup(options: {
-  role?: "admin" | "comercial" | "producao" | "leitura";
+  role?: "admin" | "comercial" | "producao" | "financeiro";
   status?: string;
   company?: any;
   client?: any;
@@ -54,16 +54,17 @@ function setup(options: {
   const role = options.role || "admin";
   const user = { id: "user-1", email: "admin@next.test", full_name: "Admin Teste", role: role === "admin" ? "admin" : "user" };
   const profile = {
-    id: "access-1", user_id: user.id, email_normalizado: user.email,
+    id: "access-1", empresa_id: "empresa-teste", user_id: user.id, email_normalizado: user.email,
     nome: "Admin Teste", status: options.status || "ativo", papel: role,
     modulos_habilitados: [...ROLE_MAX_MODULES[role]], categorias_responsabilidade: [], arquivado: false,
   };
   const seed: Record<string, any[]> = {
+    Empresa: [{ id: "empresa-teste", nome: "Empresa Teste", status: "ativa", plano: "business", limite_usuarios: 15, arquivado: false }],
     UsuarioAcesso: [profile],
-    AppConfig: options.company === null ? [] : [{ ...completeCompany, ...(options.company || {}) }],
-    Cliente: [{ ...completeClient, ...(options.client || {}) }],
-    Catalogo: [{ ...completeCatalog, ...(options.catalog || {}) }],
-    Contrato: [{ ...completeContract, ...(options.contract || {}) }],
+    AppConfig: options.company === null ? [] : [{ empresa_id: "empresa-teste", ...completeCompany, ...(options.company || {}) }],
+    Cliente: [{ empresa_id: "empresa-teste", ...completeClient, ...(options.client || {}) }],
+    Catalogo: [{ empresa_id: "empresa-teste", ...completeCatalog, ...(options.catalog || {}) }],
+    Contrato: [{ empresa_id: "empresa-teste", ...completeContract, ...(options.contract || {}) }],
     ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
@@ -287,13 +288,13 @@ Deno.test("leitura histórica usa o vínculo imutável com o contrato, mesmo se 
   assertEquals(historical.body.document.cliente_id, "client-1");
 });
 
-Deno.test("LEITURA lista, abre e registra download, mas não gera prévia nem emite", async () => {
+Deno.test("COMERCIAL lista, abre e registra download, mas não gera prévia nem emite", async () => {
   const state = setup();
   const issued = await result(await handleRequest(request({
     operation: "issue", contractId: "contract-1", idempotencyKey: "attempt-reading-role",
   }), state.deps));
-  state.stores.UsuarioAcesso[0].papel = "leitura";
-  state.stores.UsuarioAcesso[0].modulos_habilitados = [...ROLE_MAX_MODULES.leitura];
+  state.stores.UsuarioAcesso[0].papel = "comercial";
+  state.stores.UsuarioAcesso[0].modulos_habilitados = [...ROLE_MAX_MODULES.comercial];
   for (const body of [
     { operation: "list_versions", contractId: "contract-1" },
     { operation: "get_version", contractId: "contract-1", documentId: issued.body.document.id },
@@ -438,7 +439,7 @@ Deno.test("bridge preserva operações de configuração e não expõe valores n
   assert(!audit.dados_posteriores.includes("Empresa Compatível Teste"));
 });
 
-Deno.test("bridge falha fechada para IDs arbitrários, PRODUCAO, LEITURA mutante e acesso inativo", async () => {
+Deno.test("bridge falha fechada para IDs arbitrários, PRODUCAO, FINANCEIRO e acesso inativo", async () => {
   const missingContract = setup();
   const missing = await result(await viaCompatibilityBridge(missingContract, {
     operation: "preview", contractId: "contract-arbitrario",
@@ -461,11 +462,11 @@ Deno.test("bridge falha fechada para IDs arbitrários, PRODUCAO, LEITURA mutante
     operation: "list_versions", contractId: "contract-1",
   }))).status, 403);
 
-  const reading = setup({ role: "leitura" });
-  assertEquals((await result(await viaCompatibilityBridge(reading, {
+  const finance = setup({ role: "financeiro" });
+  assertEquals((await result(await viaCompatibilityBridge(finance, {
     operation: "list_versions", contractId: "contract-1",
-  }))).status, 200);
-  assertEquals((await result(await viaCompatibilityBridge(reading, {
+  }))).status, 403);
+  assertEquals((await result(await viaCompatibilityBridge(finance, {
     operation: "preview", contractId: "contract-1",
   }))).status, 403);
 
