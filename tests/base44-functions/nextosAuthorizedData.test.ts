@@ -4,22 +4,23 @@ import { ROLE_MAX_MODULES } from "../../base44/shared/nextos-access.ts";
 function assert(condition: unknown, message = "Assertion failed"): asserts condition { if (!condition) throw new Error(message); }
 function assertEquals(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`); }
 
-function setup(options: { status?: string; role?: "admin" | "producao" | "comercial" | "leitura"; auditFail?: boolean; extraProfiles?: any[] } = {}) {
+function setup(options: { status?: string; role?: "admin" | "producao" | "comercial" | "financeiro"; auditFail?: boolean; extraProfiles?: any[] } = {}) {
   const role = options.role || "producao";
   const user = { id: "user-1", email: "user@next.test", role: "user" };
   const profile = {
-    id: "access-1", user_id: user.id, email_normalizado: user.email, status: options.status || "ativo",
+    id: "access-1", empresa_id: "empresa-a", user_id: user.id, email_normalizado: user.email, status: options.status || "ativo",
     papel: role, modulos_habilitados: [...ROLE_MAX_MODULES[role]], categorias_responsabilidade: [], arquivado: false,
   };
   const seed: Record<string, any[]> = {
-    UsuarioAcesso: [profile, ...(options.extraProfiles || [])],
-    Contrato: [{ id: "contract-1", nome_contrato: "Contrato operacional", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", valor_mensal: 9000 }],
-    CicloMensal: [{ id: "cycle-1", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", orcamento: 9000 }],
+    Empresa: [{ id: "empresa-a", nome: "Empresa A", status: "ativa", plano: "business", limite_usuarios: 15, arquivado: false }],
+    UsuarioAcesso: [profile, ...(options.extraProfiles || []).map((item) => ({ ...item, empresa_id: item.empresa_id || "empresa-a" }))],
+    Contrato: [{ id: "contract-1", empresa_id: "empresa-a", nome_contrato: "Contrato operacional", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", valor_mensal: 9000 }],
+    CicloMensal: [{ id: "cycle-1", empresa_id: "empresa-a", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", orcamento: 9000 }],
     ConversaIA: [
-      { id: "own", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
-      { id: "other", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
+      { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
+      { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], Cliente: [{ id: "client-1", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
