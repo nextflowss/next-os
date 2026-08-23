@@ -100,8 +100,13 @@ export async function handleRequest(request: Request) {
     const limiteUsuarios = Math.max(1, Math.min(500, Number(body?.limiteUsuarios || (plano === "start" ? 5 : plano === "pro" ? 30 : 15))));
     const slug = await uniqueSlug(entities, body?.slug || nome);
     const existingMembership = await entities.UsuarioAcesso.filter({ email_normalizado: adminEmail }, "-created_date", 500);
-    if ((Array.isArray(existingMembership) ? existingMembership : []).some((item: any) => item.arquivado !== true && !item.empresa_id)) {
+    const activeMemberships = (Array.isArray(existingMembership) ? existingMembership : [])
+      .filter((item: any) => item.arquivado !== true && item.status !== "revogado");
+    if (activeMemberships.some((item: any) => !item.empresa_id)) {
       throw new TenantError(409, "Existe um perfil legado sem empresa para este e-mail. Corrija-o antes de criar a nova empresa.", "LEGACY_PROFILE_CONFLICT");
+    }
+    if (activeMemberships.length > 0) {
+      throw new TenantError(409, "Este e-mail já pertence a uma empresa no Next OS. Na v1.0 cada usuário pertence a um único workspace.", "USER_ALREADY_HAS_COMPANY");
     }
 
     const timestamp = new Date().toISOString();
@@ -135,7 +140,11 @@ export async function handleRequest(request: Request) {
         }
       }
     } catch (error) {
-      inviteWarning = "A empresa foi criada, mas o convite ou a configuração inicial do administrador precisa ser revisado pelo Super Admin.";
+      inviteWarning = "A empresa foi criada, mas a configuração inicial não foi concluída. O workspace foi suspenso automaticamente para impedir uso parcial.";
+      await entities.Empresa.update(String(company.id), { status: "suspensa" }).catch(() => undefined);
+      if (profile?.id) {
+        await entities.UsuarioAcesso.update(String(profile.id), { status: "suspenso", suspenso_em: new Date().toISOString() }).catch(() => undefined);
+      }
     }
 
     return Response.json({
