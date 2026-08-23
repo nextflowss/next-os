@@ -423,9 +423,10 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   });
 }
 
-async function appendEvent(entities: any, input: { resource: string; id: string; action: string; actor: string }, now: () => Date) {
+async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string }, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
+    empresa_id: input.empresaId,
     entidade: input.resource, registro_id: input.id, acao: input.action === "create" ? "create" : "update",
     dados_anteriores: "{}",
     dados_posteriores: JSON.stringify({ operacao: input.action, ator: input.actor, resultado: "sucesso", timestamp }),
@@ -436,6 +437,7 @@ async function appendEvent(entities: any, input: { resource: string; id: string;
 }
 
 async function appendResponsibleEvent(entities: any, input: {
+  empresaId: string;
   resource: string;
   id: string;
   before: any;
@@ -458,8 +460,9 @@ async function appendResponsibleEvent(entities: any, input: {
     timestamp,
   };
   return entities.EventoSistema.create({
+    empresa_id: input.empresaId,
     entidade: input.resource,
-    registro_id: input.id,
+    registro_id: input.id;
     acao: action,
     dados_anteriores: JSON.stringify({ previous_responsible_id: previousId }),
     dados_posteriores: JSON.stringify(metadata),
