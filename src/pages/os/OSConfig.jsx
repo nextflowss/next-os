@@ -6,10 +6,11 @@ import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
+import EmpresasPanel from "@/features/os/empresas/EmpresasPanel";
 import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
-  const { canAccessModule, isAdmin } = useAuth();
+  const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
   const [diagnostics, setDiagnostics] = useState(null);
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -47,13 +48,21 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   ] : [];
 
   if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
+  if (initialSection === "empresas") return isPlatformAdmin ? <EmpresasPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">Esta área é exclusiva do Super Admin da plataforma.</div>;
 
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-2xl sm:text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
-        <p className="text-muted-foreground text-sm mt-1">Verificação rápida da integridade do fluxo no Next OS</p>
+        <p className="text-muted-foreground text-sm mt-1">{empresaNome ? `${empresaNome} · ` : ""}Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
+
+      {isPlatformAdmin ? (
+        <Link to="/os/config/empresas" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
+          <div><p className="font-bold text-foreground">Empresas da plataforma</p><p className="mt-1 text-xs text-muted-foreground">Criar, acompanhar e suspender workspaces independentes.</p></div>
+          <span className="text-sm font-semibold text-next-cyan">Abrir</span>
+        </Link>
+      ) : null}
 
       {canAccessModule("usuarios") ? (
         <Link to="/os/config/usuarios" className="mb-6 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
