@@ -305,7 +305,9 @@ async function productionCanManageRecord(entities: any, profile: any, resource: 
   const profileId = String(profile?.id || "").trim();
   if (!profileId) return false;
   if (["Projeto", "CicloMensal"].includes(resource)) {
-    return String(record?.responsavel_id || "").trim() === profileId;
+    if (String(record?.responsavel_id || "").trim() === profileId) return true;
+    if (resource === "CicloMensal" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+    return false;
   }
   if (["Tarefa", "PecaConteudo"].includes(resource)) {
     if (String(record?.responsavel_id || "").trim() === profileId) return true;
@@ -314,6 +316,7 @@ async function productionCanManageRecord(entities: any, profile: any, resource: 
     if (cycleId) {
       const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
       if (String(cycle?.responsavel_id || "").trim() === profileId) return true;
+      if (Array.isArray(cycle?.responsaveis_ids) && cycle.responsaveis_ids.map(String).includes(profileId)) return true;
     }
     const projectId = String(record?.projeto_id || "").trim();
     if (projectId) {
@@ -563,9 +566,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
       for (const resource of resources) requireRead(profile, resource);
-      const productionScope = resources.some((resource) => ["Projeto", "CicloMensal", "Tarefa", "PecaConteudo"].includes(resource))
-        ? await buildProductionReadScope(entities, profile)
-        : null;
+      // Leitura operacional é por empresa, não por responsável. O responsável limita
+      // apenas alterações, evitando que a equipe perca a visão do fluxo coletivo.
+      const productionScope = null;
       const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
@@ -611,7 +614,6 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
-      await requireProductionManageScope(entities, profile, resource, record);
       return Response.json({ record: projectRecord(resource, record, profile) });
     }
 
