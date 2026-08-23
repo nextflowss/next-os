@@ -156,13 +156,13 @@ function appendRestoreNote(observations: unknown, cycleId: string, referenceDate
   return `${current}${current ? "\n" : ""}${marker} Restaurado com o ciclo em ${referenceDate}.`;
 }
 
-async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph> {
-  const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId }, "ordem_da_peca");
-  const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId }, "ordem")];
-  const agenda = [...await safeFilter(entities.Agenda, { ciclo_mensal_id: cycleId }, "data")];
+async function loadChildren(entities: any, cycleId: string, empresaId: string): Promise<ChildGraph> {
+  const pecas = await safeFilter(entities.PecaConteudo, { ciclo_mensal_id: cycleId, empresa_id: empresaId }, "ordem_da_peca");
+  const tarefas = [...await safeFilter(entities.Tarefa, { ciclo_mensal_id: cycleId, empresa_id: empresaId }, "ordem")];
+  const agenda = [...await safeFilter(entities.Agenda, { ciclo_mensal_id: cycleId, empresa_id: empresaId }, "data")];
 
   for (const peca of pecas) {
-    const linked = await safeFilter(entities.Tarefa, { peca_conteudo_id: peca.id }, "ordem");
+    const linked = await safeFilter(entities.Tarefa, { peca_conteudo_id: peca.id, empresa_id: empresaId }, "ordem");
     for (const tarefa of linked) {
       if (tarefa.ciclo_mensal_id && tarefa.ciclo_mensal_id !== cycleId) {
         throw new SafeFunctionError(
@@ -177,7 +177,7 @@ async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph>
 
   const uniqueTasks = dedupe(tarefas);
   for (const tarefa of uniqueTasks) {
-    const linkedAgenda = await safeFilter(entities.Agenda, { tarefa_id: tarefa.id }, "data");
+    const linkedAgenda = await safeFilter(entities.Agenda, { tarefa_id: tarefa.id, empresa_id: empresaId }, "data");
     for (const compromisso of linkedAgenda) {
       if (compromisso.ciclo_mensal_id && compromisso.ciclo_mensal_id !== cycleId) {
         throw new SafeFunctionError(
@@ -194,34 +194,39 @@ async function loadChildren(entities: any, cycleId: string): Promise<ChildGraph>
 }
 
 async function loadPreserved(entities: any, ciclo: any, graph: ChildGraph): Promise<PreservedGraph> {
+  const empresaId = String(ciclo.empresa_id || "");
   const pieceIds = new Set(graph.pecas.map((peca) => peca.id));
-  const financeiro = await safeFilter(entities.Financeiro, { ciclo_mensal_id: ciclo.id });
-  const conversas = [...await safeFilter(entities.ConversaIA, { ciclo_mensal_id: ciclo.id })];
+  const financeiro = await safeFilter(entities.Financeiro, { ciclo_mensal_id: ciclo.id, empresa_id: empresaId });
+  const conversas = [...await safeFilter(entities.ConversaIA, { ciclo_mensal_id: ciclo.id, empresa_id: empresaId })];
   const registrosIA = [...await safeFilter(entities.RegistroIA, {
     entidade_afetada: "CicloMensal",
     registro_id: ciclo.id,
+    empresa_id: empresaId,
   })];
   const eventosSistema = [...await safeFilter(entities.EventoSistema, {
     entidade: "CicloMensal",
     registro_id: ciclo.id,
+    empresa_id: empresaId,
   })];
 
   for (const pieceId of pieceIds) {
-    conversas.push(...await safeFilter(entities.ConversaIA, { peca_conteudo_id: pieceId }));
+    conversas.push(...await safeFilter(entities.ConversaIA, { peca_conteudo_id: pieceId, empresa_id: empresaId }));
     registrosIA.push(...await safeFilter(entities.RegistroIA, {
       entidade_afetada: "PecaConteudo",
       registro_id: pieceId,
+      empresa_id: empresaId,
     }));
     eventosSistema.push(...await safeFilter(entities.EventoSistema, {
       entidade: "PecaConteudo",
       registro_id: pieceId,
+      empresa_id: empresaId,
     }));
   }
 
   const uniqueConversas = dedupe(conversas);
   const mensagens: any[] = [];
   for (const conversa of uniqueConversas) {
-    mensagens.push(...await safeFilter(entities.MensagemIA, { conversa_id: conversa.id }, "ordem"));
+    mensagens.push(...await safeFilter(entities.MensagemIA, { conversa_id: conversa.id, empresa_id: empresaId }, "ordem"));
   }
 
   const uniqueMensagens = dedupe(mensagens);
@@ -385,7 +390,7 @@ async function previewCycle(context: CascadeContext, cycleId: string) {
   const ciclo = await getCycle(context, cycleId);
   assertAdmin(context.user);
   assertNoConflictingOperation(ciclo, "purge");
-  const graph = await loadChildren(context.entities, cycleId);
+  const graph = await loadChildren(context.entities, cycleId, String(ciclo.empresa_id || ""));
   const preserved = await loadPreserved(context.entities, ciclo, graph);
   const token = uniqueId(context);
   const timestamp = context.now().toISOString();
@@ -451,9 +456,9 @@ async function archiveCycle(context: CascadeContext, cycleId: string, reason: st
     );
   }
 
-  const graph = await loadChildren(context.entities, cycleId);
+  const graph = await loadChildren(context.entities, cycleId, String(ciclo.empresa_id || ""));
   const financeItems = ciclo.contrato_id
-    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id }, "data_vencimento")
+    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id, empresa_id: String(ciclo.empresa_id || "") }, "data_vencimento")
     : [];
   const cycleFinanceItems = financeItems.filter((item) => item.natureza === "conta_receber" && String(item.data_vencimento || "").slice(0, 7) === String(ciclo.mes_referencia || ""));
   const archiveSnapshot = {
@@ -618,10 +623,10 @@ async function restoreCycle(context: CascadeContext, cycleId: string) {
       );
     }
   }
-  const graph = await loadChildren(context.entities, cycleId);
-  const financeByCycle = await safeFilter(context.entities.Financeiro, { ciclo_mensal_id: cycleId }, "data_vencimento");
+  const graph = await loadChildren(context.entities, cycleId, String(ciclo.empresa_id || ""));
+  const financeByCycle = await safeFilter(context.entities.Financeiro, { ciclo_mensal_id: cycleId, empresa_id: String(ciclo.empresa_id || "") }, "data_vencimento");
   const financeByContract = ciclo.contrato_id
-    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id }, "data_vencimento")
+    ? await safeFilter(context.entities.Financeiro, { contrato_id: ciclo.contrato_id, empresa_id: String(ciclo.empresa_id || "") }, "data_vencimento")
     : [];
   const cycleFinanceItems = dedupe([...financeByCycle, ...financeByContract.filter((item) => (
     ["conta_receber", "conta_pagar"].includes(item.natureza)
@@ -826,7 +831,7 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
     throw new SafeFunctionError(409, "A prévia expirou ou não pertence a este ciclo.", "PURGE_PREVIEW_STALE");
   }
 
-  const graph = await loadChildren(context.entities, cycleId);
+  const graph = await loadChildren(context.entities, cycleId, String(ciclo.empresa_id || ""));
   if (!resuming && (
     graph.tarefas.length !== Number(ciclo.cascade_preview_tarefas || 0)
     || graph.pecas.length !== Number(ciclo.cascade_preview_pecas || 0)
