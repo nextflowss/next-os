@@ -57,7 +57,7 @@ const STATUS_LABELS = {
 };
 
 export default function OSCiclos() {
-  const { canAccessModule, papel } = useAuth();
+  const { canAccessModule, canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
   const [ciclos, setCiclos] = useState([]);
@@ -222,12 +222,12 @@ export default function OSCiclos() {
           <h1 className="text-2xl sm:text-3xl font-black">Ciclos</h1>
           <p className="text-sm text-muted-foreground">Handoff operacional · Ciclo → Tarefas → Entregáveis</p>
         </div>
-        <button
+        {canPerform("create", "CicloMensal") && papel === "admin" ? <button
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
           className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
         >
           <Plus className="h-4 w-4" /> Novo ciclo
-        </button>
+        </button> : null}
       </div>
 
       {/* Stats */}
