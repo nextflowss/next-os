@@ -20,7 +20,7 @@ function setup(options: {
   user?: Record<string, unknown> | null;
   seed?: Record<string, any[]>;
   failures?: Failure[];
-  accessRole?: "admin" | "producao" | "comercial" | "leitura";
+  accessRole?: "admin" | "producao" | "comercial" | "financeiro";
 } = {}) {
   const seed = options.seed || {};
   const stores: Record<string, Map<string, any>> = {};
@@ -352,7 +352,7 @@ Deno.test("falha ao excluir peÃ§a impede a exclusÃ£o do ciclo e permite reto
 Deno.test("arquivamento bloqueia usuÃ¡rio que nÃ£o Ã© criador nem admin", async () => {
   const response = await result(await handleRequest(
     request("archive"),
-    setup({ seed: baseSeed(), user: { id: "user-2", email: "other@next.test", role: "user" }, accessRole: "leitura" }).dependencies,
+    setup({ seed: baseSeed(), user: { id: "user-2", email: "other@next.test", role: "user" }, accessRole: "financeiro" }).dependencies,
   ));
   assertEquals(response.status, 403);
   assertEquals(response.body.code, "FORBIDDEN");
