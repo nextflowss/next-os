@@ -10,8 +10,11 @@ export const queryClientInstance = new QueryClient({
 			gcTime: 10 * 60_000,
 			refetchOnWindowFocus: false,
 			refetchOnReconnect: true,
-			retry: 1,
-			retryDelay: (attempt) => Math.min(750 * (attempt + 1), 2_000),
+			retry: (failureCount, error) => {
+				const status = Number(error?.status ?? error?.response?.status ?? 0);
+				return failureCount < 2 && (status === 0 || status >= 500);
+			},
+			retryDelay: (attempt) => Math.min(500 * (2 ** attempt) + Math.random() * 750, 4_000),
 		},
 	},
 });
