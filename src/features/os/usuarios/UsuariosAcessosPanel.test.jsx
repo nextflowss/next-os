@@ -41,7 +41,7 @@ const policy = {
   roleMaxModules: {
     admin: ["hoje", "clientes", "usuarios"],
     producao: ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
-    comercial: ["clientes", "propostas_ia", "central_ia_comercial"],
+    comercial: ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"],
     financeiro: ["financeiro"],
   },
   categories: ["gravacao", "edicao", "trafego_pago"],
@@ -121,7 +121,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
       nome: "Nova Pessoa",
       email: "nova@next.test",
       papel: "comercial",
-      modulos_habilitados: ["clientes", "central_ia_comercial"],
+      modulos_habilitados: ["clientes", "contratos", "catalogo", "central_ia_comercial"],
       categorias_responsabilidade: ["gravacao"],
     });
   });
@@ -183,7 +183,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
       "access-2",
       expect.objectContaining({
         papel: "comercial",
-        modulos_habilitados: ["clientes", "central_ia_comercial"],
+        modulos_habilitados: ["clientes", "contratos", "catalogo", "central_ia_comercial"],
         categorias_responsabilidade: ["edicao"],
       }),
     ]);
