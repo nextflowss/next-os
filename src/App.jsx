@@ -123,6 +123,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
         <Route path="/os/config/usuarios" element={<ModuleRoute module="usuarios"><OSConfig initialSection="usuarios" /></ModuleRoute>} />
+        <Route path="/os/config/empresas" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="empresas" /></ModuleRoute>} />
       </Route>
 
       <Route path="*" element={<PageNotFound />} />
