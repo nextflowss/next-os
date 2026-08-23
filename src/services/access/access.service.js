@@ -3,6 +3,50 @@ import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway"
 
 const backendAuditedRecords = new WeakSet();
 
+let pendingListResourceReads = [];
+let listResourceFlushScheduled = false;
+
+function scheduleListResourceFlush() {
+  if (listResourceFlushScheduled) return;
+  listResourceFlushScheduled = true;
+  queueMicrotask(async () => {
+    listResourceFlushScheduled = false;
+    const pending = pendingListResourceReads;
+    pendingListResourceReads = [];
+    if (!pending.length) return;
+
+    const groups = [];
+    for (const request of pending) {
+      let group = groups.find((candidate) => !candidate.resources.has(request.resource));
+      if (!group) {
+        group = { resources: new Set(), requests: [] };
+        groups.push(group);
+      }
+      group.resources.add(request.resource);
+      group.requests.push(request);
+    }
+
+    await Promise.all(groups.map(async (group) => {
+      const resources = [...group.resources];
+      const sort = Object.fromEntries(group.requests.map((request) => [request.resource, request.sort]));
+      try {
+        const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort });
+        const rowsByResource = result?.resources || {};
+        for (const request of group.requests) request.resolve(rowsByResource[request.resource] || []);
+      } catch (error) {
+        for (const request of group.requests) request.reject(error);
+      }
+    }));
+  });
+}
+
+function batchedListResource(resource, sort) {
+  return new Promise((resolve, reject) => {
+    pendingListResourceReads.push({ resource, sort, resolve, reject });
+    scheduleListResourceFlush();
+  });
+}
+
 export function wasAuditedByBackend(record) {
   return Boolean(record && typeof record === "object" && backendAuditedRecords.has(record));
 }
@@ -52,8 +96,7 @@ export const authorizedDataService = {
     return result?.resources || {};
   },
   async listResource(resource, sort = "-created_date") {
-    const result = await this.listResources([resource], { [resource]: sort });
-    return result[resource] || [];
+    return batchedListResource(resource, sort);
   },
   async listRelatedRecords(resource, field, value, sort = "-created_date") {
     const result = await invoke("nextosAuthorizedData", {
