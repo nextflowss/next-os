@@ -146,6 +146,9 @@ export const AuthProvider = ({ children }) => {
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
     papel: accessProfile?.papel || null,
+    empresaId: accessProfile?.empresa_id || "",
+    empresaNome: accessProfile?.empresa_nome || "",
+    isPlatformAdmin: accessProfile?.isAdmin === true && accessProfile?.empresa_is_plataforma === true,
     effectiveModules: getEffectiveModules(accessProfile),
     categoriasResponsabilidade: accessProfile?.categoriasResponsabilidade || [],
     isAdmin: accessProfile?.isAdmin === true,
