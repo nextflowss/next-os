@@ -27,6 +27,32 @@ beforeEach(() => {
 });
 
 describe("dados autorizados pela ponte de compatibilidade", () => {
+  it("agrupa leituras simultâneas de recursos em uma única chamada", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      resources: {
+        Cliente: [{ id: "cliente-1", nome: "Cliente" }],
+        CicloMensal: [{ id: "ciclo-1", nome_ciclo: "Agosto" }],
+        Tarefa: [{ id: "tarefa-1", titulo: "Editar" }],
+      },
+    }));
+
+    const [clientes, ciclos, tarefas] = await Promise.all([
+      authorizedDataService.listResource("Cliente"),
+      authorizedDataService.listResource("CicloMensal"),
+      authorizedDataService.listResource("Tarefa", "ordem"),
+    ]);
+
+    expect(clientes).toHaveLength(1);
+    expect(ciclos).toHaveLength(1);
+    expect(tarefas).toHaveLength(1);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAuthorizedData", {
+      operation: "list_resources",
+      resources: ["Cliente", "CicloMensal", "Tarefa"],
+      sort: { Cliente: "-created_date", CicloMensal: "-created_date", Tarefa: "ordem" },
+    });
+  });
+
   it("entrega list_resources ao dashboard pelo host registrado", async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({
       resources: { Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] },
