@@ -26,6 +26,27 @@ const PRODUCTION_MODULES = [
 const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"];
 const FINANCE_MODULES = ["financeiro"];
 
+export const PLAN_MAX_MODULES: Record<string, string[]> = {
+  interno: ALL_MODULES,
+  start: [
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas",
+    "clientes", "contratos", "catalogo", "documentacao", "configuracoes", "usuarios",
+  ],
+  business: [
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
+    "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
+    "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
+  ],
+  pro: ALL_MODULES,
+};
+
+export const PLAN_USER_LIMITS: Record<string, number> = {
+  interno: 500,
+  start: 5,
+  business: 15,
+  pro: 30,
+};
+
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
   admin: ALL_MODULES,
   producao: PRODUCTION_MODULES,
@@ -82,8 +103,10 @@ export function getEffectiveModules(profile: any) {
   const role = normalizeRole(profile?.papel);
   if (!role) return [];
   const enabled = normalizeStringList(profile?.modulos_habilitados, NEXTOS_MODULES);
-  const maximum = new Set(ROLE_MAX_MODULES[role]);
-  return enabled.filter((module) => maximum.has(module));
+  const roleMaximum = new Set(ROLE_MAX_MODULES[role]);
+  const plan = String(profile?.empresa_plano || "").trim().toLowerCase();
+  const planMaximum = plan && PLAN_MAX_MODULES[plan] ? new Set(PLAN_MAX_MODULES[plan]) : null;
+  return enabled.filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
 }
 
 export function canAccessModule(profile: any, module: string) {
@@ -208,6 +231,7 @@ export async function resolveAccessProfile(
   if (!company || company.arquivado === true || company.status !== "ativa") {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
   }
+  profile = { ...profile, empresa_plano: String(company.plano || "business"), empresa_is_plataforma: company.is_plataforma === true };
 
   if (normalizeEmail(profile.email_normalizado) !== email) return { allowed: false, reason: "identity_mismatch", profile: null };
   if (profile.user_id && String(profile.user_id) !== String(user.id)) return { allowed: false, reason: "identity_mismatch", profile: null };
@@ -234,9 +258,15 @@ export async function resolveAccessProfile(
   return { allowed: true, reason: "active", profile: { ...publicAccessProfile(profile), empresa_nome: String(company.nome || ""), empresa_plano: String(company.plano || ""), empresa_is_plataforma: company.is_plataforma === true }, rawProfile: profile, company };
 }
 
-export function policyMetadata() {
+export function policyMetadata(planValue?: unknown) {
+  const plan = String(planValue || "").trim().toLowerCase();
+  const planModules = PLAN_MAX_MODULES[plan] || ALL_MODULES;
+  const planSet = new Set(planModules);
   return {
     modules: [...NEXTOS_MODULES], actions: [...NEXTOS_ACTIONS], categories: [...RESPONSIBILITY_CATEGORIES],
-    roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, [...modules]])),
+    plan: plan || "interno",
+    planMaxModules: [...planModules],
+    planUserLimit: PLAN_USER_LIMITS[plan] || PLAN_USER_LIMITS.interno,
+    roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, modules.filter((module) => planSet.has(module))])),
   };
 }

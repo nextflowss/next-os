@@ -1,6 +1,8 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import {
   NEXTOS_MODULES,
+  PLAN_MAX_MODULES,
+  PLAN_USER_LIMITS,
   RESPONSIBILITY_CATEGORIES,
   ROLE_MAX_MODULES,
   canPerform,
@@ -98,11 +100,11 @@ function linkedNativeUser(profile: any, users: any[]) {
   ) || null;
 }
 
-async function listProfiles(entities: any, empresaId: string) {
+async function listProfiles(entities: any, empresaId: string, companyPlan: string) {
   const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-created_date", 500);
   const users = await nativeUsers(entities);
   return (Array.isArray(rows) ? rows : []).map((profile) => ({
-    ...publicAccessProfile(profile),
+    ...publicAccessProfile({ ...profile, empresa_plano: companyPlan }),
     criado_por: String(profile.criado_por || ""),
     criado_em: String(profile.criado_em || ""),
     ativado_em: String(profile.ativado_em || ""),
@@ -147,18 +149,24 @@ async function ensureUniqueEmail(entities: any, email: string, empresaId: string
   if (matches.length > 0) throw new SafeAccessError(409, "Já existe uma autorização para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
 }
 
-function normalizedModules(roleValue: unknown, values: unknown) {
+function normalizedModules(roleValue: unknown, values: unknown, companyPlanValue: unknown) {
   const role = normalizeRole(roleValue);
   if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
   const requested = normalizeStringList(values, NEXTOS_MODULES);
-  const maximum = new Set(ROLE_MAX_MODULES[role]);
+  const roleMaximum = new Set(ROLE_MAX_MODULES[role]);
+  const companyPlan = String(companyPlanValue || "business").trim().toLowerCase();
+  const planMaximum = new Set(PLAN_MAX_MODULES[companyPlan] || PLAN_MAX_MODULES.business);
   if (Array.isArray(values) && requested.length !== new Set(values.map(String)).size) {
     throw new SafeAccessError(400, "Há módulo inválido ou duplicado.", "INVALID_MODULE");
   }
-  if (requested.some((module) => !maximum.has(module))) {
+  if (requested.some((module) => !roleMaximum.has(module))) {
     throw new SafeAccessError(400, "Um módulo solicitado está fora do limite do papel.", "MODULE_OUTSIDE_ROLE");
   }
-  return role === "admin" ? [...ROLE_MAX_MODULES.admin] : requested;
+  if (requested.some((module) => !planMaximum.has(module))) {
+    throw new SafeAccessError(403, "Um módulo solicitado não está disponível no plano desta empresa.", "MODULE_OUTSIDE_PLAN");
+  }
+  const allowed = ROLE_MAX_MODULES[role].filter((module) => planMaximum.has(module));
+  return role === "admin" ? allowed : requested;
 }
 
 function normalizedCategories(values: unknown) {
@@ -249,7 +257,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (operation === "resolve_current_access") {
       return Response.json({
         allowed: access.allowed, reason: access.reason, accessProfile: access.profile,
-        policy: policyMetadata(), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
+        policy: policyMetadata(access.company?.plano), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
       });
@@ -263,12 +271,12 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
         throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
       }
-      return Response.json({ profiles: await listResponsibleDirectory(entities, empresaId), policy: policyMetadata() });
+      return Response.json({ profiles: await listResponsibleDirectory(entities, empresaId), policy: policyMetadata(access.company?.plano) });
     }
 
     requireAdmin(access);
     if (operation === "list_access_profiles") {
-      return Response.json({ profiles: await listProfiles(entities, empresaId), policy: policyMetadata() });
+      return Response.json({ profiles: await listProfiles(entities, empresaId, String(access.company?.plano || "business")), policy: policyMetadata(access.company?.plano) });
     }
 
     if (operation === "create_access_profile") {
@@ -277,7 +285,9 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const company = access.company;
       const companyProfiles = await filter(entities.UsuarioAcesso, { empresa_id: empresaId });
       const currentUsers = companyProfiles.filter((item: any) => item.arquivado !== true && item.status !== "revogado").length;
-      const limit = Math.max(1, Number(company?.limite_usuarios || 5));
+      const companyPlan = String(company?.plano || "business").trim().toLowerCase();
+      const planLimit = PLAN_USER_LIMITS[companyPlan] || PLAN_USER_LIMITS.business;
+      const limit = Math.max(1, Math.min(Number(company?.limite_usuarios || planLimit), planLimit));
       if (currentUsers >= limit) throw new SafeAccessError(409, `O limite de ${limit} usuário(s) do plano foi atingido.`, "COMPANY_USER_LIMIT_REACHED");
       const role = normalizeRole(body?.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
@@ -285,7 +295,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const created = await entities.UsuarioAcesso.create({
         empresa_id: empresaId,
         user_id: "", email_normalizado: email, nome: safeName(body?.nome || email),
-        status: "convidado", papel: role, modulos_habilitados: normalizedModules(role, body?.modulos_habilitados),
+        status: "convidado", papel: role, modulos_habilitados: normalizedModules(role, body?.modulos_habilitados, company?.plano),
         categorias_responsabilidade: normalizedCategories(body?.categorias_responsabilidade),
         criado_por: String(user.id), criado_em: timestamp, ativado_em: "", suspenso_em: "",
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
@@ -398,7 +408,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       await protectLastAdmin(entities, target, { papel: role }, empresaId);
       patch = {
         nome: safeName(body?.nome ?? target.nome), papel: role,
-        modulos_habilitados: normalizedModules(role, body?.modulos_habilitados ?? target.modulos_habilitados),
+        modulos_habilitados: normalizedModules(role, body?.modulos_habilitados ?? target.modulos_habilitados, access.company?.plano),
         categorias_responsabilidade: normalizedCategories(body?.categorias_responsabilidade ?? target.categorias_responsabilidade),
         observacoes: safeNotes(body?.observacoes ?? target.observacoes),
       };
