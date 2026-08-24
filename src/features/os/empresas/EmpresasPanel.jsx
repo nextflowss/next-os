@@ -4,9 +4,8 @@ import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
 const PLANS = [
-  { value: "start", label: "Start", users: 5, summary: "CRM, contratos e operação essencial" },
-  { value: "business", label: "Business", users: 15, summary: "Financeiro, propostas e IA incluídos" },
-  { value: "pro", label: "Pro", users: 30, summary: "Todos os módulos e recursos avançados" },
+  { value: "start", label: "Start", users: 5, summary: "Operação completa com roteiros e propostas por IA" },
+  { value: "business", label: "Business", users: 15, summary: "Tudo do Start + financeiro, Central IA e portal do cliente" },
 ];
 
 function emptyForm() {
@@ -131,7 +130,7 @@ export default function EmpresasPanel() {
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Usuários</p><p className="mt-1 font-bold">{company.usuarios_total}/{company.limite_usuarios}</p></div>
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Ativos</p><p className="mt-1 font-bold">{company.usuarios_ativos}</p></div>
               </div>
-              {!company.is_plataforma ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2"><select disabled={saving} value={company.plano} onChange={(event) => void changePlan(company, event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold"><option value="start">Start</option><option value="business">Business</option><option value="pro">Pro</option></select><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
+              {!company.is_plataforma ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2"><select disabled={saving} value={company.plano} onChange={(event) => void changePlan(company, event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold"><option value="start">Start</option><option value="business">Business</option></select><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
             </article>
           ))}
         </div>
