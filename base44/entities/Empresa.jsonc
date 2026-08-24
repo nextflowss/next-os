@@ -26,8 +26,7 @@
       "enum": [
         "interno",
         "start",
-        "business",
-        "pro"
+        "business"
       ],
       "default": "business"
     },
