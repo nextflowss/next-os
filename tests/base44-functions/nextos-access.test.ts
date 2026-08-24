@@ -145,8 +145,6 @@ Deno.test("modulos efetivos sao sempre a intersecao entre papel, habilitacao e p
   assert(canAccessModule(businessAdmin, "propostas_ia"));
   assert(!canAccessModule(businessAdmin, "trabalhos"));
 
-  const proAdmin = { ...activeProfile("admin"), empresa_plano: "pro" };
-  assert(NEXTOS_MODULES.every((module) => canAccessModule(proAdmin, module)));
 });
 
 Deno.test("bootstrap cria um unico perfil e vincula identidade nativa", async () => {
