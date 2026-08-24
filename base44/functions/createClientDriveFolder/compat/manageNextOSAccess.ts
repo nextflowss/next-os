@@ -100,11 +100,15 @@ function linkedNativeUser(profile: any, users: any[]) {
   ) || null;
 }
 
+function publicProfileForCompany(profile: any, companyPlan: unknown) {
+  return publicAccessProfile({ ...profile, empresa_plano: String(companyPlan || "business") });
+}
+
 async function listProfiles(entities: any, empresaId: string, companyPlan: string) {
   const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-created_date", 500);
   const users = await nativeUsers(entities);
   return (Array.isArray(rows) ? rows : []).map((profile) => ({
-    ...publicAccessProfile({ ...profile, empresa_plano: companyPlan }),
+    ...publicProfileForCompany(profile, companyPlan),
     criado_por: String(profile.criado_por || ""),
     criado_em: String(profile.criado_em || ""),
     ativado_em: String(profile.ativado_em || ""),
@@ -301,7 +305,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
       });
       await appendAccessEvent(entities, { empresaId, action: "access_profile_created", targetId: created.id, actorId: String(user.id), command: operation, role, modules: created.modulos_habilitados }, now);
-      return Response.json({ profile: publicAccessProfile(created), nativeInvitePending: true });
+      return Response.json({ profile: publicProfileForCompany(created, company?.plano), nativeInvitePending: true });
     }
 
     const target = await getProfile(entities, body?.id, empresaId);
@@ -338,12 +342,12 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
           invited: false,
           alreadyCompleted: true,
           nativeAccountExists: true,
-          profile: publicAccessProfile(updated),
+          profile: publicProfileForCompany(updated, access.company?.plano),
         });
       }
 
       if (alreadyInvited && !retry) {
-        return Response.json({ invited: false, alreadyCompleted: true, profile: publicAccessProfile(target) });
+        return Response.json({ invited: false, alreadyCompleted: true, profile: publicProfileForCompany(target, access.company?.plano) });
       }
 
       stage = retry ? "retry_native_invite" : "invite_native_user";
@@ -362,7 +366,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const sentAt = now().toISOString();
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: sentAt });
       await appendAccessEvent(entities, { empresaId, action: retry ? "user_invite_retried" : "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
-      return Response.json({ invited: true, retry, alreadyCompleted: false, requestedAt: sentAt, profile: publicAccessProfile(updated) });
+      return Response.json({ invited: true, retry, alreadyCompleted: false, requestedAt: sentAt, profile: publicProfileForCompany(updated, access.company?.plano) });
     }
     if (operation === "remove_native_user") {
       requireNativeAdmin(user);
@@ -376,7 +380,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
       const users = await nativeUsers(entities);
       const nativeUser = linkedNativeUser(target, users);
-      if (!nativeUser) return Response.json({ removed: false, alreadyCompleted: true, profile: publicAccessProfile(target) });
+      if (!nativeUser) return Response.json({ removed: false, alreadyCompleted: true, profile: publicProfileForCompany(target, access.company?.plano) });
       if (String(nativeUser.role || "").toLowerCase() === "admin") {
         const remainingNativeAdmins = users.filter((item) => String(item?.role || "").toLowerCase() === "admin" && String(item?.id || "") !== String(nativeUser.id || ""));
         if (remainingNativeAdmins.length === 0) {
@@ -386,7 +390,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       await entities.User.delete(String(nativeUser.id));
       const updated = await entities.UsuarioAcesso.update(target.id, { user_id: "" });
       await appendAccessEvent(entities, { empresaId, action: "native_user_removed", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
-      return Response.json({ removed: true, profile: publicAccessProfile(updated) });
+      return Response.json({ removed: true, profile: publicProfileForCompany(updated, access.company?.plano) });
     }
     if (operation === "record_native_invite") {
       if (String(user.role || "").toLowerCase() !== "admin") {
@@ -397,7 +401,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
       const updated = await entities.UsuarioAcesso.update(target.id, { convite_nativo_enviado_em: now().toISOString() });
       await appendAccessEvent(entities, { empresaId, action: "user_invited", targetId: target.id, actorId: String(user.id), command: operation, role: target.papel, modules: target.modulos_habilitados }, now);
-      return Response.json({ recorded: true, profile: publicAccessProfile(updated) });
+      return Response.json({ recorded: true, profile: publicProfileForCompany(updated, access.company?.plano) });
     }
     let patch: Record<string, unknown> = {};
     let eventAction = "access_profile_updated";
@@ -438,7 +442,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     }
     const updated = await entities.UsuarioAcesso.update(target.id, patch);
     await appendAccessEvent(entities, { empresaId, action: eventAction, targetId: updated.id, actorId: String(user.id), command: operation, role: updated.papel, modules: updated.modulos_habilitados }, now);
-    return Response.json({ profile: publicAccessProfile(updated) });
+    return Response.json({ profile: publicProfileForCompany(updated, access.company?.plano) });
   } catch (caught) {
     const error = caught instanceof SafeAccessError
       ? caught
