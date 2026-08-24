@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { PLAN_MAX_MODULES, PLAN_USER_LIMITS, normalizeEmail, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
-const OPS = new Set(["list_companies", "create_company", "suspend_company", "reactivate_company"]);
+const OPS = new Set(["list_companies", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
 
 class TenantError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
@@ -82,10 +82,23 @@ export async function handleRequest(request: Request) {
     }
 
     const companyId = text(body?.companyId, 120);
-    if (["suspend_company", "reactivate_company"].includes(operation)) {
+    if (["suspend_company", "reactivate_company", "update_company_plan"].includes(operation)) {
       if (!companyId) throw new TenantError(400, "Empresa não informada.", "COMPANY_REQUIRED");
       const company = await entities.Empresa.get(companyId).catch(() => null);
       if (!company || company.arquivado === true) throw new TenantError(404, "Empresa não encontrada.", "COMPANY_NOT_FOUND");
+      if (operation === "update_company_plan") {
+        if (company.is_plataforma === true) throw new TenantError(409, "O workspace principal usa o plano interno da plataforma.", "PLATFORM_PLAN_PROTECTED");
+        const nextPlan = text(body?.plano, 40);
+        if (!["start", "business", "pro"].includes(nextPlan)) throw new TenantError(400, "Plano inválido.", "INVALID_PLAN");
+        const nextLimit = PLAN_USER_LIMITS[nextPlan] || PLAN_USER_LIMITS.business;
+        const updated = await entities.Empresa.update(companyId, { plano: nextPlan, limite_usuarios: nextLimit });
+        const admins = await entities.UsuarioAcesso.filter({ empresa_id: companyId, papel: "admin" }, "-updated_date", 500).catch(() => []);
+        for (const admin of Array.isArray(admins) ? admins : []) {
+          if (admin?.arquivado === true || admin?.status === "revogado") continue;
+          await entities.UsuarioAcesso.update(String(admin.id), { modulos_habilitados: [...(PLAN_MAX_MODULES[nextPlan] || PLAN_MAX_MODULES.business)] });
+        }
+        return Response.json({ company: { id: updated.id, nome: updated.nome, status: updated.status, plano: updated.plano, limite_usuarios: updated.limite_usuarios } });
+      }
       if (company.is_plataforma === true) throw new TenantError(409, "A empresa principal da plataforma não pode ser suspensa.", "PLATFORM_COMPANY_PROTECTED");
       const status = operation === "suspend_company" ? "suspensa" : "ativa";
       const updated = await entities.Empresa.update(companyId, { status });
