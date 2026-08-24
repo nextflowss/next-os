@@ -4,13 +4,13 @@ import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
 const PLANS = [
-  { value: "start", label: "Start", users: 5 },
-  { value: "business", label: "Business", users: 15 },
-  { value: "pro", label: "Pro", users: 30 },
+  { value: "start", label: "Start", users: 5, summary: "CRM, contratos e operação essencial" },
+  { value: "business", label: "Business", users: 15, summary: "Financeiro, propostas e IA incluídos" },
+  { value: "pro", label: "Pro", users: 30, summary: "Todos os módulos e recursos avançados" },
 ];
 
 function emptyForm() {
-  return { nome: "", adminNome: "", adminEmail: "", plano: "business", limiteUsuarios: 15, copiarCatalogo: true };
+  return { nome: "", adminNome: "", adminEmail: "", plano: "business", copiarCatalogo: true };
 }
 
 export default function EmpresasPanel() {
@@ -69,6 +69,20 @@ export default function EmpresasPanel() {
     }
   };
 
+  const changePlan = async (company, plano) => {
+    if (!plano || plano === company.plano) return;
+    setSaving(true);
+    try {
+      await tenantService.updatePlan(company.id, plano);
+      toast.success("Plano da empresa atualizado.");
+      await load();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível alterar o plano.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -86,10 +100,10 @@ export default function EmpresasPanel() {
           <h2 className="font-bold">Criar workspace</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <label className="text-xs text-muted-foreground">Empresa<input value={form.nome} onChange={(event) => setForm({ ...form, nome: event.target.value })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Nome da empresa" /></label>
-            <label className="text-xs text-muted-foreground">Plano<select value={form.plano} onChange={(event) => { const plan = PLANS.find((item) => item.value === event.target.value); setForm({ ...form, plano: event.target.value, limiteUsuarios: plan?.users || form.limiteUsuarios }); }} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground">{PLANS.map((plan) => <option key={plan.value} value={plan.value}>{plan.label}</option>)}</select></label>
+            <label className="text-xs text-muted-foreground">Plano<select value={form.plano} onChange={(event) => setForm({ ...form, plano: event.target.value })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground">{PLANS.map((plan) => <option key={plan.value} value={plan.value}>{plan.label} · até {plan.users} usuários</option>)}</select><span className="mt-1 block text-[11px] text-muted-foreground">{PLANS.find((plan) => plan.value === form.plano)?.summary}</span></label>
             <label className="text-xs text-muted-foreground">Administrador<input value={form.adminNome} onChange={(event) => setForm({ ...form, adminNome: event.target.value })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Nome do responsável" /></label>
             <label className="text-xs text-muted-foreground">E-mail do administrador<input type="email" value={form.adminEmail} onChange={(event) => setForm({ ...form, adminEmail: event.target.value })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="admin@empresa.com" /></label>
-            <label className="text-xs text-muted-foreground">Limite de usuários<input type="number" min="1" max="500" value={form.limiteUsuarios} onChange={(event) => setForm({ ...form, limiteUsuarios: Number(event.target.value || 1) })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+            <div className="rounded-xl border border-border bg-background px-3 py-2.5 text-xs text-muted-foreground"><span className="block">Limite do plano</span><strong className="mt-1 block text-sm text-foreground">Até {PLANS.find((plan) => plan.value === form.plano)?.users || 0} usuários</strong></div>
             <label className="flex items-center gap-2 self-end rounded-xl border border-border bg-background px-3 py-2.5 text-sm"><input type="checkbox" checked={form.copiarCatalogo} onChange={(event) => setForm({ ...form, copiarCatalogo: event.target.checked })} /> Copiar catálogo-base da plataforma</label>
           </div>
           <div className="mt-4 flex justify-end gap-2">
@@ -117,7 +131,7 @@ export default function EmpresasPanel() {
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Usuários</p><p className="mt-1 font-bold">{company.usuarios_total}/{company.limite_usuarios}</p></div>
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Ativos</p><p className="mt-1 font-bold">{company.usuarios_ativos}</p></div>
               </div>
-              {!company.is_plataforma ? <div className="mt-4 flex justify-end"><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
+              {!company.is_plataforma ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2"><select disabled={saving} value={company.plano} onChange={(event) => void changePlan(company, event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold"><option value="start">Start</option><option value="business">Business</option><option value="pro">Pro</option></select><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
             </article>
           ))}
         </div>
