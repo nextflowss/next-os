@@ -1,0 +1,132 @@
+{
+  "name": "AssinaturaSaaS",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "plano": {
+      "type": "string",
+      "title": "Plano",
+      "enum": [
+        "start",
+        "business"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "checkout_criado",
+        "ativa",
+        "inadimplente",
+        "cancelada",
+        "incompleta",
+        "erro"
+      ],
+      "default": "checkout_criado"
+    },
+    "admin_nome": {
+      "type": "string",
+      "title": "Nome do administrador"
+    },
+    "admin_email": {
+      "type": "string",
+      "title": "E-mail do administrador"
+    },
+    "empresa_nome": {
+      "type": "string",
+      "title": "Nome informado da empresa"
+    },
+    "stripe_customer_id": {
+      "type": "string",
+      "title": "Stripe Customer ID"
+    },
+    "stripe_subscription_id": {
+      "type": "string",
+      "title": "Stripe Subscription ID"
+    },
+    "stripe_checkout_session_id": {
+      "type": "string",
+      "title": "Stripe Checkout Session ID"
+    },
+    "stripe_payment_intent_id": {
+      "type": "string",
+      "title": "Stripe Payment Intent ID"
+    },
+    "stripe_invoice_id": {
+      "type": "string",
+      "title": "Stripe Invoice ID"
+    },
+    "valor_mensal_centavos": {
+      "type": "number",
+      "title": "Mensalidade em centavos"
+    },
+    "valor_implantacao_centavos": {
+      "type": "number",
+      "title": "Implanta\u00e7\u00e3o em centavos"
+    },
+    "moeda": {
+      "type": "string",
+      "title": "Moeda",
+      "default": "brl"
+    },
+    "current_period_end": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Fim do per\u00edodo atual"
+    },
+    "cancel_at_period_end": {
+      "type": "boolean",
+      "title": "Cancela ao fim do per\u00edodo",
+      "default": false
+    },
+    "provisionado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Provisionado em"
+    },
+    "ultimo_evento_stripe": {
+      "type": "string",
+      "title": "\u00daltimo evento Stripe"
+    },
+    "ultimo_evento_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltimo evento em"
+    },
+    "erro_provisionamento": {
+      "type": "string",
+      "title": "Erro de provisionamento"
+    },
+    "criado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    },
+    "atualizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Atualizado em"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    }
+  },
+  "required": [
+    "plano",
+    "status",
+    "admin_email",
+    "empresa_nome",
+    "criado_em"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

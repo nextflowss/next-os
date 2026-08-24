@@ -1,0 +1,44 @@
+{
+  "name": "PagamentoStripeEvento",
+  "type": "object",
+  "properties": {
+    "stripe_event_id": {
+      "type": "string",
+      "title": "Stripe Event ID"
+    },
+    "tipo": {
+      "type": "string",
+      "title": "Tipo do evento"
+    },
+    "processado": {
+      "type": "boolean",
+      "title": "Processado",
+      "default": false
+    },
+    "processado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Processado em"
+    },
+    "erro": {
+      "type": "string",
+      "title": "Erro"
+    },
+    "criado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    }
+  },
+  "required": [
+    "stripe_event_id",
+    "tipo",
+    "criado_em"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
