@@ -37,14 +37,12 @@ export const PLAN_MAX_MODULES: Record<string, string[]> = {
     "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
     "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
-  pro: ALL_MODULES,
 };
 
 export const PLAN_USER_LIMITS: Record<string, number> = {
   interno: 500,
   start: 5,
   business: 15,
-  pro: 30,
 };
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
