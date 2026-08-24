@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { NEXTOS_MODULES, normalizeEmail, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { PLAN_MAX_MODULES, PLAN_USER_LIMITS, normalizeEmail, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
 const OPS = new Set(["list_companies", "create_company", "suspend_company", "reactivate_company"]);
 
@@ -97,7 +97,7 @@ export async function handleRequest(request: Request) {
     const adminEmail = validEmail(body?.adminEmail);
     const adminNome = text(body?.adminNome || adminEmail, 160);
     const plano = ["start", "business", "pro"].includes(text(body?.plano, 40)) ? text(body?.plano, 40) : "business";
-    const limiteUsuarios = Math.max(1, Math.min(500, Number(body?.limiteUsuarios || (plano === "start" ? 5 : plano === "pro" ? 30 : 15))));
+    const limiteUsuarios = PLAN_USER_LIMITS[plano] || PLAN_USER_LIMITS.business;
     const slug = await uniqueSlug(entities, body?.slug || nome);
     const existingMembership = await entities.UsuarioAcesso.filter({ email_normalizado: adminEmail }, "-created_date", 500);
     const activeMemberships = (Array.isArray(existingMembership) ? existingMembership : [])
@@ -123,7 +123,7 @@ export async function handleRequest(request: Request) {
       const native = await nativeUserByEmail(entities, adminEmail);
       profile = await entities.UsuarioAcesso.create({
         empresa_id: String(company.id), user_id: native ? String(native.id || "") : "", email_normalizado: adminEmail,
-        nome: adminNome, status: native ? "ativo" : "convidado", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
+        nome: adminNome, status: native ? "ativo" : "convidado", papel: "admin", modulos_habilitados: [...(PLAN_MAX_MODULES[plano] || PLAN_MAX_MODULES.business)],
         categorias_responsabilidade: [], criado_por: String(user.id || ""), criado_em: timestamp,
         ativado_em: native ? timestamp : "", suspenso_em: "", revogado_em: "", ultimo_acesso_em: "", observacoes: "Administrador inicial da empresa.", arquivado: false,
       });
