@@ -126,11 +126,27 @@ Deno.test("matriz FINANCEIRO acessa somente financeiro e contexto de leitura nec
   assert(!canPerform(profile, "use_ai", "PropostaIA"));
 });
 
-Deno.test("modulos efetivos sao sempre a intersecao entre limite do papel e modulos habilitados", () => {
+Deno.test("modulos efetivos sao sempre a intersecao entre papel, habilitacao e plano", () => {
   assertEquals(getEffectiveModules(activeProfile("producao", ["hoje", "financeiro", "usuarios"])), ["hoje"]);
   assertEquals(getEffectiveModules(activeProfile("comercial", ["clientes", "tarefas", "financeiro"])), ["clientes"]);
   assert(!canAccessModule(activeProfile("producao", ["financeiro"]), "financeiro"));
   assert(!canAccessModule(activeProfile("comercial", ["tarefas"]), "tarefas"));
+
+  const startAdmin = { ...activeProfile("admin"), empresa_plano: "start" };
+  assert(canAccessModule(startAdmin, "clientes"));
+  assert(canAccessModule(startAdmin, "contratos"));
+  assert(!canAccessModule(startAdmin, "financeiro"));
+  assert(!canAccessModule(startAdmin, "roteiros_ia"));
+  assert(!canAccessModule(startAdmin, "trabalhos"));
+
+  const businessAdmin = { ...activeProfile("admin"), empresa_plano: "business" };
+  assert(canAccessModule(businessAdmin, "financeiro"));
+  assert(canAccessModule(businessAdmin, "roteiros_ia"));
+  assert(canAccessModule(businessAdmin, "propostas_ia"));
+  assert(!canAccessModule(businessAdmin, "trabalhos"));
+
+  const proAdmin = { ...activeProfile("admin"), empresa_plano: "pro" };
+  assert(NEXTOS_MODULES.every((module) => canAccessModule(proAdmin, module)));
 });
 
 Deno.test("bootstrap cria um unico perfil e vincula identidade nativa", async () => {
