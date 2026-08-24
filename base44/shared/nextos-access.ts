@@ -29,8 +29,8 @@ const FINANCE_MODULES = ["financeiro"];
 export const PLAN_MAX_MODULES: Record<string, string[]> = {
   interno: ALL_MODULES,
   start: [
-    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas",
-    "clientes", "contratos", "catalogo", "documentacao", "configuracoes", "usuarios",
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
+    "clientes", "propostas_ia", "contratos", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
   business: [
     "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
