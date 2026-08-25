@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, FolderOpen, Layers3, ListChecks, MapPin, Video, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -46,6 +47,12 @@ const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes e
 
 export default function CycleClientView() {
   const { token } = useParams();
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Portal Cliente | Next";
+    return () => { document.title = previousTitle; };
+  }, []);
+
   const query = useQuery({
     queryKey: ["cycle-client-view", token],
     enabled: Boolean(token),
