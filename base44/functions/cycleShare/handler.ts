@@ -95,12 +95,13 @@ export async function handleRequest(request: Request) {
       const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
       const empresaId = safeText(share.empresa_id, 120);
       if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
-      const [client, contract, product, tasks, pieces, financialRows] = await Promise.all([
+      const [client, contract, product, tasks, pieces, agendaRows, financialRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
         entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem", 500),
         entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500),
+        entities.Agenda.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data", 500),
         cycle.contrato_id
           ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500)
           : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
@@ -108,6 +109,40 @@ export async function handleRequest(request: Request) {
 
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
+        .filter((item: any) => item.arquivado !== true && item.status !== "cancelado" && safeText(item.data, 30))
+        .map((item: any) => ({
+          id: safeText(item.id, 120),
+          source: "agenda",
+          type: safeText(item.tipo || "outro", 40),
+          title: safeText(item.titulo, 240),
+          date: safeText(item.data, 30),
+          startTime: safeText(item.hora_inicio, 20),
+          endTime: safeText(item.hora_fim, 20),
+          location: safeText(item.local, 500),
+          status: safeText(item.status, 40),
+          deliverableId: safeText(item.peca_conteudo_id, 120),
+        }));
+      const scheduledPublicationKeys = new Set(agendaItems
+        .filter((item: any) => item.type === "publicacao")
+        .map((item: any) => `${item.deliverableId}|${item.date}`));
+      const plannedPublications = activePieces
+        .filter((item: any) => item.data_publicacao_prevista && item.status_da_peca !== "publicado")
+        .filter((item: any) => !scheduledPublicationKeys.has(`${String(item.id || "")}|${String(item.data_publicacao_prevista || "")}`))
+        .map((item: any) => ({
+          id: `piece-${safeText(item.id, 120)}`,
+          source: "deliverable",
+          type: "publicacao",
+          title: safeText(item.tema_titulo || item.nome_peca || "Publicação", 240),
+          date: safeText(item.data_publicacao_prevista, 30),
+          startTime: "",
+          endTime: "",
+          location: "",
+          status: "agendado",
+          deliverableId: safeText(item.id, 120),
+        }));
+      const schedule = [...agendaItems, ...plannedPublications]
+        .sort((left: any, right: any) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
       const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
       const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
@@ -159,6 +194,7 @@ export async function handleRequest(request: Request) {
           deliverablesCompleted: pieceDone,
           deliverablesTotal: activePieces.length,
         },
+        schedule,
         finance: {
           openTotal,
           paidTotal,
