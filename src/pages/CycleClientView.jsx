@@ -24,6 +24,10 @@ function formatCurrency(value) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
 }
 
+function competencyLabel(value) {
+  return humanMonth(value || "").replace(/^./, (letter) => letter.toUpperCase());
+}
+
 function deliverableGroupLabel(item) {
   const type = String(item?.type || "").toLowerCase();
   const name = String(item?.name || "").toLowerCase();
@@ -65,7 +69,7 @@ export default function CycleClientView() {
     );
   }
 
-  const { cycle, metrics, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, deliverables = [] } = query.data;
+  const { cycle, metrics, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, deliverables = [] } = query.data;
   const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
     const label = deliverableGroupLabel(item);
     if (!groups[label]) groups[label] = [];
@@ -136,8 +140,13 @@ export default function CycleClientView() {
                 <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
               </div>
               <div className="rounded-2xl border border-border bg-background/40 p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-next-cyan" /> Pago no mês</div>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-next-cyan" /> Recebido neste mês</div>
                 <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
+                {Array.isArray(finance.receivedCompetencies) && finance.receivedCompetencies.length > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Ref. {finance.receivedCompetencies.map(competencyLabel).join(" · ")}
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -146,8 +155,9 @@ export default function CycleClientView() {
                 <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
                   <div>
                     <p className="font-semibold">{formatCurrency(item.amount)}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}
+                      {item.statusKey === "pago" && item.paidDate ? `Recebido em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}
                     </p>
                   </div>
                   <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
