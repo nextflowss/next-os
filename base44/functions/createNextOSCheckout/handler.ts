@@ -10,7 +10,7 @@ const PLAN_CONFIG = {
   },
   business: {
     mensal: 39700,
-    implantacao: 169000,
+    implantacao: 129000,
     label: "Next OS Business",
     stripeMonthlyPriceEnv: "STRIPE_PRICE_BUSINESS_MONTHLY",
     stripeSetupPriceEnv: "STRIPE_PRICE_BUSINESS_SETUP",
