@@ -56,6 +56,35 @@ const STATUS_LABELS = {
   cancelado: "Cancelado",
 };
 
+function normalizeWhatsAppNumber(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("55") && digits.length >= 12) return digits;
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits;
+}
+
+function buildClientPortalMessage(cliente, url) {
+  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  return [
+    `Olá, ${firstName}! 👋`,
+    "",
+    "Seu Portal do Cliente já está disponível.",
+    "",
+    "Por lá você pode acompanhar:",
+    "• tarefas e andamento do ciclo",
+    "• agenda de gravações, reuniões e publicações",
+    "• financeiro, vencimentos e pagamentos por competência",
+    "• entregáveis e status de aprovação",
+    "• vídeos e arquivos finais na pasta do Drive",
+    "",
+    "Acesse seu portal:",
+    url,
+    "",
+    "Esse link é exclusivo para acompanhamento do seu ciclo.",
+  ].join("\n");
+}
+
 export default function OSCiclos() {
   const { canAccessModule, canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
@@ -197,6 +226,14 @@ export default function OSCiclos() {
   }, [ciclos, clientes]);
 
   const handleShareCycle = async (ciclo) => {
+    const cliente = getCliente(ciclo.cliente_id);
+    const phone = normalizeWhatsAppNumber(cliente?.telefone_whatsapp);
+    if (!phone) {
+      toast.error("Este cliente não possui Telefone / WhatsApp cadastrado.");
+      return;
+    }
+
+    const whatsappWindow = window.open("about:blank", "_blank");
     setSharingId(ciclo.id);
     try {
       const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
@@ -205,10 +242,20 @@ export default function OSCiclos() {
       }));
       if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
       const url = `${window.location.origin}/acompanhar/${result.token}`;
-      await navigator.clipboard.writeText(url);
-      toast.success("Link do cliente copiado. Ele verá apenas progresso e entregáveis do ciclo.");
+      const message = buildClientPortalMessage(cliente, url);
+      const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+      if (whatsappWindow) {
+        whatsappWindow.location.href = whatsappUrl;
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.warning("O navegador bloqueou a abertura do WhatsApp. O link do portal foi copiado.");
+        return;
+      }
+      toast.success("WhatsApp aberto com a mensagem do Portal do Cliente pronta para enviar.");
     } catch (error) {
-      toast.error(error?.message || "Não foi possível gerar o link do cliente.");
+      whatsappWindow?.close();
+      toast.error(error?.message || "Não foi possível abrir o Portal do Cliente no WhatsApp.");
     } finally {
       setSharingId("");
     }
