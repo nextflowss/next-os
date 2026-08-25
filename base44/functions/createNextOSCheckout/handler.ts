@@ -1,8 +1,20 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
 const PLAN_CONFIG = {
-  start: { mensal: 19700, implantacao: 69000, label: "Next OS Start" },
-  business: { mensal: 39700, implantacao: 169000, label: "Next OS Business" },
+  start: {
+    mensal: 19700,
+    implantacao: 69000,
+    label: "Next OS Start",
+    stripeMonthlyPriceEnv: "STRIPE_PRICE_START_MONTHLY",
+    stripeSetupPriceEnv: "STRIPE_PRICE_START_SETUP",
+  },
+  business: {
+    mensal: 39700,
+    implantacao: 169000,
+    label: "Next OS Business",
+    stripeMonthlyPriceEnv: "STRIPE_PRICE_BUSINESS_MONTHLY",
+    stripeSetupPriceEnv: "STRIPE_PRICE_BUSINESS_SETUP",
+  },
 } as const;
 
 type PlanKey = keyof typeof PLAN_CONFIG;
@@ -56,17 +68,18 @@ async function stripePost(path: string, params: URLSearchParams) {
   return payload as any;
 }
 
-function addInlinePrice(
-  params: URLSearchParams,
-  index: number,
-  input: { name: string; amount: number; recurring?: boolean },
-) {
+function configuredStripePrice(envName: string) {
+  const priceId = text(Deno.env.get(envName), 200);
+  if (!/^price_[A-Za-z0-9]+$/.test(priceId)) {
+    throw new CheckoutError(503, `O preço Stripe ${envName} ainda não foi configurado.`, "STRIPE_PRICE_NOT_CONFIGURED");
+  }
+  return priceId;
+}
+
+function addStoredPrice(params: URLSearchParams, index: number, priceId: string) {
   const prefix = `line_items[${index}]`;
   params.append(`${prefix}[quantity]`, "1");
-  params.append(`${prefix}[price_data][currency]`, "brl");
-  params.append(`${prefix}[price_data][unit_amount]`, String(input.amount));
-  params.append(`${prefix}[price_data][product_data][name]`, input.name);
-  if (input.recurring) params.append(`${prefix}[price_data][recurring][interval]`, "month");
+  params.append(`${prefix}[price]`, priceId);
 }
 
 export async function handleRequest(req: Request) {
@@ -122,8 +135,10 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][assinatura_saas_id]", String(assinatura.id));
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
-    addInlinePrice(params, 0, { name: `${plan.label} · Implantação`, amount: plan.implantacao });
-    addInlinePrice(params, 1, { name: `${plan.label} · Mensalidade`, amount: plan.mensal, recurring: true });
+    const setupPriceId = configuredStripePrice(plan.stripeSetupPriceEnv);
+    const monthlyPriceId = configuredStripePrice(plan.stripeMonthlyPriceEnv);
+    addStoredPrice(params, 0, setupPriceId);
+    addStoredPrice(params, 1, monthlyPriceId);
 
     const session = await stripePost("checkout/sessions", params);
     await entities.AssinaturaSaaS.update(String(assinatura.id), {
