@@ -152,8 +152,8 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-xl rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient?.nome || cliente?.nome) ? <p className="text-sm text-muted-foreground">{contextClient?.nome || cliente?.nome}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
           {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
