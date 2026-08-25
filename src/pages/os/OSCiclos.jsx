@@ -64,12 +64,13 @@ function normalizeWhatsAppNumber(value) {
   return digits;
 }
 
-function buildClientPortalMessage(cliente, url) {
+function buildClientPortalMessage(cliente, ciclo, url) {
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  const competencia = humanMonthRef(ciclo?.mes_referencia || "");
   return [
     `Olá, ${firstName}! 👋`,
     "",
-    "Seu Portal do Cliente já está disponível.",
+    `Seu Portal do Cliente de ${competencia || "deste ciclo"} já está disponível.`, 
     "",
     "Por lá você pode acompanhar:",
     "• tarefas e andamento do ciclo",
@@ -242,7 +243,7 @@ export default function OSCiclos() {
       }));
       if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
       const url = `${window.location.origin}/acompanhar/${result.token}`;
-      const message = buildClientPortalMessage(cliente, url);
+      const message = buildClientPortalMessage(cliente, ciclo, url);
       const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 
       if (whatsappWindow) {
@@ -513,7 +514,7 @@ export default function OSCiclos() {
                           onClick={() => void handleShareCycle(ciclo)}
                           disabled={sharingId === ciclo.id}
                           className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/10 disabled:opacity-50"
-                          title="Gerar e copiar link de acompanhamento para o cliente"
+                          title="Abrir WhatsApp com a mensagem do Portal do Cliente"
                         >
                           <Share2 className="h-3.5 w-3.5" />
                           {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar"}
