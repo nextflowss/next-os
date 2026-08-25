@@ -81,7 +81,7 @@ export default function CycleClientView() {
     <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6">
       <div className="mx-auto max-w-5xl">
         <header className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Next Flows · acompanhamento</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Acompanhamento</p>
           <h1 className="mt-2 text-2xl font-black sm:text-3xl">{cycle.clientName}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{cycle.planName || cycle.name} · {humanMonth(cycle.month)}</p>
         </header>
