@@ -204,8 +204,8 @@ export function EditorialCalendar({
       </div>
 
       {reschedule ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
+          <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-black text-foreground">Reagendar publicação em lote</h3><p className="mt-1 text-xs text-muted-foreground">{reschedule.pieces.length} entregável(is) planejado(s) para {formatDateBR(reschedule.sourceDate)} serão movidos juntos.</p></div><button type="button" onClick={() => setReschedule(null)} disabled={rescheduling}><X className="h-5 w-5 text-muted-foreground" /></button></div>
             <label className="mt-5 block text-xs uppercase tracking-wider text-muted-foreground">Nova data de publicação<input type="date" value={rescheduleDate} onChange={(event) => setRescheduleDate(event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground" /></label>
             <p className="mt-2 text-xs text-muted-foreground">A data anterior deixa de ser a data planejada. Entregáveis já publicados não são alterados.</p>
