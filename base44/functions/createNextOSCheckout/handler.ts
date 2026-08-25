@@ -2,7 +2,7 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
 const PLAN_CONFIG = {
   start: { mensal: 19700, implantacao: 69000, label: "Next OS Start" },
-  business: { mensal: 39700, implantacao: 149000, label: "Next OS Business" },
+  business: { mensal: 39700, implantacao: 169000, label: "Next OS Business" },
 } as const;
 
 type PlanKey = keyof typeof PLAN_CONFIG;
