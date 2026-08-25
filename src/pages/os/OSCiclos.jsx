@@ -68,22 +68,30 @@ function buildClientPortalMessage(cliente, ciclo, url) {
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
   const competencia = humanMonthRef(ciclo?.mes_referencia || "");
   return [
-    `Olá, ${firstName}! 👋`,
+    `Olá, ${firstName}!`,
     "",
-    `Seu Portal do Cliente de ${competencia || "deste ciclo"} já está disponível.`, 
+    `Seu Portal do Cliente de ${competencia || "deste ciclo"} já está disponível.`,
     "",
     "Por lá você pode acompanhar:",
-    "• tarefas e andamento do ciclo",
-    "• agenda de gravações, reuniões e publicações",
-    "• financeiro, vencimentos e pagamentos por competência",
-    "• entregáveis e status de aprovação",
-    "• vídeos e arquivos finais na pasta do Drive",
+    "- tarefas e andamento do ciclo",
+    "- agenda de gravações, reuniões e publicações",
+    "- financeiro, vencimentos e pagamentos por competência",
+    "- entregáveis e status de aprovação",
+    "- vídeos e arquivos finais na pasta do Drive",
     "",
     "Acesse seu portal:",
     url,
     "",
     "Esse link é exclusivo para acompanhamento do seu ciclo.",
   ].join("\n");
+}
+
+function buildWhatsAppShareUrl(phone, message) {
+  const encodedMessage = encodeURIComponent(message);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  return isMobile
+    ? `https://wa.me/${phone}?text=${encodedMessage}`
+    : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
 }
 
 export default function OSCiclos() {
@@ -244,10 +252,10 @@ export default function OSCiclos() {
       if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
       const url = `${window.location.origin}/acompanhar/${result.token}`;
       const message = buildClientPortalMessage(cliente, ciclo, url);
-      const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      const whatsappUrl = buildWhatsAppShareUrl(phone, message);
 
       if (whatsappWindow) {
-        whatsappWindow.location.href = whatsappUrl;
+        whatsappWindow.location.replace(whatsappUrl);
       } else {
         await navigator.clipboard.writeText(url);
         toast.warning("O navegador bloqueou a abertura do WhatsApp. O link do portal foi copiado.");
