@@ -57,6 +57,27 @@ function financialStatus(value: unknown) {
   return labels[status] || status.replaceAll("_", " ");
 }
 
+function referencedFinancialId(item: any) {
+  const candidates = [safeText(item?.registro_financeiro, 500), safeText(item?.descricao, 1000)];
+  for (const candidate of candidates) {
+    const directReceipt = candidate.match(/(?:RECEBIMENTO|ESTORNO)\s*\|\s*([a-zA-Z0-9_-]{8,})\s*\|/i);
+    if (directReceipt?.[1]) return directReceipt[1];
+  }
+  return "";
+}
+
+function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string) {
+  const referenceId = referencedFinancialId(item);
+  const source = referenceId ? byId.get(referenceId) : null;
+  const sourceMonth = safeText(source?.data_vencimento, 30).slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(sourceMonth)) return sourceMonth;
+
+  if (String(item?.ciclo_mensal_id || "") && cycleMonth) return cycleMonth;
+  const dueMonth = safeText(item?.data_vencimento, 30).slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(dueMonth)) return dueMonth;
+  return cycleMonth;
+}
+
 export async function handleRequest(request: Request) {
   const base44 = createClientFromRequest(request);
   try {
@@ -95,6 +116,7 @@ export async function handleRequest(request: Request) {
       const monthRef = safeText(cycle.mes_referencia, 20);
       const allFinancial = (Array.isArray(financialRows) ? financialRows : [])
         .filter((item: any) => item.arquivado !== true && item.status_pagamento !== "cancelado");
+      const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
         .filter((item: any) => {
           if (String(item.natureza || "") !== "conta_receber") return false;
@@ -116,6 +138,9 @@ export async function handleRequest(request: Request) {
       const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
+      const receivedCompetencies = [...new Set(paidItems
+        .map((item: any) => financialCompetency(item, financialById, monthRef))
+        .filter(Boolean))].sort();
 
       return Response.json({
         cycle: {
@@ -138,11 +163,13 @@ export async function handleRequest(request: Request) {
           openTotal,
           paidTotal,
           nextDueDate,
+          receivedCompetencies,
           items: financialItems.map((item: any) => ({
             id: safeText(item.id, 120),
             amount: safeAmount(item.total_previsto || item.valor_mensal),
             dueDate: safeText(item.data_vencimento, 30),
             paidDate: safeText(item.data_pagamento, 30),
+            competency: financialCompetency(item, financialById, monthRef),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
           })),
