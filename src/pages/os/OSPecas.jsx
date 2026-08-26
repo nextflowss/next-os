@@ -218,7 +218,7 @@ export default function OSPecas() {
       <div className="os-filter-bar">
         <div className="os-filter-search relative">
           <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar peça ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar entregável ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
         </div>
         <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
           <option value="todos">Todos os clientes</option>
@@ -236,7 +236,7 @@ export default function OSPecas() {
         )}
       </div>
 
-      <div className="mb-4 flex w-full rounded-lg border border-border bg-card p-1 sm:w-fit" aria-label="Visualização das peças">
+      <div className="mb-4 flex w-full rounded-lg border border-border bg-card p-1 sm:w-fit" aria-label="Visualização dos entregáveis">
         <button type="button" onClick={() => setViewMode("board")} aria-pressed={viewMode === "board"} className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold transition-colors sm:flex-none ${viewMode === "board" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}>
           <Columns3 className="h-4 w-4" /> Board
         </button>
@@ -246,7 +246,7 @@ export default function OSPecas() {
       </div>
 
       {isLoading ? <LoadingBlock /> : error ? (
-        <ErrorBlock message="Não foi possível carregar as peças." onRetry={() => void refetchAll()} />
+        <ErrorBlock message="Não foi possível carregar os entregáveis." onRetry={() => void refetchAll()} />
       ) : viewMode === "calendar" ? (
         <EditorialCalendar
           pecas={filteredPecas}
