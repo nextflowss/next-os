@@ -200,7 +200,7 @@ export function PiecePipeline({ stages, cancelled = 0 }) {
           </Link>
         ))}
       </div>
-      {cancelled > 0 ? <p className="mt-3 text-xs text-muted-foreground">{cancelled} peça(s) cancelada(s), fora do fluxo ativo.</p> : null}
+      {cancelled > 0 ? <p className="mt-3 text-xs text-muted-foreground">{cancelled} entregável(is) cancelado(s), fora do fluxo ativo.</p> : null}
     </div>
   );
 }
@@ -218,7 +218,7 @@ export function WeeklyDeliveries({ data }) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {items.map((item) => <div key={item.label} className="rounded-xl border border-border bg-secondary/40 p-3"><p className={`text-xl font-black ${item.tone}`}>{item.value}</p><p className="text-xs text-muted-foreground">{item.label}</p></div>)}
       </div>
-      {data.planned === 0 ? <p className="mt-3 text-xs text-muted-foreground">Nenhuma peça ou publicação com prazo nesta semana.</p> : null}
+      {data.planned === 0 ? <p className="mt-3 text-xs text-muted-foreground">Nenhum entregável ou publicação com prazo nesta semana.</p> : null}
     </div>
   );
 }
