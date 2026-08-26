@@ -14,6 +14,9 @@ import {
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
+import { CashDashboard } from "@/features/os/financeiro/CashDashboard";
+import { ProfitabilityReport } from "@/features/os/financeiro/ProfitabilityReport";
+import { BalanceSheetReport } from "@/features/os/financeiro/BalanceSheetReport";
 import {
   calculateDre,
   DRE_CLASS_OPTIONS,
@@ -187,12 +190,15 @@ export default function OSFinanceiro() {
   const view = getView(pathname);
   const config = VIEW_CONFIG[view];
   const Icon = config.icon;
-  const { canPerform, canAccessModule } = useAuth();
+  const { canPerform, canAccessModule, accessProfile } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
+  const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
+  const hasBalanceAccess = ["business", "interno"].includes(companyPlan);
   const [items, setItems] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [contratos, setContratos] = useState([]);
   const [projetos, setProjetos] = useState([]);
+  const [ciclos, setCiclos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -207,11 +213,12 @@ export default function OSFinanceiro() {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await authorizedDataService.listResources(["Financeiro", "Cliente", "Contrato", "Projeto"]);
+      const data = await authorizedDataService.listResources(["Financeiro", "Cliente", "Contrato", "Projeto", "CicloMensal"]);
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
+      setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
     } finally {
       setLoading(false);
     }
