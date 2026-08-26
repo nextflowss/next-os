@@ -4,7 +4,9 @@ import {
   Bot,
   Check,
   ChevronDown,
+  CloudUpload,
   FileCheck2,
+  FolderTree,
   FilePenLine,
   FileText,
   LayoutDashboard,
@@ -16,6 +18,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  UserRoundCog,
   Video,
   WalletCards,
   WandSparkles,
@@ -41,6 +44,8 @@ const PLANS = {
       "Briefing direto pelo WhatsApp",
       "Entregáveis individuais + calendário editorial",
       "Roteiros de gravação com IA",
+      "Drive automatizado por cliente",
+      "Usuários, perfis e responsáveis",
       "Contas a receber e pagar",
       "Até 5 usuários",
     ],
@@ -71,6 +76,8 @@ const FAQS = [
   ["O que a IA realmente faz?", "Ela ajuda a gerar propostas e roteiros no Start. No Business, a Central IA também consulta a operação, identifica prioridades, atrasos e situações em risco, além de montar relatórios em PDF."],
   ["O sistema cria contrato e financeiro automaticamente?", "A partir do cliente e do serviço vendido, o Next OS reduz etapas manuais e permite gerar contrato, financeiro e projeto/ciclo de forma integrada, com ações guiadas e confirmações."],
   ["Posso usar o WhatsApp no processo?", "Sim. O sistema facilita ações como envio de briefing e compartilhamento do Portal do Cliente diretamente pelo WhatsApp."],
+  ["Como funciona a organização com Google Drive?", "O Next OS centraliza o acesso ao Drive de cada cliente e trabalha com uma estrutura organizada por ativos fixos e competência. Roteiros gerados no sistema podem ser salvos na pasta correta, e a produção separa material bruto, material selecionado para edição e entregáveis finais."],
+  ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você pode criar usuários, definir responsáveis e manter cada etapa ligada ao cliente e ao ciclo. Assim, quem está captando consegue enviar o material para o local correto e quem está editando acessa a mesma estrutura organizada."],
   ["O cliente entra no meu sistema?", "Não. No Business, ele recebe um link próprio para acompanhar andamento, agenda, entregáveis, arquivos e informações financeiras do ciclo sem acessar seu ambiente interno."],
   ["Preciso saber escrever roteiro?", "Não. O agente de roteiros ajuda a estruturar gancho, falas, cenas, takes e sequência de gravação."],
   ["O pagamento é seguro?", "Sim. O checkout e o processamento do pagamento são realizados pelo Stripe."],
@@ -221,6 +228,28 @@ export default function NextOSLanding() {
           <div className="grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
             <div className="flex flex-col justify-center"><Eyebrow cyan>Execução organizada</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Tarefas, agenda e entregáveis deixam de ser listas separadas.</h2><p className="mt-4 text-sm leading-7 text-white/50">A equipe acompanha quem faz, quando faz e o que precisa ser entregue. Cada entregável tem status próprio e o calendário editorial mostra o que está planejado, agendado ou publicado.</p><div className="mt-6 grid grid-cols-2 gap-2 text-xs text-white/60">{['Tarefas por responsável','Agenda de gravações','Reuniões','Prazos','Entregáveis individuais','Calendário editorial'].map((item) => <span key={item} className="rounded-xl border border-white/10 bg-white/[.02] px-3 py-2.5">{item}</span>)}</div></div>
             <BrowserFrame title="Calendário editorial" accent="pink"><div className="grid grid-cols-7 gap-1 text-center text-[9px] text-white/30">{['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].map((d) => <span key={d} className="pb-2">{d}</span>)}{Array.from({length:14}).map((_,index) => <div key={index} className="min-h-16 rounded-lg border border-white/8 bg-white/[.015] p-1 text-left"><span>{index+17}</span>{[1,3,4,8,10].includes(index) ? <div className="mt-1 rounded-md border border-green-400/15 bg-green-400/[.06] px-1 py-1 text-[8px] text-green-300">Vídeo {String(index+1).padStart(2,'0')} · Publicado</div> : null}{[6,12].includes(index) ? <div className="mt-1 rounded-md border border-next-pink/15 bg-next-pink/[.06] px-1 py-1 text-[8px] text-next-pink">Storytelling · Edição</div> : null}</div>)}</div></BrowserFrame>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-y border-white/10 bg-white/[.018] px-5 py-20 sm:px-8">
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-3xl text-center"><Eyebrow cyan>Drive + equipe conectada</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Quem está no campo e quem está no estúdio trabalham na mesma estrutura.</h2><p className="mt-4 text-sm leading-7 text-white/50 sm:text-base">O Next OS conecta responsáveis, tarefas e Google Drive para que o material não dependa de alguém mandar link, procurar pasta ou perguntar onde o arquivo foi salvo.</p></div>
+
+          <div className="mt-12 grid items-center gap-8 lg:grid-cols-[.9fr_1.1fr]">
+            <div className="space-y-4">
+              <div className="rounded-3xl border border-next-pink/20 bg-next-pink/[.035] p-6"><div className="flex items-center gap-3"><div className="rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><CloudUpload className="h-5 w-5" /></div><div><p className="text-[10px] font-black uppercase tracking-[.16em] text-next-pink">Cenário real</p><h3 className="mt-1 text-xl font-black">Videomaker captando. Editor já preparando a edição.</h3></div></div><p className="mt-4 text-sm leading-7 text-white/50">O videomaker termina uma captação e envia o material para o destino correto do cliente. O editor, no estúdio, acessa a mesma organização e consegue começar o trabalho sem esperar alguém repassar arquivos manualmente.</p></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-[#090909] p-4"><UserRoundCog className="h-5 w-5 text-next-cyan" /><p className="mt-3 font-black">Vários usuários e responsáveis</p><p className="mt-2 text-xs leading-5 text-white/45">Delegue videomaker, editor, atendimento, financeiro ou outros responsáveis conforme a função de cada pessoa.</p></div>
+                <div className="rounded-2xl border border-white/10 bg-[#090909] p-4"><FolderTree className="h-5 w-5 text-next-pink" /><p className="mt-3 font-black">Acesso centralizado por cliente</p><p className="mt-2 text-xs leading-5 text-white/45">A estrutura do Drive fica vinculada ao cliente e ao ciclo, evitando pastas soltas e links perdidos.</p></div>
+              </div>
+            </div>
+
+            <BrowserFrame title="Google Drive · estrutura automática" accent="cyan"><div className="space-y-2 text-xs"><div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] px-3 py-2.5 font-black">Cliente Alpha</div><div className="ml-4 space-y-2 border-l border-white/10 pl-4"><div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span className="text-next-pink">01_ATIVOS_FIXOS</span><p className="mt-1 text-[10px] text-white/35">Logotipos e outros arquivos de referência do cliente</p></div><div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span>2026 / Agosto</span><div className="mt-2 ml-3 space-y-1.5 text-[10px] text-white/50"><p>↳ <strong className="text-white/75">01_ROTEIROS</strong> · roteiros gerados e salvos pela automação</p><p>↳ <strong className="text-white/75">02_BRUTOS</strong> · fotos e vídeos da captação</p><p>↳ <strong className="text-white/75">03_PROJETOS</strong> · material selecionado para edição</p><p>↳ <strong className="text-white/75">04_ENTREGAVEIS</strong> · arquivos finalizados</p></div></div></div><div className="mt-3 flex items-center gap-2 rounded-xl border border-green-400/15 bg-green-400/[.035] px-3 py-2.5 text-[10px] text-green-300"><Check className="h-3.5 w-3.5" />Estrutura criada e acessível pelo Next OS</div></div></BrowserFrame>
+          </div>
+
+          <div className="mt-10 grid gap-3 md:grid-cols-4">
+            {[['1','Roteiro criado','O agente gera a estrutura e o PDF pode ser salvo na pasta do ciclo.'],['2','Captação feita','O material bruto vai para a pasta correta do cliente.'],['3','Seleção para edição','Os arquivos escolhidos ficam separados para o editor.'],['4','Entrega final','O material aprovado fica organizado em Entregáveis.']].map(([number,title,text]) => <div key={number} className="rounded-2xl border border-white/10 bg-white/[.02] p-4"><span className="text-2xl font-black text-next-cyan/35">{number}</span><p className="mt-3 font-black">{title}</p><p className="mt-2 text-xs leading-5 text-white/40">{text}</p></div>)}
           </div>
         </div>
       </section>
