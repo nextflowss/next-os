@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
-  BarChart3,
   Bot,
   BriefcaseBusiness,
   CalendarDays,
@@ -9,9 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDollarSign,
-  Clock3,
   FileText,
-  FolderOpen,
   LayoutDashboard,
   Loader2,
   Menu,
@@ -20,7 +17,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Target,
   Users,
   Video,
   WalletCards,
