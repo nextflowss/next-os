@@ -13,9 +13,22 @@ function pdfText(value) {
 }
 
 function briefingText(briefing) {
-  if (!briefing) return "Next OS - Geração de Roteiros IA";
+  if (!briefing) return "Geração de Roteiros IA";
   if (typeof briefing === "string") return briefing;
-  return briefing.titulo || briefing.tema || briefing.cliente || briefing.objetivo || "Next OS - Geração de Roteiros IA";
+  return briefing.titulo || briefing.tema || briefing.cliente || briefing.objetivo || "Geração de Roteiros IA";
+}
+
+function brandingHeader(previewOptions = {}) {
+  const branding = previewOptions?.branding || {};
+  const name = String(branding.nome_fantasia || branding.razao_social || "").trim();
+  const document = String(branding.cpf_cnpj || "").trim();
+  const logo = String(branding.logo_url || "").trim();
+  const client = String(previewOptions?.clientName || "").trim();
+  if (!name && !logo && !client) return "";
+  return `<div data-pdf-block style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid #e5e7eb">
+    <div>${logo ? `<img src="${pdfText(logo)}" alt="${pdfText(name || "Empresa")}" style="max-width:150px;max-height:48px;object-fit:contain;margin-bottom:5px"/>` : ""}${name ? `<div style="font-size:12px;font-weight:800">${pdfText(name)}</div>` : ""}${document ? `<div style="font-size:10px;color:#6b7280">CNPJ/CPF ${pdfText(document)}</div>` : ""}</div>
+    ${client ? `<div style="font-size:11px;text-align:right;color:#6b7280">Cliente<br/><strong style="color:#111827">${pdfText(client)}</strong></div>` : ""}
+  </div>`;
 }
 
 // ─── Print helpers ─────────────────────────────────────────────────────────────
@@ -120,6 +133,7 @@ export function printRoteiroCliente(ideias, briefing, previewOptions = {}) {
   </style>
 </head>
 <body>
+  ${brandingHeader(previewOptions)}
   <div data-pdf-block>
   <h1>🎬 Roteiros de Vídeo</h1>
   <p class="subtitle">${pdfText(briefingText(briefing))}</p>
@@ -311,6 +325,7 @@ export function printRoteiroVideomaker(ideias, briefing, previewOptions = {}) {
   </style>
 </head>
 <body>
+  ${brandingHeader(previewOptions)}
   <div data-pdf-block>
   <h1>🎬 Roteiros – Versão Videomaker</h1>
   <p class="subtitle">${pdfText(briefingText(briefing))}</p>
