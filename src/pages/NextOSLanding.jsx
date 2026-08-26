@@ -100,7 +100,7 @@ export default function NextOSLanding() {
 
         <div className="grid gap-5 lg:grid-cols-2">
           {Object.entries(PLANS).map(([key, plan]) => (
-            <article key={key} className={`relative rounded-3xl border p-6 sm:p-8 ${plan.featured ? "border-next-pink/50 bg-next-pink/[.05]" : "border-white/10 bg-white/[.025]"}`}>
+            <article key={key} className={`relative flex h-full flex-col rounded-3xl border p-6 sm:p-8 ${plan.featured ? "border-next-pink/50 bg-next-pink/[.05]" : "border-white/10 bg-white/[.025]"}`}>
               {plan.featured ? <span className="absolute right-5 top-5 rounded-full bg-next-pink px-3 py-1 text-[10px] font-bold uppercase tracking-wide">Mais completo</span> : null}
               <p className="text-sm font-bold text-white/60">Next OS</p>
               <h3 className="mt-1 text-3xl font-black">{plan.name}</h3>
@@ -108,7 +108,7 @@ export default function NextOSLanding() {
               <div className="mt-7 flex items-end gap-2">
                 <span className="text-4xl font-black">{money(plan.monthly)}</span><span className="pb-1 text-sm text-white/45">/mês</span>
               </div>
-              <div className="mt-6 space-y-3 border-t border-white/10 pt-6">
+              <div className="mt-6 flex-1 space-y-3 border-t border-white/10 pt-6">
                 {plan.features.map((feature) => <div key={feature} className="flex items-start gap-2 text-sm text-white/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-next-cyan" /><span>{feature}</span></div>)}
               </div>
               <button onClick={() => setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-bold transition ${plan.featured ? "bg-next-pink text-white hover:brightness-110" : "bg-white text-black hover:bg-white/90"}`}>Assinar {plan.name}</button>
