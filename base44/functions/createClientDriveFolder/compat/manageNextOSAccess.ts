@@ -12,8 +12,8 @@ import {
   policyMetadata,
   publicAccessProfile,
   resolveAccessProfile,
-} from "../nextos-access.ts";
-import { publicResponsibleProfile } from "../responsible-users.ts";
+} from "../lib/nextos-access.ts";
+import { publicResponsibleProfile } from "../lib/responsible-users.ts";
 
 const OPERATIONS = new Set([
   "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",
