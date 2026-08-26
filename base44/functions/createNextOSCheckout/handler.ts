@@ -5,15 +5,15 @@ const PLAN_CONFIG = {
     mensal: 19700,
     implantacao: 69000,
     label: "Next OS Start",
-    stripeMonthlyPriceEnv: "STRIPE_PRICE_START_MONTHLY",
-    stripeSetupPriceEnv: "STRIPE_PRICE_START_SETUP",
+    stripeMonthlyLookupKey: "next_os_start_monthly",
+    stripeSetupLookupKey: "next_os_start_setup",
   },
   business: {
     mensal: 39700,
     implantacao: 129000,
     label: "Next OS Business",
-    stripeMonthlyPriceEnv: "STRIPE_PRICE_BUSINESS_MONTHLY",
-    stripeSetupPriceEnv: "STRIPE_PRICE_BUSINESS_SETUP",
+    stripeMonthlyLookupKey: "next_os_business_monthly",
+    stripeSetupLookupKey: "next_os_business_setup",
   },
 } as const;
 
@@ -49,13 +49,30 @@ function safeOrigin(req: Request) {
   throw new CheckoutError(503, "A URL pública do Next OS ainda não foi configurada.", "PUBLIC_BASE_URL_REQUIRED");
 }
 
-async function stripePost(path: string, params: URLSearchParams) {
+function stripeSecret() {
   const secret = text(Deno.env.get("STRIPE_SECRET_KEY"), 500);
   if (!secret) throw new CheckoutError(503, "O Stripe ainda não foi configurado no ambiente.", "STRIPE_NOT_CONFIGURED");
+  return secret;
+}
+
+async function stripeGet(path: string, params?: URLSearchParams) {
+  const query = params?.toString();
+  const response = await fetch(`https://api.stripe.com/v1/${path}${query ? `?${query}` : ""}`, {
+    headers: { Authorization: `Bearer ${stripeSecret()}` },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = text((payload as any)?.error?.message, 500) || "Não foi possível consultar a configuração do Stripe.";
+    throw new CheckoutError(502, message, "STRIPE_LOOKUP_FAILED");
+  }
+  return payload as any;
+}
+
+async function stripePost(path: string, params: URLSearchParams) {
   const response = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${secret}`,
+      Authorization: `Bearer ${stripeSecret()}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: params.toString(),
@@ -68,12 +85,23 @@ async function stripePost(path: string, params: URLSearchParams) {
   return payload as any;
 }
 
-function configuredStripePrice(envName: string) {
-  const priceId = text(Deno.env.get(envName), 200);
-  if (!/^price_[A-Za-z0-9]+$/.test(priceId)) {
-    throw new CheckoutError(503, `O preço Stripe ${envName} ainda não foi configurado.`, "STRIPE_PRICE_NOT_CONFIGURED");
+async function stripePriceByLookupKey(lookupKey: string, expected: { amount: number; recurring: boolean }) {
+  const params = new URLSearchParams();
+  params.append("lookup_keys[]", lookupKey);
+  params.append("active", "true");
+  params.append("limit", "10");
+  const result = await stripeGet("prices", params);
+  const prices = Array.isArray(result?.data) ? result.data : [];
+  const price = prices.find((item: any) => (
+    item?.active === true
+    && item?.currency === "brl"
+    && Number(item?.unit_amount) === expected.amount
+    && (expected.recurring ? item?.type === "recurring" && item?.recurring?.interval === "month" : item?.type === "one_time")
+  ));
+  if (!price?.id) {
+    throw new CheckoutError(503, `O preço ${lookupKey} não foi encontrado no ambiente Stripe conectado.`, "STRIPE_PRICE_NOT_FOUND");
   }
-  return priceId;
+  return text(price.id, 200);
 }
 
 function addStoredPrice(params: URLSearchParams, index: number, priceId: string) {
@@ -84,6 +112,7 @@ function addStoredPrice(params: URLSearchParams, index: number, priceId: string)
 
 export async function handleRequest(req: Request) {
   const base44 = createClientFromRequest(req);
+  let assinaturaId = "";
   try {
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body || Array.isArray(body)) throw new CheckoutError(400, "Dados do checkout inválidos.", "INVALID_CHECKOUT");
@@ -121,6 +150,7 @@ export async function handleRequest(req: Request) {
       atualizado_em: now,
       arquivado: false,
     });
+    assinaturaId = String(assinatura.id || "");
 
     const origin = safeOrigin(req);
     const params = new URLSearchParams();
@@ -135,8 +165,10 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][assinatura_saas_id]", String(assinatura.id));
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
-    const setupPriceId = configuredStripePrice(plan.stripeSetupPriceEnv);
-    const monthlyPriceId = configuredStripePrice(plan.stripeMonthlyPriceEnv);
+    const [setupPriceId, monthlyPriceId] = await Promise.all([
+      stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
+      stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
+    ]);
     addStoredPrice(params, 0, setupPriceId);
     addStoredPrice(params, 1, monthlyPriceId);
 
@@ -157,6 +189,13 @@ export async function handleRequest(req: Request) {
     const error = caught instanceof CheckoutError
       ? caught
       : new CheckoutError(500, "Não foi possível iniciar o pagamento agora.", "CHECKOUT_FAILED");
+    if (assinaturaId) {
+      await base44.asServiceRole.entities.AssinaturaSaaS.update(assinaturaId, {
+        status: "incompleta",
+        erro_provisionamento: error.message,
+        atualizado_em: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   } finally {
     base44.cleanup?.();
