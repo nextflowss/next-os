@@ -506,6 +506,31 @@ export default function NextOSLanding() {
 
       <section className="border-y border-white/8 bg-white/[.014] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-3xl text-center"><Eyebrow cyan>Business · financeiro completo</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Do caixa à rentabilidade</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">A mesma lógica visual do sistema aparece na gestão financeira: números objetivos, contexto e leitura rápida.</p></div>
+          <div className="mt-10 grid gap-5 lg:grid-cols-12">
+            <OSMockShell title="Contas a receber" subtitle="valores de contratos, projetos e lançamentos" accent="pink" className="lg:col-span-7">
+              <div className="grid grid-cols-2 gap-2"><MockMetric label="A receber" value="R$ 2.460,00" tone="cyan" /><MockMetric label="Vencido" value="R$ 1.680,00" tone="yellow" /></div>
+              <div className="mt-3 overflow-hidden rounded-xl border border-white/8"><div className="grid grid-cols-[1.5fr_.55fr_.65fr_.55fr] gap-2 border-b border-white/8 bg-white/[.025] px-3 py-2 text-[8px] font-black uppercase text-white/28"><span>Lançamento</span><span>Valor</span><span>Vencimento</span><span>Status</span></div>{[['CTR-20260817 · mensalidade 03/03','R$ 645,00','01/08/2026','Atrasado'],['CTR-20260815 · mensalidade 05/06','R$ 195,00','01/09/2026','Pendente'],['CTR-20260815 · mensalidade 06/06','R$ 195,00','01/10/2026','Pendente']].map(([label,value,date,status]) => <div key={`${label}-${date}`} className="grid grid-cols-[1.5fr_.55fr_.65fr_.55fr] items-center gap-2 border-b border-white/6 px-3 py-2.5 text-[9px] last:border-0"><span className="truncate font-semibold text-white/70">{label}</span><span className="font-black">{value}</span><span className="text-white/38">{date}</span><MockStatus tone={status === 'Atrasado' ? 'yellow' : 'cyan'}>{status}</MockStatus></div>)}</div>
+            </OSMockShell>
+
+            <OSMockShell title="Rentabilidade" subtitle="por cliente · projeto · ciclo" accent="cyan" className="lg:col-span-5">
+              <div className="grid grid-cols-2 gap-2"><MockMetric label="Receitas" value="R$ 3.360" tone="green" /><MockMetric label="Custos" value="R$ 1.680" tone="yellow" /><MockMetric label="Resultado" value="R$ 1.680" tone="green" /><MockMetric label="Margem" value="50,0%" tone="cyan" /></div>
+              <div className="mt-3 space-y-2">{[['Gilielton Sousa Silva','R$ 2.580','R$ 1.290','50%'],['Dagilla Lopes','R$ 780','R$ 390','50%']].map(([name,revenue,result,margin]) => <div key={name} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded-xl border border-white/8 bg-white/[.018] p-3"><div><p className="text-[10px] font-black">{name}</p><p className="mt-1 text-[8px] text-white/28">Receita {revenue}</p></div><p className="text-[9px] font-black text-green-300">{result}</p><MockStatus>{margin}</MockStatus></div>)}</div>
+            </OSMockShell>
+
+            <OSMockShell title="DRE gerencial" subtitle="receita · despesas · resultado do período" className="lg:col-span-7">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><MockMetric label="Receita líquida" value="R$ 3.360" /><MockMetric label="Lucro bruto" value="R$ 3.360" /><MockMetric label="Lucro / prejuízo" value="R$ 1.680" tone="green" /><MockMetric label="Margem líquida" value="50,0%" tone="cyan" /></div><div className="mt-3 space-y-1.5 text-[9px]">{[['Receita bruta','R$ 3.360,00'],['(-) Despesas operacionais','- R$ 1.680,00'],['(=) Resultado operacional','R$ 1.680,00'],['(=) Lucro / prejuízo do período','R$ 1.680,00']].map(([label,value],index) => <div key={label} className={`flex items-center justify-between rounded-lg border px-3 py-2 ${index === 1 ? 'border-red-400/10 bg-red-400/[.025]' : 'border-white/7 bg-white/[.015]'}`}><span className={index >= 2 ? 'font-black text-white/75' : 'text-white/46'}>{label}</span><span className={`font-black ${index === 1 ? 'text-red-300' : index >= 2 ? 'text-green-300' : ''}`}>{value}</span></div>)}</div>
+            </OSMockShell>
+
+            <OSMockShell title="Balanço patrimonial" subtitle="visão gerencial do ativo e passivo" accent="cyan" className="lg:col-span-5">
+              <div className="grid grid-cols-2 gap-2"><MockMetric label="Ativo" value="R$ 4.140" tone="cyan" /><MockMetric label="Passivo" value="R$ 0,00" /><MockMetric label="Contas a receber" value="R$ 2.460" /><MockMetric label="Caixa" value="R$ 1.680" tone="green" /></div><div className="mt-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] p-3"><p className="text-[9px] uppercase tracking-wide text-white/30">Patrimônio líquido gerencial</p><p className="mt-1 text-xl font-black text-next-cyan">R$ 4.140,00</p></div>
+            </OSMockShell>
+          </div>
+        </div>
+      </section>
+
+      <section className="px-5 py-16 sm:px-8 sm:py-24">
+        <div className="mx-auto max-w-7xl">
           <div className="grid items-center gap-9 lg:grid-cols-2">
             <div className="max-w-xl">
               <Eyebrow cyan>Business · Portal do Cliente</Eyebrow>
