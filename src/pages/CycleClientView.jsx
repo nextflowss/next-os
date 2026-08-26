@@ -69,7 +69,7 @@ export default function CycleClientView() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
         <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-8 text-center">
-          <h1 className="text-xl font-black">Acompanhamento indisponível</h1>
+          <h1 className="text-xl font-black">Portal do Cliente indisponível</h1>
           <p className="mt-2 text-sm text-muted-foreground">O link pode ter sido revogado, expirado ou o ciclo não está mais disponível.</p>
         </div>
       </div>
@@ -77,7 +77,7 @@ export default function CycleClientView() {
   }
 
   const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, deliverables = [] } = query.data;
-  document.title = `Acompanhamento${company.name ? ` | ${company.name}` : ""}`;
+  document.title = `Portal Cliente | ${company.name || "Next"}`;
   const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
     const label = deliverableGroupLabel(item);
     if (!groups[label]) groups[label] = [];
@@ -93,7 +93,7 @@ export default function CycleClientView() {
             <div className="flex items-center gap-3">
               {company.logoUrl ? <div className="flex h-14 min-w-28 max-w-48 items-center justify-center rounded-xl border border-border bg-white p-2"><img src={company.logoUrl} alt={company.name || "Empresa"} className="max-h-full max-w-full object-contain" /></div> : null}
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Acompanhamento</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Portal Cliente</p>
                 {company.name ? <p className="mt-1 font-bold">{company.name}</p> : null}
                 {company.document ? <p className="text-xs text-muted-foreground">CNPJ/CPF {company.document}</p> : null}
               </div>
