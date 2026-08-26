@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { ImageIcon, Loader2, Scissors, Trash2, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ImageIcon, Loader2, Move, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 
-const MIN_RATIO = 0.75;
-const MAX_RATIO = 5;
 const OUTPUT_W = 1200;
 const OUTPUT_H = 400;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
 
 function imageFromUrl(url) {
   return new Promise((resolve, reject) => {
@@ -17,10 +21,10 @@ function imageFromUrl(url) {
   });
 }
 
-function canvasToFile(canvas, fileName = "logo-recortado.png") {
+function canvasToFile(canvas, fileName = "logo-ajustado.png") {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (!blob) return reject(new Error("Não foi possível preparar o recorte do logo."));
+      if (!blob) return reject(new Error("Não foi possível preparar o logo."));
       resolve(new File([blob], fileName, { type: "image/png" }));
     }, "image/png", 0.96);
   });
@@ -32,17 +36,21 @@ async function cropLogo(previewUrl, zoom, positionX, positionY) {
   canvas.width = OUTPUT_W;
   canvas.height = OUTPUT_H;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Não foi possível preparar o recorte do logo.");
+  if (!ctx) throw new Error("Não foi possível preparar o logo.");
 
-  const coverScale = Math.max(OUTPUT_W / image.naturalWidth, OUTPUT_H / image.naturalHeight) * zoom;
-  const drawW = image.naturalWidth * coverScale;
-  const drawH = image.naturalHeight * coverScale;
-  const excessX = Math.max(0, drawW - OUTPUT_W);
-  const excessY = Math.max(0, drawH - OUTPUT_H);
+  // Começa mostrando a imagem inteira dentro da área. O usuário pode aproximar e reposicionar.
+  const containScale = Math.min(OUTPUT_W / image.naturalWidth, OUTPUT_H / image.naturalHeight);
+  const drawW = image.naturalWidth * containScale * zoom;
+  const drawH = image.naturalHeight * containScale * zoom;
   const normalizedX = (Number(positionX) + 100) / 200;
   const normalizedY = (Number(positionY) + 100) / 200;
-  const dx = -excessX * normalizedX;
-  const dy = -excessY * normalizedY;
+  const dx = drawW <= OUTPUT_W
+    ? (OUTPUT_W - drawW) * normalizedX
+    : -(drawW - OUTPUT_W) * normalizedX;
+  const dy = drawH <= OUTPUT_H
+    ? (OUTPUT_H - drawH) * normalizedY
+    : -(drawH - OUTPUT_H) * normalizedY;
+
   ctx.clearRect(0, 0, OUTPUT_W, OUTPUT_H);
   ctx.drawImage(image, dx, dy, drawW, drawH);
   return canvasToFile(canvas);
@@ -56,19 +64,24 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
   const [positionX, setPositionX] = useState(0);
   const [positionY, setPositionY] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef(null);
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  const ratio = dimensions?.width && dimensions?.height ? dimensions.width / dimensions.height : 0;
-  const needsCrop = Boolean(ratio && (ratio < MIN_RATIO || ratio > MAX_RATIO));
-  const previewPosition = `${(Number(positionX) + 100) / 2}% ${(Number(positionY) + 100) / 2}%`;
-  const helper = useMemo(() => {
-    if (!dimensions) return "PNG, JPG ou WEBP. Até 8 MB.";
-    if (needsCrop) return "A imagem está fora da proporção recomendada. Ajuste o recorte antes de enviar.";
-    return "A proporção está adequada. O arquivo será enviado sem recorte obrigatório.";
-  }, [dimensions, needsCrop]);
+  const closeEditor = () => {
+    setFile(null);
+    setDimensions(null);
+    setZoom(1);
+    setPositionX(0);
+    setPositionY(0);
+    setDragging(false);
+    dragStart.current = null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl("");
+  };
 
   const chooseFile = (event) => {
     const selected = event.target.files?.[0];
@@ -99,22 +112,49 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
     if (!file || !previewUrl) return;
     setUploading(true);
     try {
-      const uploadFile = needsCrop ? await cropLogo(previewUrl, zoom, positionX, positionY) : file;
+      const uploadFile = await cropLogo(previewUrl, zoom, positionX, positionY);
       const result = await base44.integrations.Core.UploadFile({ file: uploadFile });
       const url = String(result?.file_url || "").trim();
       if (!url) throw new Error("O upload terminou sem retornar a URL do logo.");
       onChange?.(url);
-      toast.success("Logo enviado. Salve os dados da empresa para aplicar.");
-      setFile(null);
-      setDimensions(null);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl("");
+      toast.success("Logo ajustado e enviado. Salve os dados da empresa para aplicar.");
+      closeEditor();
     } catch (error) {
       toast.error(error?.message || "Não foi possível enviar o logo.");
     } finally {
       setUploading(false);
     }
   };
+
+  const beginDrag = (event) => {
+    if (uploading) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragStart.current = {
+      x: event.clientX,
+      y: event.clientY,
+      positionX,
+      positionY,
+      width: event.currentTarget.clientWidth || 1,
+      height: event.currentTarget.clientHeight || 1,
+    };
+    setDragging(true);
+  };
+
+  const moveDrag = (event) => {
+    if (!dragging || !dragStart.current) return;
+    const start = dragStart.current;
+    const dx = ((event.clientX - start.x) / start.width) * 200;
+    const dy = ((event.clientY - start.y) / start.height) * 200;
+    setPositionX(clamp(start.positionX + dx, -100, 100));
+    setPositionY(clamp(start.positionY + dy, -100, 100));
+  };
+
+  const endDrag = () => {
+    setDragging(false);
+    dragStart.current = null;
+  };
+
+  const previewTransform = `translate(${positionX / 2}%, ${positionY / 2}%) scale(${zoom})`;
 
   return (
     <div className="md:col-span-2 rounded-2xl border border-border bg-secondary/20 p-4">
@@ -129,14 +169,14 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
         </label>
       </div>
 
-      {value && !previewUrl ? (
+      {value ? (
         <div className="mt-4 flex items-center gap-4 rounded-xl border border-border bg-background p-3">
-          <div className="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-border bg-white p-2">
+          <div className="flex h-20 w-40 items-center justify-center overflow-hidden rounded-lg border border-border bg-black/40 p-2">
             <img src={value} alt="Logo atual" className="max-h-full max-w-full object-contain" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-foreground">Logo atual</p>
-            <p className="mt-1 truncate text-[11px] text-muted-foreground">{value}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">A imagem já está salva no formato usado pelos documentos e portal.</p>
           </div>
           <button type="button" onClick={() => onChange?.("")} disabled={disabled} className="rounded-lg border border-red-500/20 p-2 text-red-400 hover:bg-red-500/10" title="Remover logo">
             <Trash2 className="h-4 w-4" />
@@ -145,37 +185,57 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
       ) : null}
 
       {previewUrl ? (
-        <div className="mt-4 space-y-4">
-          <div className="rounded-xl border border-border bg-background p-3">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-              <span className={needsCrop ? "font-semibold text-amber-300" : "text-muted-foreground"}>{helper}</span>
-              {dimensions ? <span className="shrink-0 text-muted-foreground">{dimensions.width} × {dimensions.height}px</span> : null}
+        <div className="fixed inset-0 z-[90] overflow-y-auto bg-black/85 p-4 backdrop-blur-sm" onClick={() => !uploading && closeEditor()}>
+          <div className="mx-auto my-6 w-full max-w-5xl rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-black text-foreground">Ajustar logotipo</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Arraste a imagem para posicionar e use o zoom para ajustar dentro da área final.</p>
+              </div>
+              <button type="button" onClick={closeEditor} disabled={uploading} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
             </div>
-            <div className="relative aspect-[3/1] w-full max-w-2xl overflow-hidden rounded-lg border border-dashed border-border bg-white">
-              <img
-                src={previewUrl}
-                alt="Prévia do logo"
-                className="absolute inset-0 h-full w-full object-cover"
-                style={{ objectPosition: previewPosition, transform: `scale(${zoom})` }}
-              />
-              {needsCrop ? <div className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-next-purple/40" /> : null}
-            </div>
-          </div>
 
-          {needsCrop ? (
-            <div className="grid gap-3 md:grid-cols-3">
-              <label className="text-xs text-muted-foreground">Zoom<input type="range" min="1" max="2.5" step="0.05" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="mt-1 w-full" /></label>
-              <label className="text-xs text-muted-foreground">Horizontal<input type="range" min="-100" max="100" step="1" value={positionX} onChange={(event) => setPositionX(Number(event.target.value))} className="mt-1 w-full" /></label>
-              <label className="text-xs text-muted-foreground">Vertical<input type="range" min="-100" max="100" step="1" value={positionY} onChange={(event) => setPositionY(Number(event.target.value))} className="mt-1 w-full" /></label>
+            <div className="mt-5 rounded-xl border border-border bg-background p-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5"><Move className="h-3.5 w-3.5" /> Arraste diretamente sobre a imagem</span>
+                {dimensions ? <span>{dimensions.width} × {dimensions.height}px</span> : null}
+              </div>
+              <div
+                role="presentation"
+                onPointerDown={beginDrag}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                className={`relative aspect-[3/1] w-full overflow-hidden rounded-xl border-2 border-dashed border-next-purple/50 bg-black/70 select-none touch-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+              >
+                <img
+                  src={previewUrl}
+                  alt="Prévia do logo"
+                  draggable={false}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-75"
+                  style={{ transform: previewTransform, transformOrigin: "center" }}
+                />
+                <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
+              </div>
             </div>
-          ) : null}
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={() => { setFile(null); setDimensions(null); if (previewUrl) URL.revokeObjectURL(previewUrl); setPreviewUrl(""); }} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold">Cancelar</button>
-            <button type="button" onClick={() => void upload()} disabled={uploading} className="inline-flex items-center gap-2 rounded-xl bg-next-purple px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : needsCrop ? <Scissors className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
-              {uploading ? "Enviando..." : needsCrop ? "Recortar e enviar" : "Usar esta imagem"}
-            </button>
+            <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Zoom · {Math.round(zoom * 100)}%
+                <input type="range" min={MIN_ZOOM} max={MAX_ZOOM} step="0.05" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className="mt-2 w-full accent-purple-500" />
+              </label>
+              <button type="button" onClick={() => { setZoom(1); setPositionX(0); setPositionY(0); }} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground">
+                <RotateCcw className="h-4 w-4" /> Centralizar
+              </button>
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={closeEditor} disabled={uploading} className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">Cancelar</button>
+              <button type="button" onClick={() => void upload()} disabled={uploading} className="inline-flex items-center gap-2 rounded-xl bg-next-purple px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+                {uploading ? "Enviando..." : "Usar imagem ajustada"}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
