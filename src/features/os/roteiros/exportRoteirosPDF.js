@@ -479,12 +479,23 @@ function pairVideos(videos) {
   return pairs;
 }
 
-function renderSheetHeader({ label, clienteNome, canal, pageIndex, totalPages, note }) {
+function normalizeBranding(branding = {}) {
+  return {
+    name: String(branding.nome_fantasia || branding.razao_social || "").trim(),
+    legalName: String(branding.razao_social || "").trim(),
+    document: String(branding.cpf_cnpj || "").trim(),
+    logoUrl: String(branding.logo_url || "").trim(),
+  };
+}
+
+function renderSheetHeader({ label, clienteNome, canal, pageIndex, totalPages, note, branding }) {
+  const brand = normalizeBranding(branding);
   return `
     <div class="sheet-head">
       <div class="sheet-brand">
-        <img src="/next-logo-black.webp" alt="Next">
-        <div class="sheet-kicker">Roteiros de conteúdo · Next</div>
+        ${brand.logoUrl ? `<img src="${esc(brand.logoUrl)}" alt="${esc(brand.name || "Empresa")}">` : ""}
+        <div class="sheet-kicker">Roteiros de conteúdo${brand.name ? ` · ${esc(brand.name)}` : ""}</div>
+        ${brand.document ? `<div style="font-size:8px;color:#777;margin-top:2px">CNPJ/CPF ${esc(brand.document)}</div>` : ""}
       </div>
       <div class="sheet-side">
         ${clienteNome ? `<strong>${esc(clienteNome)}</strong><br>` : ""}
@@ -556,7 +567,7 @@ function renderClienteCard(v) {
     </section>`;
 }
 
-function renderClientePages(videos, clienteNome, canal) {
+function renderClientePages(videos, clienteNome, canal, branding) {
   const pages = pairVideos(videos);
   return pages.map((pageVideos, pageIndex) => `
     <section class="pdf-sheet" data-pdf-page>
@@ -567,6 +578,7 @@ function renderClientePages(videos, clienteNome, canal) {
         pageIndex,
         totalPages: pages.length,
         note: "Use este material para entender o vídeo e estudar as falas antes da gravação. As frases são uma referência: não é necessário decorar palavra por palavra.",
+        branding,
       })}
       <div class="sheet-videos">${pageVideos.map(renderClienteCard).join("")}</div>
     </section>`).join("");
@@ -636,7 +648,7 @@ function renderVideoProduction(v) {
     </section>`;
 }
 
-function renderProductionPages(videos, clienteNome, canal) {
+function renderProductionPages(videos, clienteNome, canal, branding) {
   const pages = pairVideos(videos);
   return pages.map((pageVideos, pageIndex) => `
     <section class="pdf-sheet" data-pdf-page>
@@ -647,6 +659,7 @@ function renderProductionPages(videos, clienteNome, canal) {
         pageIndex,
         totalPages: pages.length,
         note: "GRAVAÇÃO: cenas, enquadramentos e falas. EDIÇÃO: textos na tela, ritmo e trilha. LEGENDA: texto final para publicação.",
+        branding,
       })}
       <div class="sheet-videos">${pageVideos.map(renderVideoProduction).join("")}</div>
     </section>`).join("");
@@ -721,7 +734,7 @@ export function exportPDFCliente(text, clienteNome = "", canal = "", previewOpti
     fileName,
     driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "cliente", existingUrl: "" } : undefined,
   };
-  return openPDF(renderClientePages(videos, clienteNome, canal), "Roteiros — Versão Cliente", options);
+  return openPDF(renderClientePages(videos, clienteNome, canal, previewOptions?.branding), "Roteiros — Versão Cliente", options);
 }
 
 export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewOptions = {}) {
@@ -733,5 +746,5 @@ export function exportPDFVideomaker(text, clienteNome = "", canal = "", previewO
     fileName,
     driveSave: previewOptions?.driveSave ? { ...previewOptions.driveSave, fileName, fileRole: "producao", existingUrl: "" } : undefined,
   };
-  return openPDF(renderProductionPages(videos, clienteNome, canal), "Roteiros — Produção", options);
+  return openPDF(renderProductionPages(videos, clienteNome, canal, previewOptions?.branding), "Roteiros — Produção", options);
 }
