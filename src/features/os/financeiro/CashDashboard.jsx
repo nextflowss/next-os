@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { BarChart, Bar, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CalendarClock, CircleDollarSign, LockKeyhole, UsersRound } from "lucide-react";
+import { BarChart, Bar, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CalendarClock, ChevronRight, CircleDollarSign, LockKeyhole } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
 import { buildCashChartData, buildDailyCashSessions, cashHistoryDays } from "./cashDashboard";
 
@@ -16,7 +16,7 @@ function formatDateTime(value) {
   return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
-export function CashDashboard({ items = [] }) {
+export function CashDashboard({ items = [], onOpenSession }) {
   const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
   const chartData = useMemo(() => buildCashChartData(sessions, 7), [sessions]);
   const current = sessions[0];
@@ -43,11 +43,15 @@ export function CashDashboard({ items = [] }) {
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} />
-              <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(value) => `R$${Math.round(Number(value || 0) / 1000)}k`} />
-              <Tooltip formatter={(value) => formatCurrencyBRL(Number(value || 0))} />
-              <Legend />
-              <Bar dataKey="entradas" name="Entradas" fill="var(--next-cyan, #22d3ee)" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="saidas" name="Saídas" fill="var(--next-pink, #ec4899)" radius={[6, 6, 0, 0]} />
+              <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(value) => formatCompactCurrency(value)} />
+              <Tooltip content={<CashTooltip />} cursor={{ fill: "hsl(var(--next-purple) / 0.06)" }} />
+              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+              <Bar dataKey="entradas" name="Entradas" fill="hsl(var(--next-cyan))" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                <LabelList dataKey="entradas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="hsl(var(--next-cyan))" fontSize={10} fontWeight={700} />
+              </Bar>
+              <Bar dataKey="saidas" name="Saídas" fill="hsl(var(--next-pink))" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                <LabelList dataKey="saidas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="hsl(var(--next-pink))" fontSize={10} fontWeight={700} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -60,8 +64,13 @@ export function CashDashboard({ items = [] }) {
         </div>
         <div className="space-y-3">
           {sessions.map((session) => (
-            <article key={session.date} className="overflow-hidden rounded-2xl border border-border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <button
+              key={session.date}
+              type="button"
+              onClick={() => onOpenSession?.(session)}
+              className="w-full overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-next-cyan/30 hover:bg-foreground/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div className="flex items-center gap-3">
                   <div className={`rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-secondary text-muted-foreground"}`}>
                     {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
@@ -74,46 +83,44 @@ export function CashDashboard({ items = [] }) {
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
                       {session.closedAt ? <span>Fechamento {formatDateTime(session.closedAt)}</span> : <span>Fechamento automático às 23:59</span>}
+                      <span>{session.movements.length ? `${session.movements.length} lançamento(s)` : "Sem movimentação"}</span>
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-4 text-right text-xs">
-                  <div><p className="text-muted-foreground">Entradas</p><p className="font-bold text-green-400">{formatCurrencyBRL(session.entradas)}</p></div>
-                  <div><p className="text-muted-foreground">Saídas</p><p className="font-bold text-red-400">{formatCurrencyBRL(session.saidas)}</p></div>
-                  <div><p className="text-muted-foreground">Saldo</p><p className="font-bold">{formatCurrencyBRL(session.saldo)}</p></div>
+                <div className="flex items-center gap-5">
+                  <div className="hidden grid-cols-3 gap-5 text-right text-xs md:grid">
+                    <div><p className="text-muted-foreground">Entradas</p><p className="font-bold text-next-cyan">{formatCurrencyBRL(session.entradas)}</p></div>
+                    <div><p className="text-muted-foreground">Saídas</p><p className="font-bold text-next-pink">{formatCurrencyBRL(session.saidas)}</p></div>
+                    <div><p className="text-muted-foreground">Saldo</p><p className="font-bold text-next-purple">{formatCurrencyBRL(session.saldo)}</p></div>
+                  </div>
+                  <ChevronRight className="h-5 w-5 text-muted-foreground" />
                 </div>
               </div>
-
-              {session.movements.length === 0 ? (
-                <div className="px-4 py-5 text-sm text-muted-foreground">Não houve movimentação neste dia.</div>
-              ) : (
-                <div className="divide-y divide-border">
-                  {session.movements.map((movement) => (
-                    <div key={movement.id} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-[1fr_auto_auto] md:items-center">
-                      <div>
-                        <p className="font-semibold">{movement.registro_financeiro || "Movimento de caixa"}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{movement.favorecido || movement.descricao || movement.origem_lancamento || "—"}</p>
-                      </div>
-                      <div className="text-xs text-muted-foreground md:text-right">
-                        <p>{movement.lancado_por_nome || movement.created_by || "Usuário não registrado"}</p>
-                        <p>{formatDateTime(movement.created_date || movement.updated_date)}</p>
-                      </div>
-                      <p className={`font-bold md:min-w-28 md:text-right ${movement.tipo_movimento === "entrada" ? "text-green-400" : "text-red-400"}`}>
-                        {movement.tipo_movimento === "entrada" ? "+" : "-"} {formatCurrencyBRL(movement.total_previsto || 0)}
-                      </p>
-                    </div>
-                  ))}
-                  {session.users.length ? (
-                    <div className="flex flex-wrap items-center gap-2 bg-secondary/30 px-4 py-2 text-[11px] text-muted-foreground">
-                      <UsersRound className="h-3.5 w-3.5" /> Usuários com lançamentos: {session.users.join(", ")}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </article>
+            </button>
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+function formatCompactCurrency(value) {
+  const amount = Number(value || 0);
+  if (Math.abs(amount) >= 1000) return `R$ ${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  return `R$ ${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+}
+
+function CashTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="min-w-44 rounded-xl border border-border bg-card/95 p-3 text-xs shadow-2xl backdrop-blur">
+      <p className="mb-2 font-bold text-foreground">{label}</p>
+      {payload.map((item) => (
+        <div key={item.dataKey} className="mt-1 flex items-center justify-between gap-4">
+          <span className={item.dataKey === "entradas" ? "text-next-cyan" : "text-next-pink"}>{item.name}</span>
+          <strong className="text-foreground">{formatCurrencyBRL(item.value)}</strong>
+        </div>
+      ))}
     </div>
   );
 }
