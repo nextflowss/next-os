@@ -127,7 +127,7 @@ function CycleResponsibleMultiSelect({ value = [], onChange, disabled = false })
           );
         })}
       </div>
-      <p className="text-[11px] text-muted-foreground">O primeiro selecionado é mantido como responsável principal para compatibilidade com tarefas, peças, filtros e relatórios existentes.</p>
+      <p className="text-[11px] text-muted-foreground">O primeiro selecionado é mantido como responsável principal para compatibilidade com tarefas, entregáveis, filtros e relatórios existentes.</p>
     </div>
   );
 }
