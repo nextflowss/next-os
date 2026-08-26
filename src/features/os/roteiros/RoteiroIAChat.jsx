@@ -16,6 +16,7 @@ import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePeca
 import { driveService } from "@/services/drive/drive.service";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
+import { authorizedDataService } from "@/services/access/access.service";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -97,6 +98,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [briefing, setBriefing] = useState("");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
+  const [companyBranding, setCompanyBranding] = useState({});
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
   const pecas = usePecas().data || [];
@@ -110,6 +112,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    authorizedDataService.getCompanyBranding()
+      .then((branding) => { if (active) setCompanyBranding(branding || {}); })
+      .catch(() => { if (active) setCompanyBranding({}); });
+    return () => { active = false; };
+  }, []);
 
   // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
   useEffect(() => {
@@ -554,6 +564,7 @@ Regras obrigatórias para a reescrita:
   const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
   const pdfPreviewOptions = {
     clientName: clienteNome || clientes.find((client) => client.id === conversationClientId)?.nome || clientes.find((client) => client.id === conversationClientId)?.nome_fantasia || "",
+    branding: companyBranding,
     cycleName: resolvedCycleName,
     driveSave: conversaId ? {
       clienteId: conversationClientId,
