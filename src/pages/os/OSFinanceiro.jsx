@@ -32,6 +32,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BarChart3,
+  CalendarRange,
   CheckCircle2,
   Download,
   HandCoins,
@@ -858,27 +859,32 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
           </button>
         </div>
 
-        <div className="os-filter-fields mt-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
-          <Field label="Visão">
-            <select value={dreMode} onChange={(event) => setDreMode(event.target.value)} className={inputClass}>
-              <option value="realizado">Realizado</option>
-              <option value="previsto">Previsto</option>
-            </select>
-          </Field>
-          <Field label="Período">
-            <select value={periodPreset} onChange={(event) => setPeriodPreset(event.target.value)} className={inputClass}>
-              {DRE_PERIOD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </Field>
-          {periodPreset === "personalizado" ? (
-            <>
-              <Field label="Data inicial"><input type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className={inputClass} /></Field>
-              <Field label="Data final"><input type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className={inputClass} /></Field>
-            </>
-          ) : (
-            <Field label="Referência"><input type="month" value={referenceMonth} onChange={(event) => setReferenceMonth(event.target.value)} className={inputClass} /></Field>
-          )}
-          <div className="flex items-end"><div className="w-full rounded-xl border border-border bg-secondary px-3 py-3 text-sm"><span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Período apurado</span><strong>{formatDrePeriod(drePeriod)}</strong></div></div>
+        <div className="mt-4 rounded-2xl border border-border bg-secondary/35 p-3 sm:p-4">
+          <div className={`os-filter-fields grid gap-3 ${periodPreset === "personalizado" ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3"}`}>
+            <Field label="Visão">
+              <select value={dreMode} onChange={(event) => setDreMode(event.target.value)} className={inputClass}>
+                <option value="realizado">Realizado</option>
+                <option value="previsto">Previsto</option>
+              </select>
+            </Field>
+            <Field label="Período">
+              <select value={periodPreset} onChange={(event) => setPeriodPreset(event.target.value)} className={inputClass}>
+                {DRE_PERIOD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </Field>
+            {periodPreset === "personalizado" ? (
+              <>
+                <Field label="Data inicial"><input type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className={inputClass} /></Field>
+                <Field label="Data final"><input type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className={inputClass} /></Field>
+              </>
+            ) : (
+              <Field label="Referência"><input type="month" value={referenceMonth} onChange={(event) => setReferenceMonth(event.target.value)} className={inputClass} /></Field>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/70 pt-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CalendarRange className="h-3.5 w-3.5 text-next-cyan" /> Período analisado</span>
+            <strong className="font-semibold text-foreground">{formatDrePeriod(drePeriod)}</strong>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
