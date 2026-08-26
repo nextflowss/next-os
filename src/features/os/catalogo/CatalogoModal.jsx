@@ -9,7 +9,7 @@ import { catalogoFormSchema, getCatalogoDefaultValues, toCatalogPayload } from "
 import { DELIVERABLE_CONTROL_OPTIONS, DELIVERABLE_TYPES, PRICE_TYPES, PRODUCT_CATEGORIES, PROJECT_COMPONENT_OPTIONS, SERVICE_OPTIONS } from "@/features/os/catalogo/catalogo.options";
 import { useArchiveCatalogoMutation, useRestoreCatalogoMutation, useSaveCatalogoMutation } from "@/hooks/next-os/useNextOS";
 
-export function CatalogoModal({ open, onOpenChange, item }) {
+export function CatalogoModal({ open, onOpenChange, item, canManageSite = false }) {
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const saveCatalogo = useSaveCatalogoMutation();
   const archiveCatalogo = useArchiveCatalogoMutation();
@@ -30,7 +30,14 @@ export function CatalogoModal({ open, onOpenChange, item }) {
   const isBusy = saveCatalogo.isPending || archiveCatalogo.isPending || restoreCatalogo.isPending;
   const onSubmit = handleSubmit(async (values) => {
     const { id: _id, ...cleanValues } = values;
-    await saveCatalogo.mutateAsync({ id: item?.id, data: toCatalogPayload(cleanValues) });
+    const payload = toCatalogPayload(cleanValues);
+    if (!canManageSite) {
+      delete payload.ordem_exibicao_site;
+      delete payload.imagem_capa_site;
+      delete payload.visivel_no_site;
+      delete payload.destaque_site;
+    }
+    await saveCatalogo.mutateAsync({ id: item?.id, data: payload });
     if (!isEditing) reset(getCatalogoDefaultValues(undefined));
     onOpenChange(false);
   });
@@ -108,13 +115,13 @@ export function CatalogoModal({ open, onOpenChange, item }) {
             {categoria === "recorrente" ? <FormField label="Permanência mínima (meses)" error={errors.minimo_meses?.message}><input type="number" min="0" {...register("minimo_meses")} className={formControlClassName}/></FormField> : null}
             <FormField label="Ajustes" error={errors.ajustes?.message}><input {...register("ajustes")} placeholder="Ex.: 1 rodada" className={formControlClassName}/></FormField>
             <FormField label="Prazo de aprovação" error={errors.aprovacao?.message}><input {...register("aprovacao")} placeholder="Ex.: 24h/48h" className={formControlClassName}/></FormField>
-            <FormField label="Ordem no site" error={errors.ordem_exibicao_site?.message}><input type="number" min="0" {...register("ordem_exibicao_site")} className={formControlClassName}/></FormField>
+            {canManageSite ? <FormField label="Ordem no site" error={errors.ordem_exibicao_site?.message}><input type="number" min="0" {...register("ordem_exibicao_site")} className={formControlClassName}/></FormField> : null}
             <FormField label="Não inclui" error={errors.nao_inclui?.message} className="md:col-span-2"><textarea rows={2} {...register("nao_inclui")} placeholder="Ex.: verba de mídia; deslocamentos extraordinários" className={`${formControlClassName} resize-none`}/></FormField>
-            <FormField label="Imagem de capa (URL)" error={errors.imagem_capa_site?.message} className="md:col-span-2"><input {...register("imagem_capa_site")} className={formControlClassName}/></FormField>
+            {canManageSite ? <FormField label="Imagem de capa (URL)" error={errors.imagem_capa_site?.message} className="md:col-span-2"><input {...register("imagem_capa_site")} className={formControlClassName}/></FormField> : null}
           </div>
           <div className="mt-4 flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("visivel_no_site")} className="h-4 w-4 accent-pink-500"/> Visível no site</label>
-            <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("destaque_site")} className="h-4 w-4 accent-pink-500"/> Destaque no site</label>
+            {canManageSite ? <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("visivel_no_site")} className="h-4 w-4 accent-pink-500"/> Visível no site</label> : null}
+            {canManageSite ? <label className="flex items-center gap-2 text-sm text-foreground/70"><input type="checkbox" {...register("destaque_site")} className="h-4 w-4 accent-pink-500"/> Destaque no site</label> : null}
             <FormField label="Status" error={errors.status?.message}><select {...register("status")} className={formControlClassName}>{["ativo", "inativo", "interno", "rascunho"].map((status) => <option key={status} value={status}>{status}</option>)}</select></FormField>
           </div>
         </details>
