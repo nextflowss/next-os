@@ -91,8 +91,10 @@ export function CashDashboard({ items = [], onOpenSession }) {
   }), [items, chartPeriod.days, chartPeriod.end]);
   const chartData = useMemo(() => buildCashChartData(chartSessions, chartPeriod.days), [chartSessions, chartPeriod.days]);
   const xAxisInterval = chartData.length > 20 ? Math.ceil(chartData.length / 10) - 1 : chartData.length > 12 ? 1 : 0;
-  const barSize = chartData.length >= 30 ? 30 : chartData.length >= 15 ? 38 : 54;
-  const categoryGap = chartData.length >= 30 ? "8%" : chartData.length >= 15 ? "14%" : "22%";
+  const barSize = chartData.length >= 30 ? 34 : chartData.length >= 15 ? 42 : 56;
+  const barGap = chartData.length >= 30 ? 16 : 14;
+  const categoryGap = chartData.length >= 30 ? "4%" : chartData.length >= 15 ? "8%" : "16%";
+  const chartMinWidth = chartData.length >= 30 ? 2520 : chartData.length >= 15 ? 1470 : 900;
 
   return (
     <div className="space-y-6">
@@ -141,9 +143,9 @@ export function CashDashboard({ items = [], onOpenSession }) {
         </div>
 
         <div className="h-80 w-full overflow-x-auto">
-          <div style={{ minWidth: chartData.length >= 30 ? 1320 : chartData.length >= 15 ? 980 : 760 }} className="h-full w-full">
+          <div style={{ minWidth: chartMinWidth }} className="h-full w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} barGap={10} barCategoryGap={categoryGap} barSize={barSize} margin={{ top: 24, right: 12, left: 4, bottom: 0 }}>
+            <BarChart data={chartData} barGap={barGap} barCategoryGap={categoryGap} barSize={barSize} margin={{ top: 24, right: 12, left: 4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.14} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} interval={xAxisInterval} minTickGap={14} />
               <YAxis tickLine={false} axisLine={false} fontSize={11} width={72} tickFormatter={(value) => formatCompactCurrency(value)} />
