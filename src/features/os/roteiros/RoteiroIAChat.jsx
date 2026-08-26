@@ -211,11 +211,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   // Contexto inicial da peça
   const getContextMessage = () => {
     if (!pecaNome) return null;
-    const parts = [`Estou gerando roteiros para a peça: "${pecaNome}"`];
+    const parts = [`Estou gerando roteiros para o entregável: "${pecaNome}"`];
     if (clienteNome) parts.push(`Cliente: ${clienteNome}`);
     if (cicloNome) parts.push(`Ciclo: ${cicloNome}`);
     if (canal) parts.push(`Canal: ${canal}`);
-    if (tipoPeca) parts.push(`Tipo de peça: ${tipoPeca}`);
+    if (tipoPeca) parts.push(`Tipo de entregável: ${tipoPeca}`);
     if (produto) parts.push(`Produto: ${produto}`);
     return parts.join(" | ");
   };
