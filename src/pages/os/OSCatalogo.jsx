@@ -6,7 +6,9 @@ import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibili
 import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
+import { useAuth } from "@/lib/AuthContext";
 export default function OSCatalogo() {
+    const { isPlatformAdmin } = useAuth();
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [syncDialogOpen, setSyncDialogOpen] = useState(false);
@@ -70,7 +72,7 @@ export default function OSCatalogo() {
 
       <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
             { label: "Produtos", value: stats.total },
-            { label: "Visíveis no site", value: stats.visiveis },
+            ...(isPlatformAdmin ? [{ label: "Visíveis no site", value: stats.visiveis }] : []),
             { label: "Ativos", value: stats.ativos },
             { label: "Em uso em contratos", value: stats.emUso },
         ]} />
@@ -98,9 +100,9 @@ export default function OSCatalogo() {
                     </div>
                   </div>
 
-                  <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
+                  {isPlatformAdmin ? <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
                     {item.visivel_no_site ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4"/>}
-                  </button>
+                  </button> : null}
                 </div>
 
                 <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{item.resumo_comercial}</p>
@@ -130,7 +132,7 @@ export default function OSCatalogo() {
             })}
         </div>)}
 
-      <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem}/>
+      <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} canManageSite={isPlatformAdmin}/>
 
       {syncDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
