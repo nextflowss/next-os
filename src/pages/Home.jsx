@@ -18,7 +18,7 @@ const pains = [
 
 const solutions = [
   { title: "Posicionamento", desc: "Organizamos a mensagem da sua marca para que o mercado entenda por que escolher você." },
-  { title: "Conteúdo", desc: "Transformamos estratégia em vídeos e peças que explicam, geram interesse e mantêm sua marca presente." },
+  { title: "Conteúdo", desc: "Transformamos estratégia em vídeos e conteúdos que explicam, geram interesse e mantêm sua marca presente." },
   { title: "Tráfego", desc: "Levamos a comunicação certa para pessoas com maior chance de virar oportunidade comercial." },
   { title: "Acompanhamento", desc: "Analisamos o que está acontecendo e ajustamos o caminho para o marketing evoluir com o negócio." },
 ];
