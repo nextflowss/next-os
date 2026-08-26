@@ -19,7 +19,7 @@ const SECTIONS = [
 function buildPrompt(peca, ciclo, cliente, contrato, produto) {
   const lines = [
     `Você é um estrategista de conteúdo especialista em social media para empresas e marcas em crescimento.`,
-    `Gere conteúdo completo e detalhado para a seguinte peça de conteúdo:`,
+    `Gere conteúdo completo e detalhado para o seguinte entregável de conteúdo:`,
     ``,
     `=== DADOS DA PEÇA ===`,
     `Nome: ${peca.nome_peca || "—"}`,
@@ -44,7 +44,7 @@ function buildPrompt(peca, ciclo, cliente, contrato, produto) {
     ``,
     `Gere o conteúdo no seguinte formato JSON com as chaves exatas:`,
     `{`,
-    `  "ideia_central": "texto claro e direto sobre a ideia principal da peça",`,
+    `  "ideia_central": "texto claro e direto sobre a ideia principal do entregável",`,
     `  "gancho": "frase de abertura poderosa para prender atenção nos primeiros 3 segundos",`,
     `  "roteiro_takes": "roteiro completo dividido em takes numerados (Take 1, Take 2, etc.), com descrição do que dizer e fazer em cada take",`,
     `  "texto_na_tela": "textos que aparecerão sobrepostos ao vídeo/imagem com timing sugerido",`,
@@ -53,7 +53,7 @@ function buildPrompt(peca, ciclo, cliente, contrato, produto) {
     `  "hashtags": "lista de 10-15 hashtags relevantes separadas por espaço",`,
     `  "sugestao_capa": "descrição detalhada da capa/thumbnail ideal: composição, cores, tipografia, elementos visuais",`,
     `  "direcao_visual": "referências de estética, paleta de cores, ritmo de edição, efeitos e estilo visual geral",`,
-    `  "checklist_producao": "lista com os itens necessários para gravar/produzir essa peça (equipamentos, cenário, figurino, props, etc.)"`,
+    `  "checklist_producao": "lista com os itens necessários para gravar/produzir esse entregável (equipamentos, cenário, figurino, props, etc.)"`,
     `}`,
     ``,
     `Responda APENAS com o JSON, sem texto antes ou depois.`,
@@ -146,7 +146,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
           {/* Context summary */}
           <div className="rounded-xl border border-border bg-secondary p-4 text-xs space-y-1">
             <p className="font-semibold text-foreground mb-1">Contexto usado pela IA</p>
-            <p className="text-muted-foreground"><span className="text-foreground/70">Peça:</span> {peca?.nome_peca} · {peca?.tipo_de_peca?.replace(/_/g, " ")} · {peca?.canal}</p>
+            <p className="text-muted-foreground"><span className="text-foreground/70">Entregável:</span> {peca?.nome_peca} · {peca?.tipo_de_peca?.replace(/_/g, " ")} · {peca?.canal}</p>
             <p className="text-muted-foreground"><span className="text-foreground/70">Cliente:</span> {cliente?.nome || "—"}</p>
             <p className="text-muted-foreground"><span className="text-foreground/70">Ciclo:</span> {ciclo?.nome_ciclo || "—"}</p>
             <p className="text-muted-foreground"><span className="text-foreground/70">Plano:</span> {produto || contrato?.nome_contrato || "—"}</p>
