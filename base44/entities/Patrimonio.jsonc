@@ -1,0 +1,120 @@
+{
+  "name": "Patrimonio",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "nome": {
+      "type": "string",
+      "title": "Bem / ativo"
+    },
+    "categoria": {
+      "type": "string",
+      "title": "Categoria",
+      "enum": [
+        "equipamento",
+        "informatica",
+        "audiovisual",
+        "movel",
+        "veiculo",
+        "outro"
+      ],
+      "default": "equipamento"
+    },
+    "numero_patrimonio": {
+      "type": "string",
+      "title": "N\u00famero patrimonial / etiqueta"
+    },
+    "numero_serie": {
+      "type": "string",
+      "title": "N\u00famero de s\u00e9rie"
+    },
+    "descricao": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o"
+    },
+    "data_aquisicao": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de aquisi\u00e7\u00e3o"
+    },
+    "valor_aquisicao": {
+      "type": "number",
+      "title": "Valor de aquisi\u00e7\u00e3o (R$)"
+    },
+    "depreciacao_acumulada": {
+      "type": "number",
+      "title": "Deprecia\u00e7\u00e3o acumulada (R$)",
+      "default": 0
+    },
+    "valor_residual": {
+      "type": "number",
+      "title": "Valor residual estimado (R$)",
+      "default": 0
+    },
+    "localizacao": {
+      "type": "string",
+      "title": "Localiza\u00e7\u00e3o"
+    },
+    "responsavel": {
+      "type": "string",
+      "title": "Respons\u00e1vel / custodiante"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "ativo",
+        "baixado",
+        "vendido",
+        "descartado"
+      ],
+      "default": "ativo"
+    },
+    "data_baixa": {
+      "type": "string",
+      "format": "date",
+      "title": "Data da baixa"
+    },
+    "motivo_baixa": {
+      "type": "string",
+      "title": "Motivo da baixa"
+    },
+    "observacoes": {
+      "type": "string",
+      "title": "Observa\u00e7\u00f5es"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento"
+    }
+  },
+  "required": [
+    "nome",
+    "categoria",
+    "data_aquisicao",
+    "valor_aquisicao"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
