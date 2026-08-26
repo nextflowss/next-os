@@ -20,11 +20,80 @@ const DESTRUCTIVE_STATUSES = new Set([
   "cancelado", "cancelada", "encerrado", "encerrada", "arquivado", "arquivada",
   "excluido", "excluida", "inativo", "inativa", "revogado",
 ]);
-const RESPONSIBLE_FIELDS = new Set(["responsavel_id", "responsavel_interno_id"]);
+const RESPONSIBLE_FIELDS = new Set(["responsavel_id", "responsavel_interno_id", "responsaveis_ids"]);
 const RESPONSIBLE_ENTITIES = new Set(["Cliente", "CicloMensal", "Tarefa", "PecaConteudo"]);
+
+const ENTITY_ALIASES = Object.freeze({
+  cliente: "Cliente",
+  clientes: "Cliente",
+  contrato: "Contrato",
+  contratos: "Contrato",
+  catalogo: "Catalogo",
+  produto: "Catalogo",
+  produtos: "Catalogo",
+  oferta: "Catalogo",
+  ofertas: "Catalogo",
+  trabalho: "Trabalho",
+  trabalhos: "Trabalho",
+  portfolio: "Trabalho",
+  ciclo: "CicloMensal",
+  ciclos: "CicloMensal",
+  ciclomensal: "CicloMensal",
+  tarefa: "Tarefa",
+  tarefas: "Tarefa",
+  peca: "PecaConteudo",
+  pecas: "PecaConteudo",
+  pecaconteudo: "PecaConteudo",
+  entregavel: "PecaConteudo",
+  entregaveis: "PecaConteudo",
+  financeiro: "Financeiro",
+  lancamento: "Financeiro",
+  lancamentos: "Financeiro",
+});
+
+const OPERATION_ALIASES = Object.freeze({
+  create: "create",
+  criar: "create",
+  adicionar: "create",
+  update: "update",
+  atualizar: "update",
+  editar: "update",
+  alterar: "update",
+  delete: "delete",
+  excluir: "delete",
+  archive: "delete",
+  arquivar: "delete",
+});
+
+export const ENTITY_LABELS = Object.freeze({
+  Cliente: "Cliente",
+  Contrato: "Contrato",
+  Catalogo: "Item do catálogo",
+  Trabalho: "Trabalho",
+  CicloMensal: "Ciclo",
+  Tarefa: "Tarefa",
+  PecaConteudo: "Entregável",
+  Financeiro: "Lançamento financeiro",
+});
 
 function normalizeState(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function compactAlias(value) {
+  return normalizeState(value).replace(/[^a-z0-9]/g, "");
+}
+
+export function normalizeCentralAction(action) {
+  if (!action || typeof action !== "object" || Array.isArray(action)) return action;
+  const entityKey = compactAlias(action.entity);
+  const operationKey = compactAlias(action.operation);
+  return {
+    ...action,
+    entity: ENTITY_ALIASES[entityKey] || action.entity,
+    operation: OPERATION_ALIASES[operationKey] || String(action.operation || "").toLowerCase(),
+    data: action.data && typeof action.data === "object" && !Array.isArray(action.data) ? action.data : {},
+  };
 }
 
 export function isDestructiveAction(action) {
@@ -59,7 +128,8 @@ function responsibleConfirmation(action) {
   };
 }
 
-export async function executeAction(action, { humanConfirmed = false } = {}) {
+export async function executeAction(inputAction, { humanConfirmed = false } = {}) {
+  const action = normalizeCentralAction(inputAction);
   if (isDestructiveAction(action) && !humanConfirmed) {
     throw Object.assign(new Error("Confirmação humana obrigatória para esta operação."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
@@ -322,7 +392,7 @@ export function parseActionBlocks(text) {
   let m;
   while ((m = actionRe.exec(text)) !== null) {
     try {
-      const parsed = JSON.parse(m[1]);
+      const parsed = normalizeCentralAction(JSON.parse(m[1]));
       if (isDestructiveAction(parsed)) confirms.push(destructiveConfirmation(parsed));
       else if (requiresResponsibleConfirmation(parsed)) confirms.push(responsibleConfirmation(parsed));
       else actions.push(parsed);
@@ -331,7 +401,10 @@ export function parseActionBlocks(text) {
 
   const confirmRe = /%%CONFIRM%%\s*([\s\S]*?)\s*%%END_CONFIRM%%/g;
   while ((m = confirmRe.exec(text)) !== null) {
-    try { confirms.push(destructiveConfirmation(JSON.parse(m[1]))); } catch { /* ignore malformed */ }
+    try {
+      const parsed = normalizeCentralAction(JSON.parse(m[1]));
+      confirms.push(requiresResponsibleConfirmation(parsed) ? responsibleConfirmation(parsed) : destructiveConfirmation(parsed));
+    } catch { /* ignore malformed */ }
   }
 
   const cleanText = text
@@ -345,8 +418,9 @@ export function parseActionBlocks(text) {
 
 export function buildActionResultMessage(results) {
   return results.map((r) => {
-    if (!r.success) return `❌ Falha em ${r.entity}: ${r.error}`;
-    const opLabel = { create: "criado", update: "atualizado", delete: "excluído" }[r.operation] || r.operation;
-    return `✅ ${r.entity} ${opLabel} com sucesso${r.id ? ` (ID: ${r.id})` : ""}.`;
+    const label = ENTITY_LABELS[r.entity] || r.entity || "Registro";
+    if (!r.success) return `❌ ${label}: ${r.error}`;
+    const opLabel = { create: "criado", update: "atualizado", delete: "arquivado", archive: "arquivado" }[r.operation] || r.operation;
+    return `✅ ${label} ${opLabel} com sucesso.`;
   }).join("\n");
 }
