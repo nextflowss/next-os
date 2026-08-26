@@ -197,14 +197,12 @@ export async function syncFinancialRecord(recordId) {
   if (!recordId) return null;
   const record = await authorizedDataService.getRecord("Financeiro", recordId);
   if (!record) return null;
+  if (["entrada_avulsa", "saida_avulsa"].includes(String(record.natureza || ""))) return record;
   const daysToDue = daysBetween(record.data_vencimento);
-  const status =
-    record.status_pagamento === "pago"
-      ? "pago"
-      : daysToDue !== null && daysToDue < 0
-        ? "atrasado"
-        : record.status_pagamento || "pendente";
-  const saude = deriveFinancialHealth({ status, daysToDue });
+  const preservedStatus = ["pago", "cancelado"].includes(record.status_pagamento) ? record.status_pagamento : null;
+  const status = preservedStatus
+    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : record.status_pagamento || "pendente");
+  const saude = status === "cancelado" ? (record.saude_financeira || "em_dia") : deriveFinancialHealth({ status, daysToDue });
   const contractDerived = record.origem_lancamento === "contrato" || Boolean(record.contrato_id && (Number(record.valor_mensal || 0) > 0 || Number(record.verba_anuncio || 0) > 0));
   const total = contractDerived
     ? Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0)
