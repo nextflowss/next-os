@@ -2,13 +2,15 @@ import { useMemo, useState } from "react";
 import {
   ArrowRight,
   Bot,
+  CalendarDays,
   Check,
   ChevronDown,
+  CircleDollarSign,
   CloudUpload,
   FileCheck2,
-  FolderTree,
   FilePenLine,
   FileText,
+  FolderTree,
   LayoutDashboard,
   Loader2,
   Menu,
@@ -35,14 +37,15 @@ const PLANS = {
     name: "Start",
     monthly: 197,
     setup: 690,
-    description: "Para organizar vendas, produção e financeiro básico com IA para propostas e roteiros.",
+    kicker: "Para organizar e acelerar",
+    description: "Vendas, produção e financeiro básico com IA para propostas e roteiros.",
     features: [
       "CRM de clientes",
       "Propostas personalizadas com IA",
       "Contratos em PDF",
       "Projetos, ciclos, tarefas e agenda",
       "Briefing direto pelo WhatsApp",
-      "Entregáveis individuais + calendário editorial",
+      "Entregáveis + calendário editorial",
       "Roteiros de gravação com IA",
       "Drive automatizado por cliente",
       "Usuários, perfis e responsáveis",
@@ -54,13 +57,14 @@ const PLANS = {
     name: "Business",
     monthly: 397,
     setup: 1290,
+    kicker: "Para controlar a operação inteira",
     featured: true,
-    description: "Para quem quer gestão completa, Central IA e acompanhamento do cliente no mesmo fluxo.",
+    description: "Tudo do Start + Central IA, financeiro completo e Portal do Cliente.",
     features: [
-      "Tudo do Start",
+      "Tudo do plano Start",
       "Central de Inteligência Artificial",
       "Mapeamento da operação em chat",
-      "Prioridades, atrasos e situações em risco",
+      "Prioridades, atrasos e riscos",
       "Relatórios gerados em PDF",
       "Caixa e fluxo de caixa",
       "DRE e rentabilidade",
@@ -72,15 +76,29 @@ const PLANS = {
 };
 
 const FAQS = [
-  ["O Next OS é só para agências?", "Não. Ele foi pensado para quem vende e entrega projetos ou produção criativa: agências, videomakers, filmmakers, designers, desenvolvedores, freelancers e equipes de conteúdo."],
-  ["O que a IA realmente faz?", "Ela ajuda a gerar propostas e roteiros no Start. No Business, a Central IA também consulta a operação, identifica prioridades, atrasos e situações em risco, além de montar relatórios em PDF."],
-  ["O sistema cria contrato e financeiro automaticamente?", "A partir do cliente e do serviço vendido, o Next OS reduz etapas manuais e permite gerar contrato, financeiro e projeto/ciclo de forma integrada, com ações guiadas e confirmações."],
-  ["Posso usar o WhatsApp no processo?", "Sim. O sistema facilita ações como envio de briefing e compartilhamento do Portal do Cliente diretamente pelo WhatsApp."],
-  ["Como funciona a organização com Google Drive?", "O Next OS centraliza o acesso ao Drive de cada cliente e trabalha com uma estrutura organizada por ativos fixos e competência. Roteiros gerados no sistema podem ser salvos na pasta correta, e a produção separa material bruto, material selecionado para edição e entregáveis finais."],
-  ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você pode criar usuários, definir responsáveis e manter cada etapa ligada ao cliente e ao ciclo. Assim, quem está captando consegue enviar o material para o local correto e quem está editando acessa a mesma estrutura organizada."],
-  ["O cliente entra no meu sistema?", "Não. No Business, ele recebe um link próprio para acompanhar andamento, agenda, entregáveis, arquivos e informações financeiras do ciclo sem acessar seu ambiente interno."],
-  ["Preciso saber escrever roteiro?", "Não. O agente de roteiros ajuda a estruturar gancho, falas, cenas, takes e sequência de gravação."],
+  ["O Next OS é só para agências?", "Não. Ele atende quem vende e entrega projetos ou produção criativa: agências, videomakers, filmmakers, designers, desenvolvedores, freelancers e equipes de conteúdo."],
+  ["O que a IA realmente faz?", "No Start, ajuda com propostas e roteiros. No Business, a Central IA também consulta a operação, identifica prioridades, atrasos e riscos e gera relatórios em PDF."],
+  ["Contrato, financeiro e projeto ficam conectados?", "Sim. O fluxo reaproveita os dados já cadastrados e reduz etapas manuais entre venda, contrato, financeiro e projeto/ciclo."],
+  ["Posso usar o WhatsApp no processo?", "Sim. O sistema facilita envio de briefing e, no Business, o compartilhamento do Portal do Cliente diretamente pelo WhatsApp."],
+  ["Como funciona o Google Drive?", "Cada cliente pode ter uma estrutura organizada por ativos fixos e competência, com roteiros, material bruto, seleção para edição e entregáveis finais centralizados no Next OS."],
+  ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você cria usuários, define responsáveis e mantém tarefas, arquivos e etapas vinculados ao mesmo cliente e ciclo."],
+  ["O cliente entra no meu sistema?", "Não. No Business, ele recebe um link próprio para acompanhar andamento, agenda, entregáveis, arquivos e informações financeiras sem acessar seu ambiente interno."],
+  ["Preciso saber escrever roteiro?", "Não. O agente ajuda a estruturar gancho, falas, cenas, takes, sequência e CTA."],
   ["O pagamento é seguro?", "Sim. O checkout e o processamento do pagamento são realizados pelo Stripe."],
+];
+
+const FLOW_STEPS = [
+  ["01", "Proposta com IA", "Estrutura comercial e PDF com muito menos trabalho manual.", WandSparkles],
+  ["02", "Cliente no CRM", "Dados organizados para alimentar o restante do fluxo.", UserRoundCog],
+  ["03", "Contrato em PDF", "Documento personalizado a partir do que foi vendido.", FilePenLine],
+  ["04", "Financeiro", "Contas vinculadas ao contrato e à operação.", WalletCards],
+  ["05", "Projeto ou ciclo", "Transforme a venda em execução organizada.", Workflow],
+  ["06", "Tarefas e agenda", "Responsáveis, prazos, gravações e compromissos.", CalendarDays],
+  ["07", "Briefing no WhatsApp", "Coleta de informações sem depender de mensagens soltas.", MessageCircle],
+  ["08", "Roteiro com IA", "Gancho, fala, takes, cenas e CTA para gravar com clareza.", Video],
+  ["09", "Entregáveis", "Cada entrega com responsável, prazo e status próprio.", FileCheck2],
+  ["10", "Calendário editorial", "Veja o que está planejado, agendado e publicado.", LayoutDashboard],
+  ["11", "Portal do Cliente", "No Business, o cliente acompanha pelo link enviado no WhatsApp.", Send],
 ];
 
 function money(value) {
@@ -92,7 +110,11 @@ function scrollToSection(id) {
 }
 
 function Eyebrow({ children, cyan = false }) {
-  return <p className={`text-[11px] font-black uppercase tracking-[.2em] ${cyan ? "text-next-cyan" : "text-next-pink"}`}>{children}</p>;
+  return (
+    <p className={`text-[10px] font-black uppercase tracking-[.22em] sm:text-[11px] ${cyan ? "text-next-cyan" : "text-next-pink"}`}>
+      {children}
+    </p>
+  );
 }
 
 function CTA({ children, onClick, secondary = false, className = "" }) {
@@ -100,22 +122,47 @@ function CTA({ children, onClick, secondary = false, className = "" }) {
     <button
       type="button"
       onClick={onClick}
-      className={`${secondary ? "border border-white/12 bg-white/[.03] text-white/80 hover:bg-white/[.06]" : "bg-next-pink text-white hover:brightness-110"} inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-black transition ${className}`}
+      className={`${secondary ? "border border-white/12 bg-white/[.035] text-white/85 hover:border-white/20 hover:bg-white/[.065]" : "bg-next-pink text-white shadow-[0_12px_40px_rgba(236,36,187,.22)] hover:-translate-y-0.5 hover:brightness-110"} inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-sm font-black transition duration-300 ${className}`}
     >
       {children}{secondary ? null : <ArrowRight className="h-4 w-4" />}
     </button>
   );
 }
 
-function BrowserFrame({ title, children, accent = "pink" }) {
+function BrowserFrame({ title, children, accent = "pink", className = "" }) {
   const accentClass = accent === "cyan" ? "text-next-cyan" : "text-next-pink";
   return (
-    <div className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-[#0a0a0a] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-white/10 bg-white/[.02] px-4 py-3">
-        <div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-red-400/60" /><span className="h-2.5 w-2.5 rounded-full bg-amber-300/60" /><span className="h-2.5 w-2.5 rounded-full bg-green-400/60" /></div>
-        <span className={`text-[10px] font-black uppercase tracking-[.16em] ${accentClass}`}>{title}</span>
+    <div className={`overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#090909] shadow-[0_30px_100px_rgba(0,0,0,.45)] ${className}`}>
+      <div className="flex items-center justify-between border-b border-white/10 bg-white/[.025] px-4 py-3.5">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-400/60" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-300/60" />
+          <span className="h-2.5 w-2.5 rounded-full bg-green-400/60" />
+        </div>
+        <span className={`text-[9px] font-black uppercase tracking-[.18em] sm:text-[10px] ${accentClass}`}>{title}</span>
       </div>
       <div className="p-4 sm:p-5">{children}</div>
+    </div>
+  );
+}
+
+function AnchorPhrase({ children }) {
+  return (
+    <div className="px-5 sm:px-8">
+      <div className="mx-auto max-w-7xl border-y border-white/8 py-7 text-center sm:py-9">
+        <p className="text-lg font-black tracking-tight text-white/82 sm:text-2xl">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+function SoftCard({ icon: Icon, title, text, accent = "pink" }) {
+  const accentClass = accent === "cyan" ? "text-next-cyan bg-next-cyan/8 border-next-cyan/15" : "text-next-pink bg-next-pink/8 border-next-pink/15";
+  return (
+    <div className="group rounded-3xl border border-white/9 bg-white/[.022] p-5 transition duration-300 hover:-translate-y-1 hover:border-white/16 hover:bg-white/[.035] sm:p-6">
+      <div className={`inline-flex rounded-xl border p-2.5 ${accentClass}`}><Icon className="h-5 w-5" /></div>
+      <h3 className="mt-5 text-lg font-black tracking-tight">{title}</h3>
+      <p className="mt-2 text-sm leading-6 text-white/46">{text}</p>
     </div>
   );
 }
@@ -156,149 +203,334 @@ export default function NextOSLanding() {
   };
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
-      <header className="sticky top-0 z-[80] border-b border-white/10 bg-[#050505]/92 backdrop-blur-xl">
+    <main className="min-h-screen overflow-x-hidden bg-[#050505] text-white selection:bg-next-pink/30">
+      <header className="sticky top-0 z-[80] border-b border-white/8 bg-[#050505]/88 backdrop-blur-2xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2"><NextLogo size="sm" /><span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] font-black text-next-cyan">OS</span></button>
-          <nav className="hidden items-center gap-7 text-sm text-white/55 lg:flex">
-            <button onClick={() => goTo("problema")} className="hover:text-white">O problema</button>
-            <button onClick={() => goTo("automacoes")} className="hover:text-white">Como funciona</button>
-            <button onClick={() => goTo("ia")} className="hover:text-white">IA</button>
-            <button onClick={() => goTo("planos")} className="hover:text-white">Planos</button>
-            <button onClick={() => goTo("planos")} className="rounded-xl bg-next-pink px-4 py-2.5 font-bold text-white">Conhecer o Next OS</button>
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2">
+            <NextLogo size="sm" />
+            <span className="rounded-md border border-white/10 bg-white/[.025] px-1.5 py-0.5 text-[10px] font-black text-next-cyan">OS</span>
+          </button>
+          <nav className="hidden items-center gap-7 text-sm text-white/52 lg:flex">
+            <button onClick={() => goTo("problema")} className="transition hover:text-white">O problema</button>
+            <button onClick={() => goTo("automacoes")} className="transition hover:text-white">Como funciona</button>
+            <button onClick={() => goTo("ia")} className="transition hover:text-white">IA</button>
+            <button onClick={() => goTo("planos")} className="transition hover:text-white">Planos</button>
+            <button onClick={() => goTo("planos")} className="rounded-xl bg-next-pink px-4 py-2.5 font-black text-white shadow-[0_10px_30px_rgba(236,36,187,.18)] transition hover:brightness-110">Conhecer o Next OS</button>
           </nav>
-          <button type="button" onClick={() => setMenuOpen((value) => !value)} className="rounded-xl border border-white/10 p-2 lg:hidden">{menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+          <button type="button" onClick={() => setMenuOpen((value) => !value)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/75 lg:hidden" aria-label="Abrir menu">
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
-        {menuOpen ? <div className="border-t border-white/10 bg-[#080808] px-5 py-4 lg:hidden">{[["problema","O problema"],["automacoes","Como funciona"],["ia","IA"],["planos","Planos"]].map(([id,label]) => <button key={id} onClick={() => goTo(id)} className="block w-full rounded-xl px-3 py-3 text-left text-sm text-white/70 hover:bg-white/[.04]">{label}</button>)}</div> : null}
+        {menuOpen ? (
+          <div className="border-t border-white/8 bg-[#080808]/98 px-5 py-4 lg:hidden">
+            {[['problema','O problema'],['automacoes','Como funciona'],['ia','IA'],['planos','Planos']].map(([id,label]) => <button key={id} onClick={() => goTo(id)} className="block w-full rounded-xl px-3 py-3 text-left text-sm text-white/70 hover:bg-white/[.04]">{label}</button>)}
+            <button onClick={() => goTo("planos")} className="mt-2 w-full rounded-xl bg-next-pink px-4 py-3 text-sm font-black">Conhecer o Next OS</button>
+          </div>
+        ) : null}
       </header>
 
-      <section className="relative overflow-hidden border-b border-white/10 px-5 py-20 sm:px-8 lg:py-28">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(236,36,187,.18),transparent_34%),radial-gradient(circle_at_80%_20%,rgba(34,211,238,.14),transparent_34%)]" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_.98fr]">
-          <div>
+      <section className="relative overflow-hidden border-b border-white/8 px-5 py-16 sm:px-8 sm:py-24 lg:py-28">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_15%,rgba(236,36,187,.20),transparent_30%),radial-gradient(circle_at_86%_18%,rgba(34,211,238,.15),transparent_30%)]" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-next-pink/50 to-transparent" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_.98fr] lg:gap-14">
+          <div className="max-w-3xl">
             <Eyebrow>Gestão + IA + automação</Eyebrow>
-            <h1 className="mt-5 text-4xl font-black leading-[1.05] sm:text-6xl lg:text-7xl">Você não perde tempo só executando. Você perde venda antes do projeto começar.</h1>
-            <p className="mt-6 max-w-2xl text-base leading-7 text-white/60 sm:text-lg">Proposta que demora, contrato que não sai, briefing espalhado, roteiro feito do zero e equipe sem saber o próximo passo. O Next OS conecta essas etapas e usa IA para acelerar o que mais trava sua operação.</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row"><CTA onClick={() => goTo("automacoes")}>Ver o fluxo na prática</CTA><CTA secondary onClick={() => goTo("planos")}>Conhecer os planos</CTA></div>
-            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/50">{["Agências", "Videomakers", "Filmmakers", "Designers", "Desenvolvedores", "Freelancers"].map((item) => <span key={item} className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-next-cyan" />{item}</span>)}</div>
-          </div>
-          <BrowserFrame title="Next OS · automação comercial" accent="cyan">
-            <div className="space-y-3">
-              <div className="rounded-2xl border border-next-pink/20 bg-next-pink/[.045] p-4"><div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-wider text-white/35">Lead / cliente</p><p className="mt-1 font-black">Studio Aurora</p></div><span className="rounded-full border border-green-400/20 bg-green-400/10 px-2 py-1 text-[10px] font-bold text-green-300">CRM</span></div></div>
-              <div className="grid gap-2 sm:grid-cols-2">{[[WandSparkles,"Gerar proposta com IA","PDF em minutos"],[FilePenLine,"Gerar contrato","PDF personalizado"],[WalletCards,"Criar financeiro","Cobranças vinculadas"],[Workflow,"Abrir projeto/ciclo","Tarefas e agenda"]].map(([Icon,title,text]) => <div key={title} className="rounded-2xl border border-white/8 bg-white/[.025] p-3"><Icon className="h-4 w-4 text-next-cyan" /><p className="mt-2 text-xs font-black">{title}</p><p className="mt-1 text-[10px] text-white/35">{text}</p></div>)}</div>
-              <div className="flex items-center gap-2 rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] px-3 py-2.5 text-[11px] text-white/60"><Zap className="h-4 w-4 text-next-cyan" />Menos etapas manuais entre a venda e a execução.</div>
+            <h1 className="mt-5 text-balance text-4xl font-black leading-[1.02] tracking-[-.035em] sm:text-6xl lg:text-7xl">Feche mais rápido. Organize melhor. Entregue com clareza.</h1>
+            <div className="mt-6 max-w-2xl space-y-3 text-base leading-7 text-white/58 sm:text-lg">
+              <p>Propostas com IA, contratos em PDF, projetos organizados, tarefas, agenda, entregáveis e Drive automatizado.</p>
+              <p className="font-semibold text-white/82">Tudo conectado para você sair da venda e entrar na execução sem montar o processo do zero.</p>
             </div>
-          </BrowserFrame>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <CTA onClick={() => goTo("automacoes")}>Ver o fluxo na prática</CTA>
+              <CTA secondary onClick={() => goTo("planos")}>Conhecer os planos</CTA>
+            </div>
+            <div className="mt-7 flex flex-wrap gap-2">
+              {["Propostas e roteiros com IA", "Automação do fluxo", "Drive + equipe conectada"].map((item) => <span key={item} className="inline-flex items-center gap-1.5 rounded-full border border-white/9 bg-white/[.025] px-3 py-1.5 text-[11px] font-semibold text-white/58"><Check className="h-3.5 w-3.5 text-next-cyan" />{item}</span>)}
+            </div>
+            <p className="mt-6 text-xs text-white/34">Para agências, videomakers, filmmakers, designers, desenvolvedores e freelancers.</p>
+          </div>
+
+          <div className="relative mx-auto w-full max-w-xl">
+            <div className="pointer-events-none absolute -inset-8 rounded-full bg-next-pink/10 blur-3xl" />
+            <BrowserFrame title="Next OS · operação conectada" accent="cyan" className="relative">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-2xl border border-next-pink/18 bg-next-pink/[.045] p-4">
+                  <div><p className="text-[9px] font-bold uppercase tracking-[.16em] text-white/32">Cliente</p><p className="mt-1 text-base font-black">Studio Aurora</p></div>
+                  <span className="rounded-full border border-green-400/20 bg-green-400/10 px-2.5 py-1 text-[9px] font-black text-green-300">CRM ATIVO</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[[WandSparkles,"Proposta IA","PDF comercial"],[FilePenLine,"Contrato","PDF personalizado"],[WalletCards,"Financeiro","Cobranças vinculadas"],[Workflow,"Projeto / ciclo","Tarefas + agenda"]].map(([Icon,title,text]) => <div key={title} className="rounded-2xl border border-white/8 bg-white/[.022] p-3.5"><Icon className="h-4 w-4 text-next-cyan" /><p className="mt-2 text-xs font-black">{title}</p><p className="mt-1 text-[10px] text-white/35">{text}</p></div>)}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[['Tarefas','12'],['Entregáveis','9/12'],['Agenda','3 hoje']].map(([a,b]) => <div key={a} className="rounded-xl border border-white/8 bg-black/35 px-3 py-2.5"><p className="text-[9px] text-white/30">{a}</p><p className="mt-1 text-xs font-black text-white/80">{b}</p></div>)}
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] px-3 py-2.5 text-[10px] font-semibold text-white/58"><Zap className="h-4 w-4 text-next-cyan" />Uma etapa alimenta a próxima.</div>
+              </div>
+            </BrowserFrame>
+          </div>
         </div>
       </section>
 
       {canceled ? <div className="mx-auto mt-6 max-w-7xl px-5 sm:px-8"><div className="rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">Pagamento cancelado. Nenhuma cobrança foi concluída.</div></div> : null}
 
-      <section id="problema" className="scroll-mt-24 px-5 py-20 sm:px-8">
+      <section id="problema" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow cyan>A dor de quem vende serviço</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">A operação começa a perder dinheiro quando o processo depende de você lembrar de tudo.</h2><p className="mt-4 text-sm leading-7 text-white/50 sm:text-base">O problema não é falta de trabalho. É proposta atrasada, contrato parado, ideia faltando e entrega sem visão do todo.</p></div>
-          <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {[[ReceiptText,"A proposta demora","O cliente pediu orçamento e você ainda está montando PDF, preço e texto."],[FileCheck2,"O contrato vira retrabalho","Você fecha a venda e começa outra sequência manual para documento, cobrança e projeto."],[Video,"Faltam ideias para gravar","Você tem que pensar gancho, fala, take, cena e sequência do zero."],[LayoutDashboard,"A operação fica na cabeça","Atrasos, prioridades, entregas e agenda dependem de alguém cobrar no WhatsApp."]].map(([Icon,title,text]) => <div key={title} className="rounded-3xl border border-white/10 bg-white/[.02] p-6"><Icon className="h-6 w-6 text-next-pink" /><h3 className="mt-4 text-lg font-black">{title}</h3><p className="mt-2 text-sm leading-6 text-white/45">{text}</p></div>)}
+          <div className="mx-auto max-w-3xl text-center">
+            <Eyebrow cyan>A dor de quem vende serviço</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">O problema não é falta de trabalho. É falta de fluxo.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">Quando venda, contrato, briefing, arquivos e produção dependem da memória, a operação fica lenta antes mesmo da entrega começar.</p>
+          </div>
+          <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <SoftCard icon={ReceiptText} title="A proposta demora" text="O cliente pediu orçamento e você ainda está montando texto, preço e PDF." />
+            <SoftCard icon={FileCheck2} title="O contrato vira retrabalho" text="A venda fecha, mas começa outra sequência manual para documento e cobrança." accent="cyan" />
+            <SoftCard icon={Video} title="Faltam ideias para gravar" text="Gancho, fala, cena e sequência ainda começam do zero em toda produção." />
+            <SoftCard icon={MessageCircle} title="O briefing se perde" text="Informações importantes ficam espalhadas em mensagens e áudios do WhatsApp." accent="cyan" />
+            <SoftCard icon={UserRoundCog} title="A equipe não sabe o próximo passo" text="Sem responsáveis claros, uma tarefa espera pela outra e os prazos escorregam." />
+            <SoftCard icon={FolderTree} title="Arquivos ficam espalhados" text="Links soltos, pastas diferentes e material bruto misturado atrasam quem precisa editar." accent="cyan" />
           </div>
         </div>
       </section>
 
-      <section id="automacoes" className="scroll-mt-24 border-y border-white/10 bg-white/[.018] px-5 py-20 sm:px-8">
+      <AnchorPhrase>Você vende. O Next OS organiza o resto.</AnchorPhrase>
+
+      <section id="automacoes" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Do lead à entrega</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">O diferencial não é ter mais telas. É fazer uma etapa alimentar a próxima.</h2><p className="mt-4 text-white/50">O Next OS foi pensado para reduzir os intervalos entre vender, formalizar, organizar e entregar.</p></div>
-          <div className="mt-12 grid gap-8 lg:grid-cols-2">
-            <BrowserFrame title="1 · Propostas com IA" accent="pink"><div className="space-y-3"><div className="rounded-2xl border border-white/8 bg-black/40 p-4"><p className="text-[10px] uppercase text-white/30">Você</p><p className="mt-2 text-sm text-white/75">Monte uma proposta para produção de 8 vídeos mensais, gravação quinzenal e gestão de conteúdo.</p></div><div className="rounded-2xl border border-next-pink/20 bg-next-pink/[.045] p-4"><Sparkles className="h-4 w-4 text-next-pink" /><p className="mt-2 text-sm font-bold">Proposta estruturada</p><p className="mt-1 text-xs leading-5 text-white/45">Escopo, entregáveis, condições e apresentação prontos para revisão e geração em PDF.</p></div></div></BrowserFrame>
-            <div className="flex flex-col justify-center"><Eyebrow cyan>Venda mais rápido</Eyebrow><h3 className="mt-3 text-3xl font-black">Pare de começar toda proposta de uma página em branco.</h3><p className="mt-4 text-sm leading-7 text-white/50">Você informa o contexto do cliente e o agente ajuda a montar a estrutura comercial. Depois você revisa e gera o PDF personalizado para enviar.</p></div>
-
-            <div className="order-4 flex flex-col justify-center lg:order-3"><Eyebrow>Depois da venda</Eyebrow><h3 className="mt-3 text-3xl font-black">Cliente cadastrado. Contrato, financeiro e projeto/ciclo seguem o mesmo fluxo.</h3><p className="mt-4 text-sm leading-7 text-white/50">Em vez de copiar dados para várias telas, o Next OS reaproveita o que já foi informado e reduz o trabalho de implantação do cliente.</p><div className="mt-5 flex flex-wrap gap-2 text-xs text-white/60">{['CRM', 'Contrato PDF', 'Financeiro', 'Projeto / Ciclo', 'Tarefas', 'Agenda'].map((item) => <span key={item} className="rounded-xl border border-white/10 bg-white/[.02] px-3 py-2">{item}</span>)}</div></div>
-            <BrowserFrame title="2 · Cliente convertido" accent="cyan"><div className="space-y-3"><div className="flex items-center justify-between rounded-2xl border border-green-400/15 bg-green-400/[.035] p-4"><div><p className="text-[10px] uppercase text-white/30">Cliente</p><p className="mt-1 font-black">Studio Aurora</p></div><span className="text-[10px] font-bold text-green-300">ATIVO</span></div>{[[FileText,'Contrato personalizado','PDF pronto para assinatura'],[WalletCards,'Financeiro gerado','Contas vinculadas ao contrato'],[Workflow,'Ciclo aberto','Tarefas e entregáveis criados']].map(([Icon,title,text]) => <div key={title} className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[.02] p-3"><Icon className="h-4 w-4 text-next-cyan" /><div><p className="text-xs font-bold">{title}</p><p className="text-[10px] text-white/35">{text}</p></div></div>)}</div></BrowserFrame>
-
-            <BrowserFrame title="3 · Briefing pelo WhatsApp" accent="pink"><div className="space-y-3"><div className="rounded-2xl border border-white/8 bg-black/40 p-4"><div className="flex items-center gap-2"><MessageCircle className="h-4 w-4 text-green-300" /><p className="text-xs font-bold">Coleta de briefing</p></div><p className="mt-3 text-xs leading-5 text-white/45">Olá! Para começarmos seu conteúdo deste ciclo, responda o briefing pelo link abaixo...</p></div><button className="w-full rounded-xl bg-green-500/90 px-3 py-2.5 text-xs font-black text-black">Abrir no WhatsApp</button></div></BrowserFrame>
-            <div className="flex flex-col justify-center"><Eyebrow cyan>Menos cobrança manual</Eyebrow><h3 className="mt-3 text-3xl font-black">O briefing sai do sistema e chega no WhatsApp do cliente.</h3><p className="mt-4 text-sm leading-7 text-white/50">Você reduz a troca de mensagens soltas e consegue iniciar a produção com o contexto organizado.</p></div>
-
-            <div className="order-8 flex flex-col justify-center lg:order-7"><Eyebrow>Produção guiada</Eyebrow><h3 className="mt-3 text-3xl font-black">Sem ideia para gravar? O agente de roteiros monta a estrutura com você.</h3><p className="mt-4 text-sm leading-7 text-white/50">Gancho, fala, takes, cenas, sequência e CTA. Você não precisa dominar roteiro técnico para chegar na gravação com um plano claro.</p></div>
-            <BrowserFrame title="4 · Roteiros com IA" accent="cyan"><div className="space-y-2">{[['Gancho','“Você ainda perde tempo fazendo proposta do zero?”'],['Take 01','Plano médio · fala direta para câmera'],['Take 02','Close na tela mostrando geração da proposta'],['Take 03','Contrato e ciclo sendo criados'],['CTA','“Conheça o Next OS.”']].map(([a,b]) => <div key={a} className="rounded-xl border border-white/8 bg-white/[.02] p-3"><p className="text-[10px] font-black uppercase tracking-wide text-next-cyan">{a}</p><p className="mt-1 text-xs text-white/60">{b}</p></div>)}</div></BrowserFrame>
+          <div className="mx-auto max-w-3xl text-center">
+            <Eyebrow>Da proposta à entrega</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">O diferencial não é ter mais telas. É fazer tudo conversar.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">Cada etapa nasce com contexto para a próxima. Menos copiar, colar, procurar e cobrar.</p>
           </div>
-          <div className="mt-12 text-center"><CTA onClick={() => goTo("ia")}>Ver o que a IA acompanha depois</CTA></div>
+
+          <div className="relative mt-12">
+            <div className="absolute bottom-0 left-[23px] top-0 hidden w-px bg-gradient-to-b from-next-pink/50 via-next-cyan/30 to-transparent md:block" />
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {FLOW_STEPS.map(([number,title,text,Icon], index) => <div key={number} className="relative rounded-2xl border border-white/9 bg-white/[.022] p-4 transition hover:border-white/15 hover:bg-white/[.035] sm:p-5"><div className="flex items-start gap-3"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-white/28">Etapa {number}</p><h3 className="mt-1 text-sm font-black sm:text-base">{title}</h3><p className="mt-1.5 text-xs leading-5 text-white/42">{text}</p></div></div></div>)}
+            </div>
+          </div>
+
+          <div className="mt-14 grid items-center gap-8 lg:grid-cols-2">
+            <BrowserFrame title="Propostas com IA" accent="pink">
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-white/8 bg-black/40 p-4"><p className="text-[9px] font-black uppercase tracking-wider text-white/28">Você</p><p className="mt-2 text-sm leading-6 text-white/72">Monte uma proposta para 8 vídeos mensais, gravação quinzenal e gestão de conteúdo.</p></div>
+                <div className="rounded-2xl border border-next-pink/20 bg-next-pink/[.045] p-4"><Sparkles className="h-4 w-4 text-next-pink" /><p className="mt-2 text-sm font-black">Proposta estruturada</p><p className="mt-1 text-xs leading-5 text-white/44">Escopo, entregáveis e condições prontos para revisão e geração em PDF.</p></div>
+              </div>
+            </BrowserFrame>
+            <div className="max-w-xl">
+              <Eyebrow cyan>Venda mais rápido</Eyebrow>
+              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Pare de começar toda proposta de uma página em branco.</h3>
+              <p className="mt-4 text-sm leading-7 text-white/48">Você passa o contexto. O agente ajuda a montar a estrutura comercial. Você revisa e gera o PDF para enviar.</p>
+              <div className="mt-6 flex flex-wrap gap-2">{['Contexto do cliente','Escopo','Entregáveis','Condições','PDF'].map((item) => <span key={item} className="rounded-full border border-white/9 bg-white/[.025] px-3 py-1.5 text-[11px] text-white/52">{item}</span>)}</div>
+            </div>
+          </div>
+
+          <div className="mt-14 grid items-center gap-8 lg:grid-cols-2">
+            <div className="order-2 max-w-xl lg:order-1">
+              <Eyebrow>Depois da venda</Eyebrow>
+              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Cliente cadastrado. Contrato, financeiro e projeto seguem o mesmo fluxo.</h3>
+              <p className="mt-4 text-sm leading-7 text-white/48">Os dados já informados continuam sendo usados. Você reduz cadastros repetidos e começa a execução com tudo ligado ao cliente.</p>
+            </div>
+            <BrowserFrame title="Cliente convertido" accent="cyan" className="order-1 lg:order-2">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between rounded-2xl border border-green-400/15 bg-green-400/[.035] p-4"><div><p className="text-[9px] uppercase text-white/28">Cliente</p><p className="mt-1 font-black">Studio Aurora</p></div><span className="text-[9px] font-black text-green-300">ATIVO</span></div>
+                {[[FileText,'Contrato','PDF personalizado'],[WalletCards,'Financeiro','Contas vinculadas'],[Workflow,'Projeto / ciclo','Tarefas e entregáveis']].map(([Icon,title,text]) => <div key={title} className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[.02] p-3"><Icon className="h-4 w-4 text-next-cyan" /><div><p className="text-xs font-black">{title}</p><p className="text-[10px] text-white/34">{text}</p></div></div>)}
+              </div>
+            </BrowserFrame>
+          </div>
+
+          <div className="mt-12 text-center"><CTA onClick={() => goTo("ia")}>Ver como a IA acelera o resto</CTA></div>
         </div>
       </section>
 
-      <section className="px-5 py-20 sm:px-8">
+      <AnchorPhrase>Menos improviso. Mais processo.</AnchorPhrase>
+
+      <section className="px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="grid gap-8 lg:grid-cols-[.9fr_1.1fr]">
-            <div className="flex flex-col justify-center"><Eyebrow cyan>Execução organizada</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Tarefas, agenda e entregáveis deixam de ser listas separadas.</h2><p className="mt-4 text-sm leading-7 text-white/50">A equipe acompanha quem faz, quando faz e o que precisa ser entregue. Cada entregável tem status próprio e o calendário editorial mostra o que está planejado, agendado ou publicado.</p><div className="mt-6 grid grid-cols-2 gap-2 text-xs text-white/60">{['Tarefas por responsável','Agenda de gravações','Reuniões','Prazos','Entregáveis individuais','Calendário editorial'].map((item) => <span key={item} className="rounded-xl border border-white/10 bg-white/[.02] px-3 py-2.5">{item}</span>)}</div></div>
-            <BrowserFrame title="Calendário editorial" accent="pink"><div className="grid grid-cols-7 gap-1 text-center text-[9px] text-white/30">{['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].map((d) => <span key={d} className="pb-2">{d}</span>)}{Array.from({length:14}).map((_,index) => <div key={index} className="min-h-16 rounded-lg border border-white/8 bg-white/[.015] p-1 text-left"><span>{index+17}</span>{[1,3,4,8,10].includes(index) ? <div className="mt-1 rounded-md border border-green-400/15 bg-green-400/[.06] px-1 py-1 text-[8px] text-green-300">Vídeo {String(index+1).padStart(2,'0')} · Publicado</div> : null}{[6,12].includes(index) ? <div className="mt-1 rounded-md border border-next-pink/15 bg-next-pink/[.06] px-1 py-1 text-[8px] text-next-pink">Storytelling · Edição</div> : null}</div>)}</div></BrowserFrame>
+          <div className="mx-auto max-w-3xl text-center">
+            <Eyebrow cyan>Execução visível</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Tudo o que precisa acontecer, visível.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Responsável, prazo, status, agenda e progresso no mesmo lugar. Sem precisar descobrir a operação em conversas separadas.</p>
+          </div>
+          <div className="mt-10 grid items-center gap-8 lg:grid-cols-[.9fr_1.1fr]">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              {[[UserRoundCog,'Responsável','João · Captação'],[CalendarDays,'Próximo compromisso','Gravação · 14:00'],[FileCheck2,'Entregáveis','9 de 12 concluídos'],[LayoutDashboard,'Status do ciclo','Em andamento · 71%']].map(([Icon,label,value],index) => <div key={label} className="flex items-center gap-3 rounded-2xl border border-white/9 bg-white/[.022] p-4"><div className={`rounded-xl border p-2 ${index % 2 === 0 ? 'border-next-pink/15 bg-next-pink/[.05] text-next-pink' : 'border-next-cyan/15 bg-next-cyan/[.05] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><div><p className="text-[10px] uppercase tracking-wide text-white/28">{label}</p><p className="mt-1 text-sm font-black">{value}</p></div></div>)}
+            </div>
+            <BrowserFrame title="Calendário editorial" accent="pink">
+              <div className="grid grid-cols-7 gap-1 text-center text-[8px] text-white/28 sm:text-[9px]">{['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].map((d) => <span key={d} className="pb-2">{d}</span>)}{Array.from({length:14}).map((_,index) => <div key={index} className="min-h-16 rounded-lg border border-white/8 bg-white/[.015] p-1 text-left"><span>{index+17}</span>{[1,3,4,8,10].includes(index) ? <div className="mt-1 rounded-md border border-green-400/15 bg-green-400/[.06] px-1 py-1 text-[7px] text-green-300 sm:text-[8px]">Vídeo · Publicado</div> : null}{[6,12].includes(index) ? <div className="mt-1 rounded-md border border-next-pink/15 bg-next-pink/[.06] px-1 py-1 text-[7px] text-next-pink sm:text-[8px]">Story · Edição</div> : null}</div>)}</div>
+            </BrowserFrame>
           </div>
         </div>
       </section>
 
-      <section className="border-y border-white/10 bg-white/[.018] px-5 py-20 sm:px-8">
+      <section className="border-y border-white/8 bg-white/[.014] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow cyan>Drive + equipe conectada</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Quem está no campo e quem está no estúdio trabalham na mesma estrutura.</h2><p className="mt-4 text-sm leading-7 text-white/50 sm:text-base">O Next OS conecta responsáveis, tarefas e Google Drive para que o material não dependa de alguém mandar link, procurar pasta ou perguntar onde o arquivo foi salvo.</p></div>
+          <div className="mx-auto max-w-3xl text-center">
+            <Eyebrow cyan>Drive + equipe conectada</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Quem grava e quem edita trabalham na mesma estrutura.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">O material sai da captação e entra no fluxo certo. Sem link perdido, sem pasta improvisada e sem esperar alguém repassar arquivo.</p>
+          </div>
 
-          <div className="mt-12 grid items-center gap-8 lg:grid-cols-[.9fr_1.1fr]">
+          <div className="mt-10 grid gap-3 sm:grid-cols-5">
+            {['Captação','Upload','Seleção','Edição','Entrega'].map((item,index) => <div key={item} className="relative rounded-2xl border border-white/9 bg-white/[.022] p-4 text-center"><p className="text-[9px] font-black uppercase tracking-[.16em] text-white/25">0{index+1}</p><p className="mt-2 text-sm font-black">{item}</p>{index < 4 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 text-next-cyan/45 sm:block" /> : null}</div>)}
+          </div>
+
+          <div className="mt-10 grid items-center gap-8 lg:grid-cols-[.9fr_1.1fr]">
             <div className="space-y-4">
-              <div className="rounded-3xl border border-next-pink/20 bg-next-pink/[.035] p-6"><div className="flex items-center gap-3"><div className="rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><CloudUpload className="h-5 w-5" /></div><div><p className="text-[10px] font-black uppercase tracking-[.16em] text-next-pink">Cenário real</p><h3 className="mt-1 text-xl font-black">Videomaker captando. Editor já preparando a edição.</h3></div></div><p className="mt-4 text-sm leading-7 text-white/50">O videomaker termina uma captação e envia o material para o destino correto do cliente. O editor, no estúdio, acessa a mesma organização e consegue começar o trabalho sem esperar alguém repassar arquivos manualmente.</p></div>
+              <div className="rounded-3xl border border-next-pink/18 bg-next-pink/[.035] p-5 sm:p-6">
+                <div className="flex items-center gap-3"><div className="rounded-xl border border-next-pink/18 bg-next-pink/10 p-2.5 text-next-pink"><CloudUpload className="h-5 w-5" /></div><div><p className="text-[9px] font-black uppercase tracking-[.16em] text-next-pink">Cenário real</p><h3 className="mt-1 text-xl font-black">Videomaker no campo. Editor no estúdio.</h3></div></div>
+                <p className="mt-4 text-sm leading-7 text-white/48">O videomaker envia o material para o destino certo do cliente. O editor acessa a mesma estrutura e começa sem depender de repasse manual.</p>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-white/10 bg-[#090909] p-4"><UserRoundCog className="h-5 w-5 text-next-cyan" /><p className="mt-3 font-black">Vários usuários e responsáveis</p><p className="mt-2 text-xs leading-5 text-white/45">Delegue videomaker, editor, atendimento, financeiro ou outros responsáveis conforme a função de cada pessoa.</p></div>
-                <div className="rounded-2xl border border-white/10 bg-[#090909] p-4"><FolderTree className="h-5 w-5 text-next-pink" /><p className="mt-3 font-black">Acesso centralizado por cliente</p><p className="mt-2 text-xs leading-5 text-white/45">A estrutura do Drive fica vinculada ao cliente e ao ciclo, evitando pastas soltas e links perdidos.</p></div>
+                <SoftCard icon={UserRoundCog} title="Usuários e responsáveis" text="Delegue captação, edição, atendimento ou financeiro por função." accent="cyan" />
+                <SoftCard icon={FolderTree} title="Tudo por cliente" text="Drive, ciclo, tarefas e entregáveis ficam centralizados." />
               </div>
             </div>
 
-            <BrowserFrame title="Google Drive · estrutura automática" accent="cyan"><div className="space-y-2 text-xs"><div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] px-3 py-2.5 font-black">Cliente Alpha</div><div className="ml-4 space-y-2 border-l border-white/10 pl-4"><div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span className="text-next-pink">01_ATIVOS_FIXOS</span><p className="mt-1 text-[10px] text-white/35">Logotipos e outros arquivos de referência do cliente</p></div><div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span>2026 / Agosto</span><div className="mt-2 ml-3 space-y-1.5 text-[10px] text-white/50"><p>↳ <strong className="text-white/75">01_ROTEIROS</strong> · roteiros gerados e salvos pela automação</p><p>↳ <strong className="text-white/75">02_BRUTOS</strong> · fotos e vídeos da captação</p><p>↳ <strong className="text-white/75">03_PROJETOS</strong> · material selecionado para edição</p><p>↳ <strong className="text-white/75">04_ENTREGAVEIS</strong> · arquivos finalizados</p></div></div></div><div className="mt-3 flex items-center gap-2 rounded-xl border border-green-400/15 bg-green-400/[.035] px-3 py-2.5 text-[10px] text-green-300"><Check className="h-3.5 w-3.5" />Estrutura criada e acessível pelo Next OS</div></div></BrowserFrame>
-          </div>
-
-          <div className="mt-10 grid gap-3 md:grid-cols-4">
-            {[['1','Roteiro criado','O agente gera a estrutura e o PDF pode ser salvo na pasta do ciclo.'],['2','Captação feita','O material bruto vai para a pasta correta do cliente.'],['3','Seleção para edição','Os arquivos escolhidos ficam separados para o editor.'],['4','Entrega final','O material aprovado fica organizado em Entregáveis.']].map(([number,title,text]) => <div key={number} className="rounded-2xl border border-white/10 bg-white/[.02] p-4"><span className="text-2xl font-black text-next-cyan/35">{number}</span><p className="mt-3 font-black">{title}</p><p className="mt-2 text-xs leading-5 text-white/40">{text}</p></div>)}
+            <BrowserFrame title="Google Drive · estrutura automática" accent="cyan">
+              <div className="space-y-2 text-xs">
+                <div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[.035] px-3 py-2.5 font-black">Cliente Alpha</div>
+                <div className="ml-3 space-y-2 border-l border-white/10 pl-3 sm:ml-4 sm:pl-4">
+                  <div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span className="font-black text-next-pink">01_ATIVOS_FIXOS</span><p className="mt-1 text-[10px] text-white/34">Logotipos e arquivos fixos do cliente</p></div>
+                  <div className="rounded-xl border border-white/8 bg-white/[.02] px-3 py-2.5"><span className="font-black">2026 / Agosto</span><div className="ml-2 mt-2 space-y-1.5 text-[10px] text-white/47 sm:ml-3"><p>↳ <strong className="text-white/75">01_ROTEIROS</strong> · salvos pela automação</p><p>↳ <strong className="text-white/75">02_BRUTOS</strong> · fotos e vídeos da captação</p><p>↳ <strong className="text-white/75">03_PROJETOS</strong> · seleção para edição</p><p>↳ <strong className="text-white/75">04_ENTREGAVEIS</strong> · arquivos finalizados</p></div></div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-green-400/15 bg-green-400/[.035] px-3 py-2.5 text-[10px] font-semibold text-green-300"><Check className="h-3.5 w-3.5" />Estrutura acessível pelo Next OS</div>
+              </div>
+            </BrowserFrame>
           </div>
         </div>
       </section>
 
-      <section id="ia" className="scroll-mt-24 border-y border-white/10 bg-[#080808] px-5 py-20 sm:px-8">
+      <AnchorPhrase>Da proposta à entrega, tudo conversa.</AnchorPhrase>
+
+      <section id="ia" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Business · Central IA</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Se você quiser entender a operação inteira, converse com ela.</h2><p className="mt-4 text-white/50">No Business, a Central IA transforma o sistema em uma conversa sobre o que está acontecendo agora.</p></div>
-          <div className="mt-10 grid items-center gap-8 lg:grid-cols-[1.15fr_.85fr]">
-            <BrowserFrame title="Central IA" accent="pink"><div className="space-y-3"><div className="ml-auto max-w-[78%] rounded-2xl bg-next-pink/15 p-3 text-xs text-white/75">O que está atrasado e o que eu preciso priorizar hoje?</div><div className="max-w-[92%] rounded-2xl border border-white/10 bg-white/[.025] p-4"><p className="text-xs leading-6 text-white/65"><strong className="text-white">Prioridade 1:</strong> ciclo do Cliente Alpha tem 3 entregáveis sem responsável.<br/><strong className="text-white">Prioridade 2:</strong> gravação do Cliente Beta está atrasada.<br/><strong className="text-white">Risco:</strong> 2 contas vencidas podem impactar o fechamento do mês.</p><div className="mt-3 inline-flex items-center gap-1 rounded-lg border border-next-pink/20 bg-next-pink/[.05] px-2 py-1 text-[10px] text-next-pink"><FileText className="h-3 w-3" />Gerar relatório em PDF</div></div></div></BrowserFrame>
-            <div><div className="space-y-3">{[[Bot,'Mapeamento da operação','Pergunte sobre tarefas, ciclos, clientes e situação da produção.'],[Zap,'Prioridades e riscos','Descubra o que precisa de atenção sem abrir módulo por módulo.'],[FileText,'Relatórios em PDF','Peça um relatório e baixe o documento gerado.'],[WandSparkles,'Ajustes guiados','A IA pode preparar ações no sistema, mantendo confirmação humana quando necessário.']].map(([Icon,title,text]) => <div key={title} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[.02] p-4"><Icon className="mt-0.5 h-5 w-5 shrink-0 text-next-pink" /><div><p className="font-black">{title}</p><p className="mt-1 text-sm leading-6 text-white/45">{text}</p></div></div>)}</div></div>
+          <div className="mx-auto max-w-3xl text-center">
+            <Eyebrow>A IA no trabalho real</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">A IA não é enfeite. Ela acelera sua operação.</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Ela entra onde você perde tempo pensando, montando, procurando e conferindo.</p>
+          </div>
+
+          <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+            <SoftCard icon={WandSparkles} title="Propostas com IA" text="Estrutura comercial e PDF sem começar do zero." />
+            <SoftCard icon={Video} title="Roteiros com IA" text="Gancho, fala, takes, cenas e CTA para chegar pronto à gravação." accent="cyan" />
+            <SoftCard icon={Bot} title="Central IA" text="No Business, consulte prioridades, atrasos, riscos e gargalos." />
+            <SoftCard icon={FileText} title="Relatórios em PDF" text="Peça o relatório e gere o documento para baixar." accent="cyan" />
+            <SoftCard icon={Zap} title="Ajustes guiados" text="A IA ajuda a operar o sistema mantendo confirmação humana." />
+          </div>
+
+          <div className="mt-10 grid items-center gap-8 lg:grid-cols-[1.12fr_.88fr]">
+            <BrowserFrame title="Central IA · Business" accent="pink">
+              <div className="space-y-3">
+                <div className="ml-auto max-w-[84%] rounded-2xl bg-next-pink/15 p-3 text-xs leading-5 text-white/75">O que está atrasado e o que eu preciso priorizar hoje?</div>
+                <div className="max-w-[94%] rounded-2xl border border-white/10 bg-white/[.025] p-4">
+                  <div className="space-y-2 text-xs leading-5 text-white/62"><p><strong className="text-white">Prioridade 1:</strong> Cliente Alpha tem 3 entregáveis sem responsável.</p><p><strong className="text-white">Prioridade 2:</strong> gravação do Cliente Beta está atrasada.</p><p><strong className="text-white">Risco:</strong> 2 contas vencidas precisam de atenção.</p></div>
+                  <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-next-pink/20 bg-next-pink/[.05] px-2.5 py-1.5 text-[10px] font-semibold text-next-pink"><FileText className="h-3 w-3" />Gerar relatório em PDF</div>
+                </div>
+              </div>
+            </BrowserFrame>
+            <div className="max-w-xl">
+              <Eyebrow cyan>Converse com a operação</Eyebrow>
+              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Em vez de abrir módulo por módulo, pergunte.</h3>
+              <p className="mt-4 text-sm leading-7 text-white/48">O Business transforma a Central IA em um ponto de leitura da sua operação para ajudar a decidir o que fazer primeiro.</p>
+              <div className="mt-6"><CTA onClick={() => goTo("planos")}>Comparar os planos</CTA></div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="px-5 py-20 sm:px-8">
+      <section className="border-y border-white/8 bg-white/[.014] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="grid items-center gap-8 lg:grid-cols-2">
-            <div><Eyebrow cyan>Business · Portal do Cliente</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Seu cliente pergunta “como está o projeto?” e você responde com um link.</h2><p className="mt-4 text-sm leading-7 text-white/50">Direto pelo WhatsApp, o cliente recebe o Portal do Cliente e acompanha ciclo/projeto, agenda, gravações, publicações, entregáveis, arquivos finais e informações financeiras da competência.</p><p className="mt-5 text-sm font-bold text-white/75">Ele acompanha sem entrar no seu sistema interno.</p></div>
-            <BrowserFrame title="Portal Cliente" accent="cyan"><div className="space-y-3"><div className="flex items-center justify-between"><div><p className="text-[10px] uppercase text-white/30">Ciclo agosto</p><p className="mt-1 font-black">Cliente Alpha</p></div><span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-1 text-[10px] font-bold text-next-cyan">71%</span></div><div className="h-2 overflow-hidden rounded-full bg-white/8"><div className="h-full w-[71%] rounded-full bg-gradient-to-r from-next-pink to-next-cyan" /></div><div className="grid grid-cols-3 gap-2">{[['Tarefas','5/7'],['Entregáveis','9/12'],['Agenda','3 eventos']].map(([a,b]) => <div key={a} className="rounded-xl border border-white/8 p-3"><p className="text-[9px] text-white/30">{a}</p><p className="mt-1 text-xs font-black">{b}</p></div>)}</div><button className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-500/90 px-3 py-2.5 text-xs font-black text-black"><Send className="h-3.5 w-3.5" />Compartilhar no WhatsApp</button></div></BrowserFrame>
+          <div className="grid items-center gap-9 lg:grid-cols-2">
+            <div className="max-w-xl">
+              <Eyebrow cyan>Business · Portal do Cliente</Eyebrow>
+              <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Seu cliente para de perguntar. Ele passa a acompanhar.</h2>
+              <p className="mt-4 text-sm leading-7 text-white/48">Você envia o link pelo WhatsApp. O cliente acompanha andamento, agenda, publicações, entregáveis, pasta do mês e financeiro do ciclo.</p>
+              <div className="mt-6 grid grid-cols-2 gap-2 text-[11px] text-white/55 sm:grid-cols-3">{['Andamento','Agenda','Publicações','Entregáveis','Arquivos finais','Financeiro'].map((item) => <span key={item} className="rounded-xl border border-white/9 bg-white/[.022] px-3 py-2.5">{item}</span>)}</div>
+              <p className="mt-5 text-sm font-black text-white/78">Mais transparência para o cliente. Menos cobrança manual para você.</p>
+            </div>
+            <BrowserFrame title="Portal Cliente" accent="cyan">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between"><div><p className="text-[9px] uppercase text-white/28">Ciclo agosto</p><p className="mt-1 font-black">Cliente Alpha</p></div><span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[9px] font-black text-next-cyan">71%</span></div>
+                <div className="h-2 overflow-hidden rounded-full bg-white/8"><div className="h-full w-[71%] rounded-full bg-gradient-to-r from-next-pink to-next-cyan" /></div>
+                <div className="grid grid-cols-3 gap-2">{[['Tarefas','5/7'],['Entregáveis','9/12'],['Agenda','3 eventos']].map(([a,b]) => <div key={a} className="rounded-xl border border-white/8 bg-white/[.018] p-3"><p className="text-[8px] text-white/28 sm:text-[9px]">{a}</p><p className="mt-1 text-[11px] font-black sm:text-xs">{b}</p></div>)}</div>
+                <div className="rounded-xl border border-white/8 bg-white/[.018] p-3"><p className="text-[9px] uppercase tracking-wide text-white/28">Pasta do mês</p><p className="mt-1 text-xs font-semibold text-white/65">04_ENTREGAVEIS · arquivos finais</p></div>
+                <button className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-500/90 px-3 py-2.5 text-xs font-black text-black"><Send className="h-3.5 w-3.5" />Compartilhar no WhatsApp</button>
+              </div>
+            </BrowserFrame>
           </div>
         </div>
       </section>
 
-      <section className="border-y border-white/10 bg-white/[.018] px-5 py-20 sm:px-8">
+      <section className="px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Para quem é</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Se você vende um projeto e depois precisa entregar, o Next OS pode organizar seu fluxo.</h2></div>
-          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Agências','Clientes, contratos, ciclos, entregáveis e financeiro.'],['Videomakers e filmmakers','Roteiros, gravações, edições, calendário e entregas.'],['Designers','Projetos, tarefas, aprovações e entregáveis individuais.'],['Desenvolvedores','Clientes, propostas, contratos, projetos e acompanhamento.'],['Freelancers','Organização comercial e operacional sem depender de planilhas.'],['Equipes criativas','Responsáveis, agenda, prioridades e visão da operação.']].map(([title,text]) => <div key={title} className="rounded-3xl border border-white/10 bg-[#090909] p-6"><p className="font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/45">{text}</p></div>)}</div>
+          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Para quem é</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Se você vende um projeto e depois precisa entregar, o Next OS pode organizar seu fluxo.</h2></div>
+          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Agências','Clientes, contratos, ciclos, entregáveis e financeiro.'],['Videomakers e filmmakers','Roteiros, gravações, edições, calendário e entregas.'],['Designers','Projetos, tarefas, aprovações e entregáveis individuais.'],['Desenvolvedores','Clientes, propostas, contratos, projetos e acompanhamento.'],['Freelancers','Organização comercial e operacional sem depender de planilhas.'],['Equipes criativas','Responsáveis, agenda, prioridades e visão da operação.']].map(([title,text],index) => <div key={title} className="rounded-3xl border border-white/9 bg-white/[.022] p-5 transition hover:border-white/15 hover:bg-white/[.035] sm:p-6"><div className={`mb-4 h-1 w-10 rounded-full ${index % 2 === 0 ? 'bg-next-pink' : 'bg-next-cyan'}`} /><p className="font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}</div>
         </div>
       </section>
 
-      <section id="planos" className="scroll-mt-24 px-5 py-20 sm:px-8">
+      <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-10 text-center"><Eyebrow cyan>Planos</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Comece com a automação que sua operação precisa agora.</h2><p className="mx-auto mt-3 max-w-2xl text-sm text-white/50">Os detalhes do primeiro pagamento aparecem no checkout seguro do Stripe.</p></div>
-          <div className="grid items-stretch gap-5 lg:grid-cols-2">{Object.entries(PLANS).map(([key,plan]) => <article key={key} className={`relative flex h-full flex-col rounded-[2rem] border p-6 sm:p-8 ${plan.featured ? 'border-next-pink/50 bg-next-pink/[.05]' : 'border-white/10 bg-white/[.025]'}`}>{plan.featured ? <span className="absolute right-5 top-5 rounded-full bg-next-pink px-3 py-1 text-[10px] font-bold uppercase">Mais completo</span> : null}<p className="text-sm font-bold text-white/50">Next OS</p><h3 className="mt-1 text-3xl font-black">{plan.name}</h3><p className="mt-3 min-h-12 text-sm leading-6 text-white/55">{plan.description}</p><div className="mt-7 flex items-end gap-2"><span className="text-4xl font-black">{money(plan.monthly)}</span><span className="pb-1 text-sm text-white/45">/mês</span></div><div className="mt-6 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2 text-sm text-white/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-next-cyan" /><span>{feature}</span></div>)}</div><button onClick={() => setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black ${plan.featured ? 'bg-next-pink text-white' : 'bg-white text-black'}`}>Assinar {plan.name}</button></article>)}</div>
+          <div className="mb-10 text-center"><Eyebrow cyan>Planos</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Escolha quanto da operação você quer acelerar.</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46">Comece organizando o fluxo no Start ou leve a gestão para um nível completo com o Business.</p></div>
+          <div className="grid items-stretch gap-5 lg:grid-cols-2">
+            {Object.entries(PLANS).map(([key,plan]) => (
+              <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 transition sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.075),rgba(255,255,255,.015))] shadow-[0_25px_80px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
+                {plan.featured ? <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-next-pink to-transparent" /> : null}
+                <div className="flex items-start justify-between gap-4">
+                  <div><p className={`text-[10px] font-black uppercase tracking-[.18em] ${plan.featured ? 'text-next-pink' : 'text-next-cyan'}`}>{plan.kicker}</p><h3 className="mt-2 text-3xl font-black">{plan.name}</h3></div>
+                  {plan.featured ? <span className="rounded-full border border-next-pink/25 bg-next-pink/10 px-3 py-1 text-[9px] font-black uppercase tracking-wide text-next-pink">Mais completo</span> : <span className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1 text-[9px] font-black uppercase tracking-wide text-white/45">Comece aqui</span>}
+                </div>
+                <p className="mt-4 min-h-12 text-sm leading-6 text-white/50">{plan.description}</p>
+                <div className="mt-7 flex items-end gap-2"><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></div>
+                <div className="mt-7 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2.5 text-sm text-white/72"><span className={`mt-0.5 inline-flex rounded-full border p-0.5 ${plan.featured ? 'border-next-pink/25 text-next-pink' : 'border-next-cyan/25 text-next-cyan'}`}><Check className="h-3 w-3" /></span><span>{feature}</span></div>)}</div>
+                <button onClick={() => setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>Assinar {plan.name}</button>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section id="faq" className="border-t border-white/10 bg-[#080808] px-5 py-20 sm:px-8">
-        <div className="mx-auto max-w-4xl"><div className="text-center"><Eyebrow>FAQ</Eyebrow><h2 className="mt-3 text-3xl font-black sm:text-5xl">Perguntas frequentes</h2></div><div className="mt-10 divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-white/[.02]">{FAQS.map(([question,answer],index) => { const open = openFaq === index; return <div key={question}><button type="button" onClick={() => setOpenFaq(open ? null : index)} className="flex w-full items-center justify-between gap-4 px-5 py-5 text-left"><span className="font-bold">{question}</span><ChevronDown className={`h-5 w-5 text-white/35 transition ${open ? 'rotate-180' : ''}`} /></button>{open ? <p className="px-5 pb-5 text-sm leading-7 text-white/50">{answer}</p> : null}</div>; })}</div></div>
+      <section id="faq" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
+        <div className="mx-auto max-w-4xl">
+          <div className="text-center"><Eyebrow>FAQ</Eyebrow><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Perguntas frequentes</h2><p className="mt-3 text-sm text-white/42">Respostas diretas para o que costuma gerar dúvida antes de começar.</p></div>
+          <div className="mt-9 space-y-2.5">
+            {FAQS.map(([question,answer],index) => {
+              const open = openFaq === index;
+              return <div key={question} className={`overflow-hidden rounded-2xl border transition ${open ? 'border-white/15 bg-white/[.035]' : 'border-white/8 bg-white/[.018] hover:border-white/12'}`}><button type="button" onClick={() => setOpenFaq(open ? null : index)} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"><span className="text-sm font-black sm:text-base">{question}</span><ChevronDown className={`h-5 w-5 shrink-0 text-white/32 transition duration-300 ${open ? 'rotate-180 text-next-cyan' : ''}`} /></button><div className={`grid transition-all duration-300 ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div className="overflow-hidden"><p className="px-5 pb-5 text-sm leading-6 text-white/46 sm:px-6">{answer}</p></div></div></div>;
+            })}
+          </div>
+        </div>
       </section>
 
-      <section className="relative overflow-hidden px-5 py-24 sm:px-8">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(236,36,187,.18),transparent_36%),radial-gradient(circle_at_75%_40%,rgba(34,211,238,.14),transparent_36%)]" />
-        <div className="relative mx-auto max-w-4xl text-center"><PlayCircle className="mx-auto h-8 w-8 text-next-pink" /><h2 className="mt-5 text-4xl font-black sm:text-6xl">Venda mais rápido. Organize o que foi vendido. Entregue com mais clareza.</h2><p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/55">O Next OS não tenta ser só mais uma ferramenta. Ele conecta a jornada comercial e operacional para você gastar menos tempo montando processo e mais tempo fazendo o trabalho acontecer.</p><div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><CTA onClick={() => goTo("planos")}>Escolher meu plano</CTA><CTA secondary onClick={() => goTo("automacoes")}>Rever como funciona</CTA></div><div className="mt-8 inline-flex items-center gap-2 text-xs text-white/35"><ShieldCheck className="h-4 w-4 text-next-cyan" />Checkout processado pelo Stripe</div></div>
+      <section className="relative overflow-hidden border-t border-white/8 px-5 py-20 sm:px-8 sm:py-28">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(236,36,187,.18),transparent_34%),radial-gradient(circle_at_75%_40%,rgba(34,211,238,.14),transparent_34%)]" />
+        <div className="relative mx-auto max-w-4xl text-center">
+          <PlayCircle className="mx-auto h-8 w-8 text-next-pink" />
+          <h2 className="mt-5 text-balance text-4xl font-black tracking-[-.03em] sm:text-6xl">Se o seu trabalho já exige execução, sua operação precisa de sistema.</h2>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/52">Organize clientes, contratos, produção, agenda, entregáveis, financeiro e IA em um só fluxo.</p>
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><CTA onClick={() => goTo("planos")}>Escolher meu plano</CTA><CTA secondary onClick={() => goTo("automacoes")}>Rever como funciona</CTA></div>
+          <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-white/8 bg-white/[.02] px-3 py-1.5 text-[11px] text-white/38"><ShieldCheck className="h-4 w-4 text-next-cyan" />Checkout processado pelo Stripe</div>
+        </div>
       </section>
 
-      <footer className="border-t border-white/10 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/35 sm:flex-row"><div className="flex items-center gap-2"><NextLogo size="sm" /><span>OS</span></div><span>Gestão, IA e automação para quem vende e entrega projetos.</span></div></footer>
+      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/32 sm:flex-row"><div className="flex items-center gap-2"><NextLogo size="sm" /><span>OS</span></div><span>Gestão, IA e automação para quem vende e entrega projetos.</span></div></footer>
 
-      {selectedPlan ? <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !loading && setSelectedPlan(null)}><div className="mx-auto my-8 w-full max-w-lg rounded-3xl border border-white/10 bg-[#0b0b0b] p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm text-white/50">Mensalidade de {money(PLANS[selectedPlan].monthly)}/mês. Os detalhes do primeiro pagamento aparecem no Stripe.</p></div><button type="button" disabled={loading} onClick={() => setSelectedPlan(null)} className="rounded-xl border border-white/10 p-2 text-white/50"><X className="h-4 w-4" /></button></div><form onSubmit={beginCheckout} className="mt-6 space-y-4"><label className="block text-xs font-semibold text-white/60">Nome da empresa<input required minLength={2} value={form.empresaNome} onChange={(e) => setForm((old) => ({ ...old, empresaNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-4 py-3 text-sm text-white outline-none focus:border-next-pink/50" placeholder="Ex.: Studio Aurora" /></label><label className="block text-xs font-semibold text-white/60">Seu nome<input required minLength={2} value={form.adminNome} onChange={(e) => setForm((old) => ({ ...old, adminNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-4 py-3 text-sm text-white outline-none focus:border-next-pink/50" placeholder="Responsável pela conta" /></label><label className="block text-xs font-semibold text-white/60">E-mail do administrador<input required type="email" value={form.adminEmail} onChange={(e) => setForm((old) => ({ ...old, adminEmail: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-4 py-3 text-sm text-white outline-none focus:border-next-pink/50" placeholder="voce@empresa.com.br" /></label>{error ? <div className="rounded-xl border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{error}</div> : null}<button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-next-pink px-4 py-3.5 text-sm font-bold disabled:opacity-60">{loading ? <><Loader2 className="h-4 w-4 animate-spin" />Abrindo pagamento...</> : "Continuar para pagamento"}</button><p className="text-center text-[11px] leading-5 text-white/35">Você será redirecionado para o checkout seguro do Stripe.</p></form></div></div> : null}
+      {selectedPlan ? (
+        <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
+          <div className="mx-auto my-8 w-full max-w-lg rounded-[1.75rem] border border-white/10 bg-[#0a0a0a] p-6 shadow-[0_35px_120px_rgba(0,0,0,.6)] sm:p-8" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Mensalidade de {money(PLANS[selectedPlan].monthly)}/mês. Os detalhes do primeiro pagamento aparecem no Stripe.</p></div>
+              <button type="button" disabled={loading} onClick={() => setSelectedPlan(null)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/45 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={beginCheckout} className="mt-6 space-y-4">
+              <label className="block text-xs font-semibold text-white/55">Nome da empresa<input required minLength={2} value={form.empresaNome} onChange={(e) => setForm((old) => ({ ...old, empresaNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Ex.: Studio Aurora" /></label>
+              <label className="block text-xs font-semibold text-white/55">Seu nome<input required minLength={2} value={form.adminNome} onChange={(e) => setForm((old) => ({ ...old, adminNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Responsável pela conta" /></label>
+              <label className="block text-xs font-semibold text-white/55">E-mail do administrador<input required type="email" value={form.adminEmail} onChange={(e) => setForm((old) => ({ ...old, adminEmail: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="voce@empresa.com.br" /></label>
+              {error ? <div className="rounded-xl border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{error}</div> : null}
+              <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-next-pink px-4 py-3.5 text-sm font-black shadow-[0_14px_38px_rgba(236,36,187,.18)] disabled:opacity-60">{loading ? <><Loader2 className="h-4 w-4 animate-spin" />Abrindo pagamento...</> : "Continuar para pagamento"}</button>
+              <p className="text-center text-[11px] leading-5 text-white/32">Você será redirecionado para o checkout seguro do Stripe.</p>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
