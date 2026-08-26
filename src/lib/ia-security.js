@@ -26,8 +26,8 @@ export const IA_ACTIONS = {
 
   // ── Nível 2: Requer confirmação + registro ───────────────────────────────────
   criar_ciclo:           { level: 2, label: "Criar Ciclo Mensal",    descricao: "Criação de ciclo mensal para um contrato", entidade: "CicloMensal" },
-  gerar_pecas:           { level: 2, descricao: "Criação de tarefas para um entregável ou ciclo", entidade: "PecaConteudo" },
-  gerar_tarefas:         { level: 2, label: "Gerar Tarefas",         descricao: "Criação de tarefas para uma peça ou ciclo", entidade: "Tarefa" },
+  gerar_pecas:           { level: 2, label: "Gerar Entregáveis",     descricao: "Criação de entregáveis de conteúdo para um ciclo", entidade: "PecaConteudo" },
+  gerar_tarefas:         { level: 2, label: "Gerar Tarefas",         descricao: "Criação de tarefas para um entregável ou ciclo", entidade: "Tarefa" },
   criar_cobranca:        { level: 2, label: "Criar Cobrança",        descricao: "Criação de registro financeiro / cobrança", entidade: "Financeiro" },
   atualizar_status:      { level: 2, label: "Atualizar Status",      descricao: "Alteração de status de um registro", entidade: "variada" },
   atualizar_descricao:   { level: 2, label: "Atualizar Descrição",   descricao: "Atualização de descrição ou texto importante", entidade: "variada" },
