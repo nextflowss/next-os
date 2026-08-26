@@ -148,9 +148,9 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
   if (conflicting) throw new StripeWebhookError(409, "O e-mail do administrador já pertence a outro workspace.", "ADMIN_EMAIL_CONFLICT");
 
   let profile = (Array.isArray(allEmailProfiles) ? allEmailProfiles : []).find((item: any) => String(item?.empresa_id || "") === String(company.id) && item?.arquivado !== true) || null;
+  let native = await nativeUserByEmail(entities, adminEmail);
+  const timestamp = new Date().toISOString();
   if (!profile) {
-    const native = await nativeUserByEmail(entities, adminEmail);
-    const timestamp = new Date().toISOString();
     profile = await entities.UsuarioAcesso.create({
       empresa_id: String(company.id),
       user_id: native ? String(native.id || "") : "",
@@ -169,6 +169,32 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       observacoes: "Administrador criado após pagamento confirmado no Stripe.",
       arquivado: false,
     });
+  } else if (native && (!profile.user_id || profile.status === "convidado")) {
+    profile = await entities.UsuarioAcesso.update(String(profile.id), {
+      user_id: String(native.id || ""),
+      status: "ativo",
+      ativado_em: profile.ativado_em || timestamp,
+      suspenso_em: "",
+      revogado_em: "",
+      arquivado: false,
+    });
+  }
+
+  if (!native && profile?.status === "convidado" && !profile?.convite_nativo_enviado_em) {
+    try {
+      await base44.users.inviteUser(adminEmail, "user");
+      profile = await entities.UsuarioAcesso.update(String(profile.id), { convite_nativo_enviado_em: timestamp });
+    } catch (inviteError) {
+      const upstreamStatus = Number((inviteError as any)?.response?.status ?? (inviteError as any)?.status);
+      if (upstreamStatus !== 409) {
+        await entities.AssinaturaSaaS.update(String(record.id), {
+          status: "incompleta",
+          erro_provisionamento: "Pagamento confirmado, mas o convite de acesso ainda não pôde ser enviado.",
+          atualizado_em: new Date().toISOString(),
+        }).catch(() => undefined);
+        throw new StripeWebhookError(502, "Pagamento confirmado, mas o convite de acesso não pôde ser enviado.", "NATIVE_INVITE_FAILED");
+      }
+    }
   }
 
   await entities.Empresa.update(String(company.id), {
