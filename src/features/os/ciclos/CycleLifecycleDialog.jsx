@@ -20,7 +20,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 const ACTION_COPY = {
   archive: {
     title: "Arquivar ciclo?",
-    description: "Este ciclo, suas tarefas e suas peças serão arquivados.",
+    description: "Este ciclo, suas tarefas e seus entregáveis serão arquivados.",
     button: "Arquivar ciclo",
     pending: "Arquivando...",
     success: "Ciclo arquivado com sucesso.",
@@ -128,7 +128,7 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
               <>
                 <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4">
                   <p><strong>{preview.tarefas}</strong> tarefas serão excluídas.</p>
-                  <p><strong>{preview.pecas}</strong> peças serão excluídas.</p>
+                  <p><strong>{preview.pecas}</strong> entregáveis serão excluídos.</p>
                 </div>
                 <div className="rounded-xl border border-border p-4 text-muted-foreground">
                   <p className="font-semibold text-foreground">Referências preservadas</p>
