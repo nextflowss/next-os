@@ -32,17 +32,15 @@ function usePropostaContext() {
     queryKey: ["proposta-ia-context"],
     queryFn: async () => {
       const [data, companyIdentity] = await Promise.all([
-        authorizedDataService.listResources(["Cliente", "Catalogo", "Trabalho"]),
+        authorizedDataService.listResources(["Cliente", "Catalogo"]),
         authorizedDataService.getProposalCompanyIdentity(),
       ]);
       const clientes = data.Cliente || [];
       const catalogo = data.Catalogo || [];
-      const trabalhos = data.Trabalho || [];
       return {
         clientes,
         catalogo: catalogo.filter((item) => item.arquivado !== true),
         contratos: [],
-        trabalhos: trabalhos.filter((item) => item.arquivado !== true),
         companyIdentity,
       };
     },
