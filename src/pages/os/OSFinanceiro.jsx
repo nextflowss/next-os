@@ -126,11 +126,23 @@ function splitFinancialLabel(label) {
 
 function normalizeFinancial(item) {
   const contractLinked = Boolean(item.contrato_id);
+  const natureza = item.natureza || (contractLinked ? "conta_receber" : "entrada_avulsa");
+  const dueDays = daysUntilDue(item.data_vencimento);
+  const statusAtual = ["conta_receber", "conta_pagar"].includes(natureza)
+    && !["pago", "cancelado"].includes(item.status_pagamento)
+    && dueDays < 0
+    ? "atrasado"
+    : item.status_pagamento;
   return {
     ...item,
     tipo_movimento: item.tipo_movimento || "entrada",
-    natureza: item.natureza || (contractLinked ? "conta_receber" : "entrada_avulsa"),
+    natureza,
     origem_lancamento: item.origem_lancamento || (contractLinked ? "contrato" : "manual"),
+    status_pagamento: statusAtual || "pendente",
+    ...(statusAtual === "atrasado" ? {
+      dias_para_vencer: dueDays,
+      saude_financeira: dueDays < -15 ? "inadimplente" : "atrasado",
+    } : {}),
   };
 }
 
