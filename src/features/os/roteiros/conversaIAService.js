@@ -135,7 +135,7 @@ export async function associateConversaContext(id, context = {}, auditOptions = 
     throw new Error("Esta conversa já pertence a outro ciclo.");
   }
   if (current.peca_conteudo_id && normalized.pecaId && current.peca_conteudo_id !== normalized.pecaId) {
-    throw new Error("Esta conversa já pertence a outra peça.");
+    throw new Error("Esta conversa já pertence a outro entregável.");
   }
   const payload = contextPayload(normalized);
   if (Object.keys(payload).every((key) => current[key] === payload[key])) return current;
