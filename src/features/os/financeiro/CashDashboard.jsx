@@ -18,7 +18,6 @@ function formatDateTime(value) {
 
 export function CashDashboard({ items = [], onOpenSession }) {
   const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
-  const activeSessions = useMemo(() => sessions.filter((session) => session.movements.length > 0), [sessions]);
   const chartData = useMemo(() => buildCashChartData(sessions, 7), [sessions]);
   const current = sessions[0]?.movements.length ? sessions[0] : null;
 
@@ -64,46 +63,48 @@ export function CashDashboard({ items = [], onOpenSession }) {
           <p className="text-xs text-muted-foreground">O caixa abre no primeiro lançamento do dia e fecha às 23:59.</p>
         </div>
         <div className="space-y-3">
-          {activeSessions.map((session) => (
-            <button
-              key={session.date}
-              type="button"
-              onClick={() => onOpenSession?.(session)}
-              className="w-full overflow-hidden rounded-2xl border border-border bg-card text-left transition hover:border-next-cyan/30 hover:bg-foreground/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <div className={`rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-secondary text-muted-foreground"}`}>
-                    {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
+          {sessions.map((session) => {
+            const hasMovements = session.movements.length > 0;
+            return (
+              <button
+                key={session.date}
+                type="button"
+                onClick={() => onOpenSession?.(session)}
+                className={`w-full overflow-hidden rounded-2xl border bg-card text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 ${hasMovements ? "border-border hover:border-next-cyan/30 hover:bg-foreground/[0.025]" : "border-border/70 hover:border-border"}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : hasMovements ? "border-border bg-secondary text-muted-foreground" : "border-border/70 bg-secondary/40 text-muted-foreground/70"}`}>
+                      {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-bold">{hasMovements ? "Caixa " : "Dia "}{formatDate(session.date)}</h3>
+                        {hasMovements ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span> : null}
+                      </div>
+                      {hasMovements ? (
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
+                          <span>Fechamento {formatDateTime(session.closedAt)}</span>
+                          <span>{session.movements.length} lançamento(s)</span>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-muted-foreground">Não houve movimentação neste dia.</p>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold">Caixa {formatDate(session.date)}</h3>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span>
+                  <div className="flex items-center gap-5">
+                    <div className="hidden grid-cols-3 gap-5 text-right text-xs md:grid">
+                      <div><p className="text-muted-foreground">Entradas</p><p className="font-bold text-next-cyan">{formatCurrencyBRL(session.entradas)}</p></div>
+                      <div><p className="text-muted-foreground">Saídas</p><p className="font-bold text-next-pink">{formatCurrencyBRL(session.saidas)}</p></div>
+                      <div><p className="text-muted-foreground">Saldo</p><p className="font-bold text-next-purple">{formatCurrencyBRL(session.saldo)}</p></div>
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
-                      <span>Fechamento {formatDateTime(session.closedAt)}</span>
-                      <span>{session.movements.length} lançamento(s)</span>
-                    </div>
+                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
                   </div>
                 </div>
-                <div className="flex items-center gap-5">
-                  <div className="hidden grid-cols-3 gap-5 text-right text-xs md:grid">
-                    <div><p className="text-muted-foreground">Entradas</p><p className="font-bold text-next-cyan">{formatCurrencyBRL(session.entradas)}</p></div>
-                    <div><p className="text-muted-foreground">Saídas</p><p className="font-bold text-next-pink">{formatCurrencyBRL(session.saidas)}</p></div>
-                    <div><p className="text-muted-foreground">Saldo</p><p className="font-bold text-next-purple">{formatCurrencyBRL(session.saldo)}</p></div>
-                  </div>
-                  <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                </div>
-              </div>
-            </button>
-          ))}
-          {activeSessions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
-              Nenhum caixa foi aberto neste período.
-            </div>
-          ) : null}
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>
