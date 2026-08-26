@@ -41,6 +41,34 @@ export const PRIMARY_FLOW_NAV_ITEMS = [
 
 export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ciclos", "tarefas", "pecas"].includes(item.module));
 
+const OS_PAGE_TITLES = [
+  ["/os/financeiro/relatorios", "Relatórios Financeiros"],
+  ["/os/financeiro/receber", "Contas a Receber"],
+  ["/os/financeiro/pagar", "Contas a Pagar"],
+  ["/os/financeiro/caixa", "Caixa"],
+  ["/os/central-ia", "Central IA"],
+  ["/os/config/usuarios", "Usuários e Acessos"],
+  ["/os/config/empresas", "Empresas"],
+  ["/os/config", "Configurações"],
+  ["/os/clientes", "CRM"],
+  ["/os/propostas", "Propostas"],
+  ["/os/contratos", "Contratos"],
+  ["/os/projetos", "Projetos"],
+  ["/os/ciclos", "Ciclos"],
+  ["/os/tarefas", "Tarefas"],
+  ["/os/pecas", "Entregáveis"],
+  ["/os/roteiros", "Roteiros IA"],
+  ["/os/catalogo", "Catálogo"],
+  ["/os/trabalhos", "Portfólio"],
+  ["/os/docs", "Manual do Next OS"],
+  ["/os/hoje", "Hoje"],
+  ["/os", "Visão Geral"],
+];
+
+function pageTitleForPath(pathname) {
+  return OS_PAGE_TITLES.find(([path]) => path === "/os" ? pathname === path : pathname.startsWith(path))?.[1] || "Next OS";
+}
+
 const navGroups = [
   {
     label: "Dashboard",
@@ -110,6 +138,7 @@ export default function OSLayout() {
   const { pathname } = useLocation();
   const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
   useEffect(() => {
+    document.title = `${pageTitleForPath(pathname)} | Next`;
     void refreshAccess();
   }, [pathname, refreshAccess]);
 
