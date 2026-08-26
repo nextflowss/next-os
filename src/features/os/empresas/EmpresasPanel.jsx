@@ -4,8 +4,8 @@ import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
 const PLANS = [
-  { value: "start", label: "Start", users: 5, summary: "Operação + Roteiros/Propostas IA + contas a receber, contas a pagar e relatórios. Sem Caixa e Central IA." },
-  { value: "business", label: "Business", users: 15, summary: "Tudo do Start + Caixa e Financeiro completo + Central IA. Portfólio não incluído." },
+  { value: "start", label: "Start", users: 5, summary: "Operação + Roteiros/Propostas IA + contas a receber/pagar + DRE e rentabilidade. Sem Caixa, Balanço Patrimonial e Central IA." },
+  { value: "business", label: "Business", users: 15, summary: "Tudo do Start + Caixa completo, Balanço Patrimonial gerencial e Central IA. Portfólio não incluído." },
 ];
 
 function emptyForm() {
