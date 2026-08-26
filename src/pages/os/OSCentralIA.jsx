@@ -361,11 +361,13 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
 
         {msg.executionResults && msg.executionResults.length > 0 && (
           <div className="mt-1 rounded-xl border border-border bg-card p-3 space-y-1 w-full">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Ações executadas no banco</p>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+              {msg.executionResults.every((result) => result.success) ? "Ajustes aplicados" : "Resultado dos ajustes"}
+            </p>
             {msg.executionResults.map((r, i) => (
               <div key={i} className={`flex items-center gap-2 text-xs ${r.success ? "text-green-400" : "text-red-400"}`}>
                 {r.success ? <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" /> : <XCircle className="h-3.5 w-3.5 flex-shrink-0" />}
-                <span>{r.success ? `${r.entity} ${r.operation === "create" ? "criado" : r.operation === "update" ? "atualizado" : "excluído"} (ID: ${r.id || "?"})` : `Falha em ${r.entity}: ${r.error}`}</span>
+                <span>{r.success ? `${r.entity === "PecaConteudo" ? "Entregável" : r.entity === "CicloMensal" ? "Ciclo" : r.entity} ${r.operation === "create" ? "criado" : r.operation === "update" ? "atualizado" : "arquivado"}` : `${r.entity === "PecaConteudo" ? "Entregável" : r.entity === "CicloMensal" ? "Ciclo" : r.entity}: ${r.error}`}</span>
               </div>
             ))}
           </div>
