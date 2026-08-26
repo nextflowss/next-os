@@ -45,7 +45,7 @@ export function normalizePecaStatusRecord(peca) {
 
 export const pecaFormSchema = z.object({
     id: z.string().optional(),
-    nome_peca: z.string().trim().min(1, "Informe o nome da peça."),
+    nome_peca: z.string().trim().min(1, "Informe o nome do entregável."),
     tema_titulo: z.string().trim().optional().default(""),
     ciclo_mensal_id: z.string().trim().optional().default(""),
     projeto_id: z.string().trim().optional().default(""),
