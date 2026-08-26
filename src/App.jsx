@@ -66,6 +66,11 @@ function ModuleRoute({ module, anyOf, children }) {
   return accessResolutionStatus === "allowed" && modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
 }
 
+function FinanceHomeRedirect() {
+  const { canAccessModule } = useAuth();
+  return <Navigate to={canAccessModule("financeiro_caixa") ? "/os/financeiro/caixa" : "/os/financeiro/receber"} replace />;
+}
+
 function OSHome() {
   const { canAccessModule } = useAuth();
   if (canAccessModule("visao_geral")) return <OSDashboard />;
@@ -73,7 +78,7 @@ function OSHome() {
   if (canAccessModule("propostas_ia")) return <Navigate to="/os/propostas" replace />;
   const first = ["hoje", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "contratos", "financeiro", "catalogo", "trabalhos", "documentacao"]
     .find((module) => canAccessModule(module));
-  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: "/os/financeiro/caixa", catalogo: "/os/catalogo", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
+  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: canAccessModule("financeiro_caixa") ? "/os/financeiro/caixa" : "/os/financeiro/receber", catalogo: "/os/catalogo", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
   return first ? <Navigate to={paths[first]} replace /> : <AccessDenied />;
 }
 
@@ -112,8 +117,8 @@ const AuthenticatedApp = () => {
         <Route path="/os/tarefas" element={<ModuleRoute module="tarefas"><OSTarefas /></ModuleRoute>} />
         <Route path="/os/pecas" element={<ModuleRoute module="pecas"><OSPecas /></ModuleRoute>} />
         <Route path="/os/roteiros" element={<ModuleRoute module="roteiros_ia"><OSRoteiros /></ModuleRoute>} />
-        <Route path="/os/financeiro" element={<ModuleRoute module="financeiro"><Navigate to="/os/financeiro/caixa" replace /></ModuleRoute>} />
-        <Route path="/os/financeiro/caixa" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro" element={<ModuleRoute module="financeiro"><FinanceHomeRedirect /></ModuleRoute>} />
+        <Route path="/os/financeiro/caixa" element={<ModuleRoute module="financeiro_caixa"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/receber" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/pagar" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/relatorios" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
