@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ExternalLink, FolderOpen, Layers3, ListChecks, MapPin, Video, WalletCards } from "lucide-react";
+import { CalendarClock, ExternalLink, Eye, EyeOff, FolderOpen, Layers3, ListChecks, MapPin, Video, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -47,6 +47,7 @@ const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes e
 
 export default function CycleClientView() {
   const { token } = useParams();
+  const [financeVisible, setFinanceVisible] = useState(false);
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -176,48 +177,63 @@ export default function CycleClientView() {
         ) : null}
 
         {hasFinancialData ? (
-          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
-            <div>
-              <h2 className="text-lg font-black">Financeiro do mês</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Acompanhe os valores desta competência.</p>
-            </div>
+          <section className="mt-6 overflow-hidden rounded-3xl border border-border bg-card">
+            <button
+              type="button"
+              onClick={() => setFinanceVisible((visible) => !visible)}
+              aria-expanded={financeVisible}
+              aria-controls="cycle-client-finance"
+              className="flex w-full items-center justify-between gap-4 p-5 text-left transition hover:bg-foreground/[0.025] sm:p-6"
+            >
+              <div>
+                <h2 className="text-lg font-black">Financeiro do mês</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Acompanhe os valores desta competência." : "Valores ocultos. Toque no olho para visualizar."}</p>
+              </div>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
+                {financeVisible ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+              </span>
+            </button>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-border bg-background/40 p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Em aberto</div>
-                <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
-              </div>
-              <div className="rounded-2xl border border-border bg-background/40 p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
-                <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
-              </div>
-              <div className="rounded-2xl border border-border bg-background/40 p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-next-cyan" /> Recebido neste mês</div>
-                <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
-                {Array.isArray(finance.receivedCompetencies) && finance.receivedCompetencies.length > 0 ? (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Ref. {finance.receivedCompetencies.map(competencyLabel).join(" · ")}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
-              {finance.items.map((item) => (
-                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
-                  <div>
-                    <p className="font-semibold">{formatCurrency(item.amount)}</p>
-                    <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {item.statusKey === "pago" && item.paidDate ? `Recebido em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}
-                    </p>
+            {financeVisible ? (
+              <div id="cycle-client-finance" className="border-t border-border px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-2xl border border-border bg-background/40 p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Em aberto</div>
+                    <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
                   </div>
-                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
-                    {item.status}
-                  </span>
+                  <div className="rounded-2xl border border-border bg-background/40 p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
+                    <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-background/40 p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-next-cyan" /> Recebido neste mês</div>
+                    <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
+                    {Array.isArray(finance.receivedCompetencies) && finance.receivedCompetencies.length > 0 ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Ref. {finance.receivedCompetencies.map(competencyLabel).join(" · ")}
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-              ))}
-            </div>
+
+                <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+                  {finance.items.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
+                      <div>
+                        <p className="font-semibold">{formatCurrency(item.amount)}</p>
+                        <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {item.statusKey === "pago" && item.paidDate ? `Recebido em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}
+                        </p>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
+                        {item.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
