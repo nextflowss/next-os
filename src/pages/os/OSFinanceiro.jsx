@@ -209,6 +209,7 @@ export default function OSFinanceiro() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchBusy, setBatchBusy] = useState("");
+  const [selectedCashSession, setSelectedCashSession] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -544,7 +545,7 @@ export default function OSFinanceiro() {
               <Download className="h-4 w-4" /> Baixar PDF
             </button>
           </div>
-          {loading ? <Loading /> : <CashDashboard items={items} />}
+          {loading ? <Loading /> : <CashDashboard items={items} onOpenSession={setSelectedCashSession} />}
         </>
       ) : (
         <>
@@ -620,6 +621,78 @@ export default function OSFinanceiro() {
           )}
         </>
       )}
+
+      {selectedCashSession ? (
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-5" onClick={() => setSelectedCashSession(null)}>
+          <div className="mx-auto my-2 w-full max-w-7xl overflow-hidden rounded-3xl border border-border bg-background shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border bg-card px-5 py-4 sm:px-6">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-black">Caixa {formatDateBR(selectedCashSession.date)}</h2>
+                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${selectedCashSession.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>
+                    {selectedCashSession.status}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {selectedCashSession.movements.length ? `${selectedCashSession.movements.length} lançamento(s) neste caixa.` : "Não houve movimentação neste dia."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void exportFinanceiroPDF({
+                    view: "caixa",
+                    items: selectedCashSession.movements,
+                    clientes,
+                    contratos,
+                    projetos,
+                    filterLabel: `Caixa diário · ${formatDateBR(selectedCashSession.date)}`,
+                  })}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-next-cyan/30 hover:bg-foreground/[0.04]"
+                >
+                  <Download className="h-4 w-4 text-next-cyan" /> Baixar histórico em PDF
+                </button>
+                <button type="button" onClick={() => setSelectedCashSession(null)} className="rounded-xl border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar caixa">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 border-b border-border bg-card/50 p-4 sm:grid-cols-3 sm:p-5">
+              <Metric label="Entradas" value={formatCurrencyBRL(selectedCashSession.entradas)} />
+              <Metric label="Saídas" value={formatCurrencyBRL(selectedCashSession.saidas)} />
+              <Metric label="Saldo" value={formatCurrencyBRL(selectedCashSession.saldo)} />
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {selectedCashSession.movements.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+                  Não houve movimentação neste dia.
+                </div>
+              ) : (
+                <FinancialTable
+                  items={selectedCashSession.movements}
+                  view="caixa"
+                  clientes={clientes}
+                  contratos={contratos}
+                  projetos={projetos}
+                  settlingId=""
+                  reversingId=""
+                  reopeningId=""
+                  onOpen={setModal}
+                  onMarkPaid={handleMarkPaid}
+                  onReverse={handleReverse}
+                  onReopen={handleReopen}
+                  selectionMode={false}
+                  selectedIds={[]}
+                  onToggleSelected={() => {}}
+                  onToggleAll={() => {}}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {modal ? (
         <FinanceiroModal
