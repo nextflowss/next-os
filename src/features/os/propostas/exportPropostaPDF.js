@@ -244,7 +244,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
         <div class="brand">
           ${company.logo_url ? `<div class="logo-wrap"><img class="logo" src="${escapeHTML(company.logo_url)}" alt="${escapeHTML(company.nome_fantasia || company.razao_social || "Empresa")}" /></div>` : ""}
           <div>
-            <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
+            <div class="tag">Proposta Comercial</div>
             <div class="company">${escapeHTML(companyLabel)}</div>
           </div>
         </div>
