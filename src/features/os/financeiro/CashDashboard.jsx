@@ -44,13 +44,13 @@ export function CashDashboard({ items = [], onOpenSession }) {
               <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} />
               <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(value) => formatCompactCurrency(value)} />
-              <Tooltip content={<CashTooltip />} cursor={{ fill: "hsl(var(--next-purple) / 0.06)" }} />
+              <Tooltip content={<CashTooltip />} cursor={false} />
               <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-              <Bar dataKey="entradas" name="Entradas" fill="hsl(var(--next-cyan))" radius={[6, 6, 0, 0]} maxBarSize={44}>
-                <LabelList dataKey="entradas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="hsl(var(--next-cyan))" fontSize={10} fontWeight={700} />
+              <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={72}>
+                <LabelList dataKey="entradas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="#22c55e" fontSize={11} fontWeight={800} />
               </Bar>
-              <Bar dataKey="saidas" name="Saídas" fill="hsl(var(--next-pink))" radius={[6, 6, 0, 0]} maxBarSize={44}>
-                <LabelList dataKey="saidas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="hsl(var(--next-pink))" fontSize={10} fontWeight={700} />
+              <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={72}>
+                <LabelList dataKey="saidas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="#ef4444" fontSize={11} fontWeight={800} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -94,10 +94,10 @@ export function CashDashboard({ items = [], onOpenSession }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-5">
-                    <div className="hidden grid-cols-3 gap-5 text-right text-xs md:grid">
-                      <div><p className="text-muted-foreground">Entradas</p><p className="font-bold text-next-cyan">{formatCurrencyBRL(session.entradas)}</p></div>
-                      <div><p className="text-muted-foreground">Saídas</p><p className="font-bold text-next-pink">{formatCurrencyBRL(session.saidas)}</p></div>
-                      <div><p className="text-muted-foreground">Saldo</p><p className="font-bold text-next-purple">{formatCurrencyBRL(session.saldo)}</p></div>
+                    <div className="hidden min-w-[21rem] grid-cols-3 gap-4 text-center text-xs md:grid">
+                      <div className="min-w-0"><p className="text-muted-foreground">Entradas</p><p className="whitespace-nowrap font-bold text-green-400">{formatCurrencyBRL(session.entradas)}</p></div>
+                      <div className="min-w-0"><p className="text-muted-foreground">Saídas</p><p className="whitespace-nowrap font-bold text-red-400">{formatCurrencyBRL(session.saidas)}</p></div>
+                      <div className="min-w-0"><p className="text-muted-foreground">Saldo</p><p className="whitespace-nowrap font-bold text-next-pink">{formatCurrencyBRL(session.saldo)}</p></div>
                     </div>
                     <ChevronRight className="h-5 w-5 text-muted-foreground" />
                   </div>
@@ -113,8 +113,8 @@ export function CashDashboard({ items = [], onOpenSession }) {
 
 function formatCompactCurrency(value) {
   const amount = Number(value || 0);
-  if (Math.abs(amount) >= 1000) return `R$ ${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
-  return `R$ ${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+  if (Math.abs(amount) >= 1000) return `R$${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  return `R$${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 }
 
 function CashTooltip({ active, payload, label }) {
@@ -124,7 +124,7 @@ function CashTooltip({ active, payload, label }) {
       <p className="mb-2 font-bold text-foreground">{label}</p>
       {payload.map((item) => (
         <div key={item.dataKey} className="mt-1 flex items-center justify-between gap-4">
-          <span className={item.dataKey === "entradas" ? "text-next-cyan" : "text-next-pink"}>{item.name}</span>
+          <span className={item.dataKey === "entradas" ? "text-green-400" : "text-red-400"}>{item.name}</span>
           <strong className="text-foreground">{formatCurrencyBRL(item.value)}</strong>
         </div>
       ))}
