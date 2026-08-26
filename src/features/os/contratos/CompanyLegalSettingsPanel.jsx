@@ -56,9 +56,9 @@ export function CompanyLegalSettingsPanel() {
         <div>
           <div className="flex items-center gap-2">
             <Building2 className="h-5 w-5 text-next-purple" />
-            <h2 id="company-legal-settings-title" className="text-lg font-bold text-foreground">Dados jurídicos da contratada</h2>
+            <h2 id="company-legal-settings-title" className="text-lg font-bold text-foreground">Empresa, logotipo e dados jurídicos</h2>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">Usados nos contratos emitidos. Somente ADMIN pode consultar e alterar estes dados.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Identidade da empresa usada em roteiros, propostas, contratos e no portal do cliente. Somente ADMIN pode alterar.</p>
         </div>
         <button type="button" onClick={() => void save()} disabled={loading || saving} className="inline-flex items-center gap-2 rounded-xl bg-next-purple px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
