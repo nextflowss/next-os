@@ -48,7 +48,7 @@ function partyDescription(party, contractor = false) {
 
 function portfolioClause(options) {
   if (options.autorizacao_uso_portfolio === "autorizado") {
-    return "A CONTRATANTE autoriza expressamente a CONTRATADA a exibir, em portfólio institucional e apresentações comerciais, peças finais produzidas no âmbito deste contrato, respeitados confidencialidade, dados pessoais e materiais de terceiros.";
+    return "A CONTRATANTE autoriza expressamente a CONTRATADA a exibir, em portfólio institucional e apresentações comerciais, entregáveis finais produzidos no âmbito deste contrato, respeitados confidencialidade, dados pessoais e materiais de terceiros.";
   }
   if (options.autorizacao_uso_portfolio === "nao_autorizado") {
     return "A CONTRATANTE não autoriza o uso dos materiais e resultados deste contrato no portfólio da CONTRATADA, salvo autorização posterior, específica e registrada por escrito.";
