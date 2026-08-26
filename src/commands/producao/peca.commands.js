@@ -20,7 +20,7 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
   const patch = { ...payload };
   const currentStatus = before?.status_da_peca || "briefing";
   const nextStatus = patch.status_da_peca ?? currentStatus;
-  if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de peça inválido.");
+  if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de entregável inválido.");
   if (auditOptions.origem === "central_ia" && HUMAN_GATES.has(nextStatus) && nextStatus !== currentStatus) {
     throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "Aprovação e publicação exigem confirmação humana explícita.");
   }
@@ -47,7 +47,7 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
     ["responsavel_id", "responsável"],
   ];
   const missing = required.find(([field]) => !String(merged[field] || "").trim());
-  if (missing) throw pieceError("PIECE_REQUIRED_FIELD", `Informe ${missing[1]} da peça.`);
+  if (missing) throw pieceError("PIECE_REQUIRED_FIELD", `Informe ${missing[1]} do entregável.`);
   if (!String(merged.ciclo_mensal_id || "").trim() && !String(merged.projeto_id || "").trim()) {
     throw pieceError("PIECE_CONTEXT_REQUIRED", "Vincule o entregável a um ciclo ou projeto.");
   }
