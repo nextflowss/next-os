@@ -58,15 +58,18 @@ export function buildDailyCashSessions(items, { days = 30, referenceDate = today
   const sessions = [];
   for (let index = 0; index < days; index += 1) {
     const date = addDays(referenceDate, -index);
-    const dayMovements = [...(byDate.get(date) || [])].sort((a, b) => String(a.created_date || "").localeCompare(String(b.created_date || "")));
+    const dayMovements = [...(byDate.get(date) || [])].sort((a, b) => String(a.created_date || a.updated_date || "").localeCompare(String(b.created_date || b.updated_date || "")));
     const entradas = dayMovements.filter((item) => item.tipo_movimento === "entrada").reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     const saidas = dayMovements.filter((item) => item.tipo_movimento === "saida").reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     const users = [...new Set(dayMovements.map((item) => String(item.lancado_por_nome || item.created_by || "").trim()).filter(Boolean))];
+    const openedAt = dayMovements.length
+      ? String(dayMovements[0].created_date || dayMovements[0].updated_date || `${date}T00:00:00`)
+      : "";
     sessions.push({
       date,
-      status: date === referenceDate ? "aberto" : "fechado",
-      openedAt: `${date}T00:00:00`,
-      closedAt: date === referenceDate ? "" : `${date}T23:59:59`,
+      status: dayMovements.length === 0 ? "nao_aberto" : date === referenceDate ? "aberto" : "fechado",
+      openedAt,
+      closedAt: dayMovements.length === 0 ? "" : `${date}T23:59:59`,
       entradas,
       saidas,
       saldo: entradas - saidas,
