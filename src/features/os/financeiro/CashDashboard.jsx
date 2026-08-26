@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { BarChart, Bar, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarClock, CircleDollarSign, LockKeyhole, UsersRound } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
-import { buildCashChartData, buildDailyCashSessions } from "./cashDashboard";
+import { buildCashChartData, buildDailyCashSessions, cashHistoryDays } from "./cashDashboard";
 
 function formatDate(date) {
   const [year, month, day] = String(date || "").split("-");
@@ -17,7 +17,7 @@ function formatDateTime(value) {
 }
 
 export function CashDashboard({ items = [] }) {
-  const sessions = useMemo(() => buildDailyCashSessions(items, { days: 30 }), [items]);
+  const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
   const chartData = useMemo(() => buildCashChartData(sessions, 7), [sessions]);
   const current = sessions[0];
 
