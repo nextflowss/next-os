@@ -40,7 +40,7 @@ function buildPecasPreview(produto) {
 
   const qtdExtras = Number(produto.qtd_pecas_extras || 0);
   for (let i = 1; i <= qtdExtras; i++) {
-    pecas.push({ nome_peca: `Peça extra ${String(i).padStart(2, "0")}`, tipo_de_peca: "outro", icon: "extra" });
+    pecas.push({ nome_peca: `Entregável extra ${String(i).padStart(2, "0")}`, tipo_de_peca: "outro", icon: "extra" });
   }
 
   return pecas;
@@ -93,7 +93,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
       setStep("success");
       if (onSuccess) onSuccess();
     } catch (err) {
-      window.alert(err.message || "Erro ao gerar peças.");
+      window.alert(err.message || "Erro ao gerar entregáveis.");
       setStep("preview");
     }
   };
@@ -103,12 +103,12 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
       <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
         <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-black text-foreground">Gerar peças do ciclo</h2>
+            <h2 className="text-lg font-black text-foreground">Gerar entregáveis do ciclo</h2>
             <button onClick={onClose} className="text-foreground/40 hover:text-foreground"><X className="h-5 w-5" /></button>
           </div>
           <div className="flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-yellow-400">
             <AlertTriangle className="h-5 w-5 shrink-0" />
-            <p className="text-sm">Este ciclo não tem produto do catálogo vinculado. Vincule um produto ao contrato para gerar peças automaticamente.</p>
+            <p className="text-sm">Este ciclo não tem produto do catálogo vinculado. Vincule um produto ao contrato para gerar entregáveis automaticamente.</p>
           </div>
           <button onClick={onClose} className="mt-4 w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Fechar</button>
         </div>
@@ -121,7 +121,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-black text-foreground">Gerar peças do ciclo</h2>
+          <h2 className="text-xl font-black text-foreground">Gerar entregáveis do ciclo</h2>
           {step !== "saving" && (
             <button onClick={onClose} className="text-foreground/40 hover:text-foreground"><X className="h-5 w-5" /></button>
           )}
@@ -132,9 +132,9 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
           <div className="space-y-4">
             <div className="flex flex-col items-center gap-3 py-6 text-center">
               <CheckCircle2 className="h-12 w-12 text-green-400" />
-              <p className="text-lg font-bold text-foreground">Peças geradas com sucesso!</p>
+              <p className="text-lg font-bold text-foreground">Entregáveis gerados com sucesso!</p>
               <p className="text-sm text-muted-foreground">
-                {created} {created === 1 ? "peça criada" : "peças criadas"}.
+                {created} {created === 1 ? "entregável criado" : "entregáveis criados"}.
                 {skipped > 0 && ` ${skipped} já existia${skipped > 1 ? "m" : ""} e foi${skipped > 1 ? "ram" : ""} mantida${skipped > 1 ? "s" : ""}.`}
               </p>
             </div>
@@ -159,11 +159,11 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
             {pecasPreview.length === 0 ? (
               <div className="flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-yellow-400">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
-                <p className="text-sm">Nenhuma peça configurada no catálogo para este plano.</p>
+                <p className="text-sm">Nenhum entregável configurado no catálogo para este plano.</p>
               </div>
             ) : (
               <>
-                <p className="mb-3 text-sm font-semibold text-foreground">{pecasPreview.length} peças serão criadas:</p>
+                <p className="mb-3 text-sm font-semibold text-foreground">{pecasPreview.length} entregáveis serão criados:</p>
                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                   {pecasPreview.map((peca, idx) => (
                     <div key={idx} className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-2.5">
@@ -176,14 +176,14 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">Peças já existentes não serão duplicadas.</p>
+                <p className="mt-3 text-xs text-muted-foreground">Entregáveis já existentes não serão duplicados.</p>
               </>
             )}
 
             {!ciclo.responsavel_id ? (
               <div className="mt-3 flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-yellow-400">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
-                <p className="text-sm">Atribua o responsável operacional do ciclo antes de gerar peças.</p>
+                <p className="text-sm">Atribua o responsável operacional do ciclo antes de gerar entregáveis.</p>
               </div>
             ) : null}
 
