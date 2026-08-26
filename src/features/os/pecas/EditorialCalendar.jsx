@@ -149,7 +149,7 @@ export function EditorialCalendar({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-next-pink" /><h2 className="font-bold text-foreground">Calendário editorial</h2></div>
-            <p className="mt-1 text-xs text-muted-foreground">Publicação prevista é independente do prazo operacional da peça.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Publicação prevista é independente do prazo operacional do entregável.</p>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setMonth((current) => subMonths(current, 1))} aria-label="Mês anterior" className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
