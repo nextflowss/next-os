@@ -32,7 +32,7 @@ describe("CycleLifecycleDialog", () => {
     const onSuccess = vi.fn();
     render(<CycleLifecycleDialog action="archive" ciclo={ciclo} open onOpenChange={vi.fn()} onSuccess={onSuccess} />);
 
-    expect(screen.getByText("Este ciclo, suas tarefas e suas peças serão arquivados.")).toBeTruthy();
+    expect(screen.getByText("Este ciclo, suas tarefas e seus entregáveis serão arquivados.")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Arquivar ciclo" });
     fireEvent.click(button);
     expect(button.disabled).toBe(true);
@@ -53,7 +53,7 @@ describe("CycleLifecycleDialog", () => {
     render(<CycleLifecycleDialog action="purge" ciclo={ciclo} open onOpenChange={vi.fn()} onSuccess={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "8 tarefas serão excluídas.")).toBeTruthy());
-    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "4 peças serão excluídas.")).toBeTruthy();
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "4 entregáveis serão excluídos.")).toBeTruthy();
     const button = screen.getByRole("button", { name: "Excluir permanentemente" });
     expect(button.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Digite EXCLUIR para confirmar"), { target: { value: "excluir" } });
