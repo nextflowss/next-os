@@ -95,7 +95,7 @@ export default function NextOSLanding() {
         <div className="mb-9 text-center">
           <p className="text-xs font-bold uppercase tracking-[.18em] text-next-cyan">Planos</p>
           <h2 className="mt-2 text-3xl font-black sm:text-4xl">Comece pelo plano que combina com sua operação</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm text-white/50">A implantação é cobrada uma única vez no primeiro pagamento. Depois, permanece somente a mensalidade.</p>
+          <p className="mx-auto mt-3 max-w-2xl text-sm text-white/50">Escolha o plano ideal para sua operação e continue para o checkout seguro.</p>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
@@ -108,7 +108,6 @@ export default function NextOSLanding() {
               <div className="mt-7 flex items-end gap-2">
                 <span className="text-4xl font-black">{money(plan.monthly)}</span><span className="pb-1 text-sm text-white/45">/mês</span>
               </div>
-              <p className="mt-2 text-xs text-white/45">+ {money(plan.setup)} de implantação no primeiro pagamento</p>
               <div className="mt-6 space-y-3 border-t border-white/10 pt-6">
                 {plan.features.map((feature) => <div key={feature} className="flex items-start gap-2 text-sm text-white/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-next-cyan" /><span>{feature}</span></div>)}
               </div>
@@ -134,7 +133,7 @@ export default function NextOSLanding() {
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !loading && setSelectedPlan(null)}>
           <div className="mx-auto my-8 w-full max-w-lg rounded-3xl border border-white/10 bg-[#0b0b0b] p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
-              <div><p className="text-xs font-bold uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm text-white/50">Primeiro pagamento: {money(PLANS[selectedPlan].setup + PLANS[selectedPlan].monthly)}. Depois: {money(PLANS[selectedPlan].monthly)}/mês.</p></div>
+              <div><p className="text-xs font-bold uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm text-white/50">Mensalidade de {money(PLANS[selectedPlan].monthly)}/mês. Os detalhes do primeiro pagamento aparecem no checkout seguro do Stripe.</p></div>
               <button type="button" disabled={loading} onClick={() => setSelectedPlan(null)} className="rounded-xl border border-white/10 p-2 text-white/50 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={beginCheckout} className="mt-6 space-y-4">
