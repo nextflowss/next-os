@@ -206,7 +206,8 @@ export default function OSFinanceiro() {
   const { canPerform, canAccessModule, accessProfile } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
   const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
-  const hasBalanceAccess = ["business", "interno"].includes(companyPlan);
+  const hasAdvancedReportsAccess = ["business", "interno"].includes(companyPlan);
+  const hasBalanceAccess = hasAdvancedReportsAccess;
   const [items, setItems] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [contratos, setContratos] = useState([]);
@@ -533,6 +534,7 @@ export default function OSFinanceiro() {
           items={items}
           totals={totals}
           hasCashAccess={hasCashAccess}
+          hasAdvancedReportsAccess={hasAdvancedReportsAccess}
           hasBalanceAccess={hasBalanceAccess}
           clientes={clientes}
           projetos={projetos}
@@ -807,7 +809,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
   );
 }
 
-function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, canManageAssets, onAssetsChanged }) {
+function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, canManageAssets, onAssetsChanged }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
   const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -830,12 +832,14 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
       <section className="rounded-2xl border border-border bg-card p-5">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-pink">Central de relatórios</p>
         <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div><h2 className="text-xl font-black">Visão financeira da empresa</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Comece pelos indicadores gerais e aprofunde em resultado, rentabilidade e patrimônio. Os relatórios usam os mesmos lançamentos e status do Financeiro.</p></div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => document.getElementById("relatorio-dre")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">DRE</button>
-            <button type="button" onClick={() => document.getElementById("relatorio-rentabilidade")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">Rentabilidade</button>
-            {hasBalanceAccess ? <button type="button" onClick={() => document.getElementById("relatorio-balanco")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-cyan/30">Balanço e patrimônio</button> : null}
-          </div>
+          <div><h2 className="text-xl font-black">Visão financeira da empresa</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Acompanhe os indicadores gerais do Financeiro. DRE, rentabilidade e patrimônio fazem parte dos relatórios avançados do plano Business.</p></div>
+          {hasAdvancedReportsAccess ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => document.getElementById("relatorio-dre")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">DRE</button>
+              <button type="button" onClick={() => document.getElementById("relatorio-rentabilidade")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">Rentabilidade</button>
+              {hasBalanceAccess ? <button type="button" onClick={() => document.getElementById("relatorio-balanco")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-cyan/30">Balanço e patrimônio</button> : null}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -847,7 +851,19 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
         <Metric label="A pagar" value={formatCurrencyBRL(totals.pagar)} />
       </div>
 
-      <section id="relatorio-dre" className="scroll-mt-6 rounded-2xl border border-border bg-card p-5">
+      {!hasAdvancedReportsAccess ? (
+        <section className="rounded-2xl border border-next-purple/25 bg-next-purple/5 p-5">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl border border-next-purple/20 bg-next-purple/10 p-2 text-next-purple"><BarChart3 className="h-5 w-5" /></div>
+            <div>
+              <h3 className="font-black">Relatórios avançados no Business</h3>
+              <p className="mt-1 text-sm text-muted-foreground">DRE gerencial, rentabilidade por cliente/projeto/ciclo e balanço patrimonial ficam disponíveis no plano Business.</p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {hasAdvancedReportsAccess ? <section id="relatorio-dre" className="scroll-mt-6 rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-cyan">DRE gerencial</p>
@@ -916,15 +932,17 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
           </table>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">{hasCashAccess ? "No modo Realizado, o DRE usa os movimentos efetivamente registrados no Caixa." : "No modo Realizado, o relatório usa as contas a receber e a pagar que já foram baixadas, sem expor o módulo Caixa."} No modo Previsto, usa contas a receber e a pagar pela data de vencimento. Lançamentos em “Automático” entram como receita bruta quando são entradas e despesa operacional quando são saídas.</p>
-      </section>
+      </section> : null}
 
-      <ProfitabilityReport
-        items={items}
-        clientes={clientes}
-        projetos={projetos}
-        ciclos={ciclos}
-        hasCashAccess={hasCashAccess}
-      />
+      {hasAdvancedReportsAccess ? (
+        <ProfitabilityReport
+          items={items}
+          clientes={clientes}
+          projetos={projetos}
+          ciclos={ciclos}
+          hasCashAccess={hasCashAccess}
+        />
+      ) : null}
 
       {hasBalanceAccess ? <BalanceSheetReport items={items} patrimonios={patrimonios} hasCashAccess={hasCashAccess} canManageAssets={canManageAssets} onAssetsChanged={onAssetsChanged} /> : null}
 
