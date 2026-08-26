@@ -32,7 +32,7 @@ export function buildCyclePieceBlueprints(product) {
   addDeliverable(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
   addDeliverable(product.qtd_cards, "Card", "carrossel", 0);
   addDeliverable(product.qtd_stories, "Story", "stories", 0);
-  addDeliverable(product.qtd_pecas_extras, "Peça extra", "outro", 0);
+  addDeliverable(product.qtd_pecas_extras, "Entregável extra", "outro", 0);
   return pieces;
 }
 
@@ -40,7 +40,7 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
   if (!context?.id) throw new Error("Contexto operacional não informado para gerar os entregáveis.");
   const blueprints = buildCyclePieceBlueprints(product);
   if (blueprints.length === 0) {
-    return { created: [], skipped: 0, warning: "O produto do ciclo não possui entregáveis configurados para gerar peças." };
+    return { created: [], skipped: 0, warning: "O produto do ciclo não possui entregáveis configurados para gerar entregáveis." };
   }
 
   const existing = await authorizedDataService.listRelatedRecords("PecaConteudo", contextField, context.id, "ordem_da_peca");
