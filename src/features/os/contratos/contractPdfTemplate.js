@@ -96,6 +96,13 @@ function section(number, title, content, attributes = "") {
   return `<section class="clause" data-pdf-block data-pdf-break-gutter="24" ${attributes}><h2 data-pdf-block data-pdf-break-gutter="24" data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${content}</section>`;
 }
 
+function contractorLogo(contractor = {}) {
+  const custom = String(contractor.logo_url || contractor.logo_asset_snapshot?.url || "").trim();
+  if (custom) return `<img class="brand" src="${escapeHtml(custom)}" alt="${escapeHtml(contractor.nome_fantasia || contractor.razao_social || "Empresa")}" />`;
+  if (contractor.logo_asset_snapshot?.strategy === "wordmark_v1") return `<img class="brand" src="/next-logo-black.webp" alt="Next" />`;
+  return `<div style="font-size:18px;font-weight:900;max-width:300px">${escapeHtml(contractor.nome_fantasia || contractor.razao_social || "")}</div>`;
+}
+
 const CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: #1d1a22; font-family: Arial, Helvetica, sans-serif; font-size: 12.2px; line-height: 1.58; }
@@ -130,7 +137,7 @@ function renderConsolidatedContractV1(snapshot) {
   const client = snapshot.contratante_snapshot || {};
   const options = snapshot.clauses_options_snapshot || {};
   const items = Array.isArray(snapshot.contratos_snapshot) ? snapshot.contratos_snapshot : [];
-  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next" />`;
+  const logo = contractorLogo(contractor);
   const title = snapshot.nome_contrato || "Contrato consolidado de prestação de serviços";
 
   const servicesHtml = items.map((item, index) => {
@@ -185,7 +192,7 @@ function renderNextContractV1(snapshot) {
   const revisions = options.revisoes
     ? `As revisões observarão a regra cadastrada no escopo comercial: ${escapeHtml(options.revisoes)}.`
     : "As revisões seguirão exclusivamente o escopo comercial contratado, sem quantidade presumida por este instrumento.";
-  const logo = `<img class="brand" src="/next-logo-black.webp" alt="Next" />`;
+  const logo = contractorLogo(contractor);
 
   const clauses = [
     section(1, "Identificação das partes", `<div class="intro"><p>${partyDescription(contractor, true)}</p><p>${partyDescription(client, false)}</p></div>`),
