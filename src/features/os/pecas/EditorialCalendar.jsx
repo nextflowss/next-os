@@ -179,7 +179,7 @@ export function EditorialCalendar({
                   <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${todayCell ? "bg-next-pink text-white" : outside ? "text-muted-foreground/40" : "text-muted-foreground"}`}>{format(day, "d")}</span>
                   <div className="flex items-center gap-1">
                     {events.some((piece) => !["publicado", "cancelado"].includes(piece.status_da_peca)) && onRescheduleBatch ? <button type="button" onClick={() => openReschedule(key, events)} aria-label={`Reagendar publicações de ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-cyan/10 hover:text-next-cyan"><RefreshCw className="h-3.5 w-3.5" /></button> : null}
-                    {canCreate && !outside ? <button type="button" onClick={() => createAt(day)} aria-label={`Criar peça em ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-pink/10 hover:text-next-pink"><Plus className="h-3.5 w-3.5" /></button> : null}
+                    {canCreate && !outside ? <button type="button" onClick={() => createAt(day)} aria-label={`Criar entregável em ${key}`} className="rounded-md p-1 text-muted-foreground/50 hover:bg-next-pink/10 hover:text-next-pink"><Plus className="h-3.5 w-3.5" /></button> : null}
                   </div>
                 </div>
                 <div className="space-y-1.5">
