@@ -729,7 +729,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
   );
 }
 
-function Relatorios({ items, totals, hasCashAccess }) {
+function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, projetos, ciclos }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
   const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -822,6 +822,16 @@ function Relatorios({ items, totals, hasCashAccess }) {
         </div>
         <p className="mt-3 text-xs text-muted-foreground">{hasCashAccess ? "No modo Realizado, o DRE usa os movimentos efetivamente registrados no Caixa." : "No modo Realizado, o relatório usa as contas a receber e a pagar que já foram baixadas, sem expor o módulo Caixa."} No modo Previsto, usa contas a receber e a pagar pela data de vencimento. Lançamentos em “Automático” entram como receita bruta quando são entradas e despesa operacional quando são saídas.</p>
       </section>
+
+      <ProfitabilityReport
+        items={items}
+        clientes={clientes}
+        projetos={projetos}
+        ciclos={ciclos}
+        hasCashAccess={hasCashAccess}
+      />
+
+      {hasBalanceAccess ? <BalanceSheetReport items={items} hasCashAccess={hasCashAccess} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ReportBlock title="Receitas realizadas por origem" rows={byRevenueOrigin} />
