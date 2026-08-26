@@ -1,0 +1,73 @@
+function localDateKey(value) {
+  if (!value) return "";
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function cashMovementDate(item) {
+  return localDateKey(item?.data_pagamento || item?.created_date || item?.data_vencimento);
+}
+
+export function isCashMovement(item) {
+  if (!item || item.status_pagamento !== "pago") return false;
+  return ["entrada_avulsa", "saida_avulsa"].includes(String(item.natureza || ""));
+}
+
+function addDays(dateKey, offset) {
+  const [year, month, day] = String(dateKey).split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function todayKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+export function buildDailyCashSessions(items, { days = 30, referenceDate = todayKey() } = {}) {
+  const movements = (items || []).filter(isCashMovement);
+  const byDate = new Map();
+  for (const movement of movements) {
+    const key = cashMovementDate(movement);
+    if (!key) continue;
+    if (!byDate.has(key)) byDate.set(key, []);
+    byDate.get(key).push(movement);
+  }
+
+  const sessions = [];
+  for (let index = 0; index < days; index += 1) {
+    const date = addDays(referenceDate, -index);
+    const dayMovements = [...(byDate.get(date) || [])].sort((a, b) => String(a.created_date || "").localeCompare(String(b.created_date || "")));
+    const entradas = dayMovements.filter((item) => item.tipo_movimento === "entrada").reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    const saidas = dayMovements.filter((item) => item.tipo_movimento === "saida").reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    const users = [...new Set(dayMovements.map((item) => String(item.lancado_por_nome || item.created_by || "").trim()).filter(Boolean))];
+    sessions.push({
+      date,
+      status: date === referenceDate ? "aberto" : "fechado",
+      openedAt: `${date}T00:00:00`,
+      closedAt: date === referenceDate ? "" : `${date}T23:59:59`,
+      entradas,
+      saidas,
+      saldo: entradas - saidas,
+      movements: dayMovements,
+      users,
+    });
+  }
+  return sessions;
+}
+
+export function buildCashChartData(sessions, count = 7) {
+  return [...sessions].slice(0, count).reverse().map((session) => ({
+    date: session.date.slice(8, 10) + "/" + session.date.slice(5, 7),
+    entradas: session.entradas,
+    saidas: session.saidas,
+    saldo: session.saldo,
+  }));
+}
