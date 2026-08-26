@@ -18,7 +18,6 @@ import {
   ReceiptText,
   Send,
   ShieldCheck,
-  Sparkles,
   UserRoundCog,
   Video,
   WalletCards,
