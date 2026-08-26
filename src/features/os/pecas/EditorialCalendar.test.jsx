@@ -49,7 +49,7 @@ describe("EditorialCalendar", () => {
     }).data_publicacao_prevista).toBe("2026-08-12");
   });
 
-  it("separa publicação prevista do prazo operacional e lista peças sem data", () => {
+  it("separa publicação prevista do prazo operacional e lista entregáveis sem data", () => {
     renderCalendar([
       piece(),
       piece({ id: "piece-2", nome_peca: "Carrossel sem agenda", data_publicacao_prevista: "", prazo: "2026-08-20" }),
@@ -58,25 +58,25 @@ describe("EditorialCalendar", () => {
     expect(screen.getAllByText("Reel institucional").length).toBeGreaterThan(0);
     expect(screen.getByText("Sem data de publicação")).toBeTruthy();
     expect(screen.getByText("Carrossel sem agenda")).toBeTruthy();
-    expect(screen.getByText("Publicação prevista é independente do prazo operacional da peça.")).toBeTruthy();
+    expect(screen.getByText("Publicação prevista é independente do prazo operacional do entregável.")).toBeTruthy();
   });
 
-  it("abre peça existente ao clicar no evento", () => {
+  it("abre entregável existente ao clicar no evento", () => {
     const onEdit = vi.fn();
     renderCalendar([piece()], { onEdit });
     fireEvent.click(screen.getAllByText("Reel institucional")[0]);
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: "piece-1" }));
   });
 
-  it("permite iniciar nova peça já com a data do calendário", () => {
+  it("permite iniciar novo entregável já com a data do calendário", () => {
     const onCreateAtDate = vi.fn();
     renderCalendar([], { onCreateAtDate });
-    fireEvent.click(screen.getByLabelText("Criar peça em 2026-08-12"));
+    fireEvent.click(screen.getByLabelText("Criar entregável em 2026-08-12"));
     expect(onCreateAtDate).toHaveBeenCalledWith("2026-08-12");
   });
 
-  it("não oferece criação quando o perfil não pode criar peças", () => {
+  it("não oferece criação quando o perfil não pode criar entregáveis", () => {
     renderCalendar([], { canCreate: false });
-    expect(screen.queryByLabelText("Criar peça em 2026-08-12")).toBeNull();
+    expect(screen.queryByLabelText("Criar entregável em 2026-08-12")).toBeNull();
   });
 });
