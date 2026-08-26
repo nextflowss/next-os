@@ -33,7 +33,7 @@ const ORIGEM_LABEL = {
 
 const TIPO_LABEL = {
   criar_ciclo: "Criar Ciclo",
-  gerar_pecas: "Gerar Peças",
+  gerar_pecas: "Gerar Entregáveis",
   gerar_tarefas: "Gerar Tarefas",
   criar_cobranca: "Criar Cobrança",
   atualizar_status: "Atualizar Status",
