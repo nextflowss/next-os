@@ -48,10 +48,10 @@ ${tarefasHoje}
 === TAREFAS ATRASADAS (${sections.tarefasAtrasadas.length}) ===
 ${tarefasAtrasadas}
 
-=== PEÇAS EM REVISÃO INTERNA (${sections.pecasRevisao.length}) ===
+=== ENTREGÁVEIS EM REVISÃO INTERNA (${sections.pecasRevisao.length}) ===
 ${pecasRevisao}
 
-=== PEÇAS AGUARDANDO APROVAÇÃO DO CLIENTE (${sections.pecasAprovacao.length}) ===
+=== ENTREGÁVEIS AGUARDANDO APROVAÇÃO DO CLIENTE (${sections.pecasAprovacao.length}) ===
 ${pecasAprovacao}
 
 === COBRANÇAS VENCENDO HOJE (${sections.cobrancasHoje.length}) ===
@@ -79,7 +79,7 @@ Gere o resumo em Markdown com estas seções obrigatórias:
 ## 🚨 Tarefas atrasadas prioritárias
 (destaque as mais críticas, máximo 5)
 
-## 🎬 Peças que precisam de ação
+## 🎬 Entregáveis que precisam de ação
 (revisão e aprovação agrupadas)
 
 ## 💰 Cobranças próximas e atrasadas
@@ -157,7 +157,7 @@ export function ResumoDiaIAModal({ open, onClose, sections, clienteMap }) {
               <div>
                 <p className="text-base font-semibold text-foreground">Pronto para analisar o dia</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  A IA vai analisar tarefas, peças, cobranças e ciclos atuais<br />e gerar um resumo executivo com sugestões de ação.
+                  A IA vai analisar tarefas, entregáveis, cobranças e ciclos atuais<br />e gerar um resumo executivo com sugestões de ação.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
