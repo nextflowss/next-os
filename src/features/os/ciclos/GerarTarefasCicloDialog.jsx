@@ -31,7 +31,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-black text-foreground">Gerar tarefas do ciclo</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Criação manual do checklist operacional antes da produção das peças.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Criação manual do checklist operacional antes da produção dos entregáveis.</p>
           </div>
           {!saving ? <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button> : null}
         </div>
