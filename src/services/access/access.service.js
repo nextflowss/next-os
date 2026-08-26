@@ -108,6 +108,10 @@ export const authorizedDataService = {
     const result = await invoke("nextosAuthorizedData", { operation: "get_proposal_company_identity" });
     return result?.companyIdentity || {};
   },
+  async getCompanyBranding() {
+    const result = await invoke("nextosAuthorizedData", { operation: "get_company_branding" });
+    return result?.companyBranding || {};
+  },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });
     return result?.record;
