@@ -154,16 +154,6 @@ function BrowserFrame({ title, children, accent = "pink", className = "" }) {
   );
 }
 
-function AnchorPhrase({ children }) {
-  return (
-    <div className="px-5 sm:px-8">
-      <div className="mx-auto max-w-7xl border-y border-white/8 py-7 text-center sm:py-9">
-        <p className="text-lg font-black tracking-tight text-white/82 sm:text-2xl">{children}</p>
-      </div>
-    </div>
-  );
-}
-
 function SoftCard({ icon: Icon, title, text, accent = "pink" }) {
   const accentClass = accent === "cyan" ? "text-next-cyan bg-next-cyan/8 border-next-cyan/15" : "text-next-pink bg-next-pink/8 border-next-pink/15";
   return (
@@ -256,9 +246,12 @@ export default function NextOSLanding() {
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_.98fr] lg:gap-14">
           <div className="max-w-3xl">
             <Eyebrow>Gestão precisa de fluxo</Eyebrow>
-            <h1 className="mt-5 text-balance text-5xl font-black leading-[.98] tracking-[-.05em] sm:text-7xl lg:text-[5.25rem]">
-              <span className="block text-white">Feche. Organize. Entregue.</span>
-              <span className="mt-2 block bg-gradient-to-r from-next-pink via-violet-500 to-next-cyan bg-clip-text text-transparent">Com IA e automação.</span>
+            <h1 className="mt-5 text-5xl font-black leading-[.92] tracking-[-.055em] sm:text-7xl lg:text-[5.4rem]">
+              <span className="block text-white">Feche</span>
+              <span className="block text-white">Organize</span>
+              <span className="block text-white">Entregue</span>
+              <span className="mt-3 block bg-gradient-to-r from-next-pink via-violet-500 to-next-cyan bg-clip-text text-transparent">com IA e</span>
+              <span className="block bg-gradient-to-r from-next-pink via-violet-500 to-next-cyan bg-clip-text text-transparent">Automação.</span>
             </h1>
             <div className="mt-6 max-w-2xl space-y-2 text-base leading-7 text-white/58 sm:text-lg">
               <p>Propostas, contratos, projetos, tarefas, agenda, entregáveis e Drive no mesmo fluxo.</p>
@@ -315,8 +308,6 @@ export default function NextOSLanding() {
         </div>
       </section>
 
-      <AnchorPhrase>Você vende. O Next OS organiza o resto.</AnchorPhrase>
-
       <section id="automacoes" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
@@ -326,7 +317,6 @@ export default function NextOSLanding() {
           </div>
 
           <div className="relative mt-12">
-            <div className="absolute bottom-0 left-[23px] top-0 hidden w-px bg-gradient-to-b from-next-pink/50 via-next-cyan/30 to-transparent md:block" />
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {FLOW_STEPS.map(([number,title,text,Icon], index) => <div key={number} className="relative rounded-2xl border border-white/9 bg-white/[.022] p-4 transition hover:border-white/15 hover:bg-white/[.035] sm:p-5"><div className="flex items-start gap-3"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-white/28">Etapa {number}</p><h3 className="mt-1 text-sm font-black sm:text-base">{title}</h3><p className="mt-1.5 text-xs leading-5 text-white/42">{text}</p></div></div></div>)}
             </div>
@@ -365,22 +355,29 @@ export default function NextOSLanding() {
         </div>
       </section>
 
-      <AnchorPhrase>Menos improviso. Mais processo.</AnchorPhrase>
-
       <section className="px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
-            <Eyebrow cyan>Execução visível</Eyebrow>
-            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Tudo o que precisa acontecer, visível.</h2>
-            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Responsável, prazo, status, agenda e progresso no mesmo lugar. Sem precisar descobrir a operação em conversas separadas.</p>
+            <Eyebrow cyan>O sistema de verdade</Eyebrow>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Ciclo, tarefa e entrega no mesmo fluxo</h2>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Estas são telas reais do Next OS. Você acompanha o ciclo, delega a execução e controla cada entregável sem trocar de ferramenta.</p>
           </div>
-          <div className="mt-10 grid items-center gap-8 lg:grid-cols-[.9fr_1.1fr]">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              {[[UserRoundCog,'Responsável','João · Captação'],[CalendarDays,'Próximo compromisso','Gravação · 14:00'],[FileCheck2,'Entregáveis','9 de 12 concluídos'],[LayoutDashboard,'Status do ciclo','Em andamento · 71%']].map(([Icon,label,value],index) => <div key={label} className="flex items-center gap-3 rounded-2xl border border-white/9 bg-white/[.022] p-4"><div className={`rounded-xl border p-2 ${index % 2 === 0 ? 'border-next-pink/15 bg-next-pink/[.05] text-next-pink' : 'border-next-cyan/15 bg-next-cyan/[.05] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><div><p className="text-[10px] uppercase tracking-wide text-white/28">{label}</p><p className="mt-1 text-sm font-black">{value}</p></div></div>)}
+
+          <div className="mt-10 grid gap-5 lg:grid-cols-12">
+            <div className="group overflow-hidden rounded-[1.75rem] border border-next-pink/20 bg-[#090909] lg:col-span-7">
+              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Ciclos</p><p className="mt-1 text-sm text-white/50">Saúde, progresso, responsáveis, financeiro e Drive</p></div><Workflow className="h-5 w-5 text-next-pink" /></div>
+              <img src="/nextos-screens/ciclos.webp" alt="Tela real de Ciclos do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
             </div>
-            <BrowserFrame title="Calendário editorial" accent="pink">
-              <div className="grid grid-cols-7 gap-1 text-center text-[8px] text-white/28 sm:text-[9px]">{['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].map((d) => <span key={d} className="pb-2">{d}</span>)}{Array.from({length:14}).map((_,index) => <div key={index} className="min-h-16 rounded-lg border border-white/8 bg-white/[.015] p-1 text-left"><span>{index+17}</span>{[1,3,4,8,10].includes(index) ? <div className="mt-1 rounded-md border border-green-400/15 bg-green-400/[.06] px-1 py-1 text-[7px] text-green-300 sm:text-[8px]">Vídeo · Publicado</div> : null}{[6,12].includes(index) ? <div className="mt-1 rounded-md border border-next-pink/15 bg-next-pink/[.06] px-1 py-1 text-[7px] text-next-pink sm:text-[8px]">Story · Edição</div> : null}</div>)}</div>
-            </BrowserFrame>
+
+            <div className="group overflow-hidden rounded-[1.75rem] border border-next-cyan/20 bg-[#090909] lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-cyan">Tarefas</p><p className="mt-1 text-sm text-white/50">Responsáveis, andamento e acesso aos arquivos</p></div><FileCheck2 className="h-5 w-5 text-next-cyan" /></div>
+              <img src="/nextos-screens/tarefas.webp" alt="Tela real de Tarefas do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
+            </div>
+
+            <div className="group overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#090909] lg:col-span-12">
+              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Entregáveis</p><p className="mt-1 text-sm text-white/50">Produção, aprovação, publicação e calendário editorial</p></div><LayoutDashboard className="h-5 w-5 text-next-cyan" /></div>
+              <img src="/nextos-screens/entregaveis.webp" alt="Tela real de Entregáveis do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
+            </div>
           </div>
         </div>
       </section>
@@ -422,8 +419,6 @@ export default function NextOSLanding() {
           </div>
         </div>
       </section>
-
-      <AnchorPhrase>Da proposta à entrega, tudo conversa.</AnchorPhrase>
 
       <section id="ia" className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
