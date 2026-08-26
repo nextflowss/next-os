@@ -332,7 +332,7 @@ export default function OSTarefas() {
             }}
             className="rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan"
           >
-            Limpar filtro da peça
+            Limpar filtro do entregável
           </button>
         ) : null}
       </div>
