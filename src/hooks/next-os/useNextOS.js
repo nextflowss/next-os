@@ -192,7 +192,7 @@ export function useSavePecaMutation() {
         },
         onSuccess: async (saved, variables) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
-            toast.success(variables.id ? "Peça atualizada com sucesso." : "Peça criada com sucesso.");
+            toast.success(variables.id ? "Entregável atualizado com sucesso." : "Entregável criado com sucesso.");
             for (const warning of saved?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -207,7 +207,7 @@ export function useDeletePecaMutation() {
         },
         onSuccess: async (archived) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
-            toast.success("Peça excluída com sucesso.");
+            toast.success("Entregável excluído com sucesso.");
             for (const warning of archived?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -224,7 +224,7 @@ export function useTogglePublishedPecaMutation() {
         },
         onSuccess: async (updated) => {
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos()]);
-            toast.success("Status da peça atualizado.");
+            toast.success("Status do entregável atualizado.");
             for (const warning of updated?.__commandWarnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -330,7 +330,7 @@ export function useGeneratePieceTasksMutation() {
         onSuccess: async (result) => {
             await invalidate(queryClient, [nextOsKeys.tarefas(), nextOsKeys.ciclos()]);
             const createdCount = result?.created?.length || 0;
-            toast.success(createdCount > 0 ? `${createdCount} tarefa(s) criada(s).` : "As tarefas da peça já estavam completas.");
+            toast.success(createdCount > 0 ? `${createdCount} tarefa(s) criada(s).` : "As tarefas do entregável já estavam completas.");
             if (result?.warning) toast.warning(result.warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -349,7 +349,7 @@ export function useRecalculatePieceStatusMutation() {
         onSuccess: async (result) => {
             if (result?.cancelled) return;
             await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
-            toast.success("Status da peça recalculado.");
+            toast.success("Status do entregável recalculado.");
             for (const warning of result?.warnings || []) toast.warning(warning);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
