@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Bot,
@@ -116,6 +116,15 @@ function Eyebrow({ children, cyan = false }) {
   );
 }
 
+function NextOSWordmark({ compact = false }) {
+  return (
+    <div className="flex items-center gap-1.5" aria-label="Next OS">
+      <NextLogo size="md" className={compact ? "!h-6 sm:!h-7" : "!h-7 sm:!h-8"} />
+      <span className={`${compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[1.7rem]"} -translate-y-[1px] font-black lowercase leading-none tracking-[-.06em] bg-gradient-to-r from-fuchsia-500 via-violet-500 to-cyan-400 bg-clip-text text-transparent`}>os</span>
+    </div>
+  );
+}
+
 function CTA({ children, onClick, secondary = false, className = "" }) {
   return (
     <button
@@ -175,6 +184,20 @@ export default function NextOSLanding() {
   const [openFaq, setOpenFaq] = useState(null);
   const canceled = useMemo(() => new URLSearchParams(window.location.search).get("checkout") === "cancelado", []);
 
+  useEffect(() => {
+    const previousRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    const timer = window.setTimeout(() => window.scrollTo(0, 0), 80);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.history.scrollRestoration = previousRestoration;
+    };
+  }, []);
+
   const goTo = (id) => {
     setMenuOpen(false);
     scrollToSection(id);
@@ -204,10 +227,9 @@ export default function NextOSLanding() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#050505] text-white selection:bg-next-pink/30">
       <header className="sticky top-0 z-[80] border-b border-white/8 bg-[#050505]/88 backdrop-blur-2xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2">
-            <NextLogo size="sm" />
-            <span className="rounded-md border border-white/10 bg-white/[.025] px-1.5 py-0.5 text-[10px] font-black text-next-cyan">OS</span>
+        <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between px-5 sm:h-[72px] sm:px-8">
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center" aria-label="Voltar ao topo">
+            <NextOSWordmark />
           </button>
           <nav className="hidden items-center gap-7 text-sm text-white/52 lg:flex">
             <button onClick={() => goTo("problema")} className="transition hover:text-white">O problema</button>
@@ -233,11 +255,14 @@ export default function NextOSLanding() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-next-pink/50 to-transparent" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_.98fr] lg:gap-14">
           <div className="max-w-3xl">
-            <Eyebrow>Gestão + IA + automação</Eyebrow>
-            <h1 className="mt-5 text-balance text-4xl font-black leading-[1.02] tracking-[-.035em] sm:text-6xl lg:text-7xl">Feche mais rápido. Organize melhor. Entregue com clareza.</h1>
-            <div className="mt-6 max-w-2xl space-y-3 text-base leading-7 text-white/58 sm:text-lg">
-              <p>Propostas com IA, contratos em PDF, projetos organizados, tarefas, agenda, entregáveis e Drive automatizado.</p>
-              <p className="font-semibold text-white/82">Tudo conectado para você sair da venda e entrar na execução sem montar o processo do zero.</p>
+            <Eyebrow>Gestão precisa de fluxo</Eyebrow>
+            <h1 className="mt-5 text-balance text-5xl font-black leading-[.98] tracking-[-.05em] sm:text-7xl lg:text-[5.25rem]">
+              <span className="block text-white">Feche. Organize. Entregue.</span>
+              <span className="mt-2 block bg-gradient-to-r from-next-pink via-violet-500 to-next-cyan bg-clip-text text-transparent">Com IA e automação.</span>
+            </h1>
+            <div className="mt-6 max-w-2xl space-y-2 text-base leading-7 text-white/58 sm:text-lg">
+              <p>Propostas, contratos, projetos, tarefas, agenda, entregáveis e Drive no mesmo fluxo.</p>
+              <p className="font-semibold text-white/82">Menos trabalho manual. Mais clareza para vender e entregar.</p>
             </div>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <CTA onClick={() => goTo("automacoes")}>Ver o fluxo na prática</CTA>
@@ -296,7 +321,7 @@ export default function NextOSLanding() {
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
             <Eyebrow>Da proposta à entrega</Eyebrow>
-            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">O diferencial não é ter mais telas. É fazer tudo conversar.</h2>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Da venda à entrega, tudo conversa.</h2>
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">Cada etapa nasce com contexto para a próxima. Menos copiar, colar, procurar e cobrar.</p>
           </div>
 
@@ -316,7 +341,7 @@ export default function NextOSLanding() {
             </BrowserFrame>
             <div className="max-w-xl">
               <Eyebrow cyan>Venda mais rápido</Eyebrow>
-              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Pare de começar toda proposta de uma página em branco.</h3>
+              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Proposta pronta sem começar do zero.</h3>
               <p className="mt-4 text-sm leading-7 text-white/48">Você passa o contexto. O agente ajuda a montar a estrutura comercial. Você revisa e gera o PDF para enviar.</p>
               <div className="mt-6 flex flex-wrap gap-2">{['Contexto do cliente','Escopo','Entregáveis','Condições','PDF'].map((item) => <span key={item} className="rounded-full border border-white/9 bg-white/[.025] px-3 py-1.5 text-[11px] text-white/52">{item}</span>)}</div>
             </div>
@@ -325,7 +350,7 @@ export default function NextOSLanding() {
           <div className="mt-14 grid items-center gap-8 lg:grid-cols-2">
             <div className="order-2 max-w-xl lg:order-1">
               <Eyebrow>Depois da venda</Eyebrow>
-              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Cliente cadastrado. Contrato, financeiro e projeto seguem o mesmo fluxo.</h3>
+              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Fechou a venda? O fluxo continua.</h3>
               <p className="mt-4 text-sm leading-7 text-white/48">Os dados já informados continuam sendo usados. Você reduz cadastros repetidos e começa a execução com tudo ligado ao cliente.</p>
             </div>
             <BrowserFrame title="Cliente convertido" accent="cyan" className="order-1 lg:order-2">
@@ -364,7 +389,7 @@ export default function NextOSLanding() {
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
             <Eyebrow cyan>Drive + equipe conectada</Eyebrow>
-            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Quem grava e quem edita trabalham na mesma estrutura.</h2>
+            <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Campo e estúdio, conectados.</h2>
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">O material sai da captação e entra no fluxo certo. Sem link perdido, sem pasta improvisada e sem esperar alguém repassar arquivo.</p>
           </div>
 
@@ -461,14 +486,14 @@ export default function NextOSLanding() {
 
       <section className="px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Para quem é</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Se você vende um projeto e depois precisa entregar, o Next OS pode organizar seu fluxo.</h2></div>
+          <div className="mx-auto max-w-3xl text-center"><Eyebrow>Para quem é</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Feito para quem vende e entrega.</h2></div>
           <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['Agências','Clientes, contratos, ciclos, entregáveis e financeiro.'],['Videomakers e filmmakers','Roteiros, gravações, edições, calendário e entregas.'],['Designers','Projetos, tarefas, aprovações e entregáveis individuais.'],['Desenvolvedores','Clientes, propostas, contratos, projetos e acompanhamento.'],['Freelancers','Organização comercial e operacional sem depender de planilhas.'],['Equipes criativas','Responsáveis, agenda, prioridades e visão da operação.']].map(([title,text],index) => <div key={title} className="rounded-3xl border border-white/9 bg-white/[.022] p-5 transition hover:border-white/15 hover:bg-white/[.035] sm:p-6"><div className={`mb-4 h-1 w-10 rounded-full ${index % 2 === 0 ? 'bg-next-pink' : 'bg-next-cyan'}`} /><p className="font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}</div>
         </div>
       </section>
 
       <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-10 text-center"><Eyebrow cyan>Planos</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Escolha quanto da operação você quer acelerar.</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46">Comece organizando o fluxo no Start ou leve a gestão para um nível completo com o Business.</p></div>
+          <div className="mb-10 text-center"><Eyebrow cyan>Planos</Eyebrow><h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Escolha seu plano.</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46">Comece organizando o fluxo no Start ou leve a gestão para um nível completo com o Business.</p></div>
           <div className="grid items-stretch gap-5 lg:grid-cols-2">
             {Object.entries(PLANS).map(([key,plan]) => (
               <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 transition sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.075),rgba(255,255,255,.015))] shadow-[0_25px_80px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
@@ -503,14 +528,14 @@ export default function NextOSLanding() {
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_40%,rgba(236,36,187,.18),transparent_34%),radial-gradient(circle_at_75%_40%,rgba(34,211,238,.14),transparent_34%)]" />
         <div className="relative mx-auto max-w-4xl text-center">
           <PlayCircle className="mx-auto h-8 w-8 text-next-pink" />
-          <h2 className="mt-5 text-balance text-4xl font-black tracking-[-.03em] sm:text-6xl">Se o seu trabalho já exige execução, sua operação precisa de sistema.</h2>
+          <h2 className="mt-5 text-balance text-4xl font-black tracking-[-.03em] sm:text-6xl">Sua operação precisa de sistema.</h2>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/52">Organize clientes, contratos, produção, agenda, entregáveis, financeiro e IA em um só fluxo.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><CTA onClick={() => goTo("planos")}>Escolher meu plano</CTA><CTA secondary onClick={() => goTo("automacoes")}>Rever como funciona</CTA></div>
           <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-white/8 bg-white/[.02] px-3 py-1.5 text-[11px] text-white/38"><ShieldCheck className="h-4 w-4 text-next-cyan" />Checkout processado pelo Stripe</div>
         </div>
       </section>
 
-      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/32 sm:flex-row"><div className="flex items-center gap-2"><NextLogo size="sm" /><span>OS</span></div><span>Gestão, IA e automação para quem vende e entrega projetos.</span></div></footer>
+      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/32 sm:flex-row"><NextOSWordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span></div></footer>
 
       {selectedPlan ? (
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
