@@ -187,7 +187,8 @@ export default function OSFinanceiro() {
   const view = getView(pathname);
   const config = VIEW_CONFIG[view];
   const Icon = config.icon;
-  const { canPerform } = useAuth();
+  const { canPerform, canAccessModule } = useAuth();
+  const hasCashAccess = canAccessModule("financeiro_caixa");
   const [items, setItems] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [contratos, setContratos] = useState([]);
@@ -224,7 +225,9 @@ export default function OSFinanceiro() {
   }, [view]);
 
   const totals = useMemo(() => {
-    const paid = items.filter((item) => item.status_pagamento === "pago" && isCashLedgerItem(item));
+    const paid = items.filter((item) => item.status_pagamento === "pago" && (hasCashAccess
+      ? isCashLedgerItem(item)
+      : ["conta_receber", "conta_pagar"].includes(item.natureza)));
     const entradas = paid.filter((item) => item.tipo_movimento === "entrada")
       .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     const saidas = paid.filter((item) => item.tipo_movimento === "saida")
@@ -238,7 +241,7 @@ export default function OSFinanceiro() {
     const vencidoPagar = items.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0)
       .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     return { entradas, saidas, saldo: entradas - saidas, receber, pagar, vencidoReceber, vencidoPagar };
-  }, [items]);
+  }, [items, hasCashAccess]);
 
   const filtered = useMemo(() => items.filter((item) => {
     if (view === "caixa") {
@@ -508,7 +511,7 @@ export default function OSFinanceiro() {
       ) : null}
 
       {view === "relatorios" ? (
-        <Relatorios items={items} totals={totals} />
+        <Relatorios items={items} totals={totals} hasCashAccess={hasCashAccess} />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap justify-end gap-2">
@@ -702,22 +705,22 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
   );
 }
 
-function Relatorios({ items, totals }) {
+function Relatorios({ items, totals, hasCashAccess }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
   const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const byRevenueOrigin = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada" && isCashLedgerItem(item)),
+    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada" && (hasCashAccess ? isCashLedgerItem(item) : item.natureza === "conta_receber")),
     (item) => item.origem_lancamento || "manual",
-  ), [items]);
+  ), [items, hasCashAccess]);
   const byExpenseCategory = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida" && isCashLedgerItem(item)),
+    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida" && (hasCashAccess ? isCashLedgerItem(item) : item.natureza === "conta_pagar")),
     (item) => item.categoria || "Sem categoria",
-  ), [items]);
+  ), [items, hasCashAccess]);
   const drePeriod = useMemo(() => getDrePeriod({ preset: periodPreset, referenceMonth, customStart, customEnd }), [periodPreset, referenceMonth, customStart, customEnd]);
-  const dreItems = useMemo(() => selectDreItems(items, { mode: dreMode, period: drePeriod }), [items, dreMode, drePeriod]);
+  const dreItems = useMemo(() => selectDreItems(items, { mode: dreMode, period: drePeriod, includePaidAccounts: !hasCashAccess }), [items, dreMode, drePeriod, hasCashAccess]);
   const dre = useMemo(() => calculateDre(dreItems), [dreItems]);
 
   return (
@@ -793,7 +796,7 @@ function Relatorios({ items, totals }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">No modo Realizado, o DRE usa somente movimentos efetivamente registrados no Caixa. No modo Previsto, usa contas a receber e a pagar pela data de vencimento. Lançamentos em “Automático” entram como receita bruta quando são entradas e despesa operacional quando são saídas.</p>
+        <p className="mt-3 text-xs text-muted-foreground">{hasCashAccess ? "No modo Realizado, o DRE usa os movimentos efetivamente registrados no Caixa." : "No modo Realizado, o relatório usa as contas a receber e a pagar que já foram baixadas, sem expor o módulo Caixa."} No modo Previsto, usa contas a receber e a pagar pela data de vencimento. Lançamentos em “Automático” entram como receita bruta quando são entradas e despesa operacional quando são saídas.</p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
