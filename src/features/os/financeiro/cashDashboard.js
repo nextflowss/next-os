@@ -16,7 +16,10 @@ export function cashMovementDate(item) {
 
 export function isCashMovement(item) {
   if (!item || item.status_pagamento !== "pago") return false;
-  return ["entrada_avulsa", "saida_avulsa"].includes(String(item.natureza || ""));
+  const nature = String(item.natureza || "");
+  if (["entrada_avulsa", "saida_avulsa"].includes(nature)) return true;
+  const observations = String(item.observacoes || "");
+  return ["conta_receber", "conta_pagar"].includes(nature) && !observations.includes("[CAIXA_BAIXA_SEPARADA]");
 }
 
 function addDays(dateKey, offset) {
