@@ -95,10 +95,12 @@ export async function handleRequest(request: Request) {
       const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
       const empresaId = safeText(share.empresa_id, 120);
       if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
-      const [client, contract, product, tasks, pieces, agendaRows, financialRows] = await Promise.all([
+      const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
+        entities.AppConfig.filter({ config_key: "next_legal_contracting_party", empresa_id: empresaId }, "-updated_date", 2).catch(() => []),
+        entities.Empresa.get(empresaId).catch(() => null),
         entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem", 500),
         entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500),
         entities.Agenda.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data", 500),
@@ -107,6 +109,7 @@ export async function handleRequest(request: Request) {
           : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
       ]);
 
+      const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
       const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
@@ -178,6 +181,12 @@ export async function handleRequest(request: Request) {
         .filter(Boolean))].sort();
 
       return Response.json({
+        company: {
+          name: safeText(companySettings?.nome_fantasia || companySettings?.razao_social || company?.nome, 240),
+          legalName: safeText(companySettings?.razao_social, 240),
+          document: safeText(companySettings?.cpf_cnpj, 80),
+          logoUrl: safeText(companySettings?.logo_url, 5000),
+        },
         cycle: {
           name: safeText(cycle.nome_ciclo, 240),
           month: safeText(cycle.mes_referencia, 20),
