@@ -846,7 +846,7 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
         <Metric label="A pagar" value={formatCurrencyBRL(totals.pagar)} />
       </div>
 
-      <section className="rounded-2xl border border-border bg-card p-5">
+      <section id="relatorio-dre" className="scroll-mt-6 rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-cyan">DRE gerencial</p>
