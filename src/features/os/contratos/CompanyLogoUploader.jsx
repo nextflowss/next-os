@@ -154,7 +154,7 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
     dragStart.current = null;
   };
 
-  const previewTransform = `translate(${positionX / 2}%, ${positionY / 2}%) scale(${zoom})`;
+  const previewPosition = `${(Number(positionX) + 100) / 2}% ${(Number(positionY) + 100) / 2}%`;
 
   return (
     <div className="md:col-span-2 rounded-2xl border border-border bg-secondary/20 p-4">
@@ -213,7 +213,7 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
                   alt="Prévia do logo"
                   draggable={false}
                   className="pointer-events-none absolute inset-0 h-full w-full object-contain transition-transform duration-75"
-                  style={{ transform: previewTransform, transformOrigin: "center" }}
+                  style={{ objectPosition: previewPosition, transform: `scale(${zoom})`, transformOrigin: previewPosition }}
                 />
                 <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
               </div>
