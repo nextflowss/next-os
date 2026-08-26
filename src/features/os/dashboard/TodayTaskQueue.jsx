@@ -127,7 +127,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                     <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{client?.nome || "Sem cliente"}</span>
                       <span>{cycle?.nome_ciclo || "Sem ciclo"}</span>
-                      {piece ? <span>Peça: {piece.nome_peca}</span> : null}
+                      {piece ? <span>Entregável: {piece.nome_peca}</span> : null}
                       <ResponsibleStatus identity={responsible} compact />
                       <span className={item.isOverdue ? "font-semibold text-red-400" : ""}>{item.isToday ? "Hoje" : formatDate(task.prazo)}</span>
                     </div>
@@ -144,7 +144,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                     {onStart && task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
                     {onComplete && !item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
                     <RouteButton to="/os/tarefas" label="Abrir tarefa" />
-                    {piece ? <RouteButton to="/os/pecas" label="Abrir peça" compact /> : null}
+                    {piece ? <RouteButton to="/os/pecas" label="Abrir entregável" compact /> : null}
                     {cycle ? <RouteButton to="/os/ciclos" label="Abrir ciclo" compact /> : null}
                   </div>
                 </div>
