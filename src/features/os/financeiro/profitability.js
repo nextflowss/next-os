@@ -63,7 +63,7 @@ export function profitabilityTotals(rows) {
   return { receita, custos, resultado, margem: receita > 0 ? (resultado / receita) * 100 : 0 };
 }
 
-export function calculateManagerialBalance(items, { hasCashAccess = false } = {}) {
+export function calculateManagerialBalance(items, { hasCashAccess = false, patrimonios = [] } = {}) {
   const rows = items || [];
   const paid = realizedFinancialItems(rows, { hasCashAccess });
   const caixa = paid.reduce((sum, item) => sum + (item.tipo_movimento === "saida" ? -1 : 1) * Number(item.total_previsto || 0), 0);
@@ -71,12 +71,21 @@ export function calculateManagerialBalance(items, { hasCashAccess = false } = {}
     .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
   const contasPagar = rows.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento))
     .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
-  const ativoTotal = caixa + contasReceber;
+  const imobilizado = (patrimonios || [])
+    .filter((item) => item?.arquivado !== true && item?.status === "ativo")
+    .reduce((sum, item) => {
+      const acquisition = Number(item?.valor_aquisicao || 0);
+      const depreciation = Math.max(0, Number(item?.depreciacao_acumulada || 0));
+      const residual = Math.max(0, Number(item?.valor_residual || 0));
+      return sum + Math.max(residual, acquisition - depreciation, 0);
+    }, 0);
+  const ativoTotal = caixa + contasReceber + imobilizado;
   const passivoTotal = contasPagar;
   const patrimonioLiquido = ativoTotal - passivoTotal;
   return {
     caixa,
     contas_receber: contasReceber,
+    imobilizado,
     ativo_total: ativoTotal,
     contas_pagar: contasPagar,
     passivo_total: passivoTotal,
