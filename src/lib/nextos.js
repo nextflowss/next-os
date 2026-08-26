@@ -395,7 +395,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   if (existing.length > 0 && !overwrite) return existing;
   if (existing.length > 0 && overwrite) {
     await Promise.allSettled(existing.map(async (piece) => {
-      unwrapCommandResult(await arquivarPeca(piece.id, "Peça substituída pela recriação do ciclo."));
+      unwrapCommandResult(await arquivarPeca(piece.id, "Entregável substituído pela recriação do ciclo."));
     }));
   }
 
