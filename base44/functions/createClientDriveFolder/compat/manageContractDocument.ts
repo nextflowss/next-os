@@ -140,14 +140,12 @@ export async function verifyContractDocumentIntegrity(document: any) {
 }
 
 function contractorSnapshot(config: any) {
+  const logoUrl = text(config?.logo_url);
   return compactObject({
-    ...Object.fromEntries(COMPANY_FIELDS
-      .filter((field) => field !== "logo_url")
-      .map((field) => [field, text(config?.[field])])),
-    logo_asset_snapshot: {
-      strategy: CONTRACT_TEMPLATE_REGISTRY[CONTRACT_TEMPLATE_VERSION].logoStrategy,
-      label: CONTRACT_TEMPLATE_REGISTRY[CONTRACT_TEMPLATE_VERSION].wordmark,
-    },
+    ...Object.fromEntries(COMPANY_FIELDS.map((field) => [field, text(config?.[field])])),
+    logo_asset_snapshot: logoUrl
+      ? { strategy: "company_logo_url_v1", url: logoUrl, label: text(config?.nome_fantasia || config?.razao_social) }
+      : { strategy: "company_name_v1", label: text(config?.nome_fantasia || config?.razao_social) },
   });
 }
 
