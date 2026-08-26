@@ -95,7 +95,7 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
 
         {categoria === "projeto" ? (
           <section className="space-y-3 rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-4">
-            <div><h3 className="font-bold text-foreground">Componentes do projeto</h3><p className="text-xs text-muted-foreground">Flags estruturais para identificar rapidamente o que existe no projeto. Não criam peças no board.</p></div>
+            <div><h3 className="font-bold text-foreground">Componentes do projeto</h3><p className="text-xs text-muted-foreground">Flags estruturais para identificar rapidamente o que existe no projeto. Não criam entregáveis no board.</p></div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {PROJECT_COMPONENT_OPTIONS.map((option) => <label key={option.value} className="flex cursor-pointer items-start gap-2 rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-sm text-foreground/70 hover:border-next-cyan/30"><input type="checkbox" value={option.value} {...register("recursos_projeto")} className="mt-0.5 h-4 w-4 accent-cyan-400"/><span>{option.label}</span></label>)}
             </div>
@@ -103,7 +103,7 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
         ) : null}
 
         <section className="space-y-3">
-          <div><h3 className="font-bold text-foreground">Serviços incluídos</h3><p className="text-xs text-muted-foreground">Selecione o que faz parte do escopo. Serviços não criam peças no board.</p></div>
+          <div><h3 className="font-bold text-foreground">Serviços incluídos</h3><p className="text-xs text-muted-foreground">Selecione o que faz parte do escopo. Serviços não criam entregáveis no board.</p></div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {SERVICE_OPTIONS.map((option) => <label key={option.value} className="flex cursor-pointer items-start gap-2 rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-sm text-foreground/70 hover:border-next-pink/30"><input type="checkbox" value={option.value} {...register("servicos_incluidos")} className="mt-0.5 h-4 w-4 accent-pink-500"/><span>{option.label}</span></label>)}
           </div>
