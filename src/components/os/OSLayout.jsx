@@ -33,7 +33,7 @@ export const PRIMARY_FLOW_NAV_ITEMS = [
   { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
   { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
   { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
-  { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro" },
+  { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
   { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
   { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
   { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
@@ -63,7 +63,7 @@ const navGroups = [
     label: "Financeiro",
     defaultOpen: true,
     items: [
-      { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro" },
+      { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
       { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
       { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
       { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
