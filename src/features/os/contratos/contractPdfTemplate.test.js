@@ -121,16 +121,25 @@ describe("contractDocumentToHtml", () => {
     );
   });
 
-  it("renderiza o logotipo oficial local no cabeçalho", () => {
-    const html = contractDocumentToHtml(snapshot({
+  it("renderiza o logotipo da empresa no cabeçalho e preserva o wordmark legado", () => {
+    const custom = contractDocumentToHtml(snapshot({
       contratada_snapshot: {
         ...snapshot().contratada_snapshot,
-        logo_url: "https://indisponivel.example.test/logo.png",
+        logo_url: "https://empresa.example.test/logo.png",
+        logo_asset_snapshot: { strategy: "company_logo_url_v1", url: "https://empresa.example.test/logo.png", label: "Empresa" },
+      },
+    }));
+    expect(custom).toContain('src="https://empresa.example.test/logo.png"');
+    expect(custom).not.toContain('src="/next-logo-black.webp"');
+
+    const legacy = contractDocumentToHtml(snapshot({
+      contratada_snapshot: {
+        ...snapshot().contratada_snapshot,
+        logo_url: "",
         logo_asset_snapshot: { strategy: "wordmark_v1", label: "NEXT." },
       },
     }));
-    expect(html).toContain('<img class="brand" src="/next-logo-black.webp" alt="Next" />');
-    expect(html).not.toContain("indisponivel.example.test");
+    expect(legacy).toContain('<img class="brand" src="/next-logo-black.webp" alt="Next" />');
   });
 });
 
