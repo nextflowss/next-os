@@ -57,7 +57,7 @@ export default function OSDashboard() {
   const kpis = [
     { icon: RefreshCw, label: "Ciclos ativos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Operação mensal em curso" },
     { icon: AlertTriangle, label: "Atrasadas", value: overview.kpis.overdueTasks, tone: "red", to: "/os/tarefas", entity: "tarefas", help: "Tarefas com prazo vencido" },
-    { icon: Film, label: "Em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", help: "Peças em edição e revisão" },
+    { icon: Film, label: "Em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", description="Visão secundária de onde os entregáveis estão no processo." },
     { icon: CheckCircle2, label: "Aprovações", value: overview.kpis.pendingApprovals, tone: "green", to: "/os/pecas", entity: "pecas", help: "Aguardando retorno do cliente" },
   ];
   const cycleItems = overview.cycleHealth.slice(0, 8);
