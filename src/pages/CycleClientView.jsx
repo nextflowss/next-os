@@ -29,6 +29,17 @@ function competencyLabel(value) {
   return humanMonth(value || "").replace(/^./, (letter) => letter.toUpperCase());
 }
 
+function formatBrazilDocument(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (digits.length === 11) {
+    return { label: "CPF", value: digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") };
+  }
+  if (digits.length === 14) {
+    return { label: "CNPJ", value: digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") };
+  }
+  return { label: "CNPJ/CPF", value: String(value || "").trim() };
+}
+
 function deliverableGroupLabel(item) {
   const type = String(item?.type || "").toLowerCase();
   const name = String(item?.name || "").toLowerCase();
@@ -77,6 +88,7 @@ export default function CycleClientView() {
   }
 
   const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, deliverables = [] } = query.data;
+  const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
     const label = deliverableGroupLabel(item);
@@ -90,12 +102,17 @@ export default function CycleClientView() {
       <div className="mx-auto max-w-5xl">
         <header className="mb-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-            <div className="flex items-center gap-3">
-              {company.logoUrl ? <div className="flex h-14 min-w-28 max-w-48 items-center justify-center rounded-xl border border-border bg-white p-2"><img src={company.logoUrl} alt={company.name || "Empresa"} className="max-h-full max-w-full object-contain" /></div> : null}
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Portal Cliente</p>
-                {company.name ? <p className="mt-1 font-bold">{company.name}</p> : null}
-                {company.document ? <p className="text-xs text-muted-foreground">CNPJ/CPF {company.document}</p> : null}
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Portal Cliente</p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                {company.logoUrl ? (
+                  <div className="flex h-14 min-w-24 max-w-56 items-center justify-start overflow-hidden">
+                    <img src={company.logoUrl} alt={company.name || "Empresa"} className="max-h-full max-w-full object-contain object-left" />
+                  </div>
+                ) : company.name ? (
+                  <p className="font-bold">{company.name}</p>
+                ) : null}
+                {companyDocument.value ? <p className="text-xs text-muted-foreground">{companyDocument.label} {companyDocument.value}</p> : null}
               </div>
             </div>
           </div>
