@@ -55,6 +55,7 @@ const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produ
 const COMMERCIAL_CONTRACT_FIELDS = baseFields("Contrato").filter((field) => field !== "custo_interno");
 const FINANCE_CONTRACT_FIELDS = ["id", "codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "data_encerramento", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada", "created_date", "updated_date"]; 
 const FINANCE_PROJECT_FIELDS = ["id", "nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "valor_venda", "custo_interno", "created_date", "updated_date"]; 
+const SITE_CATALOG_FIELDS = new Set(["destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site"]);
 
 export type AuthorizedDataDependencies = {
   createClient: (request: Request) => any;
@@ -83,6 +84,12 @@ function baseFields(resource: string) {
 
 function projectRecord(resource: string, record: any, profile: any) {
   const role = normalizeRole(profile?.papel);
+  if (resource === "Catalogo" && profile?.empresa_is_plataforma !== true) {
+    const fields = baseFields(resource).filter((field) => !SITE_CATALOG_FIELDS.has(field));
+    if (role === "admin") return pick(record, fields);
+    const commercial = canAccessModule(profile, "propostas_ia");
+    return pick(record, commercial ? fields.filter((field) => field !== "custo_interno") : OPERATIONAL_CATALOG_FIELDS);
+  }
   if (role === "admin") return { ...record };
   if (resource === "Cliente") {
     const commercial = canAccessModule(profile, "clientes") || canAccessModule(profile, "propostas_ia");
@@ -129,6 +136,10 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   const forbidden = Object.keys(payloadRecord).find((field) => !allowed.has(field));
   if (forbidden) throw new SafeDataError(400, `Campo não permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
   const entries = Object.entries(payloadRecord).filter(([, value]) => value !== undefined);
+  if (resource === "Catalogo" && profile?.empresa_is_plataforma !== true) {
+    const siteField = Object.keys(payloadRecord).find((field) => SITE_CATALOG_FIELDS.has(field));
+    if (siteField) throw new SafeDataError(403, "Controles de publicação no site não estão disponíveis neste plano.", "SITE_MODULE_REQUIRED");
+  }
   if (normalizeRole(profile?.papel) !== "admin") {
     const role = normalizeRole(profile?.papel);
     const sensitive = resource === "CicloMensal"
