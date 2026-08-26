@@ -21,7 +21,7 @@ function buildPrompt(peca, ciclo, cliente, contrato, produto) {
     `Você é um estrategista de conteúdo especialista em social media para empresas e marcas em crescimento.`,
     `Gere conteúdo completo e detalhado para o seguinte entregável de conteúdo:`,
     ``,
-    `=== DADOS DA PEÇA ===`,
+    `=== DADOS DO ENTREGÁVEL ===`,
     `Nome: ${peca.nome_peca || "—"}`,
     `Tema/Título: ${peca.tema_titulo || "—"}`,
     `Tipo: ${peca.tipo_de_peca || "—"}`,
@@ -155,7 +155,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
           {step === "idle" && (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <Sparkles className="h-10 w-10 text-next-pink/50" />
-              <p className="text-sm text-muted-foreground">Clique em "Gerar" para a IA criar o conteúdo completo desta peça.</p>
+              <p className="text-sm text-muted-foreground">Clique em "Gerar" para a IA criar o conteúdo completo deste entregável.</p>
             </div>
           )}
 
@@ -212,7 +212,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
                 onClick={handleSave}
                 className="flex items-center gap-2 rounded-xl bg-green-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500/90"
               >
-                <Save className="h-4 w-4" /> Salvar na peça
+                <Save className="h-4 w-4" /> Salvar no entregável
               </button>
             )}
           </div>
