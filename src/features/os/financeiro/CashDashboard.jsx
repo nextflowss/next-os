@@ -18,13 +18,14 @@ function formatDateTime(value) {
 
 export function CashDashboard({ items = [], onOpenSession }) {
   const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
+  const activeSessions = useMemo(() => sessions.filter((session) => session.movements.length > 0), [sessions]);
   const chartData = useMemo(() => buildCashChartData(sessions, 7), [sessions]);
-  const current = sessions[0];
+  const current = sessions[0]?.movements.length ? sessions[0] : null;
 
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Caixa de hoje" value={current?.status === "aberto" ? "Aberto" : "Fechado"} accent="text-green-400" />
+        <SummaryCard label="Caixa de hoje" value={current?.status === "aberto" ? "Aberto" : "Não aberto"} accent={current?.status === "aberto" ? "text-green-400" : "text-muted-foreground"} />
         <SummaryCard label="Entradas de hoje" value={formatCurrencyBRL(current?.entradas || 0)} />
         <SummaryCard label="Saídas de hoje" value={formatCurrencyBRL(current?.saidas || 0)} />
         <SummaryCard label="Saldo do dia" value={formatCurrencyBRL(current?.saldo || 0)} accent={Number(current?.saldo || 0) < 0 ? "text-red-400" : "text-foreground"} />
@@ -60,10 +61,10 @@ export function CashDashboard({ items = [], onOpenSession }) {
       <section>
         <div className="mb-3">
           <h2 className="text-lg font-black">Caixas diários</h2>
-          <p className="text-xs text-muted-foreground">O caixa do dia abre automaticamente à 00:00. Ao mudar o dia, o caixa anterior passa a constar como fechado às 23:59.</p>
+          <p className="text-xs text-muted-foreground">O caixa abre no primeiro lançamento do dia e fecha às 23:59.</p>
         </div>
         <div className="space-y-3">
-          {sessions.map((session) => (
+          {activeSessions.map((session) => (
             <button
               key={session.date}
               type="button"
@@ -82,8 +83,8 @@ export function CashDashboard({ items = [], onOpenSession }) {
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
-                      {session.closedAt ? <span>Fechamento {formatDateTime(session.closedAt)}</span> : <span>Fechamento automático às 23:59</span>}
-                      <span>{session.movements.length ? `${session.movements.length} lançamento(s)` : "Sem movimentação"}</span>
+                      <span>Fechamento {formatDateTime(session.closedAt)}</span>
+                      <span>{session.movements.length} lançamento(s)</span>
                     </div>
                   </div>
                 </div>
@@ -98,6 +99,11 @@ export function CashDashboard({ items = [], onOpenSession }) {
               </div>
             </button>
           ))}
+          {activeSessions.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+              Nenhum caixa foi aberto neste período.
+            </div>
+          ) : null}
         </div>
       </section>
     </div>
