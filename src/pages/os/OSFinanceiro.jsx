@@ -530,20 +530,6 @@ export default function OSFinanceiro() {
               <option value="entrada">Somente entradas</option>
               <option value="saida">Somente saídas</option>
             </select>
-            <button
-              type="button"
-              onClick={() => void exportFinanceiroPDF({
-                view: "caixa",
-                items: filtered,
-                clientes,
-                contratos,
-                projetos,
-                filterLabel: ({ todos: "Entradas e saídas", entrada: "Somente entradas", saida: "Somente saídas" })[cashMovementFilter],
-              })}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]"
-            >
-              <Download className="h-4 w-4" /> Baixar PDF
-            </button>
           </div>
           {loading ? <Loading /> : <CashDashboard items={items} onOpenSession={setSelectedCashSession} />}
         </>
