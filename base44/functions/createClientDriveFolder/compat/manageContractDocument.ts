@@ -38,7 +38,7 @@ const QUANTITY_FIELDS: Array<[string, string, string]> = [
   ["qtd_artes_ia", "Artes com apoio de IA", "unidade"],
   ["qtd_cards", "Cards/carrosséis", "unidade"],
   ["qtd_stories", "Stories", "unidade"],
-  ["qtd_pecas_extras", "Peças extras", "unidade"],
+  ["qtd_pecas_extras", "Entregáveis extras", "unidade"],
 ];
 
 export type ContractDocumentDependencies = {
