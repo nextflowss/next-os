@@ -1,0 +1,38 @@
+import { useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Loader2, MailCheck, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+
+export default function NextOSActivate() {
+  const sessionId = useMemo(() => new URLSearchParams(window.location.search).get("session_id") || "", []);
+  useEffect(() => { document.title = "Ativar Next OS"; }, []);
+  const query = useQuery({
+    queryKey: ["next-os-checkout-status", sessionId],
+    enabled: Boolean(sessionId),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("getNextOSCheckoutStatus", { sessionId })),
+    refetchInterval: (state) => state.state.data?.provisionado ? false : 2000,
+    retry: 2,
+  });
+
+  const data = query.data;
+  const ready = Boolean(data?.provisionado && data?.empresaCriada);
+  const login = () => base44.auth.redirectToLogin("/os");
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#050505] p-5 text-white">
+      <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/[.03] p-7 text-center shadow-2xl sm:p-10">
+        {!sessionId ? (
+          <><ShieldCheck className="mx-auto h-10 w-10 text-amber-300" /><h1 className="mt-5 text-2xl font-black">Link de ativação inválido</h1><p className="mt-2 text-sm text-white/50">Não encontramos a sessão de pagamento.</p><Link to="/next-os" className="mt-6 inline-flex rounded-xl bg-white px-5 py-3 text-sm font-bold text-black">Voltar aos planos</Link></>
+        ) : query.isLoading || (!ready && !query.error) ? (
+          <><Loader2 className="mx-auto h-10 w-10 animate-spin text-next-cyan" /><h1 className="mt-5 text-2xl font-black">Confirmando seu pagamento</h1><p className="mt-2 text-sm leading-6 text-white/50">Estamos aguardando o Stripe confirmar a cobrança e preparando o workspace da sua empresa. Normalmente leva apenas alguns segundos.</p></>
+        ) : query.error ? (
+          <><ShieldCheck className="mx-auto h-10 w-10 text-red-300" /><h1 className="mt-5 text-2xl font-black">Não conseguimos confirmar agora</h1><p className="mt-2 text-sm leading-6 text-white/50">Seu pagamento pode estar sendo processado. Atualize esta página em alguns instantes.</p><button onClick={() => query.refetch()} className="mt-6 rounded-xl bg-white px-5 py-3 text-sm font-bold text-black">Tentar novamente</button></>
+        ) : (
+          <><CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" /><h1 className="mt-5 text-3xl font-black">Seu Next OS está liberado</h1><p className="mt-3 text-sm leading-6 text-white/55">O workspace foi criado e o acesso do administrador foi preparado para <strong className="text-white">{data.adminEmailMasked}</strong>.</p><div className="mt-6 rounded-2xl border border-next-cyan/20 bg-next-cyan/10 p-4 text-left"><div className="flex gap-3"><MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-next-cyan" /><div><p className="text-sm font-bold">Primeiro acesso</p><p className="mt-1 text-xs leading-5 text-white/55">Se você ainda não possui uma conta Base44, use o convite enviado ao seu e-mail para criar sua senha. Depois entre normalmente no Next OS.</p></div></div></div><button onClick={login} className="mt-7 w-full rounded-2xl bg-next-pink px-5 py-3.5 text-sm font-bold">Criar senha / Entrar no Next OS</button></>
+        )}
+      </div>
+    </main>
+  );
+}

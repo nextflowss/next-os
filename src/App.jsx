@@ -17,6 +17,8 @@ import Produtos from "./pages/Produtos";
 import Contato from "./pages/Contato";
 import Quiz from "./pages/Quiz";
 import CycleClientView from "./pages/CycleClientView";
+import NextOSLanding from "./pages/NextOSLanding";
+import NextOSActivate from "./pages/NextOSActivate";
 import EntrarOS from "./pages/EntrarOS";
 import OSDashboard from "./pages/os/OSDashboard";
 import OSClientes from "./pages/os/OSClientes";
@@ -95,6 +97,8 @@ const AuthenticatedApp = () => {
         <Route path="/quiz" element={<Quiz />} />
       </Route>
 
+      <Route path="/next-os" element={<OSLoginThemeProvider><NextOSLanding /></OSLoginThemeProvider>} />
+      <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate /></OSLoginThemeProvider>} />
       <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
       <Route path="/login" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
 
