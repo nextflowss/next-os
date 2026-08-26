@@ -211,6 +211,7 @@ export default function OSFinanceiro() {
   const [contratos, setContratos] = useState([]);
   const [projetos, setProjetos] = useState([]);
   const [ciclos, setCiclos] = useState([]);
+  const [patrimonios, setPatrimonios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -226,12 +227,14 @@ export default function OSFinanceiro() {
   const load = async () => {
     setLoading(true);
     try {
-      const data = await authorizedDataService.listResources(["Financeiro", "Cliente", "Contrato", "Projeto", "CicloMensal"]);
+      const resources = ["Financeiro", "Cliente", "Contrato", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
+      const data = await authorizedDataService.listResources(resources);
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
+      setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
     } finally {
       setLoading(false);
     }
@@ -533,6 +536,9 @@ export default function OSFinanceiro() {
           clientes={clientes}
           projetos={projetos}
           ciclos={ciclos}
+          patrimonios={patrimonios}
+          canManageAssets={hasBalanceAccess && canPerform("create", "Patrimonio")}
+          onAssetsChanged={load}
         />
       ) : view === "caixa" ? (
         <>
@@ -800,7 +806,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
   );
 }
 
-function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, projetos, ciclos }) {
+function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, canManageAssets, onAssetsChanged }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
   const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -820,6 +826,18 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
 
   return (
     <div className="space-y-6">
+      <section className="rounded-2xl border border-border bg-card p-5">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-pink">Central de relatórios</p>
+        <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div><h2 className="text-xl font-black">Visão financeira da empresa</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Comece pelos indicadores gerais e aprofunde em resultado, rentabilidade e patrimônio. Os relatórios usam os mesmos lançamentos e status do Financeiro.</p></div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => document.getElementById("relatorio-dre")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">DRE</button>
+            <button type="button" onClick={() => document.getElementById("relatorio-rentabilidade")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">Rentabilidade</button>
+            {hasBalanceAccess ? <button type="button" onClick={() => document.getElementById("relatorio-balanco")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-cyan/30">Balanço e patrimônio</button> : null}
+          </div>
+        </div>
+      </section>
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-3">
         <Metric label="Saldo realizado" value={formatCurrencyBRL(totals.saldo)} />
         <Metric label="Entradas realizadas" value={formatCurrencyBRL(totals.entradas)} />
@@ -902,7 +920,7 @@ function Relatorios({ items, totals, hasCashAccess, hasBalanceAccess, clientes, 
         hasCashAccess={hasCashAccess}
       />
 
-      {hasBalanceAccess ? <BalanceSheetReport items={items} hasCashAccess={hasCashAccess} /> : null}
+      {hasBalanceAccess ? <BalanceSheetReport items={items} patrimonios={patrimonios} hasCashAccess={hasCashAccess} canManageAssets={canManageAssets} onAssetsChanged={onAssetsChanged} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ReportBlock title="Receitas realizadas por origem" rows={byRevenueOrigin} />
