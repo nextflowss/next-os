@@ -152,6 +152,45 @@ function tenantId(profile: any) {
   return id;
 }
 
+function hasCashAccess(profile: any) {
+  return canAccessModule(profile, "financeiro_caixa");
+}
+
+function isCashLedgerRecord(record: any) {
+  return ["entrada_avulsa", "saida_avulsa"].includes(String(record?.natureza || ""));
+}
+
+function visibleFinancialRows(profile: any, rows: any[]) {
+  return hasCashAccess(profile) ? rows : rows.filter((record: any) => !isCashLedgerRecord(record));
+}
+
+async function requireGeneratedCashMovement(entities: any, profile: any, data: Record<string, any>) {
+  if (hasCashAccess(profile) || !isCashLedgerRecord(data)) return;
+  const label = String(data.registro_financeiro || "");
+  const match = label.match(/^(RECEBIMENTO|PAGAMENTO|ESTORNO)\s*\|\s*([^|]+)\s*\|/);
+  if (!match) throw new SafeDataError(403, "Lançamentos manuais de Caixa não estão disponíveis neste plano.", "CASH_MODULE_REQUIRED");
+  const source = await entities.Financeiro.get(String(match[2] || "").trim()).catch(() => null);
+  requireTenantRecord(profile, source);
+  if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
+    throw new SafeDataError(403, "Movimento de Caixa sem conta de origem válida.", "CASH_SOURCE_REQUIRED");
+  }
+  const sourceMovement = String(source?.tipo_movimento || "entrada") === "saida" ? "saida" : "entrada";
+  const expectedMovement = match[1] === "ESTORNO" ? (sourceMovement === "saida" ? "entrada" : "saida") : sourceMovement;
+  const expectedNature = expectedMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa";
+  if (String(data.tipo_movimento || "") !== expectedMovement || String(data.natureza || "") !== expectedNature) {
+    throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+  if (Math.abs(Number(data.total_previsto || 0) - Number(source.total_previsto || 0)) > 0.009 || String(data.status_pagamento || "") !== "pago") {
+    throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+}
+
+function requireFinancialRecordVisible(profile: any, record: any) {
+  if (!hasCashAccess(profile) && isCashLedgerRecord(record)) {
+    throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+  }
+}
+
 function requireTenantRecord(profile: any, record: any) {
   const empresaId = tenantId(profile);
   if (!record || String(record?.empresa_id || "") !== empresaId) {
