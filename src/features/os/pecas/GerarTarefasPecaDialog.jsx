@@ -54,7 +54,7 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-xl font-black text-foreground">
-            {generation.status === "partial" ? "Completar tarefas da peça" : "Gerar tarefas da peça"}
+            {generation.status === "partial" ? "Completar tarefas do entregável" : "Gerar tarefas do entregável"}
           </h2>
           {step !== "saving" ? (
             <button type="button" onClick={onClose} className="text-foreground/40 hover:text-foreground">
@@ -115,12 +115,12 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
             </div>
 
             <p className="mt-3 text-xs text-muted-foreground">
-              A deduplicação usa peça, tipo e identificador estável do template.
+              A deduplicação usa entregável, tipo e identificador estável do template.
             </p>
             {!peca.ciclo_mensal_id ? (
               <div className="mt-3 flex items-center gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-3 text-yellow-400">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                <p className="text-xs">Esta peça não está vinculada a um ciclo mensal.</p>
+                <p className="text-xs">Este entregável não está vinculado a um ciclo mensal.</p>
               </div>
             ) : null}
 
