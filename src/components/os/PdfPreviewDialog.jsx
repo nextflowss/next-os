@@ -162,14 +162,14 @@ function DriveSaveControls({ blob, driveSave }) {
               </select>
             </label>
             <label className="text-[11px] font-semibold text-muted-foreground">
-              Peça (opcional)
+              Entregável (opcional)
               <select
                 value={selectedPieceId}
                 onChange={(event) => { setSelectedPieceId(event.target.value); setMessage(""); setError(""); }}
                 disabled={!selectedCycleId || Boolean(driveSave.pieceId) || saving || ensuring}
                 className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
               >
-                <option value="">Sem peça</option>
+                <option value="">Sem entregável</option>
                 {pieces.map((piece) => <option key={piece.id} value={piece.id}>{piece.nome_peca}</option>)}
               </select>
             </label>
