@@ -6,13 +6,14 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
  * Gera PDF personalizado com logo, paleta da marca e cabeçalho claro/profissional.
  */
 
-const NEXT_LOGO_URL = "/next-logo-black.webp";
-
 export function normalizeProposalCompanyIdentity(identity = {}) {
   return {
     razao_social: String(identity.razao_social || "").trim(),
     nome_fantasia: String(identity.nome_fantasia || "").trim(),
     cpf_cnpj: String(identity.cpf_cnpj || "").trim(),
+    logo_url: String(identity.logo_url || "").trim(),
+    email: String(identity.email || "").trim(),
+    telefone: String(identity.telefone || "").trim(),
   };
 }
 
@@ -224,7 +225,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
   }
 
   const extractedTitle = extractTitle(cleanContent);
-  const finalTitle = extractedTitle || titulo || "Proposta Comercial Next";
+  const finalTitle = extractedTitle || titulo || "Proposta Comercial";
   const pdfTitle = proposalCode ? `${finalTitle} - ${proposalCode}` : finalTitle;
   const today = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const htmlContent = markdownToHTML(cleanContent);
@@ -241,7 +242,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     <section class="cover" data-pdf-block>
       <div class="topbar">
         <div class="brand">
-          <div class="logo-wrap"><img class="logo" src="${NEXT_LOGO_URL}" alt="Next" /></div>
+          ${company.logo_url ? `<div class="logo-wrap"><img class="logo" src="${escapeHTML(company.logo_url)}" alt="${escapeHTML(company.nome_fantasia || company.razao_social || "Empresa")}" /></div>` : ""}
           <div>
             <div class="tag">Marketing · Sistemas · IA · Design · Impressos</div>
             <div class="company">${escapeHTML(companyLabel)}</div>
@@ -255,8 +256,8 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
     <main class="content">
       ${htmlContent}
       <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous>
-        <p><strong>NEXT.</strong> Empresa de crescimento, tecnologia, IA, design e comunicação.</p>
-        <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)} | Proposta gerada com apoio do Assistente de Propostas IA da Next OS.</p>
+        <p><strong>${escapeHTML(company.nome_fantasia || company.razao_social)}</strong></p>
+        <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)}${company.email ? ` | ${escapeHTML(company.email)}` : ""}${company.telefone ? ` | ${escapeHTML(company.telefone)}` : ""} | Proposta gerada com apoio do Assistente de Propostas IA.</p>
       </div>
       <div class="footer" data-pdf-footer>
         <div><b>NEXT.</b> Proposta Comercial${proposalCode ? ` · ${escapeHTML(proposalCode)}` : ""}</div>
