@@ -107,11 +107,14 @@ function itemDate(item, mode) {
  * @param {any[]} items
  * @param {{ mode?: string, period?: { start?: string, end?: string } }} [options]
  */
-export function selectDreItems(items, { mode = "realizado", period } = {}) {
+export function selectDreItems(items, { mode = "realizado", period, includePaidAccounts = false } = {}) {
   return (items || []).filter((item) => {
     if (resolveDreClassification(item) === "nao_considerar") return false;
     if (mode === "realizado") {
-      if (item.status_pagamento !== "pago" || !isCashLedgerRecord(item)) return false;
+      const realizedRecord = includePaidAccounts
+        ? ["conta_receber", "conta_pagar"].includes(item.natureza)
+        : isCashLedgerRecord(item);
+      if (item.status_pagamento !== "pago" || !realizedRecord) return false;
     } else {
       if (!["conta_receber", "conta_pagar"].includes(item.natureza)) return false;
       if (item.status_pagamento === "cancelado") return false;
