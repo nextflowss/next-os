@@ -79,7 +79,8 @@ function pick(record: any, fields: string[]) {
 
 function baseFields(resource: string) {
   const snapshotField = RESPONSIBLE_CONFIG[resource]?.snapshotField;
-  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+  const financeAuditFields = resource === "Financeiro" ? ["lancado_por_id", "lancado_por_nome"] : [];
+  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
 function projectRecord(resource: string, record: any, profile: any) {
@@ -693,6 +694,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let previousRecord: any = null;
     if (action === "create") {
       let data = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
+      if (resource === "Financeiro") {
+        data = {
+          ...data,
+          lancado_por_id: String(profile?.id || actorIdentifier(user)),
+          lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
+        };
+      }
       if (normalizeRole(profile?.papel) === "producao" && ["Projeto", "CicloMensal"].includes(resource)) {
         throw new SafeDataError(403, "A abertura de projetos e ciclos é feita pelo Admin. A Produção atua após a atribuição.", "PRODUCTION_HANDOFF_REQUIRED");
       }
