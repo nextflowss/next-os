@@ -83,7 +83,26 @@ function baseFields(resource: string) {
   return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
+function effectiveFinancialRecord(record: any) {
+  if (!record || !["conta_receber", "conta_pagar"].includes(String(record?.natureza || ""))) return record;
+  const status = String(record?.status_pagamento || "");
+  if (["pago", "cancelado"].includes(status)) return record;
+  const due = String(record?.data_vencimento || "").slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due >= today) return record;
+  const dueDate = new Date(`${due}T12:00:00Z`);
+  const todayDate = new Date(`${today}T12:00:00Z`);
+  const days = Math.ceil((dueDate.getTime() - todayDate.getTime()) / 86400000);
+  return {
+    ...record,
+    status_pagamento: "atrasado",
+    saude_financeira: days < -15 ? "inadimplente" : "atrasado",
+    dias_para_vencer: days,
+  };
+}
+
 function projectRecord(resource: string, record: any, profile: any) {
+  if (resource === "Financeiro") record = effectiveFinancialRecord(record);
   const role = normalizeRole(profile?.papel);
   if (resource === "Catalogo" && profile?.empresa_is_plataforma !== true) {
     const fields = baseFields(resource).filter((field) => !SITE_CATALOG_FIELDS.has(field));
@@ -200,6 +219,13 @@ async function requireGeneratedCashMovement(entities: any, profile: any, data: R
 function requireFinancialRecordVisible(profile: any, record: any) {
   if (!hasCashAccess(profile) && isCashLedgerRecord(record)) {
     throw new SafeDataError(404, "Registro não encontrado.", "RECORD_NOT_FOUND");
+  }
+}
+
+function requireCashLedgerImmutable(resource: string, record: any, action: string) {
+  if (resource !== "Financeiro" || !isCashLedgerRecord(record)) return;
+  if (["update", "archive", "restore", "delete"].includes(action)) {
+    throw new SafeDataError(409, "Movimentos já registrados no Caixa são imutáveis. Para corrigir uma movimentação, use o estorno pela conta de origem.", "CASH_LEDGER_IMMUTABLE");
   }
 }
 
@@ -744,6 +770,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const current = await entity.get(id).catch(() => null);
       requireTenantRecord(profile, current);
       if (resource === "Financeiro") requireFinancialRecordVisible(profile, current);
+      requireCashLedgerImmutable(resource, current, action);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
