@@ -165,6 +165,43 @@ function SoftCard({ icon: Icon, title, text, accent = "pink" }) {
   );
 }
 
+function OSMockShell({ title, subtitle, accent = "pink", children, className = "" }) {
+  const accentClass = accent === "cyan" ? "text-next-cyan" : "text-next-pink";
+  return (
+    <div className={`overflow-hidden rounded-[1.65rem] border border-white/10 bg-[#090909] shadow-[0_28px_90px_rgba(0,0,0,.42)] ${className}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-white/8 px-4 py-3 sm:px-5">
+        <div className="min-w-0">
+          <p className={`text-[10px] font-black uppercase tracking-[.17em] ${accentClass}`}>{title}</p>
+          <p className="mt-1 truncate text-[10px] text-white/30 sm:text-[11px]">{subtitle}</p>
+        </div>
+        <span className="h-2 w-2 shrink-0 rounded-full bg-green-400 shadow-[0_0_14px_rgba(74,222,128,.65)]" />
+      </div>
+      <div className="p-3 sm:p-4">{children}</div>
+    </div>
+  );
+}
+
+function MockMetric({ label, value, tone = "white" }) {
+  const valueClass = tone === "pink" ? "text-next-pink" : tone === "cyan" ? "text-next-cyan" : tone === "green" ? "text-green-300" : tone === "yellow" ? "text-yellow-300" : "text-white";
+  return (
+    <div className="rounded-xl border border-white/8 bg-white/[.022] px-3 py-2.5">
+      <p className="text-[8px] uppercase tracking-wide text-white/28 sm:text-[9px]">{label}</p>
+      <p className={`mt-1 text-sm font-black sm:text-base ${valueClass}`}>{value}</p>
+    </div>
+  );
+}
+
+function MockStatus({ children, tone = "cyan" }) {
+  const classes = tone === "green"
+    ? "border-green-400/20 bg-green-400/10 text-green-300"
+    : tone === "pink"
+      ? "border-next-pink/20 bg-next-pink/10 text-next-pink"
+      : tone === "yellow"
+        ? "border-yellow-400/20 bg-yellow-400/10 text-yellow-300"
+        : "border-next-cyan/20 bg-next-cyan/10 text-next-cyan";
+  return <span className={`inline-flex rounded-full border px-2 py-0.5 text-[8px] font-bold sm:text-[9px] ${classes}`}>{children}</span>;
+}
+
 export default function NextOSLanding() {
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [form, setForm] = useState({ empresaNome: "", adminNome: "", adminEmail: "" });
