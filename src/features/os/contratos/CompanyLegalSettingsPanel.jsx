@@ -3,6 +3,7 @@ import { Building2, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { formControlClassName, FormField } from "@/components/shared/FormField";
 import { contractDocumentService } from "@/services/contratos/contract-document.service";
+import { CompanyLogoUploader } from "./CompanyLogoUploader";
 
 const EMPTY = {
   razao_social: "", nome_fantasia: "", cpf_cnpj: "", endereco: "", numero: "",
@@ -81,7 +82,7 @@ export function CompanyLegalSettingsPanel() {
           <FormField label="Foro padrão" required><input value={form.foro_padrao} onChange={set("foro_padrao")} placeholder="São Luís, Maranhão" className={formControlClassName}/></FormField>
           <FormField label="E-mail"><input type="email" value={form.email} onChange={set("email")} className={formControlClassName}/></FormField>
           <FormField label="Telefone"><input value={form.telefone} onChange={set("telefone")} className={formControlClassName}/></FormField>
-          <FormField label="URL do logo (reservada para versão futura)" className="md:col-span-2"><input type="url" value={form.logo_url} onChange={set("logo_url")} placeholder="A versão v1 sempre usa o wordmark NEXT. reproduzível." className={formControlClassName}/></FormField>
+          <CompanyLogoUploader value={form.logo_url} disabled={saving} onChange={(logo_url) => setForm((current) => ({ ...current, logo_url }))} />
         </div>
       )}
       <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">A geração será bloqueada enquanto identificação legal, CPF/CNPJ, endereço mínimo ou foro estiverem ausentes. Nenhum valor é preenchido automaticamente.</p>
