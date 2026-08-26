@@ -47,6 +47,15 @@ function safeAmount(value: unknown) {
   return Number.isFinite(amount) && amount > 0 ? amount : 0;
 }
 
+function effectiveFinancialStatus(item: any) {
+  const status = safeText(item?.status_pagamento, 40);
+  if (["pago", "cancelado"].includes(status)) return status;
+  const due = safeText(item?.data_vencimento, 30).slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due) && due < today) return "atrasado";
+  return status || "pendente";
+}
+
 function financialStatus(value: unknown) {
   const status = safeText(value, 40);
   const labels: Record<string, string> = {
@@ -153,7 +162,8 @@ export async function handleRequest(request: Request) {
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
       const allFinancial = (Array.isArray(financialRows) ? financialRows : [])
-        .filter((item: any) => item.arquivado !== true && item.status_pagamento !== "cancelado");
+        .filter((item: any) => item.arquivado !== true && item.status_pagamento !== "cancelado")
+        .map((item: any) => ({ ...item, status_pagamento: effectiveFinancialStatus(item) }));
       const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
         .filter((item: any) => {
@@ -165,9 +175,13 @@ export async function handleRequest(request: Request) {
       const openItems = billingItems
         .filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")))
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
+      // O portal mostra o estado atual das contas, não movimentos históricos de Caixa.
+      // Assim, um recebimento posteriormente estornado deixa de aparecer como pago,
+      // enquanto o recebimento original e o estorno continuam preservados no extrato do Caixa.
       const paidItems = allFinancial
         .filter((item: any) => (
-          String(item.tipo_movimento || "") === "entrada"
+          String(item.natureza || "") === "conta_receber"
+          && String(item.tipo_movimento || "entrada") === "entrada"
           && String(item.status_pagamento || "") === "pago"
           && Boolean(monthRef && String(item.data_pagamento || item.data_vencimento || "").slice(0, 7) === monthRef)
         ))
