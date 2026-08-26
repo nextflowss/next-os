@@ -29,6 +29,14 @@ function monthKey(date) {
 }
 
 function publicationDate(piece) {
+  const published = piece?.status_da_peca === "publicado";
+  const publishedDate = String(
+    piece?.data_publicacao_real
+      || piece?.status_override_em
+      || piece?.updated_date
+      || "",
+  ).slice(0, 10);
+  if (published && publishedDate) return publishedDate;
   return String(piece?.data_publicacao_prevista || "").slice(0, 10);
 }
 
@@ -43,7 +51,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
   const cliente = getClienteById(piece.cliente_id || ciclo?.cliente_id);
   const responsible = responsibleIdentity(piece, responsibleDirectory);
   const published = piece.status_da_peca === "publicado";
-  const actualDifferent = published && piece.data_publicacao_real && piece.data_publicacao_real !== piece.data_publicacao_prevista;
+  const effectivePublishedDate = published ? publicationDate(piece) : "";
 
   return (
     <button
@@ -63,7 +71,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
             {piece.canal ? <span>· {piece.canal}</span> : null}
             <span>· {responsible.name}</span>
           </div>
-          {actualDifferent ? <p className="mt-2 text-[10px] text-green-400">Publicado em {formatDateBR(piece.data_publicacao_real)}</p> : null}
+          {effectivePublishedDate ? <p className="mt-2 text-[10px] text-green-400">Publicado em {formatDateBR(effectivePublishedDate)}</p> : null}
         </>
       ) : (
         <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
@@ -217,7 +225,7 @@ export function EditorialCalendar({
       {unscheduled.length > 0 ? (
         <section className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4">
           <div className="mb-3 flex items-center gap-2"><Clock3 className="h-4 w-4 text-amber-400" /><h3 className="text-sm font-bold text-foreground">Sem data de publicação</h3><span className="text-xs text-muted-foreground">{unscheduled.length}</span></div>
-          <p className="mb-3 text-xs text-muted-foreground">Estas peças existem na produção, mas ainda não entram no calendário editorial.</p>
+          <p className="mb-3 text-xs text-muted-foreground">Estes entregáveis existem na produção, mas ainda não possuem data de publicação registrada.</p>
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {unscheduled.map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} />)}
           </div>
