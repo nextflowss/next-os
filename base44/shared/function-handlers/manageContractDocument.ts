@@ -7,7 +7,6 @@ import {
 } from "../nextos-access.ts";
 import {
   ACTIVE_CONTRACT_TEMPLATE_VERSION,
-  CONTRACT_TEMPLATE_REGISTRY,
   isSupportedContractTemplateVersion,
 } from "../contract-template-registry.ts";
 
