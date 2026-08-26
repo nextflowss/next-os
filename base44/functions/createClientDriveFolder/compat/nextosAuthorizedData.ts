@@ -15,7 +15,7 @@ const OPERATIONS = new Set([
   "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
-  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
+  "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
   "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
@@ -38,6 +38,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Catalogo: ["nome_produto", "slug", "linha", "categoria_produto", "tipo_contrato", "preco", "custo_interno", "preco_tipo", "ideal_para", "servicos_incluidos", "recursos_projeto", "entregaveis", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
   MidiaPortfolio: ["trabalho_id", "cliente_id", "origem", "tipo_vinculo", "metricas_origem", "autor_original", "instagram_media_id", "instagram_product_type", "tipo_midia", "formato", "media_url", "thumbnail_url", "permalink", "legenda", "data_publicacao", "username", "views", "reach", "likes", "comments", "saved", "shares", "total_interactions", "metricas_json", "score_portfolio", "visivel_no_site", "destaque", "ordem_exibicao", "sincronizado_em"],
+  Patrimonio: ["nome", "categoria", "numero_patrimonio", "numero_serie", "descricao", "data_aquisicao", "valor_aquisicao", "depreciacao_acumulada", "valor_residual", "localizacao", "responsavel", "status", "data_baixa", "motivo_baixa", "observacoes"],
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda", "custo_interno"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
@@ -272,6 +273,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
       ["nome_peca", "título/tema"], ["cliente_id", "cliente"],
       ["tipo_de_peca", "formato"], ["status_da_peca", "status"], ["prazo", "prazo"],
     ],
+    Patrimonio: [["nome", "bem/ativo"], ["categoria", "categoria"], ["data_aquisicao", "data de aquisição"], ["valor_aquisicao", "valor de aquisição"]],
     Projeto: [["nome_projeto", "nome do projeto"], ["cliente_id", "cliente"]],
     CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
