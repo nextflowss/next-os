@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+import { executeAction, isDestructiveAction, normalizeCentralAction, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -36,5 +36,24 @@ describe("Central IA destructive action boundary", () => {
     const parsed = parseActionBlocks('%%ACTION%% {"operation":"create","entity":"Contrato","data":{"nome_contrato":"Contrato"}} %%END_ACTION%%');
     expect(parsed.actions).toHaveLength(1);
     expect(parsed.confirms).toEqual([]);
+  });
+
+  it("normaliza aliases humanos de peça e operação antes de executar", () => {
+    expect(normalizeCentralAction({ operation: "atualizar", entity: "peça", id: "p1", data: { tema_titulo: "Novo" } }))
+      .toMatchObject({ operation: "update", entity: "PecaConteudo", id: "p1" });
+    expect(normalizeCentralAction({ operation: "editar", entity: "entregável", id: "p2", data: {} }))
+      .toMatchObject({ operation: "update", entity: "PecaConteudo", id: "p2" });
+  });
+
+  it("transforma atribuição de peça escrita como alias em confirmação humana", () => {
+    const parsed = parseActionBlocks('%%ACTION%% {"operation":"update","entity":"peca","id":"piece-1","data":{"responsavel_id":"access-1"},"confirmMessage":"Atribuir ao João?"} %%END_ACTION%%');
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
+    expect(parsed.confirms[0]).toMatchObject({ entity: "PecaConteudo", operation: "update", id: "piece-1" });
+    expect(parsed.confirms[0].confirmMessage).toBe("Atribuir ao João?");
+  });
+
+  it("também exige confirmação ao alterar lista de responsáveis de tarefa", () => {
+    expect(requiresResponsibleConfirmation({ entity: "Tarefa", operation: "update", data: { responsaveis_ids: ["access-1", "access-2"] } })).toBe(true);
   });
 });
