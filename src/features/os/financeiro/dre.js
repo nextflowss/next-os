@@ -105,7 +105,7 @@ function itemDate(item, mode) {
 
 /**
  * @param {any[]} items
- * @param {{ mode?: string, period?: { start?: string, end?: string } }} [options]
+ * @param {{ mode?: string, period?: { start?: string, end?: string }, includePaidAccounts?: boolean }} [options]
  */
 export function selectDreItems(items, { mode = "realizado", period, includePaidAccounts = false } = {}) {
   return (items || []).filter((item) => {
