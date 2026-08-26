@@ -452,7 +452,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial Next", ctx?.companyIdentity, proposalCode)}
+            onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial", ctx?.companyIdentity, proposalCode)}
           />
         ))}
         {loading && (
