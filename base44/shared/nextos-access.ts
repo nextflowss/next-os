@@ -1,6 +1,6 @@
 export const NEXTOS_MODULES = [
   "hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia",
-  "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
+  "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
   "central_ia_comercial", "catalogo", "trabalhos", "projetos", "documentacao",
   "configuracoes", "usuarios",
 ] as const;
@@ -24,17 +24,17 @@ const PRODUCTION_MODULES = [
   "central_ia_producao",
 ];
 const COMMERCIAL_MODULES = ["clientes", "propostas_ia", "contratos", "catalogo", "central_ia_comercial"];
-const FINANCE_MODULES = ["financeiro"];
+const FINANCE_MODULES = ["financeiro", "financeiro_caixa"];
 
 export const PLAN_MAX_MODULES: Record<string, string[]> = {
   interno: ALL_MODULES,
   start: [
     "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
-    "clientes", "propostas_ia", "contratos", "catalogo", "documentacao", "configuracoes", "usuarios",
+    "clientes", "propostas_ia", "contratos", "financeiro", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
   business: [
     "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
-    "clientes", "propostas_ia", "contratos", "financeiro", "central_ia_producao",
+    "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
     "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
 };
@@ -58,7 +58,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   ContratoDocumento: ["contratos"],
   Catalogo: ["catalogo", "propostas_ia", "ciclos"],
   AppConfig: ["configuracoes"],
-  Trabalho: ["trabalhos", "propostas_ia"],
+  Trabalho: ["trabalhos"],
   MidiaPortfolio: ["trabalhos"],
   Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
@@ -104,7 +104,10 @@ export function getEffectiveModules(profile: any) {
   const roleMaximum = new Set(ROLE_MAX_MODULES[role]);
   const plan = String(profile?.empresa_plano || "").trim().toLowerCase();
   const planMaximum = plan && PLAN_MAX_MODULES[plan] ? new Set(PLAN_MAX_MODULES[plan]) : null;
-  return enabled.filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
+  const effectiveEnabled = new Set(enabled);
+  if (effectiveEnabled.has("financeiro") && ["business", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
+  const modules = [...effectiveEnabled].filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
+  return modules.filter((module) => module !== "trabalhos" || (role === "admin" && profile?.empresa_is_plataforma === true));
 }
 
 export function canAccessModule(profile: any, module: string) {
