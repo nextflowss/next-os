@@ -91,6 +91,8 @@ export function CashDashboard({ items = [], onOpenSession }) {
   }), [items, chartPeriod.days, chartPeriod.end]);
   const chartData = useMemo(() => buildCashChartData(chartSessions, chartPeriod.days), [chartSessions, chartPeriod.days]);
   const xAxisInterval = chartData.length > 20 ? Math.ceil(chartData.length / 10) - 1 : chartData.length > 12 ? 1 : 0;
+  const barSize = chartData.length >= 30 ? 30 : chartData.length >= 15 ? 38 : 54;
+  const categoryGap = chartData.length >= 30 ? "8%" : chartData.length >= 15 ? "14%" : "22%";
 
   return (
     <div className="space-y-6">
@@ -138,22 +140,24 @@ export function CashDashboard({ items = [], onOpenSession }) {
           </div>
         </div>
 
-        <div className="h-80 w-full">
+        <div className="h-80 w-full overflow-x-auto">
+          <div style={{ minWidth: chartData.length >= 30 ? 1320 : chartData.length >= 15 ? 980 : 760 }} className="h-full w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} barGap={8} barCategoryGap="26%" margin={{ top: 24, right: 12, left: 4, bottom: 0 }}>
+            <BarChart data={chartData} barGap={10} barCategoryGap={categoryGap} barSize={barSize} margin={{ top: 24, right: 12, left: 4, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.14} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} interval={xAxisInterval} minTickGap={14} />
               <YAxis tickLine={false} axisLine={false} fontSize={11} width={72} tickFormatter={(value) => formatCompactCurrency(value)} />
               <Tooltip content={<CashTooltip />} cursor={false} />
               <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
-              <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={64}>
+              <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={barSize}>
                 <LabelList dataKey="entradas" position="top" content={(props) => <BarValueLabel {...props} fill="#22c55e" />} />
               </Bar>
-              <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={64}>
+              <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={barSize}>
                 <LabelList dataKey="saidas" position="top" content={(props) => <BarValueLabel {...props} fill="#ef4444" />} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          </div>
         </div>
       </section>
 
