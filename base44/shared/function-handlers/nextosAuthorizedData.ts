@@ -624,7 +624,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         const rows = ["ConversaIA", "MensagemIA"].includes(resource)
           ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
           : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
-        const visibleRows = filterProductionRows(resource, Array.isArray(rows) ? rows : [], productionScope);
+        const scopedRows = resource === "Financeiro"
+          ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
+          : (Array.isArray(rows) ? rows : []);
+        const visibleRows = filterProductionRows(resource, scopedRows, productionScope);
         return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
       }));
       return Response.json({ resources: Object.fromEntries(entries) });
@@ -642,7 +645,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
-      const records = Array.isArray(rows) ? rows : [];
+      const records = resource === "Financeiro"
+        ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
+        : (Array.isArray(rows) ? rows : []);
       if (records.length >= 500) {
         throw new SafeDataError(
           409,
@@ -661,6 +666,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const record = await entities[resource].get(id).catch(() => null);
       requireTenantRecord(profile, record);
+      if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
@@ -695,6 +701,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       await requireTenantReferences(entities, profile, data);
+      if (resource === "Financeiro") await requireGeneratedCashMovement(entities, profile, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
         const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
         const existing = (Array.isArray(duplicates) ? duplicates : []).find((item: any) => item.arquivado !== true);
@@ -718,6 +725,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
       const current = await entity.get(id).catch(() => null);
       requireTenantRecord(profile, current);
+      if (resource === "Financeiro") requireFinancialRecordVisible(profile, current);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
       if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
