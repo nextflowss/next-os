@@ -11,7 +11,7 @@ const GENERIC_FIELDS = [
   { key: "publico_alvo", label: "Público-alvo" },
   { key: "oferta", label: "Oferta (se houver)" },
   { key: "prazo", label: "Prazo" },
-  { key: "formato_peca", label: "Formato da peça" },
+  { key: "formato_peca", label: "Formato do entregável" },
   { key: "materiais", label: "Materiais necessários" },
   { key: "referencias", label: "Referências" },
   { key: "cta_sugerido", label: "CTA sugerido" },
