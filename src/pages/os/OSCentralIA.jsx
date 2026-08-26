@@ -71,7 +71,7 @@ const SUGESTOES = [
 const WELCOME_MSG = {
   id: "welcome",
   role: "assistant",
-  content: "Olá! 👋 Sou a **Central IA** da Next.\n\nPosso ajudar você a:\n- **Consultar e analisar** tarefas, clientes, ciclos e cobranças\n- **Criar e editar** clientes, contratos, tarefas, peças de conteúdo e mais\n- **Gerar relatórios** em PDF\n- **Executar ações reais** no banco com confirmação de segurança\n\nDigite um comando ou escolha uma sugestão abaixo.",
+  content: "Olá! 👋 Sou a **Central IA** da Next.\n\nPosso ajudar você a:\n- **Consultar e analisar** tarefas, clientes, ciclos e cobranças\n- **Criar e editar** clientes, contratos, tarefas, entregáveis e mais\n- **Gerar relatórios** em PDF\n- **Executar ações reais** no banco com confirmação de segurança\n\nDigite um comando ou escolha uma sugestão abaixo.",
   ts: null,
 };
 
