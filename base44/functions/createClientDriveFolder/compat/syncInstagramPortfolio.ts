@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canAccessModule, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { canAccessModule, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
 
 const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type,like_count,comments_count";
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
