@@ -359,33 +359,33 @@ export default function NextOSLanding() {
             </div>
           </div>
 
-          <div className="mt-14 grid items-center gap-8 lg:grid-cols-2">
-            <BrowserFrame title="Propostas com IA" accent="pink">
-              <div className="space-y-3">
-                <div className="rounded-2xl border border-white/8 bg-black/40 p-4"><p className="text-[9px] font-black uppercase tracking-wider text-white/28">Você</p><p className="mt-2 text-sm leading-6 text-white/72">Monte uma proposta para 8 vídeos mensais, gravação quinzenal e gestão de conteúdo.</p></div>
-                <div className="rounded-2xl border border-next-pink/20 bg-next-pink/[.045] p-4"><Sparkles className="h-4 w-4 text-next-pink" /><p className="mt-2 text-sm font-black">Proposta estruturada</p><p className="mt-1 text-xs leading-5 text-white/44">Escopo, entregáveis e condições prontos para revisão e geração em PDF.</p></div>
+          <div className="mt-14 grid gap-5 lg:grid-cols-12">
+            <OSMockShell title="CRM" subtitle="leads e clientes · primeira etapa do fluxo comercial" accent="cyan" className="lg:col-span-7">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6"><MockMetric label="Total" value="10" /><MockMetric label="Leads" value="6" tone="pink" /><MockMetric label="Ativos" value="3" tone="green" /><MockMetric label="Pausados" value="0" /><MockMetric label="Encerrados" value="1" /><MockMetric label="Com contratos" value="2" tone="cyan" /></div>
+              <div className="mt-3 overflow-hidden rounded-xl border border-white/8">
+                <div className="grid grid-cols-[1.1fr_.9fr_.8fr_.55fr] gap-2 border-b border-white/8 bg-white/[.025] px-3 py-2 text-[8px] font-black uppercase tracking-wide text-white/28"><span>Nome</span><span>Contato</span><span>Origem</span><span>Status</span></div>
+                {[['Edmar Serra','comercial@empresa.com','Indicação','Ativo'],['Gilielton Sousa Silva','zephones.slz@gmail.com','Indicação','Ativo'],['Dagilla Lopes','dagillalopes@email.com','Indicação','Ativo']].map(([name,email,source,status]) => <div key={name} className="grid grid-cols-[1.1fr_.9fr_.8fr_.55fr] items-center gap-2 border-b border-white/6 px-3 py-2.5 text-[9px] last:border-0"><div className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-next-pink/12 font-black text-next-pink">{name[0]}</span><span className="truncate font-black">{name}</span></div><span className="truncate text-white/38">{email}</span><span className="text-white/38">{source}</span><MockStatus tone="green">{status}</MockStatus></div>)}
               </div>
-            </BrowserFrame>
-            <div className="max-w-xl">
-              <Eyebrow cyan>Venda mais rápido</Eyebrow>
-              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Proposta pronta sem começar do zero.</h3>
-              <p className="mt-4 text-sm leading-7 text-white/48">Você passa o contexto. O agente ajuda a montar a estrutura comercial. Você revisa e gera o PDF para enviar.</p>
-              <div className="mt-6 flex flex-wrap gap-2">{['Contexto do cliente','Escopo','Entregáveis','Condições','PDF'].map((item) => <span key={item} className="rounded-full border border-white/9 bg-white/[.025] px-3 py-1.5 text-[11px] text-white/52">{item}</span>)}</div>
-            </div>
+            </OSMockShell>
+
+            <OSMockShell title="Propostas IA" subtitle="assistente comercial · busca no CRM · exportação em PDF" className="lg:col-span-5">
+              <div className="grid grid-cols-[90px_1fr] gap-2 sm:grid-cols-[110px_1fr]">
+                <div className="rounded-xl border border-white/8 bg-white/[.018] p-2"><div className="rounded-lg bg-next-pink px-2 py-2 text-center text-[8px] font-black text-white">+ Novo chat</div><div className="mt-2 rounded-lg border border-white/8 px-2 py-2 text-[8px] text-white/25">Buscar conversa...</div><p className="mt-4 text-[8px] text-white/22">Nenhuma conversa ainda.</p></div>
+                <div className="space-y-2"><div className="max-w-[86%] rounded-xl border border-white/8 bg-white/[.035] p-3 text-[9px] leading-4 text-white/60"><strong className="text-white">Assistente de Propostas IA</strong><br/>Qual é o nome do cliente ou lead para quem vamos criar a proposta?</div><div className="ml-auto max-w-[72%] rounded-xl bg-next-pink px-3 py-2 text-[9px] font-semibold">Criar proposta para gestão de marketing</div><div className="max-w-[88%] rounded-xl border border-white/8 bg-white/[.035] p-3 text-[9px] leading-4 text-white/60">Encontrei 3 cadastros compatíveis:<br/><span className="text-next-pink">1.</span> Dagilla Lopes · Ativo<br/><span className="text-next-pink">2.</span> Domingos dos Santos Filho<br/><span className="text-next-pink">3.</span> Rafael Eduardo · Lead</div><div className="flex gap-1.5"><span className="rounded-md border border-next-pink/20 bg-next-pink/8 px-2 py-1 text-[8px] text-next-pink">PDF Cliente</span><span className="rounded-md border border-white/8 px-2 py-1 text-[8px] text-white/45">Copiar</span></div></div>
+              </div>
+            </OSMockShell>
+
+            <OSMockShell title="Contratos" subtitle="fluxo comercial → operacional" className="lg:col-span-12">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6"><MockMetric label="Ativos" value="2" tone="green" /><MockMetric label="Em proposta" value="0" /><MockMetric label="A vencer" value="0" /><MockMetric label="Inadimplentes" value="4" tone="yellow" /><MockMetric label="Ticket médio" value="R$ 840" tone="cyan" /><MockMetric label="Encerrados" value="0" /></div>
+              <div className="mt-3 overflow-hidden rounded-xl border border-white/8">
+                {[['Prestação de Serviços Digitais','Gilielton Sousa Silva','R$ 1.290,00','agosto de 2026'],['Prestação de Serviços de Marketing','Dagilla Lopes','R$ 390,00','agosto de 2026']].map(([contract,client,value,cycle]) => <div key={client} className="grid gap-2 border-b border-white/6 px-3 py-3 last:border-0 sm:grid-cols-[1.3fr_.8fr_.55fr_.8fr_auto] sm:items-center"><div><p className="text-[10px] font-black">{contract}</p><p className="mt-1 text-[8px] text-white/28">CTR-20260826 · contrato ativo</p></div><p className="text-[9px] text-white/55">{client}</p><p className="text-[10px] font-black">{value}</p><div><p className="text-[9px] text-white/60">{cycle}</p><p className="text-[8px] text-white/28">Ciclo atual gerado</p></div><div className="flex flex-wrap gap-1.5"><MockStatus tone="green">Cobranças geradas</MockStatus><MockStatus>Ciclo gerado</MockStatus></div></div>)}
+              </div>
+            </OSMockShell>
           </div>
 
-          <div className="mt-14 grid items-center gap-8 lg:grid-cols-2">
-            <div className="order-2 max-w-xl lg:order-1">
-              <Eyebrow>Depois da venda</Eyebrow>
-              <h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Fechou a venda? O fluxo continua.</h3>
-              <p className="mt-4 text-sm leading-7 text-white/48">Os dados já informados continuam sendo usados. Você reduz cadastros repetidos e começa a execução com tudo ligado ao cliente.</p>
-            </div>
-            <BrowserFrame title="Cliente convertido" accent="cyan" className="order-1 lg:order-2">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between rounded-2xl border border-green-400/15 bg-green-400/[.035] p-4"><div><p className="text-[9px] uppercase text-white/28">Cliente</p><p className="mt-1 font-black">Studio Aurora</p></div><span className="text-[9px] font-black text-green-300">ATIVO</span></div>
-                {[[FileText,'Contrato','PDF personalizado'],[WalletCards,'Financeiro','Contas vinculadas'],[Workflow,'Projeto / ciclo','Tarefas e entregáveis']].map(([Icon,title,text]) => <div key={title} className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[.02] p-3"><Icon className="h-4 w-4 text-next-cyan" /><div><p className="text-xs font-black">{title}</p><p className="text-[10px] text-white/34">{text}</p></div></div>)}
-              </div>
-            </BrowserFrame>
+          <div className="mt-9 grid items-center gap-8 lg:grid-cols-2">
+            <div className="max-w-xl"><Eyebrow cyan>Venda mais rápido</Eyebrow><h3 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Proposta pronta. Cliente cadastrado. Contrato conectado.</h3><p className="mt-4 text-sm leading-7 text-white/48">A experiência comercial do Next OS começa no CRM, passa pelo agente de propostas e continua no contrato, sem perder o contexto do cliente.</p></div>
+            <div className="rounded-3xl border border-next-pink/18 bg-next-pink/[.035] p-5"><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">1 clique depois da venda</p><div className="mt-4 grid gap-2 sm:grid-cols-3">{[[FileText,'Contrato PDF'],[WalletCards,'Financeiro'],[Workflow,'Projeto / ciclo']].map(([Icon,label]) => <div key={label} className="rounded-xl border border-white/8 bg-black/25 p-3"><Icon className="h-4 w-4 text-next-cyan" /><p className="mt-2 text-xs font-black">{label}</p></div>)}</div></div>
           </div>
 
           <div className="mt-12 text-center"><CTA onClick={() => goTo("ia")}>Ver como a IA acelera o resto</CTA></div>
