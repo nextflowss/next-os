@@ -395,26 +395,37 @@ export default function NextOSLanding() {
       <section className="px-5 py-16 sm:px-8 sm:py-24">
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-3xl text-center">
-            <Eyebrow cyan>O sistema de verdade</Eyebrow>
+            <Eyebrow cyan>Como o Next OS se organiza</Eyebrow>
             <h2 className="mt-3 text-balance text-3xl font-black tracking-tight sm:text-5xl">Ciclo, tarefa e entrega no mesmo fluxo</h2>
-            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Estas são telas reais do Next OS. Você acompanha o ciclo, delega a execução e controla cada entregável sem trocar de ferramenta.</p>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/48">Mockups inspirados na interface real do sistema para mostrar como a operação se conecta sem poluir a página.</p>
           </div>
 
           <div className="mt-10 grid gap-5 lg:grid-cols-12">
-            <div className="group overflow-hidden rounded-[1.75rem] border border-next-pink/20 bg-[#090909] lg:col-span-7">
-              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Ciclos</p><p className="mt-1 text-sm text-white/50">Saúde, progresso, responsáveis, financeiro e Drive</p></div><Workflow className="h-5 w-5 text-next-pink" /></div>
-              <img src="/nextos-screens/ciclos.webp" alt="Tela real de Ciclos do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
-            </div>
+            <OSMockShell title="Ciclos" subtitle="saúde da operação · progresso · responsáveis · financeiro" className="lg:col-span-7">
+              <div className="grid grid-cols-4 gap-2">
+                <MockMetric label="Ativos" value="2" tone="pink" />
+                <MockMetric label="Em atenção" value="1" tone="yellow" />
+                <MockMetric label="Prazo vencido" value="0" />
+                <MockMetric label="Concluídos" value="0" tone="green" />
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {[['Gilielton Sousa Silva','71%','Atenção','9/12','R$ 1.290,00'],['Dagilla Lopes','83%','Saudável','1/4','R$ 390,00']].map(([cliente,progress,status,deliverables,finance]) => <div key={cliente} className="rounded-2xl border border-white/8 bg-white/[.018] p-3.5"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-black">Ciclo agosto de 2026</p><p className="mt-1 text-[10px] text-white/35">{cliente} · responsáveis: Douglas, Jacob, João</p></div><MockStatus tone={status === 'Saudável' ? 'cyan' : 'yellow'}>{status}</MockStatus></div><div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8"><div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: progress }} /></div><div className="mt-3 grid grid-cols-3 gap-2 text-[9px]"><div className="rounded-lg border border-white/8 p-2"><span className="text-white/28">Tarefas</span><p className="mt-1 font-black">5/7</p></div><div className="rounded-lg border border-white/8 p-2"><span className="text-white/28">Entregáveis</span><p className="mt-1 font-black">{deliverables}</p></div><div className="rounded-lg border border-white/8 p-2"><span className="text-white/28">Financeiro</span><p className="mt-1 font-black">{finance}</p></div></div><div className="mt-3 flex gap-2"><span className="rounded-lg border border-white/8 px-2 py-1 text-[8px] text-white/55">Abrir Drive</span><span className="rounded-lg border border-next-pink/20 bg-next-pink/8 px-2 py-1 text-[8px] text-next-pink">Compartilhar</span></div></div>)}
+              </div>
+            </OSMockShell>
 
-            <div className="group overflow-hidden rounded-[1.75rem] border border-next-cyan/20 bg-[#090909] lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-cyan">Tarefas</p><p className="mt-1 text-sm text-white/50">Responsáveis, andamento e acesso aos arquivos</p></div><FileCheck2 className="h-5 w-5 text-next-cyan" /></div>
-              <img src="/nextos-screens/tarefas.webp" alt="Tela real de Tarefas do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
-            </div>
+            <OSMockShell title="Tarefas" subtitle="checklist operacional por ciclo · responsáveis · agenda" accent="cyan" className="lg:col-span-5">
+              <div className="grid grid-cols-4 gap-2"><MockMetric label="Total" value="13" /><MockMetric label="Concluídas" value="10" tone="green" /><MockMetric label="Atrasadas" value="0" /><MockMetric label="Pendentes" value="3" tone="yellow" /></div>
+              <div className="mt-3 space-y-2">
+                {[['Gilielton Sousa Silva','71%','5/7'],['Dagilla Lopes','83%','5/6']].map(([name,progress,count],index) => <div key={name} className="rounded-xl border border-white/8 bg-white/[.018] p-3"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><MockStatus tone="pink">CICLO</MockStatus><p className="text-[11px] font-black">{name}</p></div><p className="text-[10px] font-black">{progress}</p></div><p className="mt-1 text-[9px] text-white/30">{count} concluídas · 0 atrasadas · prazo 31/08/2026</p><div className="mt-2 h-1 overflow-hidden rounded-full bg-white/8"><div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: progress }} /></div>{index === 1 ? <div className="mt-3 rounded-lg border border-next-cyan/15 bg-next-cyan/[.035] p-2.5"><div className="flex items-center justify-between"><p className="text-[10px] font-black">6. Iniciar edição e abrir entregáveis do mês</p><MockStatus>Em andamento</MockStatus></div><p className="mt-1 text-[9px] text-white/30">Responsável: João</p><div className="mt-2 grid grid-cols-3 gap-1.5 text-[8px] text-white/55"><span className="rounded-md border border-white/8 p-1.5">Seleção</span><span className="rounded-md border border-white/8 p-1.5">Ativos fixos</span><span className="rounded-md border border-white/8 p-1.5">Finalizados</span></div></div> : null}</div>)}
+              </div>
+            </OSMockShell>
 
-            <div className="group overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#090909] lg:col-span-12">
-              <div className="flex items-center justify-between border-b border-white/8 px-5 py-4"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Entregáveis</p><p className="mt-1 text-sm text-white/50">Produção, aprovação, publicação e calendário editorial</p></div><LayoutDashboard className="h-5 w-5 text-next-cyan" /></div>
-              <img src="/nextos-screens/entregaveis.webp" alt="Tela real de Entregáveis do Next OS" className="w-full bg-black object-cover transition duration-500 group-hover:scale-[1.01]" loading="lazy" />
-            </div>
+            <OSMockShell title="Entregáveis" subtitle="produção · aprovação · publicação · calendário editorial" className="lg:col-span-12">
+              <div className="grid grid-cols-4 gap-2"><MockMetric label="Total" value="16" /><MockMetric label="Publicados" value="10" tone="green" /><MockMetric label="Aguardando aprovação" value="0" /><MockMetric label="Em produção" value="6" tone="pink" /></div>
+              <div className="mt-3 grid gap-2 lg:grid-cols-4">
+                {[['Edição','2'],['Aprovação interna','0'],['Aprovação do cliente','0'],['Aprovado pelo cliente','0']].map(([title,count],index) => <div key={title} className="min-h-32 rounded-xl border border-white/8 bg-white/[.015] p-3"><div className="flex items-center justify-between"><p className="text-[10px] font-black">{title}</p><span className="text-[9px] text-white/30">{count}</span></div>{index === 0 ? <div className="mt-3 space-y-2">{[['Dagilla Lopes','4 entregáveis','25%'],['Gilielton Sousa Silva','12 entregáveis','75%']].map(([name,total,progress]) => <div key={name} className="rounded-lg border border-white/8 bg-white/[.02] p-2"><div className="flex justify-between gap-2"><p className="text-[9px] font-black">{name}</p><MockStatus tone="pink">{total}</MockStatus></div><div className="mt-2 h-1 overflow-hidden rounded-full bg-white/8"><div className="h-full bg-next-cyan" style={{ width: progress }} /></div><p className="mt-1 text-[8px] text-next-cyan">Abrir grupo de entregáveis</p></div>)}</div> : <p className="mt-8 text-center text-[9px] text-white/20">Sem itens nesta etapa</p>}</div>)}
+              </div>
+            </OSMockShell>
           </div>
         </div>
       </section>
