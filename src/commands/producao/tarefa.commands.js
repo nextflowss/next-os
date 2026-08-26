@@ -116,7 +116,7 @@ async function normalizeTaskPatch(before, payload) {
     throw taskError("TASK_CONTEXT_REQUIRED", "Vincule a tarefa a um ciclo ou projeto.", before?.id ? "update" : "create");
   }
   if (merged.template_tarefa_id && !merged.peca_conteudo_id) {
-    throw taskError("PIECE_LINK_REQUIRED", "A peça vinculada é obrigatória para uma tarefa gerada da peça.", before?.id ? "update" : "create");
+    throw taskError("PIECE_LINK_REQUIRED", "O entregável vinculado é obrigatório para uma tarefa gerada do entregável.", before?.id ? "update" : "create");
   }
   await validateDependencies(before?.id || "", { ...before, ...patch }, before);
   return patch;
@@ -158,7 +158,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     } catch (error) {
       const caught = /** @type {any} */ (error);
       if (mutableResult.meta) {
-        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A edição foi iniciada, mas as peças não puderam ser geradas automaticamente: ${caught?.message || "erro inesperado"}`];
+        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A edição foi iniciada, mas os entregáveis não puderam ser gerados automaticamente: ${caught?.message || "erro inesperado"}`];
       }
     }
   }
@@ -216,7 +216,7 @@ export function cancelarTarefa(id, auditOptions = {}) {
 }
 
 export async function gerarTarefasDaPeca({ peca, ciclo, assignmentsByType = {} }, auditOptions = {}) {
-  if (!peca?.id) throw new Error("Selecione uma peça válida.");
+  if (!peca?.id) throw new Error("Selecione um entregável válido.");
   const initial = await loadPieceTaskGenerationState(peca);
   const created = [];
 
