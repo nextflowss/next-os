@@ -152,14 +152,14 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             {/* Aviso de ciclo já existente */}
             {jaExisteCicloParaMes && (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
-                ⚠️ Já existe um ciclo para <strong>{humanMonthRef(monthRef)}</strong>. Ao confirmar, somente os dados do ciclo serão atualizados; tarefas e peças permanecem preservadas.
+                ⚠️ Já existe um ciclo para <strong>{humanMonthRef(monthRef)}</strong>. Ao confirmar, somente os dados do ciclo serão atualizados; tarefas e entregáveis permanecem preservados.
               </div>
             )}
 
             {/* Aviso de contrato sem plano */}
             {!contrato.produto_catalogo_id && (
               <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                ⚠️ Este contrato não possui um plano do Catálogo vinculado. O ciclo pode ser criado, mas a geração posterior de tarefas e peças ficará sem um modelo de entregáveis.
+                ⚠️ Este contrato não possui um plano do Catálogo vinculado. O ciclo pode ser criado, mas a geração posterior de tarefas e entregáveis ficará sem um modelo de entregáveis.
               </div>
             )}
 
@@ -169,7 +169,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <p>✦ Criar ou atualizar o CicloMensal de <strong>{humanMonthRef(monthRef)}</strong></p>
               <p>✦ Definir os responsáveis operacionais do ciclo</p>
               <p>✦ Preparar/sincronizar a estrutura mensal do Drive</p>
-              <p className="pt-2">Tarefas são geradas manualmente no ciclo. Peças nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
+              <p className="pt-2">Tarefas são geradas manualmente no ciclo. Entregáveis nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
             </div>
 
             {/* Ações */}
