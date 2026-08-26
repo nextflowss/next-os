@@ -27,7 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import NextLogo from "@/components/NextLogo";
 
 const PLANS = {
@@ -244,7 +244,8 @@ export default function NextOSLanding() {
       if (!result?.checkoutUrl) throw new Error("O checkout não retornou um endereço de pagamento.");
       window.location.assign(result.checkoutUrl);
     } catch (caught) {
-      setError(caught?.message || "Não foi possível abrir o pagamento agora.");
+      const checkoutError = normalizeBase44FunctionError(caught);
+      setError(checkoutError.message || "Não foi possível abrir o pagamento agora.");
     } finally {
       setLoading(false);
     }
