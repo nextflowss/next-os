@@ -95,6 +95,7 @@ export function EditorialCalendar({
   const [reschedule, setReschedule] = useState(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduling, setRescheduling] = useState(false);
+  const [expandedDay, setExpandedDay] = useState(null);
   const today = new Date();
   const currentMonthKey = monthKey(month);
 
@@ -184,7 +185,16 @@ export function EditorialCalendar({
                 </div>
                 <div className="space-y-1.5">
                   {events.slice(0, 4).map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={onEdit} compact />)}
-                  {events.length > 4 ? <p className="px-1 text-[9px] font-semibold text-next-pink">+{events.length - 4} outras</p> : null}
+                  {events.length > 4 ? (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedDay({ key, pieces: events })}
+                      className="w-full rounded-md px-1 py-1 text-left text-[9px] font-semibold text-next-pink transition hover:bg-next-pink/10 hover:text-next-pink"
+                      aria-label={`Ver mais ${events.length - 4} publicações de ${key}`}
+                    >
+                      +{events.length - 4} outras
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );
@@ -210,6 +220,24 @@ export function EditorialCalendar({
         })}
         {agendaDays.length === 0 && canCreate ? <button type="button" onClick={() => createAt(`${currentMonthKey}-01`)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-4 py-3 text-sm font-semibold text-next-pink"><Plus className="h-4 w-4" /> Planejar primeira publicação</button> : null}
       </div>
+
+      {expandedDay ? (
+        <div className="fixed inset-0 z-[90] overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => setExpandedDay(null)}>
+          <div className="mx-auto my-8 w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-next-pink">Publicações do dia</p>
+                <h3 className="mt-1 text-lg font-black text-foreground">{formatDateBR(expandedDay.key)}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">{expandedDay.pieces.length} {expandedDay.pieces.length === 1 ? "entregável" : "entregáveis"} neste dia.</p>
+              </div>
+              <button type="button" onClick={() => setExpandedDay(null)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar publicações do dia"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="max-h-[70dvh] space-y-2 overflow-y-auto p-4">
+              {expandedDay.pieces.map((piece) => <PieceEvent key={piece.id} piece={piece} getClienteById={getClienteById} getCicloById={getCicloById} responsibleDirectory={responsibleDirectory} onEdit={(item) => { setExpandedDay(null); onEdit(item); }} />)}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {reschedule ? (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
