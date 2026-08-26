@@ -34,6 +34,17 @@ export function todayKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+export function cashHistoryDays(items, referenceDate = todayKey(), minimum = 30, maximum = 366) {
+  const keys = (items || []).filter(isCashMovement).map(cashMovementDate).filter(Boolean).sort();
+  if (!keys.length) return minimum;
+  const [ry, rm, rd] = referenceDate.split("-").map(Number);
+  const [ey, em, ed] = keys[0].split("-").map(Number);
+  const reference = new Date(ry, rm - 1, rd);
+  const earliest = new Date(ey, em - 1, ed);
+  const span = Math.floor((reference.getTime() - earliest.getTime()) / 86400000) + 1;
+  return Math.max(minimum, Math.min(maximum, Number.isFinite(span) ? span : minimum));
+}
+
 export function buildDailyCashSessions(items, { days = 30, referenceDate = todayKey() } = {}) {
   const movements = (items || []).filter(isCashMovement);
   const byDate = new Map();
