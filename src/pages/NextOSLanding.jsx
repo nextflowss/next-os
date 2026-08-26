@@ -5,7 +5,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  CircleDollarSign,
   CloudUpload,
   FileCheck2,
   FilePenLine,
