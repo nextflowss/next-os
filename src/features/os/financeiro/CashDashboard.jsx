@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BarChart, Bar, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { BarChart, Bar, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarClock, ChevronRight, CircleDollarSign, LockKeyhole } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
 import { buildCashChartData, buildDailyCashSessions, cashHistoryDays, todayKey } from "./cashDashboard";
@@ -147,10 +147,10 @@ export function CashDashboard({ items = [], onOpenSession }) {
               <Tooltip content={<CashTooltip />} cursor={false} />
               <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
               <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={64}>
-                <BarValueLabel dataKey="entradas" fill="#22c55e" />
+                <LabelList dataKey="entradas" position="top" content={(props) => <BarValueLabel {...props} fill="#22c55e" />} />
               </Bar>
               <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={64}>
-                <BarValueLabel dataKey="saidas" fill="#ef4444" />
+                <LabelList dataKey="saidas" position="top" content={(props) => <BarValueLabel {...props} fill="#ef4444" />} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
