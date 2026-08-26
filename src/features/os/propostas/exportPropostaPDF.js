@@ -113,7 +113,7 @@ function extractTitle(content = "") {
   if (h2?.[1]) return h2[1].trim();
   const plain = clean.match(/^\s*Proposta\s+Comercial\s*[—-]\s*(.+)$/im);
   if (plain?.[1]) return `Proposta Comercial — ${plain[1].trim()}`;
-  return "Proposta Comercial Next";
+  return "Proposta Comercial";
 }
 
 export function isProposalContent(content = "") {
@@ -210,7 +210,7 @@ const CSS = `
   }
 `;
 
-export async function exportPropostaPDF(content, titulo = "Proposta Comercial Next", companyIdentity = {}, proposalCode = "") {
+export async function exportPropostaPDF(content, titulo = "Proposta Comercial", companyIdentity = {}, proposalCode = "") {
   const cleanContent = normalizeProposalMarkdown(content);
   if (!isProposalContent(cleanContent)) {
     alert("Essa mensagem ainda não parece uma proposta comercial final. Peça para a IA gerar a proposta final antes de exportar.");
@@ -260,7 +260,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial Ne
         <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)}${company.email ? ` | ${escapeHTML(company.email)}` : ""}${company.telefone ? ` | ${escapeHTML(company.telefone)}` : ""} | Proposta gerada com apoio do Assistente de Propostas IA.</p>
       </div>
       <div class="footer" data-pdf-footer>
-        <div><b>NEXT.</b> Proposta Comercial${proposalCode ? ` · ${escapeHTML(proposalCode)}` : ""}</div>
+        <div><b>${escapeHTML(company.nome_fantasia || company.razao_social)}</b> · Proposta Comercial${proposalCode ? ` · ${escapeHTML(proposalCode)}` : ""}</div>
         <div>CNPJ ${escapeHTML(company.cpf_cnpj)} | ${today}</div>
       </div>
     </main>
