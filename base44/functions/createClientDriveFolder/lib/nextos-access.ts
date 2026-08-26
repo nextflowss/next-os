@@ -61,7 +61,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Trabalho: ["trabalhos"],
   MidiaPortfolio: ["trabalhos"],
   Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
-  CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
+  CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro"],
   Tarefa: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "central_ia_producao"],
   Agenda: ["hoje", "visao_geral", "tarefas", "central_ia_producao"],
   PecaConteudo: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
