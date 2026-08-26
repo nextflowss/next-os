@@ -499,13 +499,7 @@ export default function OSFinanceiro() {
         ) : null}
       </div>
 
-      {view === "caixa" ? (
-        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Metric label="Saldo realizado" value={formatCurrencyBRL(totals.saldo)} />
-          <Metric label="Entradas" value={formatCurrencyBRL(totals.entradas)} />
-          <Metric label="Saídas" value={formatCurrencyBRL(totals.saidas)} />
-        </div>
-      ) : view === "receber" ? (
+      {view === "receber" ? (
         <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Metric label="A receber" value={formatCurrencyBRL(totals.receber)} />
           <Metric label="Vencido" value={formatCurrencyBRL(totals.vencidoReceber)} />
@@ -518,7 +512,40 @@ export default function OSFinanceiro() {
       ) : null}
 
       {view === "relatorios" ? (
-        <Relatorios items={items} totals={totals} hasCashAccess={hasCashAccess} />
+        <Relatorios
+          items={items}
+          totals={totals}
+          hasCashAccess={hasCashAccess}
+          hasBalanceAccess={hasBalanceAccess}
+          clientes={clientes}
+          projetos={projetos}
+          ciclos={ciclos}
+        />
+      ) : view === "caixa" ? (
+        <>
+          <div className="mb-4 flex flex-wrap justify-end gap-2">
+            <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+              <option value="todos">Entradas e saídas</option>
+              <option value="entrada">Somente entradas</option>
+              <option value="saida">Somente saídas</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void exportFinanceiroPDF({
+                view: "caixa",
+                items: filtered,
+                clientes,
+                contratos,
+                projetos,
+                filterLabel: ({ todos: "Entradas e saídas", entrada: "Somente entradas", saida: "Somente saídas" })[cashMovementFilter],
+              })}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]"
+            >
+              <Download className="h-4 w-4" /> Baixar PDF
+            </button>
+          </div>
+          {loading ? <Loading /> : <CashDashboard items={items} />}
+        </>
       ) : (
         <>
           <div className="mb-4 flex flex-wrap justify-end gap-2">
@@ -534,21 +561,13 @@ export default function OSFinanceiro() {
                 {selectionMode ? "Fechar seleção" : "Selecionar"}
               </button>
             ) : null}
-            {view === "caixa" ? (
-              <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-                <option value="todos">Entradas e saídas</option>
-                <option value="entrada">Somente entradas</option>
-                <option value="saida">Somente saídas</option>
-              </select>
-            ) : (
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-                <option value="abertos">Em aberto (vencidos e pendentes)</option>
-                <option value="vencidos">Vencidos</option>
-                <option value="pendente">Pendentes</option>
-                <option value="pago">Baixados</option>
-                <option value="cancelado">Cancelados</option>
-              </select>
-            )}
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
+              <option value="abertos">Em aberto (vencidos e pendentes)</option>
+              <option value="vencidos">Vencidos</option>
+              <option value="pendente">Pendentes</option>
+              <option value="pago">Baixados</option>
+              <option value="cancelado">Cancelados</option>
+            </select>
             {selectionMode && ["receber", "pagar"].includes(view) ? (
               <>
                 <button type="button" onClick={toggleAllVisible} className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
@@ -569,9 +588,7 @@ export default function OSFinanceiro() {
                 clientes,
                 contratos,
                 projetos,
-                filterLabel: view === "caixa"
-                  ? ({ todos: "Entradas e saídas", entrada: "Somente entradas", saida: "Somente saídas" })[cashMovementFilter]
-                  : ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+                filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
               })}
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]"
             >
