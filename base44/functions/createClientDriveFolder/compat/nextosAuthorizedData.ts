@@ -11,7 +11,7 @@ import {
 } from "../lib/responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "list_resources", "list_related_records", "get_proposal_company_identity",
+  "list_resources", "list_related_records", "get_proposal_company_identity", "get_company_branding",
   "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
@@ -605,8 +605,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
 
-    if (operation === "get_proposal_company_identity") {
-      if (!canPerform(profile, "use_ai", "PropostaIA")) {
+    if (["get_proposal_company_identity", "get_company_branding"].includes(operation)) {
+      if (operation === "get_proposal_company_identity" && !canPerform(profile, "use_ai", "PropostaIA")) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
@@ -614,11 +614,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (settings.length > 1) {
         throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
       }
-      return Response.json({
-        companyIdentity: settings[0]
-          ? pick(settings[0], ["razao_social", "nome_fantasia", "cpf_cnpj"])
-          : {},
-      });
+      const companyIdentity = settings[0]
+        ? pick(settings[0], ["razao_social", "nome_fantasia", "cpf_cnpj", "logo_url", "email", "telefone", "endereco", "numero", "complemento", "bairro", "cidade", "uf", "cep"])
+        : {};
+      return Response.json(operation === "get_company_branding" ? { companyBranding: companyIdentity } : { companyIdentity });
     }
 
     if (operation === "list_resources") {
