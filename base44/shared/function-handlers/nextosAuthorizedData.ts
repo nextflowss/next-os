@@ -293,7 +293,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
     throw new SafeDataError(400, "Selecione o entregável que será publicado.", "PUBLICATION_DELIVERABLE_REQUIRED");
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
-    throw new SafeDataError(400, "A peça vinculada é obrigatória para uma tarefa gerada da peça.", "PIECE_LINK_REQUIRED");
+    throw new SafeDataError(400, "O entregável vinculado é obrigatório para uma tarefa gerada do entregável.", "PIECE_LINK_REQUIRED");
   }
 }
 
