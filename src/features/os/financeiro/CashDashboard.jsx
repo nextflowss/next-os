@@ -1,8 +1,8 @@
-import { useMemo } from "react";
-import { BarChart, Bar, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useMemo, useState } from "react";
+import { BarChart, Bar, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CalendarClock, ChevronRight, CircleDollarSign, LockKeyhole } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
-import { buildCashChartData, buildDailyCashSessions, cashHistoryDays } from "./cashDashboard";
+import { buildCashChartData, buildDailyCashSessions, cashHistoryDays, todayKey } from "./cashDashboard";
 
 function formatDate(date) {
   const [year, month, day] = String(date || "").split("-");
@@ -16,41 +16,141 @@ function formatDateTime(value) {
   return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+function shiftDateKey(dateKey, offset) {
+  const [year, month, day] = String(dateKey || "").split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function inclusiveDays(start, end) {
+  const startDate = new Date(`${start}T12:00:00`);
+  const endDate = new Date(`${end}T12:00:00`);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || startDate > endDate) return 0;
+  return Math.floor((endDate.getTime() - startDate.getTime()) / 86400000) + 1;
+}
+
+function formatCompactCurrency(value) {
+  const amount = Number(value || 0);
+  if (Math.abs(amount) >= 1000000) return `R$${(amount / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
+  if (Math.abs(amount) >= 1000) return `R$${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  return `R$${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+}
+
+function BarValueLabel({ x, y, width, value, fill }) {
+  if (!(Number(value) > 0)) return null;
+  return (
+    <text
+      x={Number(x || 0) + Number(width || 0) / 2}
+      y={Number(y || 0) - 8}
+      fill={fill}
+      fontSize="11"
+      fontWeight="800"
+      textAnchor="middle"
+      style={{ whiteSpace: "nowrap" }}
+    >
+      {formatCompactCurrency(value)}
+    </text>
+  );
+}
+
 export function CashDashboard({ items = [], onOpenSession }) {
+  const today = todayKey();
+  const [rangeMode, setRangeMode] = useState("7");
+  const [customStart, setCustomStart] = useState(() => shiftDateKey(today, -6));
+  const [customEnd, setCustomEnd] = useState(today);
+
   const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
-  const chartData = useMemo(() => buildCashChartData(sessions, 7), [sessions]);
   const current = sessions[0]?.movements.length ? sessions[0] : null;
+
+  const chartPeriod = useMemo(() => {
+    if (rangeMode !== "custom") {
+      const days = Number(rangeMode) || 7;
+      return {
+        days,
+        end: today,
+        start: shiftDateKey(today, -(days - 1)),
+        label: `Últimos ${days} dias`,
+      };
+    }
+    const days = Math.min(366, inclusiveDays(customStart, customEnd));
+    if (!days) {
+      return { days: 7, end: today, start: shiftDateKey(today, -6), label: "Período personalizado" };
+    }
+    return {
+      days,
+      end: customEnd,
+      start: customStart,
+      label: `${formatDate(customStart)} a ${formatDate(customEnd)}`,
+    };
+  }, [rangeMode, customStart, customEnd, today]);
+
+  const chartSessions = useMemo(() => buildDailyCashSessions(items, {
+    days: chartPeriod.days,
+    referenceDate: chartPeriod.end,
+  }), [items, chartPeriod.days, chartPeriod.end]);
+  const chartData = useMemo(() => buildCashChartData(chartSessions, chartPeriod.days), [chartSessions, chartPeriod.days]);
+  const xAxisInterval = chartData.length > 20 ? Math.ceil(chartData.length / 10) - 1 : chartData.length > 12 ? 1 : 0;
 
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Caixa de hoje" value={current?.status === "aberto" ? "Aberto" : "Não aberto"} accent={current?.status === "aberto" ? "text-green-400" : "text-muted-foreground"} />
-        <SummaryCard label="Entradas de hoje" value={formatCurrencyBRL(current?.entradas || 0)} />
-        <SummaryCard label="Saídas de hoje" value={formatCurrencyBRL(current?.saidas || 0)} />
-        <SummaryCard label="Saldo do dia" value={formatCurrencyBRL(current?.saldo || 0)} accent={Number(current?.saldo || 0) < 0 ? "text-red-400" : "text-foreground"} />
+        <SummaryCard label="Entradas de hoje" value={formatCurrencyBRL(current?.entradas || 0)} accent="text-green-400" />
+        <SummaryCard label="Saídas de hoje" value={formatCurrencyBRL(current?.saidas || 0)} accent="text-red-400" />
+        <SummaryCard label="Saldo do dia" value={formatCurrencyBRL(current?.saldo || 0)} accent="text-foreground" />
       </div>
 
       <section className="rounded-2xl border border-border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-cyan">Fluxo de Caixa</p>
-            <h2 className="mt-1 text-lg font-black">Últimos 7 dias</h2>
+            <h2 className="mt-1 text-lg font-black">{chartPeriod.label}</h2>
             <p className="mt-1 text-xs text-muted-foreground">Entradas e saídas efetivamente registradas no Caixa.</p>
           </div>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Período
+              <select
+                value={rangeMode}
+                onChange={(event) => setRangeMode(event.target.value)}
+                className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold normal-case text-foreground outline-none focus:border-next-cyan/50"
+              >
+                <option value="7">Últimos 7 dias</option>
+                <option value="15">Últimos 15 dias</option>
+                <option value="30">Últimos 30 dias</option>
+                <option value="custom">Escolher período</option>
+              </select>
+            </label>
+            {rangeMode === "custom" ? (
+              <>
+                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  De
+                  <input type="date" value={customStart} max={customEnd || undefined} onChange={(event) => setCustomStart(event.target.value)} className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
+                </label>
+                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Até
+                  <input type="date" value={customEnd} min={customStart || undefined} onChange={(event) => setCustomEnd(event.target.value)} className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
+                </label>
+              </>
+            ) : null}
+          </div>
         </div>
-        <div className="h-72 w-full">
+
+        <div className="h-80 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} />
-              <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(value) => formatCompactCurrency(value)} />
+            <BarChart data={chartData} barGap={8} barCategoryGap="26%" margin={{ top: 24, right: 12, left: 4, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.14} />
+              <XAxis dataKey="date" tickLine={false} axisLine={false} fontSize={11} interval={xAxisInterval} minTickGap={14} />
+              <YAxis tickLine={false} axisLine={false} fontSize={11} width={72} tickFormatter={(value) => formatCompactCurrency(value)} />
               <Tooltip content={<CashTooltip />} cursor={false} />
-              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-              <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={72}>
-                <LabelList dataKey="entradas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="#22c55e" fontSize={11} fontWeight={800} />
+              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+              <Bar dataKey="entradas" name="Entradas" fill="#22c55e" radius={[8, 8, 0, 0]} maxBarSize={64}>
+                <BarValueLabel dataKey="entradas" fill="#22c55e" />
               </Bar>
-              <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={72}>
-                <LabelList dataKey="saidas" position="top" formatter={(value) => Number(value || 0) > 0 ? formatCompactCurrency(value) : ""} fill="#ef4444" fontSize={11} fontWeight={800} />
+              <Bar dataKey="saidas" name="Saídas" fill="#ef4444" radius={[8, 8, 0, 0]} maxBarSize={64}>
+                <BarValueLabel dataKey="saidas" fill="#ef4444" />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -70,38 +170,33 @@ export function CashDashboard({ items = [], onOpenSession }) {
                 key={session.date}
                 type="button"
                 onClick={() => onOpenSession?.(session)}
-                className={`w-full overflow-hidden rounded-2xl border bg-card text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 ${hasMovements ? "border-border hover:border-next-cyan/30 hover:bg-foreground/[0.025]" : "border-border/70 hover:border-border"}`}
+                className={`grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 overflow-hidden rounded-2xl border bg-card px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 md:grid-cols-[minmax(0,1fr)_7.75rem_7.75rem_7.75rem_1.25rem] ${hasMovements ? "border-border hover:border-next-cyan/30 hover:bg-foreground/[0.025]" : "border-border/70 hover:border-border"}`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <div className={`rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : hasMovements ? "border-border bg-secondary text-muted-foreground" : "border-border/70 bg-secondary/40 text-muted-foreground/70"}`}>
-                      {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold">{hasMovements ? "Caixa " : "Dia "}{formatDate(session.date)}</h3>
-                        {hasMovements ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span> : null}
-                      </div>
-                      {hasMovements ? (
-                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                          <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
-                          <span>Fechamento {formatDateTime(session.closedAt)}</span>
-                          <span>{session.movements.length} lançamento(s)</span>
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-[11px] text-muted-foreground">Não houve movimentação neste dia.</p>
-                      )}
-                    </div>
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className={`shrink-0 rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : hasMovements ? "border-border bg-secondary text-muted-foreground" : "border-border/70 bg-secondary/40 text-muted-foreground/70"}`}>
+                    {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
                   </div>
-                  <div className="flex items-center gap-5">
-                    <div className="hidden min-w-[21rem] grid-cols-3 gap-4 text-center text-xs md:grid">
-                      <div className="min-w-0"><p className="text-muted-foreground">Entradas</p><p className="whitespace-nowrap font-bold text-green-400">{formatCurrencyBRL(session.entradas)}</p></div>
-                      <div className="min-w-0"><p className="text-muted-foreground">Saídas</p><p className="whitespace-nowrap font-bold text-red-400">{formatCurrencyBRL(session.saidas)}</p></div>
-                      <div className="min-w-0"><p className="text-muted-foreground">Saldo</p><p className="whitespace-nowrap font-bold text-next-pink">{formatCurrencyBRL(session.saldo)}</p></div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold">{hasMovements ? "Caixa " : "Dia "}{formatDate(session.date)}</h3>
+                      {hasMovements ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span> : null}
                     </div>
-                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                    {hasMovements ? (
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
+                        <span>Fechamento {formatDateTime(session.closedAt)}</span>
+                        <span>{session.movements.length} lançamento(s)</span>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-muted-foreground">Não houve movimentação neste dia.</p>
+                    )}
                   </div>
                 </div>
+
+                <CashCell label="Entradas" value={session.entradas} className="hidden text-green-400 md:block" />
+                <CashCell label="Saídas" value={session.saidas} className="hidden text-red-400 md:block" />
+                <CashCell label="Saldo" value={session.saldo} className="hidden text-foreground md:block" />
+                <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </button>
             );
           })}
@@ -111,21 +206,24 @@ export function CashDashboard({ items = [], onOpenSession }) {
   );
 }
 
-function formatCompactCurrency(value) {
-  const amount = Number(value || 0);
-  if (Math.abs(amount) >= 1000) return `R$${(amount / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
-  return `R$${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+function CashCell({ label, value, className = "" }) {
+  return (
+    <div className={`min-w-0 text-center text-xs ${className}`}>
+      <p className="text-muted-foreground">{label}</p>
+      <p className="whitespace-nowrap font-bold tabular-nums">{formatCurrencyBRL(value)}</p>
+    </div>
+  );
 }
 
 function CashTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="min-w-44 rounded-xl border border-border bg-card/95 p-3 text-xs shadow-2xl backdrop-blur">
+    <div className="min-w-48 rounded-xl border border-border bg-card p-3 text-xs shadow-2xl">
       <p className="mb-2 font-bold text-foreground">{label}</p>
       {payload.map((item) => (
-        <div key={item.dataKey} className="mt-1 flex items-center justify-between gap-4">
+        <div key={item.dataKey} className="mt-1 grid grid-cols-[1fr_auto] items-center gap-5">
           <span className={item.dataKey === "entradas" ? "text-green-400" : "text-red-400"}>{item.name}</span>
-          <strong className="text-foreground">{formatCurrencyBRL(item.value)}</strong>
+          <strong className="whitespace-nowrap tabular-nums text-foreground">{formatCurrencyBRL(item.value)}</strong>
         </div>
       ))}
     </div>
@@ -133,5 +231,5 @@ function CashTooltip({ active, payload, label }) {
 }
 
 function SummaryCard({ label, value, accent = "text-foreground" }) {
-  return <div className="rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 text-xl font-black ${accent}`}>{value}</p></div>;
+  return <div className="rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 whitespace-nowrap text-xl font-black tabular-nums ${accent}`}>{value}</p></div>;
 }
