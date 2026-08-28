@@ -98,8 +98,8 @@ export default function OSRoteiros() {
   return (
     <div className="os-ai-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
-      <div className="os-ai-page-header mb-4 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3">
+      <div className="os-ai-page-header mb-4 flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
@@ -112,16 +112,12 @@ export default function OSRoteiros() {
           <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} disabled={creatingChat} className="inline-flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 xl:hidden"><Plus className="h-3.5 w-3.5" />{creatingChat ? "Criando..." : "Novo"}</button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-foreground">
-              Roteiros IA
-            </h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Crie roteiros para Reels, TikTok, Stories e Ads.
-            </p>
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-black text-foreground sm:text-3xl">Roteiros IA</h1>
+            <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">Crie roteiros para Reels, TikTok, Stories e Ads.</p>
           </div>
         </div>
+        <button type="button" onClick={() => void handleNewChat()} disabled={creatingChat} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 xl:hidden"><Plus className="h-3.5 w-3.5" />{creatingChat ? "Criando..." : "Novo"}</button>
       </div>
 
       {/* Main layout: sidebar + chat */}
