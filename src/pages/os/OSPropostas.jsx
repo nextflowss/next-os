@@ -561,8 +561,8 @@ export default function OSPropostas() {
 
   return (
     <div className="os-ai-page flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="os-ai-page-header mb-4 flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground/60 hover:text-foreground xl:hidden"
             title="Abrir histórico" aria-label="Abrir histórico">
@@ -571,19 +571,13 @@ export default function OSPropostas() {
           <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} className="inline-flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
-          <div>
-            <h1 className="text-2xl font-black text-foreground">Propostas</h1>
-            <p className="text-xs text-muted-foreground">
-              CRM, proposta e PDF em um só fluxo
-            </p>
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-black text-foreground">Propostas</h1>
+            <p className="hidden text-xs text-muted-foreground sm:block">CRM, proposta e PDF em um só fluxo</p>
           </div>
         </div>
-        {ctxLoading && (
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando base de leads...
-          </div>
-        )}
+        {ctxLoading ? <Loader2 className="hidden h-4 w-4 shrink-0 animate-spin text-muted-foreground sm:block" aria-label="Carregando base de leads" /> : null}
+        <button type="button" onClick={() => void handleNewChat()} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
