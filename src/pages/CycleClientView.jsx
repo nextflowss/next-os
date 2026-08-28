@@ -5,6 +5,8 @@ import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { formatDateBR } from "@/lib/date-format";
+import NextLogo from "@/components/NextLogo";
+import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 
 const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
