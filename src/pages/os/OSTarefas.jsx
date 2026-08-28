@@ -1,10 +1,10 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, MessageCircle, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Loader2, MessageCircle, Plus, Search, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -126,6 +126,8 @@ export default function OSTarefas() {
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
+  const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+  const pendingTaskIdsRef = useRef(new Set());
   const ensureDrive = useEnsureDriveStructureMutation();
   const pieceFilter = searchParams.get("peca") || "";
 
@@ -250,20 +252,40 @@ export default function OSTarefas() {
   }), [tarefas]);
 
   const toggleConcluida = async (tarefa) => {
+    const taskId = String(tarefa.id);
+    if (pendingTaskIdsRef.current.has(taskId)) return;
+
+    const wasCompleted = isTaskComplete(tarefa);
     const blockers = getTaskBlockers(tarefa, tarefas);
-    if (!isTaskComplete(tarefa) && blockers.length > 0) {
+    if (!wasCompleted && blockers.length > 0) {
       toast.error(`Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`);
       return;
     }
+
+    const previousTask = { ...tarefa };
+    const optimisticPatch = wasCompleted
+      ? { status: "pendente", concluida: false, data_conclusao: "" }
+      : { status: "concluida", concluida: true, data_conclusao: new Date().toISOString().slice(0, 10) };
+
+    // Bloqueia cliques repetidos de forma síncrona e atualiza a UI antes do backend responder.
+    pendingTaskIdsRef.current.add(taskId);
+    setPendingTaskIds(new Set(pendingTaskIdsRef.current));
+    setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...optimisticPatch } : item));
+
     try {
-      const result = isTaskComplete(tarefa)
+      const result = wasCompleted
         ? await reabrirTarefa(tarefa.id)
         : await concluirTarefa(tarefa.id);
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
-      setTarefas((current) => current.map((item) => item.id === tarefa.id ? { ...item, ...updated } : item));
+      setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
     } catch (error) {
+      // Se o servidor rejeitar a operação, restaura exatamente o estado anterior.
+      setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...previousTask } : item));
       toast.error(error?.message || "Não foi possível alterar a tarefa.");
+    } finally {
+      pendingTaskIdsRef.current.delete(taskId);
+      setPendingTaskIds(new Set(pendingTaskIdsRef.current));
     }
   };
 
