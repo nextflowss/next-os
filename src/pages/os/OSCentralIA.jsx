@@ -262,7 +262,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
   const isFirstMessage = messages.length <= 1;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
+    <div className="os-ai-chat flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
       <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
@@ -293,7 +293,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
       </div>
 
       {isFirstMessage && !loadingHistory && (
-        <div className="border-t border-border px-4 py-3">
+        <div className="os-ai-suggestions border-t border-border px-4 py-3">
           <p className="mb-2 text-xs text-muted-foreground">Sugestões de comandos:</p>
           <div className="flex flex-wrap gap-2">
             {SUGESTOES.filter((s) => papel === "admin" || (papel === "producao" ? !/financeiro|cobran|clientes ativos/i.test(s) : /clientes/i.test(s))).map((s) => (
@@ -306,7 +306,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
         </div>
       )}
 
-      <div className="border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+      <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
         {messages.length > 1 && (
           <div className="mb-3 flex justify-end">
             <button type="button" onClick={handleDownloadConversation}
@@ -347,10 +347,10 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
         : <AIAssistantAvatar size="sm" />}
 
       <div className={`flex max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
-        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-          isUser ? "bg-next-pink/10 text-foreground"
+        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+          isUser ? "os-ai-message--user bg-next-pink/10 text-foreground"
           : isError ? "border border-red-500/20 bg-red-500/5 text-red-400"
-          : "border border-border bg-secondary text-foreground"
+          : "os-ai-message--assistant border border-border bg-secondary text-foreground"
         }`}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -449,8 +449,8 @@ export default function OSCentralIA() {
   };
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="os-ai-page flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
+      <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
             className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
