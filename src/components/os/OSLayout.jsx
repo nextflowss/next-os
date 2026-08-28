@@ -289,7 +289,7 @@ export default function OSLayout() {
 
   return (
     <div className="os-app-shell flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
-      <aside className={`hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-64"}`}>
+      <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-64"}`}>
         {renderSidebarContent({ navigationLabel: "Navegação principal", isCollapsed: collapsed })}
       </aside>
 
@@ -303,7 +303,7 @@ export default function OSLayout() {
       ) : null}
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="os-mobile-topbar flex items-center gap-3 border-b border-border bg-card px-4 py-3 xl:hidden">
+        <div className="os-mobile-topbar flex items-center gap-3 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-xl xl:hidden">
           <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="rounded text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
             <Menu className="h-5 w-5" />
           </button>
@@ -313,7 +313,7 @@ export default function OSLayout() {
           <span className="text-xs text-foreground/40 hidden sm:inline">{user?.full_name}</span>
         </div>
 
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">
+        <main className="os-main-content flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">
           <Outlet />
         </main>
       </div>
