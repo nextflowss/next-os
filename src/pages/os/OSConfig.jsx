@@ -51,8 +51,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   if (initialSection === "empresas") return isPlatformAdmin ? <EmpresasPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">Esta área é exclusiva do Super Admin da plataforma.</div>;
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="os-page">
+      <div className="os-page-header mb-6">
         <h1 className="text-2xl sm:text-3xl font-black text-foreground">Configurações e diagnóstico</h1>
         <p className="text-muted-foreground text-sm mt-1">{empresaNome ? `${empresaNome} · ` : ""}Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
@@ -76,7 +76,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         {items.map((item) => {
           const healthy = item.value === 0;
           return (
-            <div key={item.label} className="bg-card border border-border rounded-2xl p-5">
+            <div key={item.label} className="os-config-card bg-card border border-border rounded-2xl p-5">
               <div className="flex items-center justify-between mb-3">
                 {healthy ? <CheckCircle2 className="w-5 h-5 text-green-400" /> : <TriangleAlert className="w-5 h-5 text-yellow-400" />}
                 <Settings className="w-4 h-4 text-foreground/20" />
@@ -88,7 +88,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         })}
       </div>
 
-      <div className="bg-card border border-border rounded-2xl p-6 mt-6">
+      <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
         <h2 className="text-lg font-bold text-foreground mb-3">Como interpretar</h2>
         <div className="space-y-2 text-sm text-foreground/50">
           <p>• Contratos sem produto dificultam abrir ciclos automáticos.</p>
@@ -101,7 +101,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       {isAdmin ? <CompanyLegalSettingsPanel /> : null}
 
       {/* Status sanitizado da configuração OpenAI no backend. */}
-      <div className="bg-card border border-border rounded-2xl p-6 mt-6">
+      <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
         <div className="flex items-center gap-3 mb-4">
           <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${openaiConfigured ? "bg-green-500/10" : "bg-next-pink/10"}`}>
             <Key className={`h-4 w-4 ${openaiConfigured ? "text-green-400" : "text-next-pink"}`} />
