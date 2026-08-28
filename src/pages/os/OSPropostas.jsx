@@ -7,7 +7,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import {
   ChevronRight, Clock, Copy, Download,
-  Loader2, Menu, Send, User, X,
+  Loader2, Menu, Plus, Send, User, X,
 } from "lucide-react";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
@@ -226,7 +226,7 @@ function detectProposal(content) {
 const WELCOME_MSG = {
   id: "welcome",
   role: "assistant",
-  content: "Olá! Sou o **Assistente de Propostas IA** da Next.\n\nVou criar uma proposta comercial personalizada para o seu cliente, usando os dados da base de leads.\n\n**Qual é o nome do cliente ou lead para quem vamos criar a proposta?**",
+  content: "Vamos montar a proposta.\n\n**Qual é o nome do cliente ou lead?**",
   ts: null,
 };
 
@@ -564,19 +564,18 @@ export default function OSPropostas() {
       <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
-            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
-            title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
-            {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground/60 hover:text-foreground xl:hidden"
+            title="Abrir histórico" aria-label="Abrir histórico">
+            <Menu className="h-4 w-4" />
           </button>
           <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden">Novo chat</button>
-          <AIAssistantAvatar className="h-10 w-10" />
+          <button type="button" onClick={() => void handleNewChat()} className="inline-flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
           <div>
             <h1 className="text-2xl font-black text-foreground">Propostas</h1>
             <p className="text-xs text-muted-foreground">
-              Assistente IA · busca inteligente no CRM · propostas personalizadas · exportação em PDF
+              CRM, proposta e PDF em um só fluxo
             </p>
           </div>
         </div>
