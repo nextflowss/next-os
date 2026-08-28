@@ -484,7 +484,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="os-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
         <div className="os-modal-header mb-5 flex items-center justify-between">
           <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Use um vídeo público do Google Drive e preencha as métricas manualmente. O Instagram é opcional.</p></div>
@@ -592,7 +592,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div className="os-modal-panel bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="os-modal-header flex items-center justify-between mb-6">
           <h2 className="text-xl font-black text-foreground">{form.id ? "Editar trabalho" : "Novo trabalho"}</h2>
