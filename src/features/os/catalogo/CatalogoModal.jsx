@@ -59,7 +59,7 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
 
   return (<>
     <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar produto" : "Novo produto"} description="Defina o que é vendido, os serviços incluídos e o que vira Entregável na produção." className="max-w-4xl">
-      <form onSubmit={onSubmit} className="space-y-7" noValidate>
+      <form onSubmit={onSubmit} className="os-modal-form space-y-7" noValidate>
         <section className="space-y-3">
           <div><h3 className="font-bold text-foreground">Produto</h3><p className="text-xs text-muted-foreground">Informações comerciais essenciais. Slug, linha e resumo de entrega são gerados automaticamente.</p></div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -126,7 +126,7 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
           </div>
         </details>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
           <div>{item?.id ? (item.arquivado === true ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan" disabled={isBusy}>Restaurar produto</button> : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400" disabled={isBusy}>Arquivar produto</button>) : null}</div>
           <div className="flex gap-3"><button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button><button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saveCatalogo.isPending ? "Salvando..." : "Salvar"}</button></div>
         </div>
