@@ -154,7 +154,7 @@ export function EditorialCalendar({
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setMonth((current) => subMonths(current, 1))} aria-label="Mês anterior" className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
-            <button type="button" onClick={() => setMonth(new Date())} className="min-w-36 rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize text-foreground">{format(month, "MMMM 'de' yyyy", { locale: ptBR })}</button>
+            <button type="button" onClick={() => setMonth(new Date())} className="min-w-36 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground">{format(month, "MMMM yyyy", { locale: ptBR })}</button>
             <button type="button" onClick={() => setMonth((current) => addMonths(current, 1))} aria-label="Próximo mês" className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>
@@ -222,7 +222,7 @@ export function EditorialCalendar({
       </div>
 
       {expandedDay ? (
-        <div className="fixed inset-0 z-[90] overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => setExpandedDay(null)}>
+        <div className="os-modal-overlay fixed inset-0 z-[90] overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => setExpandedDay(null)}>
           <div className="mx-auto my-8 w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 border-b border-border p-5">
               <div>
@@ -240,7 +240,7 @@ export function EditorialCalendar({
       ) : null}
 
       {reschedule ? (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
+        <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={() => !rescheduling && setReschedule(null)}>
           <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-black text-foreground">Reagendar publicação em lote</h3><p className="mt-1 text-xs text-muted-foreground">{reschedule.pieces.length} entregável(is) planejado(s) para {formatDateBR(reschedule.sourceDate)} serão movidos juntos.</p></div><button type="button" onClick={() => setReschedule(null)} disabled={rescheduling}><X className="h-5 w-5 text-muted-foreground" /></button></div>
             <label className="mt-5 block text-xs uppercase tracking-wider text-muted-foreground">Nova data de publicação<input type="date" value={rescheduleDate} onChange={(event) => setRescheduleDate(event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground" /></label>
