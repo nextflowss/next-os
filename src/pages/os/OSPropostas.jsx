@@ -242,7 +242,7 @@ function MessageBubble({ msg, copied, onCopy, onPDF }) {
         ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/20"><User className="h-4 w-4 text-next-pink" /></div>
         : <AIAssistantAvatar />}
       <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
-        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "rounded-tr-sm bg-next-pink text-white" : "rounded-tl-sm bg-secondary text-foreground"}`}>
+        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white" : "os-ai-message--assistant rounded-tl-sm bg-secondary text-foreground"}`}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
           ) : (
@@ -430,7 +430,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const isFirstMessage = messages.length <= 1;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
+    <div className="os-ai-chat flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
       {proposalCode && (
         <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-2 text-[11px] text-muted-foreground">
           <span>Identificação desta proposta</span>
@@ -470,7 +470,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
 
       {/* Suggestions — only on first message */}
       {isFirstMessage && !loadingHistory && (
-        <div className="border-t border-border px-4 py-3">
+        <div className="os-ai-suggestions border-t border-border px-4 py-3">
           <p className="mb-2 text-xs text-muted-foreground">
             Digite o nome do cliente ou escolha uma sugestão:
           </p>
@@ -491,7 +491,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       )}
 
       {/* Input */}
-      <div className="border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+      <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
         {!ctxLoading && !companyIdentityReady && (
           <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
             Cadastre a identificação jurídica da empresa em AppConfig antes de gerar ou exportar propostas.
@@ -560,8 +560,8 @@ export default function OSPropostas() {
   };
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="os-ai-page flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
+      <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
             className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
