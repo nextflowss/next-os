@@ -180,6 +180,7 @@ export default function CycleClientView() {
               {schedule.map((item) => {
                 const isRecording = item.type === "gravacao";
                 const isPublication = item.type === "publicacao";
+                const displayTitle = compactScheduleTitle(item, cycle.clientName);
                 return (
                   <article key={item.id} className="rounded-2xl border border-border bg-background/30 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -188,7 +189,7 @@ export default function CycleClientView() {
                           {isRecording ? <Video className="h-4 w-4 text-next-pink" /> : <CalendarClock className="h-4 w-4 text-next-cyan" />}
                           <span>{isRecording ? "Gravação" : isPublication ? "Publicação" : item.type === "reuniao" ? "Reunião" : item.type === "visita" ? "Visita" : "Agendamento"}</span>
                         </div>
-                        <h3 className="mt-1 font-bold">{item.title}</h3>
+                        {displayTitle ? <h3 className="mt-1 font-bold">{displayTitle}</h3> : null}
                         <p className="mt-1 text-sm text-muted-foreground">
                           {formatDateBR(item.date)}{item.startTime ? ` · ${item.startTime}` : ""}{item.endTime ? ` às ${item.endTime}` : ""}
                         </p>
@@ -272,7 +273,7 @@ export default function CycleClientView() {
               <h2 className="text-lg font-black">Entregáveis</h2>
               <p className="text-sm text-muted-foreground">Acompanhe cada tipo de conteúdo separadamente.</p>
             </div>
-            <span className="text-xs text-muted-foreground">{deliverables.length} item(ns)</span>
+            <span className="text-xs text-muted-foreground">{deliverables.length} entregáveis</span>
           </div>
 
           <div className="space-y-6">
@@ -283,9 +284,8 @@ export default function CycleClientView() {
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base font-black">{groupLabel}</h3>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{completed}/{items.length} concluído(s)</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{completed}/{items.length} concluídos</p>
                     </div>
-                    <span className="rounded-full border border-border bg-background/50 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">{items.length} item(ns)</span>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
