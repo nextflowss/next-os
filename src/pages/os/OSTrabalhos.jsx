@@ -113,8 +113,8 @@ export default function OSTrabalhos() {
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-5 gap-4 flex-wrap">
+    <div className="os-page">
+      <div className="os-page-header flex items-center justify-between mb-5 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
           <p className="text-muted-foreground text-sm">Cases, publicações e materiais prontos para o site</p>
@@ -136,7 +136,7 @@ export default function OSTrabalhos() {
         </div>
       </div>
 
-      <div className="mb-6 inline-flex rounded-xl border border-border bg-secondary p-1">
+      <div className="os-segment-strip mb-6 inline-flex rounded-xl border border-border bg-secondary p-1">
         <button onClick={() => setActiveTab("cases")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "cases" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>Cases</button>
         <button onClick={() => setActiveTab("instagram")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "instagram" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Instagram className="h-4 w-4" /> Instagram <span className="text-xs text-muted-foreground">{mediaItems.length}</span></button>
       </div>
@@ -169,7 +169,7 @@ export default function OSTrabalhos() {
             const client = getClient(item.cliente_id);
             const linkedCount = mediaItems.filter((media) => media.trabalho_id === item.id).length;
             return (
-              <div key={item.id} className="bg-card border border-border rounded-2xl p-5">
+              <div key={item.id} className="os-portfolio-card bg-card border border-border rounded-2xl p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-foreground font-bold text-lg">{item.nome_do_trabalho}</h3>
@@ -226,7 +226,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate, onEdit, onDele
           const viewsAvailable = diagnostics.available?.views !== false;
           const reachAvailable = diagnostics.available?.reach !== false;
           return (
-            <article key={media.id} className="overflow-hidden rounded-2xl border border-border bg-card">
+            <article key={media.id} className="os-portfolio-media overflow-hidden rounded-2xl border border-border bg-card">
               <div className={`relative bg-black ${media.formato === "9:16" ? "aspect-[9/12]" : "aspect-video"}`}>
                 {media.tipo_midia === "video" && media.media_url && isGoogleDrivePreviewUrl(media.media_url) ? <iframe src={getGoogleDrivePreviewUrl(media.media_url)} title={`Vídeo da colaboração ${index + 1}`} allow="autoplay; fullscreen" allowFullScreen className="h-full w-full border-0" /> : media.origem === "instagram" && getInstagramEmbedUrl(media.permalink) ? <iframe src={getInstagramEmbedUrl(media.permalink)} title={`Publicação do Instagram ${index + 1}`} allow="autoplay; encrypted-media; fullscreen" allowFullScreen loading="lazy" className="h-full w-full border-0 bg-black" /> : media.tipo_midia === "video" && media.media_url ? <video src={media.media_url} poster={media.thumbnail_url || undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" /> : preview ? <img src={preview} alt="Publicação do Instagram" className="h-full w-full object-cover" loading="lazy" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Instagram className="h-8 w-8" /></div>}
                 <div className="absolute left-3 top-3 flex gap-2">
@@ -485,8 +485,8 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
 
   return (
     <div role="dialog" aria-modal="true" aria-label={initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between">
+      <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="os-modal-header mb-5 flex items-center justify-between">
           <div><h2 className="text-xl font-black text-foreground">{initialItem?.id ? "Editar colaboração" : "Adicionar colaboração"}</h2><p className="mt-1 text-xs text-muted-foreground">Use um vídeo público do Google Drive e preencha as métricas manualmente. O Instagram é opcional.</p></div>
           <button onClick={onClose}><X className="h-5 w-5 text-foreground/40" /></button>
         </div>
@@ -520,7 +520,7 @@ function CollaborationModal({ initialItem, trabalhos, onClose, onResolve, onSave
         <div className="mt-3"><Field label="Legenda"><textarea rows={5} value={form.legenda} onChange={(e) => setForm((c) => ({ ...c, legenda: e.target.value }))} className={`${inputClass} resize-none`} /></Field></div>
         {resolveMessage && <div className="mt-4 rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-3 text-sm text-next-cyan">{resolveMessage}</div>}
         {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
-        <div className="mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !validDriveLink(form.drive_url)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
+        <div className="os-modal-footer mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60">Cancelar</button><button onClick={save} disabled={saving || resolving || !validDriveLink(form.drive_url)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : initialItem?.id ? "Salvar alterações" : "Adicionar colaboração"}</button></div>
       </div>
     </div>
   );
@@ -593,8 +593,8 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-6">
+      <div className="os-modal-panel bg-card border border-border rounded-2xl p-6 w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="os-modal-header flex items-center justify-between mb-6">
           <h2 className="text-xl font-black text-foreground">{form.id ? "Editar trabalho" : "Novo trabalho"}</h2>
           <button onClick={onClose}><X className="w-5 h-5 text-foreground/40" /></button>
         </div>
@@ -624,7 +624,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
           </div>
         </div>
         {saveError && <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-200">{saveError}</div>}
-        <div className="flex items-center justify-between mt-6 gap-3">
+        <div className="os-modal-footer flex items-center justify-between mt-6 gap-3">
           <div>{form.id && (form.arquivado === true
             ? <button onClick={handleRestore} className="text-sm text-next-cyan hover:text-next-cyan/80 transition-colors">Restaurar trabalho</button>
             : <button onClick={handleArchive} className="text-sm text-amber-400 hover:text-amber-300 transition-colors">Arquivar trabalho</button>)}</div>
