@@ -51,7 +51,7 @@ export function CompanyLegalSettingsPanel() {
   };
 
   return (
-    <section className="mt-6 rounded-2xl border border-next-purple/20 bg-card p-6" aria-labelledby="company-legal-settings-title">
+    <section className="os-config-card mt-6 rounded-2xl border border-next-purple/20 bg-card p-6" aria-labelledby="company-legal-settings-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
