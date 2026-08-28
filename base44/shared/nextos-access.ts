@@ -106,6 +106,9 @@ export function getEffectiveModules(profile: any) {
   const plan = String(profile?.empresa_plano || "").trim().toLowerCase();
   const planMaximum = plan && PLAN_MAX_MODULES[plan] ? new Set(PLAN_MAX_MODULES[plan]) : null;
   const effectiveEnabled = new Set(enabled);
+  // Projetos faz parte do fluxo operacional base de Produção. Perfis antigos podem
+  // ter sido salvos antes deste módulo existir; nesse caso, ele continua obrigatório.
+  if (role === "producao") effectiveEnabled.add("projetos");
   if (effectiveEnabled.has("financeiro") && ["business", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
   const modules = [...effectiveEnabled].filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
   return modules.filter((module) => module !== "trabalhos" || (role === "admin" && profile?.empresa_is_plataforma === true));
