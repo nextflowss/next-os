@@ -19,6 +19,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
+import { humanMonthRef } from "@/lib/nextos";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
 import { formControlClassName } from "@/components/shared/FormField";
 
@@ -81,6 +82,16 @@ function recordingSchedulingMessage(cliente, ciclo, event) {
 
 function isSchedulingTask(task = {}) {
   return task.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(task.titulo || ""));
+}
+
+function compactCycleLabel(ciclo, clientName = "") {
+  const cycleName = String(ciclo?.nome_ciclo || "").trim();
+  const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
+  if (!cycleName) return monthLabel || "Ciclo mensal";
+  if (clientName && cycleName.toLocaleLowerCase("pt-BR").includes(String(clientName).toLocaleLowerCase("pt-BR"))) return monthLabel || "Ciclo mensal";
+  return monthLabel && !cycleName.toLocaleLowerCase("pt-BR").includes(monthLabel.toLocaleLowerCase("pt-BR"))
+    ? `${cycleName} · ${monthLabel}`
+    : cycleName;
 }
 
 function taskDriveIsUseful(task = {}) {
@@ -346,7 +357,10 @@ export default function OSTarefas() {
           {groupedTasks.map((group) => {
             const open = groupOpenState[group.key] ?? (cycleFilter !== "todos" || projectFilter !== "todos");
             const progress = group.total ? Math.round((group.completed / group.total) * 100) : 0;
-            const title = group.ciclo?.nome_ciclo || group.projeto?.nome_projeto || "Tarefas sem contexto";
+            const clientName = group.cliente?.nome || "Sem cliente";
+            const contextTitle = group.ciclo
+              ? compactCycleLabel(group.ciclo, clientName)
+              : group.projeto?.nome_projeto || "Sem contexto operacional";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
               <section key={group.key} className="os-task-group overflow-hidden rounded-2xl border border-border bg-card">
@@ -359,14 +373,14 @@ export default function OSTarefas() {
                     <div className="flex flex-wrap items-center gap-2">
                       {open ? <ChevronDown className="h-4 w-4 shrink-0 text-next-pink" /> : <ChevronRight className="h-4 w-4 shrink-0 text-next-pink" />}
                       <span className="rounded-full border border-next-pink/20 bg-next-pink/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-next-pink">{contextLabel}</span>
-                      <h2 className="min-w-0 truncate text-base font-bold text-foreground">{group.cliente?.nome || "Sem cliente"}</h2>
+                      <h2 className="min-w-0 truncate text-base font-bold text-foreground">{clientName}</h2>
                     </div>
-                    <p className="mt-1 pl-6 text-sm text-muted-foreground">{title}</p>
+                    <p className="mt-1 pl-6 text-sm text-muted-foreground">{contextTitle}</p>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6 text-xs text-muted-foreground">
                       <span>{group.completed}/{group.total} concluídas</span>
                       {group.overdue > 0 ? <span className="font-semibold text-red-400">{group.overdue} atrasada(s)</span> : <span>0 atrasadas</span>}
                       {group.dueDate ? <span>Prazo: {formatDateBR(group.dueDate)}</span> : null}
-                      {group.responsibleNames.length ? <span>Responsáveis: {group.responsibleNames.join(", ")}</span> : null}
+                      {group.responsibleNames.length ? <span>Equipe: {group.responsibleNames.join(", ")}</span> : null}
                     </div>
                     <div className="mt-3 ml-6 h-1.5 overflow-hidden rounded-full bg-foreground/10">
                       <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan transition-all" style={{ width: `${progress}%` }} />
