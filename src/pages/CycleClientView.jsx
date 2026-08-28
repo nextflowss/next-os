@@ -18,7 +18,8 @@ function humanMonth(value) {
   const [year, month] = String(value || "").split("-");
   if (!year || !month) return value || "";
   const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const monthName = date.toLocaleDateString("pt-BR", { month: "long" });
+  return `${monthName} ${year}`;
 }
 
 function formatCurrency(value) {
@@ -55,6 +56,17 @@ function deliverableGroupLabel(item) {
 }
 
 const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes estáticas", "Stories", "Fotos", "Criativos de campanha", "Outros entregáveis"];
+
+function compactScheduleTitle(item, clientName = "") {
+  const title = String(item?.title || "").trim();
+  if (!title) return "";
+  const normalized = title.toLocaleLowerCase("pt-BR");
+  const client = String(clientName || "").trim().toLocaleLowerCase("pt-BR");
+  if (/^grava[cç][aã]o\s*[·\-:]\s*cliente$/i.test(title)) return "";
+  if (["gravação", "publicação", "reunião", "visita", "agendamento"].includes(normalized)) return "";
+  if (client && normalized === client) return "";
+  return title;
+}
 
 export default function CycleClientView() {
   const { token } = useParams();
@@ -117,21 +129,21 @@ export default function CycleClientView() {
             </div>
           </div>
           <h1 className="text-2xl font-black sm:text-3xl">{cycle.clientName}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{cycle.planName || cycle.name} · {humanMonth(cycle.month)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{humanMonth(cycle.month)}{cycle.planName ? ` · ${cycle.planName}` : ""}</p>
         </header>
 
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="text-lg font-black">{cycle.name}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Prazo do ciclo: {formatDateBR(cycle.dueDate)}</p>
+              <h2 className="text-lg font-black">Resumo do mês</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Prazo {formatDateBR(cycle.dueDate)}</p>
             </div>
             <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-3 py-1 text-xs font-semibold text-next-cyan">{cycle.status}</span>
           </div>
 
           <div className="mt-6">
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Progresso do mês</span>
+              <span className="text-muted-foreground">Progresso</span>
               <strong>{cycle.progress}%</strong>
             </div>
             <div className="h-2.5 overflow-hidden rounded-full bg-foreground/10">
@@ -141,18 +153,18 @@ export default function CycleClientView() {
 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-border bg-background/40 p-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="h-4 w-4 text-next-cyan" /> Etapas concluídas</div>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="h-4 w-4 text-next-cyan" /> Tarefas</div>
               <p className="mt-2 text-2xl font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</p>
             </div>
             <div className="rounded-2xl border border-border bg-background/40 p-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Layers3 className="h-4 w-4 text-next-purple" /> Entregáveis concluídos</div>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Layers3 className="h-4 w-4 text-next-purple" /> Entregáveis</div>
               <p className="mt-2 text-2xl font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</p>
             </div>
           </div>
 
           {cycle.deliverablesFolderUrl ? (
             <a href={cycle.deliverablesFolderUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-              <FolderOpen className="h-4 w-4" /> Abrir entregáveis do mês <ExternalLink className="h-3.5 w-3.5" />
+              <FolderOpen className="h-4 w-4" /> Abrir entregáveis <ExternalLink className="h-3.5 w-3.5" />
             </a>
           ) : null}
         </section>
@@ -161,7 +173,7 @@ export default function CycleClientView() {
           <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
             <div>
               <h2 className="text-lg font-black">Agenda do ciclo</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Gravações, reuniões e publicações que já têm data definida.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Gravações, reuniões e publicações.</p>
             </div>
 
             <div className="mt-4 space-y-3">
