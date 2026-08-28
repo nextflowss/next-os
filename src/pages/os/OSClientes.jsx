@@ -102,13 +102,13 @@ export default function OSClientes() {
         </select>
       </div>
 
-      <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="os-segment-strip mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"}`}>
             {preset.label}
           </button>))}
       </div>
 
-      {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar os clientes." onRetry={() => void refetchAll()}/>) : filtered.length === 0 ? (<EmptyBlock message="Nenhum resultado encontrado."/>) : (<div className="overflow-hidden rounded-2xl border border-border bg-card">
+      {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar os clientes." onRetry={() => void refetchAll()}/>) : filtered.length === 0 ? (<EmptyBlock message="Nenhum resultado encontrado."/>) : (<div className="os-crm-table overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px]">
               <thead>
@@ -134,7 +134,7 @@ export default function OSClientes() {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       transition={{ delay: index * 0.02 }}
-                      className="border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]"
+                      className="os-crm-row border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]"
                       onClick={() => handleEdit(cliente)}
                       style={{ cursor: "pointer" }}
                     >
