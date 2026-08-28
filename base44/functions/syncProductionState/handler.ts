@@ -83,11 +83,14 @@ function canUpdateOwnedRecord(user: any, record: any, responsibleField = "respon
   if (isAdmin(user)) return true;
   const email = normalizedEmail(user?.email);
   const accessId = String(user?.nextos_profile?.id || "");
-  const canonicalResponsibleId = String(record?.responsavel_id || "");
+  const responsibleIds = [...new Set([
+    String(record?.responsavel_id || ""),
+    ...(Array.isArray(record?.responsaveis_ids) ? record.responsaveis_ids.map(String) : []),
+  ].filter(Boolean))];
   return Boolean(email && (
     normalizedEmail(record?.created_by) === email
     || normalizedEmail(record?.[responsibleField]) === email
-  )) || Boolean(accessId && canonicalResponsibleId === accessId);
+  )) || Boolean(accessId && responsibleIds.includes(accessId));
 }
 
 function canUpdateCycle(user: any, cycle: any) {
