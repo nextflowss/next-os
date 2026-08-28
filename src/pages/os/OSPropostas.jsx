@@ -560,7 +560,7 @@ export default function OSPropostas() {
   };
 
   return (
-    <div className="os-ai-page flex flex-col" style={{ height: "calc(100dvh - 96px)" }}>
+    <div className="os-ai-page flex h-full min-h-0 flex-col overflow-hidden">
       <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
