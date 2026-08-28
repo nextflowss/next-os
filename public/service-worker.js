@@ -1,5 +1,5 @@
-const CACHE = "next-os-shell-v3";
-const SHELL = ["/next-os/entrar", "/manifest.json", "/next-os-original-v2-32.png", "/next-os-original-v2-192.png"];
+const CACHE = "next-os-shell-v4";
+const SHELL = ["/next-os/entrar", "/manifest.json?v=4", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => undefined));
