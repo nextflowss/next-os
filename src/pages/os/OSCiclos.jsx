@@ -302,10 +302,12 @@ export default function OSCiclos() {
           <p className="text-sm text-muted-foreground">Handoff operacional · Ciclo → Tarefas → Entregáveis</p>
         </div>
         {canPerform("create", "CicloMensal") && papel === "admin" ? <button
+          aria-label="Novo ciclo"
+          title="Novo ciclo"
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
-          className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
+          className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
         >
-          <Plus className="h-4 w-4" /> Novo ciclo
+          <Plus className="h-4 w-4" /> Novo
         </button> : null}
       </div>
 
