@@ -74,10 +74,12 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
         <button
           type="button"
           onClick={onNewChat}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-3 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90 transition-colors"
+          aria-label="Novo chat"
+          title="Novo chat"
+          className="os-mobile-compact-action flex w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-3 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90 transition-colors"
         >
           <Plus className="h-4 w-4" />
-          Novo chat
+          <span className="sm:hidden">Novo</span><span className="hidden sm:inline">Novo chat</span>
         </button>
       </div>
 
