@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, CheckCircle2, ChevronRight, Clock,
-  Copy, Download, Loader2, Menu, Send, User, X, XCircle,
+  Copy, Download, Loader2, Menu, Plus, Send, User, X, XCircle,
 } from "lucide-react";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
@@ -71,7 +71,7 @@ const SUGESTOES = [
 const WELCOME_MSG = {
   id: "welcome",
   role: "assistant",
-  content: "Olá! 👋 Sou a **Central IA** da Next.\n\nPosso ajudar você a:\n- **Consultar e analisar** tarefas, clientes, ciclos e cobranças\n- **Criar e editar** clientes, contratos, tarefas, entregáveis e mais\n- **Gerar relatórios** em PDF\n- **Executar ações reais** no banco com confirmação de segurança\n\nDigite um comando ou escolha uma sugestão abaixo.",
+  content: "Olá! 👋 Posso ajudar com:\n- **análises** de tarefas, clientes, ciclos e cobranças\n- **criação e edição** de registros\n- **relatórios** em PDF\n- **ações operacionais** com confirmação quando necessário\n\nDigite o que precisa ou escolha uma sugestão.",
   ts: null,
 };
 
@@ -453,18 +453,17 @@ export default function OSCentralIA() {
       <div className="os-ai-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setMobileSidebarOpen(true)}
-            className="rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:hidden"
-            title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
-            {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground/60 hover:text-foreground xl:hidden"
+            title="Abrir histórico" aria-label="Abrir histórico">
+            <Menu className="h-4 w-4" />
           </button>
           <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => void handleNewChat()} className="rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden">Novo chat</button>
-          <AIAssistantAvatar className="h-10 w-10" />
+          <button type="button" onClick={() => void handleNewChat()} className="inline-flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
           <div>
             <h1 className="text-2xl font-black text-foreground">Central IA</h1>
-            <p className="text-xs text-muted-foreground">Assistente operacional · ações reais no banco · relatórios em PDF</p>
+            <p className="text-xs text-muted-foreground">Consulta, automação e relatórios</p>
           </div>
         </div>
       </div>
