@@ -4,7 +4,7 @@ import App from '@/App.jsx'
 import '@/index.css'
 
 if (window.matchMedia?.('(display-mode: standalone)').matches && window.location.pathname === '/') {
-  window.history.replaceState({}, '', '/login')
+  window.history.replaceState({}, '', '/next-os/entrar')
 }
 
 if ('serviceWorker' in navigator) {
