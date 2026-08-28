@@ -376,6 +376,222 @@
   .os-delivery-bundle { transition: none; }
 }
 
+/* Third visual pass: Financeiro, CRM, Projetos e modal language. */
+.os-finance-toolbar {
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 1rem;
+  background: hsl(var(--card) / 0.72);
+  padding: 0.65rem;
+  backdrop-filter: blur(10px);
+}
+
+.os-finance-table,
+.os-crm-table,
+.os-report-panel,
+.os-project-card,
+.os-modal-panel {
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.045);
+}
+
+.dark .os-finance-table,
+.dark .os-crm-table,
+.dark .os-report-panel,
+.dark .os-project-card,
+.dark .os-modal-panel {
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.2);
+}
+
+.os-finance-table,
+.os-crm-table,
+.os-report-panel,
+.os-project-card {
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--card) / 0.9));
+}
+
+.os-finance-table thead,
+.os-crm-table thead {
+  background: hsl(var(--secondary) / 0.5);
+}
+
+.os-finance-row,
+.os-crm-row {
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.os-finance-row:hover,
+.os-crm-row:hover {
+  background: linear-gradient(90deg, hsl(var(--next-pink) / 0.035), hsl(var(--next-cyan) / 0.025));
+}
+
+.os-finance-row td:first-child,
+.os-crm-row td:first-child {
+  position: relative;
+}
+
+.os-finance-row:hover td:first-child::before,
+.os-crm-row:hover td:first-child::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: linear-gradient(180deg, hsl(var(--next-pink)), hsl(var(--next-cyan)));
+}
+
+.os-finance-metric {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--secondary) / 0.28));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.035);
+}
+
+.os-finance-metric::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-cyan) / 0.55), transparent);
+}
+
+.os-report-panel {
+  position: relative;
+  overflow: hidden;
+}
+
+.os-report-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.45), hsl(var(--next-cyan) / 0.4), transparent);
+}
+
+.os-segment-strip {
+  scrollbar-width: none;
+}
+
+.os-segment-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.os-project-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+
+.os-project-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-purple) / 0.45), hsl(var(--next-pink) / 0.35), transparent);
+}
+
+.os-project-card:hover {
+  transform: translateY(-2px);
+}
+
+.os-modal-panel {
+  position: relative;
+  background:
+    radial-gradient(circle at 88% 0%, hsl(var(--next-cyan) / 0.045), transparent 18rem),
+    radial-gradient(circle at 5% 0%, hsl(var(--next-pink) / 0.045), transparent 18rem),
+    hsl(var(--card));
+}
+
+.os-modal-header {
+  position: relative;
+  border-bottom: 1px solid hsl(var(--border) / 0.82);
+  padding-bottom: 0.9rem;
+}
+
+.os-modal-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 4.5rem;
+  height: 1px;
+  background: linear-gradient(90deg, hsl(var(--next-pink)), hsl(var(--next-cyan)));
+}
+
+.os-modal-form {
+  padding-top: 0.1rem;
+}
+
+.os-modal-footer {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 2;
+  margin-left: -0.5rem;
+  margin-right: -0.5rem;
+  padding: 0.9rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+  border-top: 1px solid hsl(var(--border) / 0.82);
+  background: linear-gradient(180deg, hsl(var(--card) / 0.84), hsl(var(--card)) 28%);
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width: 639px) {
+  .os-finance-toolbar {
+    justify-content: stretch;
+  }
+
+  .os-finance-toolbar > :is(button, select, span) {
+    min-height: 2.6rem;
+  }
+
+  .os-finance-toolbar > select {
+    width: 100%;
+  }
+
+  .os-modal-panel {
+    border-radius: 1rem;
+    padding: 1rem;
+  }
+
+  .os-modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+    bottom: -0.5rem;
+  }
+
+  .os-modal-footer > div:last-child {
+    width: 100%;
+    display: flex;
+  }
+
+  .os-modal-footer > div:last-child > button {
+    flex: 1;
+    min-height: 2.75rem;
+  }
+
+  .os-crm-table table {
+    min-width: 100%;
+  }
+
+  .os-crm-table th:nth-child(n+3),
+  .os-crm-table td:nth-child(n+3) {
+    display: none;
+  }
+
+  .os-crm-table th:first-child,
+  .os-crm-table td:first-child {
+    width: 70%;
+  }
+
+  .os-crm-table th:nth-child(2),
+  .os-crm-table td:nth-child(2) {
+    display: table-cell;
+    width: 30%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-finance-row,
+  .os-crm-row,
+  .os-project-card { transition: none; }
+}
+
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
