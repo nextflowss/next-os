@@ -424,6 +424,8 @@ export default function OSTarefas() {
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
                       const completed = isTaskComplete(tarefa);
+                      const taskBusy = pendingTaskIds.has(String(tarefa.id));
+                      const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id);
                       const schedulingEvents = isSchedulingTask(tarefa)
@@ -443,11 +445,12 @@ export default function OSTarefas() {
                                 event.stopPropagation();
                                 toggleConcluida(tarefa);
                               }}
-                              disabled={!completed && blockers.length > 0}
-                              aria-label={completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
-                              className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:text-orange-400/60"
+                              disabled={taskBusy || dependencyBusy || (!completed && blockers.length > 0)}
+                              aria-busy={taskBusy}
+                              aria-label={taskBusy ? "Atualizando tarefa" : dependencyBusy ? "Aguardando atualização de dependência" : completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
+                              className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                             >
-                              {completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 ? <AlertTriangle className="w-5 h-5" /> : <Square className="w-5 h-5" />}
+                              {taskBusy ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
                             </button>
                             <div className="flex-1 min-w-0">
                               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
