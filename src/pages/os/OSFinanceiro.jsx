@@ -630,7 +630,7 @@ export default function OSFinanceiro() {
       )}
 
       {selectedCashSession ? (
-        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-5" onClick={() => setSelectedCashSession(null)}>
+        <div className="os-modal-overlay fixed inset-0 z-[70] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-5" onClick={() => setSelectedCashSession(null)>
           <div className="mx-auto my-2 w-full max-w-7xl overflow-hidden rounded-3xl border border-border bg-background shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border bg-card px-5 py-4 sm:px-6">
               <div>
@@ -1042,7 +1042,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="os-modal-header mb-5 flex items-center justify-between">
           <div>
