@@ -129,6 +129,10 @@
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
+
+  .os-modal-panel {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem) !important;
+  }
 }
 
 /* iOS fallback for Home Screen web apps. */
@@ -214,6 +218,8 @@
   .os-page-header { border-radius: 1rem; padding: 0.875rem; }
   .os-page-header > div:last-child { width: 100%; }
   .os-page-header > div:last-child > button, .os-page-header > button { min-height: 2.75rem; }
+  .os-segment-strip button { min-height: 2.5rem; }
+  .os-card-actions :is(button, a) { min-height: 2.5rem; display: inline-flex; align-items: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
