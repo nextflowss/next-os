@@ -63,8 +63,8 @@ export default function OSDashboard() {
   const cycleItems = overview.cycleHealth.slice(0, 8);
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="os-page space-y-6">
+      <header className="os-page-header flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-foreground sm:text-3xl">Visão Geral</h1>
           <p className="mt-1 text-sm text-muted-foreground">Como está a operação da empresa · saúde, capacidade e gargalos</p>
