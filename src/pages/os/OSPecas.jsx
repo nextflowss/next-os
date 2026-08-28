@@ -261,7 +261,7 @@ export default function OSPecas() {
       ) : pecas.length === 0 ? <EmptyBlock message="Nenhum entregável cadastrado ainda." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => (
-            <div key={column.key} className="rounded-2xl border border-border bg-card p-4">
+            <div key={column.key} className="os-delivery-column rounded-2xl border border-border bg-card p-4">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-foreground">{column.label}</h2>
                 <span className="text-xs text-muted-foreground">{grouped[column.key]?.length || 0}</span>
@@ -284,7 +284,7 @@ export default function OSPecas() {
                       type="button"
                       key={bundle.key}
                       onClick={() => setSelectedBundleKey(bundle.key)}
-                      className={`w-full rounded-xl border bg-secondary p-3 text-left transition hover:border-next-pink/30 hover:bg-foreground/[0.03] ${overdue ? "border-red-500/30" : "border-border"}`}
+                      className={`os-delivery-bundle w-full rounded-xl border bg-secondary p-3 text-left transition hover:border-next-pink/30 hover:bg-foreground/[0.03] ${overdue ? "os-delivery-bundle--late border-red-500/30" : "border-border"}`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
