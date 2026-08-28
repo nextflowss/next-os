@@ -11,10 +11,10 @@
   "categories": ["business", "productivity"],
   "icons": [
     {
-      "src": "/next-os-original-v2-192.png",
-      "sizes": "192x192",
+      "src": "/next-os-n-v4-180.png",
+      "sizes": "180x180",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
