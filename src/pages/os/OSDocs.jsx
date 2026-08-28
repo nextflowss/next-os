@@ -231,7 +231,7 @@ const CATEGORY_ORDER = ["Comece por aqui", "Comercial", "Produção", "IA e cont
 function GuideCard({ guide, defaultOpen = false }) {
   const Icon = guide.icon;
   return (
-    <details id={guide.id} open={defaultOpen} className="group rounded-2xl border border-border bg-card">
+    <details id={guide.id} open={defaultOpen} className="os-doc-card group rounded-2xl border border-border bg-card">
       <summary className="flex cursor-pointer list-none items-start gap-3 p-4 sm:p-5">
         <div className="mt-0.5 rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><Icon className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1">
@@ -285,8 +285,8 @@ export default function OSDocs() {
   }, [search, category]);
 
   return (
-    <div className="mx-auto w-full max-w-7xl">
-      <header className="mb-6 rounded-3xl border border-border bg-card p-5 sm:p-7">
+    <div className="os-page mx-auto w-full max-w-7xl">
+      <header className="os-page-header mb-6 rounded-3xl border border-border bg-card p-5 sm:p-7">
         <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="max-w-3xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-next-pink/20 bg-next-pink/10 px-3 py-1 text-xs font-semibold text-next-pink"><BookOpenCheck className="h-3.5 w-3.5" /> Treinamento interno</div>
@@ -304,7 +304,7 @@ export default function OSDocs() {
         <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-lg font-black text-foreground">Comece nesta ordem</h2><p className="text-xs text-muted-foreground">Fluxo recomendado para não criar operação desconectada.</p></div></div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {QUICK_START.map((item) => (
-            <Link key={item.number} to={item.to} className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-next-pink/30">
+            <Link key={item.number} to={item.to} className="os-doc-step rounded-2xl border border-border bg-card p-4 transition-colors hover:border-next-pink/30">
               <span className="text-[10px] font-black tracking-[0.2em] text-next-pink">ETAPA {item.number}</span>
               <p className="mt-2 text-sm font-bold text-foreground">{item.title}</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.text}</p>
