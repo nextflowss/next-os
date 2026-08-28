@@ -38,7 +38,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onClick={step === "saving" ? undefined : onClose}
     >
       <div
