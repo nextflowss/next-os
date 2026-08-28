@@ -292,7 +292,7 @@ export default function OSPecas() {
                   const overdue = bundle.pieces.filter((piece) => piece.prazo && piece.prazo < today && !["aprovado", "publicado", "cancelado"].includes(boardStatusForPiece(piece))).length;
                   const dueDates = bundle.pieces.map((piece) => piece.prazo).filter(Boolean).sort();
                   const dueDate = dueDates.at(-1) || "";
-                  const contextName = bundle.ciclo?.nome_ciclo || bundle.projeto?.nome_projeto || "Sem contexto operacional";
+                  const contextName = compactBundleContext(bundle);
                   return (
                     <button
                       type="button"
@@ -355,7 +355,7 @@ export default function OSPecas() {
                   <PackageOpen className="h-5 w-5 text-next-pink" />
                   <h2 className="truncate text-xl font-black text-foreground">{selectedBundle.cliente?.nome || "Grupo de entregáveis"}</h2>
                 </div>
-                <p className="mt-1 text-sm text-muted-foreground">{selectedBundle.ciclo?.nome_ciclo || selectedBundle.projeto?.nome_projeto || "Sem contexto operacional"}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{compactBundleContext(selectedBundle)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
               </div>
               <button type="button" onClick={() => setSelectedBundleKey("")} className="rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label="Fechar grupo de entregáveis">
