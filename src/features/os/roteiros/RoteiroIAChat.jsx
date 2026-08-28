@@ -32,10 +32,10 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
         ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink"><User className="h-4 w-4 text-white" /></div>
         : <AIAssistantAvatar />}
       <div className="flex flex-col gap-1" style={{ maxWidth: "92%" }}>
-        <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser
-            ? "rounded-tr-sm bg-next-pink text-white"
-            : "rounded-tl-sm bg-secondary text-foreground"
+            ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white"
+            : "os-ai-message--assistant rounded-tl-sm bg-secondary text-foreground"
         }`}>
           {isUser
             ? <p className="whitespace-pre-wrap break-words">{msg.content}</p>
@@ -709,7 +709,7 @@ Regras obrigatórias para a reescrita:
       )}
 
       {/* Chat box */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
+      <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 min-h-[360px] lg:min-h-0">
           {loadingHistory && (
@@ -734,7 +734,7 @@ Regras obrigatórias para a reescrita:
         </div>
 
         {/* Input */}
-        <div className="border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {error && (
             <p className="mb-2 text-xs text-red-400 px-1">{error}</p>
           )}
