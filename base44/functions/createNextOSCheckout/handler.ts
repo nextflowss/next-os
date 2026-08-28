@@ -5,15 +5,15 @@ const PLAN_CONFIG = {
     mensal: 19700,
     implantacao: 69000,
     label: "Next OS Start",
-    monthlyPriceSecret: "STRIPE_PRICE_START_MONTHLY",
-    setupPriceSecret: "STRIPE_PRICE_START_SETUP",
+    stripeMonthlyLookupKey: "next_os_start_monthly",
+    stripeSetupLookupKey: "next_os_start_setup",
   },
   business: {
     mensal: 39700,
     implantacao: 129000,
     label: "Next OS Business",
-    monthlyPriceSecret: "STRIPE_PRICE_BUSINESS_MONTHLY",
-    setupPriceSecret: "STRIPE_PRICE_BUSINESS_SETUP",
+    stripeMonthlyLookupKey: "next_os_business_monthly",
+    stripeSetupLookupKey: "next_os_business_setup",
   },
 } as const;
 
@@ -85,12 +85,23 @@ async function stripePost(path: string, params: URLSearchParams) {
   return payload as any;
 }
 
-function priceIdFromSecret(secretName: string, expectedAmount: number) {
-  const priceId = text(Deno.env.get(secretName), 200);
-  if (!priceId || !priceId.startsWith("price_")) {
-    throw new CheckoutError(503, `O Price ID do Stripe não está configurado (${secretName}).`, "STRIPE_PRICE_NOT_CONFIGURED");
+async function stripePriceByLookupKey(lookupKey: string, expected: { amount: number; recurring: boolean }) {
+  const params = new URLSearchParams();
+  params.append("lookup_keys[]", lookupKey);
+  params.append("active", "true");
+  params.append("limit", "10");
+  const result = await stripeGet("prices", params);
+  const prices = Array.isArray(result?.data) ? result.data : [];
+  const price = prices.find((item: any) => (
+    item?.active === true
+    && item?.currency === "brl"
+    && Number(item?.unit_amount) === expected.amount
+    && (expected.recurring ? item?.type === "recurring" && item?.recurring?.interval === "month" : item?.type === "one_time")
+  ));
+  if (!price?.id) {
+    throw new CheckoutError(503, `O preço ${lookupKey} não foi encontrado no ambiente Stripe conectado.`, "STRIPE_PRICE_NOT_FOUND");
   }
-  return priceId;
+  return text(price.id, 200);
 }
 
 function addStoredPrice(params: URLSearchParams, index: number, priceId: string) {
