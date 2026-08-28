@@ -186,13 +186,14 @@ export async function handleRequest(req: Request) {
       plano,
     });
   } catch (caught) {
+    const technicalMessage = caught instanceof Error ? text(caught.message, 500) : "Erro interno sem mensagem.";
     const error = caught instanceof CheckoutError
       ? caught
       : new CheckoutError(500, "Não foi possível iniciar o pagamento agora.", "CHECKOUT_FAILED");
     if (assinaturaId) {
       await base44.asServiceRole.entities.AssinaturaSaaS.update(assinaturaId, {
         status: "incompleta",
-        erro_provisionamento: error.message,
+        erro_provisionamento: caught instanceof CheckoutError ? error.message : technicalMessage,
         atualizado_em: new Date().toISOString(),
       }).catch(() => undefined);
     }
