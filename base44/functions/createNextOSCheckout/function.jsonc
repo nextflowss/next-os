@@ -1,1 +1,4 @@
-{ "name": "createNextOSCheckout", "entry": "entry.ts" }
+{
+  "name": "createNextOSCheckout",
+  "entry": "base44/functions/createNextOSCheckout/entry.ts"
+}
