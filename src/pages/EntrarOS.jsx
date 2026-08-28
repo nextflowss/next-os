@@ -36,7 +36,7 @@ export default function EntrarOS() {
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-6xl flex-col">
         <header className="flex h-20 items-center justify-between sm:h-24">
           <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-7 w-auto sm:h-8" />
-          <span className="rounded-full border border-white/8 bg-white/[.025] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.16em] text-white/38">Produto NEXT</span>
+          <span className="rounded-full border border-white/8 bg-white/[.025] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.16em] text-white/38">Ambiente seguro</span>
         </header>
 
         <section className="flex flex-1 items-center justify-center py-8 sm:py-12">
@@ -76,7 +76,7 @@ export default function EntrarOS() {
 
                 <div className="flex items-start justify-between gap-5">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[.2em] text-next-pink">Acesso Next OS</p>
+                    <p className="text-[10px] font-black uppercase tracking-[.2em] text-next-pink">Acesso seguro</p>
                     <h2 className="mt-2 text-2xl font-black tracking-tight">Bem-vindo de volta</h2>
                   </div>
                   <div className="rounded-2xl border border-next-cyan/15 bg-next-cyan/[.045] p-2.5 text-next-cyan">
@@ -91,7 +91,7 @@ export default function EntrarOS() {
                   onClick={handleLogin}
                   className="group mt-7 flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-4 text-sm font-black text-black shadow-[0_18px_55px_rgba(255,255,255,.08)] transition duration-300 hover:-translate-y-0.5 hover:bg-white/92"
                 >
-                  Entrar no Next OS
+                  Entrar
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </button>
 
@@ -110,7 +110,7 @@ export default function EntrarOS() {
         </section>
 
         <footer className="flex min-h-16 items-center justify-center border-t border-white/[.05] text-center text-[10px] uppercase tracking-[.16em] text-white/18 sm:min-h-20">
-          Next OS · um produto NEXT
+          Um produto NEXT
         </footer>
       </div>
     </main>
