@@ -526,15 +526,29 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.os-modal-panel {
+.os-modal-panel:not(.os-base-modal-panel) {
   position: relative;
+}
+
+.os-modal-panel {
   background:
     radial-gradient(circle at 88% 0%, hsl(var(--next-cyan) / 0.045), transparent 18rem),
     radial-gradient(circle at 5% 0%, hsl(var(--next-pink) / 0.045), transparent 18rem),
     hsl(var(--card));
 }
 
+.os-base-modal-panel {
+  position: fixed !important;
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .os-modal-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
 }
