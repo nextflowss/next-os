@@ -70,8 +70,12 @@ const SAUDE_LABELS = {
 function cycleCardTitle(ciclo, cliente) {
   const cycleName = String(ciclo?.nome_ciclo || "").trim();
   const clientName = String(cliente?.nome || "").trim();
+  const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
   if (!cycleName) return clientName || "Ciclo";
-  if (clientName && cycleName.toLocaleLowerCase("pt-BR").includes(clientName.toLocaleLowerCase("pt-BR"))) return clientName;
+  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
+  const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
+  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
+  if (clientName && (repeatsClient || repeatsMonth)) return clientName;
   return cycleName;
 }
 
