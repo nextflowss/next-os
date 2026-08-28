@@ -226,7 +226,7 @@ export default function CycleClientView() {
         ) : null}
 
         {hasFinancialData ? (
-          <section className="mt-6 overflow-hidden rounded-3xl border border-border bg-card">
+          <section className="cycle-client-section mt-6 overflow-hidden rounded-3xl border border-border/70 bg-card/78">
             <button
               type="button"
               onClick={() => setFinanceVisible((visible) => !visible)}
@@ -234,9 +234,15 @@ export default function CycleClientView() {
               aria-controls="cycle-client-finance"
               className="flex w-full items-center justify-between gap-4 p-5 text-left transition hover:bg-foreground/[0.025] sm:p-6"
             >
-              <div>
-                <h2 className="text-lg font-black">Financeiro do mês</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Acompanhe os valores desta competência." : "Valores ocultos. Toque no olho para visualizar."}</p>
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
+                  <WalletCards className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Visão financeira</p>
+                  <h2 className="mt-1 text-lg font-black">Financeiro</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Valores desta competência." : "Toque para visualizar os valores."}</p>
+                </div>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
                 {financeVisible ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
