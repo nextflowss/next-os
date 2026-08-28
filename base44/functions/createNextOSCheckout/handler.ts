@@ -5,15 +5,15 @@ const PLAN_CONFIG = {
     mensal: 19700,
     implantacao: 69000,
     label: "Next OS Start",
-    stripeMonthlyLookupKey: "next_os_start_monthly",
-    stripeSetupLookupKey: "next_os_start_setup",
+    monthlyPriceSecret: "STRIPE_PRICE_START_MONTHLY",
+    setupPriceSecret: "STRIPE_PRICE_START_SETUP",
   },
   business: {
     mensal: 39700,
     implantacao: 129000,
     label: "Next OS Business",
-    stripeMonthlyLookupKey: "next_os_business_monthly",
-    stripeSetupLookupKey: "next_os_business_setup",
+    monthlyPriceSecret: "STRIPE_PRICE_BUSINESS_MONTHLY",
+    setupPriceSecret: "STRIPE_PRICE_BUSINESS_SETUP",
   },
 } as const;
 
