@@ -237,7 +237,7 @@ function InstagramMediaLibrary({ mediaItems, trabalhos, onUpdate, onEdit, onDele
 
               <div className="space-y-4 p-4">
                 <p className="line-clamp-2 min-h-10 whitespace-pre-line text-sm leading-relaxed text-foreground/65">{media.legenda || "Publicação sem legenda."}</p>
-                <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                   <Metric label="Views" value={metricViews} available={viewsAvailable} />
                   <Metric label="Alcance" value={metricReach} available={reachAvailable} />
                   <Metric label="Interações" value={metricInteractions} />
