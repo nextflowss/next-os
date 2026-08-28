@@ -136,7 +136,7 @@ export default function OSCatalogo() {
 
       {syncDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
-          <div className="os-modal-panel mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()>
+          <div className="os-modal-panel mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="os-modal-header mb-4"><h3 className="text-lg font-bold text-foreground">Sincronizar catálogo</h3></div>
             <p className="mb-1 text-sm text-muted-foreground">Esta ação cria produtos padrão que ainda não existem no catálogo.</p>
             <p className="mb-5 text-xs text-amber-400">⚠️ Produtos já existentes podem ter seus campos sobrescritos pelos valores padrão. Confirme apenas se quiser restaurar os padrões.</p>
