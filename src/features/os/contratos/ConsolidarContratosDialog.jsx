@@ -53,7 +53,7 @@ export function ConsolidarContratosDialog({ contratos, getClienteById, getProdut
   };
 
   return (
-    <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={action ? undefined : onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-[180] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={action ? undefined : onClose}>
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
