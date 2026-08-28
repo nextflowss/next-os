@@ -257,8 +257,8 @@ export default function OSTarefas() {
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
+    <div className="os-page">
+      <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
           <p className="text-muted-foreground text-sm">Checklist operacional de cada ciclo</p>
