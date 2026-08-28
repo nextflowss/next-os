@@ -419,6 +419,36 @@ async function auditWithWarning(context: Context, options: Parameters<typeof app
   }
 }
 
+async function syncLinkedAgendaFromTask(context: Context, task: any) {
+  const warnings: string[] = [];
+  try {
+    const agendaItems = await safeTenantFilter(context, context.entities.Agenda, { tarefa_id: String(task.id || "") }, "data");
+    const status = taskStatus(task);
+    for (const item of agendaItems) {
+      if (item?.arquivado === true) continue;
+      const current = String(item?.status || "agendado");
+      let next = current;
+      if (status === "concluida" && current !== "cancelado") next = "realizado";
+      else if (status === "cancelada") next = "cancelado";
+      else if (["pendente", "em_andamento", "bloqueada", "revisao"].includes(status) && current === "realizado") next = "agendado";
+      if (next === current) continue;
+      await context.entities.Agenda.update(item.id, { status: next });
+      warnings.push(...await auditWithWarning(context, {
+        entity: "Agenda",
+        id: item.id,
+        command: "agenda_status_synchronized_from_task",
+        beforeStatus: current,
+        newStatus: next,
+        source: "automatico",
+        reason: `task_${status}`,
+      }));
+    }
+  } catch {
+    warnings.push("A tarefa foi atualizada, mas o status da agenda vinculada não pôde ser sincronizado.");
+  }
+  return warnings;
+}
+
 async function ensureProjectInternalCostFromDeliverables(context: Context, piece: any) {
   const projectId = String(piece?.projeto_id || "");
   if (!projectId) return null;
