@@ -140,7 +140,7 @@ function AssetModal({ item, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between gap-3"><div><h3 className="text-xl font-black">{item?.id ? "Editar bem patrimonial" : "Cadastrar bem patrimonial"}</h3><p className="mt-1 text-xs text-muted-foreground">Esses dados alimentam o imobilizado do Balanço Patrimonial Gerencial.</p></div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="grid gap-3 md:grid-cols-2">
