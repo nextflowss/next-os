@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ExternalLink, Eye, EyeOff, FolderOpen, Layers3, ListChecks, MapPin, Video, WalletCards } from "lucide-react";
+import { CalendarClock, ExternalLink, Eye, EyeOff, FolderOpen, MapPin, Video, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -183,19 +183,25 @@ export default function CycleClientView() {
         ) : null}
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
-          <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
-            <div>
-              <h2 className="text-lg font-black">Agenda do ciclo</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Gravações, reuniões e publicações.</p>
+          <section className="cycle-client-section cycle-client-section--agenda mt-6 rounded-3xl border border-border/70 bg-card/78 p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-cyan/20 bg-next-cyan/10 text-next-cyan">
+                <CalendarClock className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Próximos marcos</p>
+                <h2 className="mt-1 text-lg font-black">Agenda</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Gravações, reuniões e publicações.</p>
+              </div>
             </div>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
               {schedule.map((item) => {
                 const isRecording = item.type === "gravacao";
                 const isPublication = item.type === "publicacao";
                 const displayTitle = compactScheduleTitle(item, cycle.clientName);
                 return (
-                  <article key={item.id} className="rounded-2xl border border-border bg-background/30 p-4">
+                  <article key={item.id} className={`cycle-client-agenda-card rounded-2xl border p-4 ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/[0.045]" : "border-border/80 bg-background/35"}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-sm font-semibold">
