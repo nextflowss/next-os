@@ -2,7 +2,7 @@
   "name": "Next OS",
   "short_name": "Next OS",
   "description": "Gestão, IA e automação para operações que vendem e entregam projetos.",
-  "start_url": "/login",
+  "start_url": "/next-os/entrar",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
