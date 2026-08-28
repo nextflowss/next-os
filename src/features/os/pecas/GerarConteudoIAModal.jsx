@@ -122,7 +122,7 @@ export function GerarConteudoIAModal({ open, onClose, peca, ciclo, cliente, cont
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="os-modal-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
