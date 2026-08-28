@@ -29,7 +29,7 @@ export function ContractTerminationDialog({ contrato, produto, cliente, onClose,
     } finally { setBusy(false); }
   }
 
-  return <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4" onClick={onClose}>
+  return <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4" onClick={onClose}>
     <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(event) => event.stopPropagation()}>
       <h2 className="text-xl font-black">Encerrar contrato</h2>
       <p className="mt-1 text-sm text-muted-foreground">{cliente?.nome} · {contrato.nome_contrato}</p>
