@@ -465,7 +465,7 @@ export default function OSCentralIA() {
             <p className="hidden text-xs text-muted-foreground sm:block">Consulta, automação e relatórios</p>
           </div>
         </div>
-        <button type="button" onClick={() => void handleNewChat()} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={() => void handleNewChat()} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
