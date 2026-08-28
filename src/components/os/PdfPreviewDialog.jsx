@@ -212,7 +212,7 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="pointer-events-auto fixed inset-0 z-[120] flex items-center justify-center overscroll-contain bg-black/75 p-2 backdrop-blur-sm outline-none sm:p-4"
+      className="os-modal-overlay pointer-events-auto fixed inset-0 z-[120] flex items-center justify-center overscroll-contain bg-black/75 p-2 backdrop-blur-sm outline-none sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={preparing ? "Preparando prévia do PDF" : `Prévia do PDF ${title}`}
