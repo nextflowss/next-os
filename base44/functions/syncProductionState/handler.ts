@@ -687,6 +687,7 @@ async function recalculateFromTask(context: Context, taskId: string, reason: str
     assertPermission(canUpdateCycle(context.user, cycle));
   }
   try {
+    warnings.push(...await syncLinkedAgendaFromTask(context, task));
     if (piece) {
       const tasks = await loadPieceTasks(context, piece);
       const gate = await verifiedHumanGate(context, task);
