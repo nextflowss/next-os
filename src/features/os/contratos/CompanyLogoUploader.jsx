@@ -185,7 +185,7 @@ export function CompanyLogoUploader({ value = "", onChange, disabled = false }) 
       ) : null}
 
       {previewUrl ? (
-        <div className="fixed inset-0 z-[90] overflow-y-auto bg-black/85 p-4 backdrop-blur-sm" onClick={() => !uploading && closeEditor()}>
+        <div className="os-modal-overlay fixed inset-0 z-[90] overflow-y-auto bg-black/85 p-4 backdrop-blur-sm" onClick={() => !uploading && closeEditor()}>
           <div className="mx-auto my-6 w-full max-w-5xl rounded-2xl border border-border bg-card p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <div>
