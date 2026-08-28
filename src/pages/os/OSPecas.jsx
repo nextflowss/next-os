@@ -210,13 +210,13 @@ export default function OSPecas() {
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
-            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
+            className="os-mobile-compact-action flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </button>
-          {canPerform("create", "PecaConteudo") ? <button type="button" onClick={handleCreate}
-            className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4" /> Novo entregável
+          {canPerform("create", "PecaConteudo") ? <button type="button" aria-label="Novo entregável" title="Novo entregável" onClick={handleCreate}
+            className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
+            <Plus className="h-4 w-4" /> Novo
           </button> : null}
         </div>
       </div>
