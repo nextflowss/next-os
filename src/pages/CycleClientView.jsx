@@ -112,29 +112,60 @@ export default function CycleClientView() {
   }, {})).sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right));
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-6">
-      <div className="mx-auto max-w-5xl">
-        <header className="mb-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-next-pink">Portal Cliente</p>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                {company.logoUrl ? (
-                  <div className="flex h-14 min-w-24 max-w-56 items-center justify-start overflow-hidden">
-                    <img src={company.logoUrl} alt={company.name || "Empresa"} className="max-h-full max-w-full object-contain object-left" />
-                  </div>
-                ) : company.name ? (
-                  <p className="font-bold">{company.name}</p>
-                ) : null}
-                {companyDocument.value ? <p className="text-xs text-muted-foreground">{companyDocument.label} {companyDocument.value}</p> : null}
-              </div>
-            </div>
+    <main className="cycle-client-portal min-h-screen bg-background text-foreground">
+      <div className="cycle-client-glow cycle-client-glow--pink" />
+      <div className="cycle-client-glow cycle-client-glow--cyan" />
+      <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-7 lg:px-8">
+        <header className="cycle-client-brandbar mb-5 flex items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/75 px-4 py-3 backdrop-blur-xl sm:px-5">
+          <div className="min-w-0">
+            <NextLogo size="lg" className="max-w-[8.5rem] sm:max-w-[10rem]" />
+            {companyDocument.value ? <p className="mt-1.5 truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75">{companyDocument.label} {companyDocument.value}</p> : null}
           </div>
-          <h1 className="text-2xl font-black sm:text-3xl">{cycle.clientName}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{humanMonth(cycle.month)}{cycle.planName ? ` · ${cycle.planName}` : ""}</p>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-6 w-auto object-contain sm:h-7" />
+            <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/65">Portal do cliente</span>
+          </div>
         </header>
 
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-6">
+        <section className="cycle-client-hero relative mb-6 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/85 px-5 py-6 shadow-2xl shadow-black/5 sm:px-7 sm:py-8">
+          <div className="cycle-client-hero-grid" />
+          <div className="relative z-10 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-next-cyan">Acompanhamento da operação</p>
+              <h1 className="mt-3 text-3xl font-black leading-[0.98] tracking-[-0.045em] text-foreground sm:text-4xl lg:text-5xl">{cycle.clientName}</h1>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="rounded-full border border-next-pink/20 bg-next-pink/8 px-3 py-1.5 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
+                {cycle.planName ? <span>{cycle.planName}</span> : null}
+              </div>
+            </div>
+            <div className="flex flex-col items-start gap-2 lg:items-end">
+              <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-3 py-1.5 text-xs font-bold text-next-cyan">{cycle.status}</span>
+              <p className="text-xs text-muted-foreground">Prazo {formatDateBR(cycle.dueDate)}</p>
+            </div>
+          </div>
+
+          <div className="relative z-10 mt-7 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+            <div className="min-w-0">
+              <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+                <span className="font-semibold text-muted-foreground">Progresso geral</span>
+                <strong className="text-base text-foreground">{cycle.progress}%</strong>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-foreground/10">
+                <div className="h-full rounded-full bg-gradient-to-r from-next-pink via-next-purple to-next-cyan" style={{ width: `${cycle.progress}%` }} />
+              </div>
+            </div>
+            <div className="cycle-client-mini-metric">
+              <span>Tarefas</span>
+              <strong>{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
+            </div>
+            <div className="cycle-client-mini-metric">
+              <span>Entregáveis</span>
+              <strong>{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section className="cycle-client-section rounded-3xl border border-border/70 bg-card/78 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-lg font-black">Resumo do mês</h2>
