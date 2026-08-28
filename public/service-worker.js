@@ -1,4 +1,4 @@
-const CACHE = "next-os-shell-v1";
+const CACHE = "next-os-shell-v2";
 const SHELL = ["/next-os/entrar", "/manifest.json", "/next-os-icon-192.png", "/next-os-icon-512.png"];
 
 self.addEventListener("install", (event) => {
