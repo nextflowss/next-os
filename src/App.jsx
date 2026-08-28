@@ -51,10 +51,10 @@ function PrivateRoute({ children }) {
 
   if (authError) {
     if (authError.type === "user_not_registered") return <UserNotRegisteredError />;
-    if (authError.type === "auth_required") return <Navigate to="/login" replace />;
+    if (authError.type === "auth_required") return <Navigate to="/next-os/entrar" replace />;
   }
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/next-os/entrar" replace />;
   if (accessResolutionStatus === "backend_error") return <AccessBackendUnavailable />;
   if (accessResolutionStatus === "denied" || accessProfile?.status !== "ativo") return <AccessNotReleased />;
   if (accessResolutionStatus !== "allowed") return <AccessBackendUnavailable />;
@@ -100,7 +100,7 @@ const AuthenticatedApp = () => {
       <Route path="/next-os" element={<OSLoginThemeProvider><NextOSLanding /></OSLoginThemeProvider>} />
       <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate /></OSLoginThemeProvider>} />
       <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
-      <Route path="/login" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
+      <Route path="/next-os/entrar" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
 
       <Route
         element={
