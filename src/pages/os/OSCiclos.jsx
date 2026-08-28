@@ -400,6 +400,8 @@ export default function OSCiclos() {
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
             const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
+            const cardTitle = cycleCardTitle(ciclo, cliente);
+            const showClientMeta = Boolean(cliente?.nome && cardTitle !== cliente.nome);
             return (
               <div
                 key={ciclo.id}
@@ -409,24 +411,24 @@ export default function OSCiclos() {
                 <div className="os-cycle-card-header flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-lg font-bold text-foreground">{ciclo.nome_ciclo}</h3>
+                      <h3 className="text-lg font-bold text-foreground">{cardTitle}</h3>
                       {isAtrasado && (
                         <span className="flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-400">
                           <AlertTriangle className="h-2.5 w-2.5" /> Prazo vencido
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 flex items-center gap-2 flex-wrap">
-                      <p className="text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
-                      <p className="text-xs text-muted-foreground">·</p>
-                      <p className="text-xs text-muted-foreground">{humanMonthRef(ciclo.mes_referencia)} · data limite {formatDateBR(ciclo.prazo_do_mes)}</p>
+                    <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+                      {showClientMeta ? <span>{cliente.nome}</span> : null}
+                      {showClientMeta ? <span>·</span> : null}
+                      <span>{humanMonthRef(ciclo.mes_referencia)} · limite {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
                     </div>
                   </div>
                   <div className="text-right flex flex-col items-end gap-2">
-                    <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{summary.health}</span>
+                    <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{SAUDE_LABELS[summary.health] || summary.health}</span>
                   </div>
                 </div>
 
@@ -449,7 +451,7 @@ export default function OSCiclos() {
                 <div className="mt-3">
                   <DriveFolderLink
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
-                    label={`Pasta mensal ${ciclo.mes_referencia || ""}`.trim()}
+                    label={`Drive · ${humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "ciclo"}`}
                     loading={driveSyncingId === ciclo.id}
                     onCreate={ciclo.driveStructureVersion < 2 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
                     createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
