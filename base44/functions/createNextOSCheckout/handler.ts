@@ -166,8 +166,8 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
     const [setupPriceId, monthlyPriceId] = await Promise.all([
-      priceIdFromSecret(plan.setupPriceSecret, plan.implantacao),
-      priceIdFromSecret(plan.monthlyPriceSecret, plan.mensal),
+      stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
+      stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
     ]);
     addStoredPrice(params, 0, setupPriceId);
     addStoredPrice(params, 1, monthlyPriceId);
