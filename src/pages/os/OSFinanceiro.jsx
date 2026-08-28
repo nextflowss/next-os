@@ -545,7 +545,7 @@ export default function OSFinanceiro() {
         />
       ) : view === "caixa" ? (
         <>
-          <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <div className="os-finance-toolbar mb-4 flex flex-wrap justify-end gap-2">
             <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
               <option value="todos">Entradas e saídas</option>
               <option value="entrada">Somente entradas</option>
@@ -556,7 +556,7 @@ export default function OSFinanceiro() {
         </>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <div className="os-finance-toolbar mb-4 flex flex-wrap justify-end gap-2">
             {["receber", "pagar"].includes(view) ? (
               <button
                 type="button"
@@ -719,7 +719,7 @@ export default function OSFinanceiro() {
 
 function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+    <div className="os-finance-table overflow-hidden rounded-2xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px]">
           <thead>
@@ -742,7 +742,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
               const cliente = clientes.find((c) => c.id === item.cliente_id);
               const lancamento = splitFinancialLabel(item.registro_financeiro);
               return (
-                <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
+                <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
                   {selectionMode && view !== "caixa" ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} /></td> : null}
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
