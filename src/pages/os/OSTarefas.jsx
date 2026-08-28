@@ -274,8 +274,8 @@ export default function OSTarefas() {
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
           <p className="text-muted-foreground text-sm">Checklist operacional de cada ciclo</p>
         </div>
-        {canPerform("create", "Tarefa") ? <button onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
-          <Plus className="w-4 h-4" /> Nova tarefa
+        {canPerform("create", "Tarefa") ? <button aria-label="Nova tarefa" title="Nova tarefa" onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="os-mobile-compact-action flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
+          <Plus className="w-4 h-4" /> Nova
         </button> : null}
       </div>
 
