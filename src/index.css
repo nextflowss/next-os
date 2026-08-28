@@ -114,6 +114,27 @@
   }
 }
 
+/* iOS/Android installed web app: keep Next OS controls out of the system status-bar touch zone. */
+@media (display-mode: standalone) {
+  .os-mobile-topbar {
+    padding-top: calc(0.75rem + env(safe-area-inset-top));
+  }
+
+  .os-mobile-drawer > aside {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* iOS fallback for Home Screen web apps. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .os-mobile-topbar {
+      padding-top: calc(0.75rem + env(safe-area-inset-top));
+    }
+  }
+}
+
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
