@@ -1,13 +1,30 @@
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck, Sparkles } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 import { NEXT_OS_ICON, NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 
 export default function EntrarOS() {
+  const { isAuthenticated, isLoadingAuth, authChecked } = useAuth();
+
   const handleLogin = () => {
     base44.auth.redirectToLogin("/os");
   };
+
+  if (isAuthenticated) return <Navigate to="/os" replace />;
+
+  if (isLoadingAuth || !authChecked) {
+    return (
+      <main className="os-login-shell flex min-h-[100dvh] items-center justify-center bg-[#050505] px-5 text-white">
+        <div className="text-center">
+          <img src={NEXT_OS_WORDMARK} alt="Next OS" className="mx-auto h-8 w-auto" />
+          <div className="mx-auto mt-6 h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-next-pink" />
+          <p className="mt-4 text-xs text-white/35">Verificando sua sessão...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="os-login-shell relative min-h-[100dvh] overflow-hidden bg-[#050505] px-5 text-white sm:px-8">
