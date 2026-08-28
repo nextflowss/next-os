@@ -1079,3 +1079,188 @@
     grid-column: 5;
   }
 }
+
+/* Portal do Cliente — premium public product surface using the NEXT visual language. */
+.cycle-client-portal {
+  position: relative;
+  isolation: isolate;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 8% 0%, hsl(var(--next-pink) / 0.08), transparent 24rem),
+    radial-gradient(circle at 92% 14%, hsl(var(--next-cyan) / 0.075), transparent 26rem),
+    linear-gradient(180deg, hsl(var(--background)), hsl(var(--background)) 55%, hsl(var(--card) / 0.28));
+}
+
+.cycle-client-glow {
+  position: fixed;
+  z-index: -1;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 999px;
+  filter: blur(90px);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.cycle-client-glow--pink {
+  top: -9rem;
+  left: -10rem;
+  background: hsl(var(--next-pink));
+}
+
+.cycle-client-glow--cyan {
+  top: 22rem;
+  right: -12rem;
+  background: hsl(var(--next-cyan));
+}
+
+.cycle-client-brandbar,
+.cycle-client-hero,
+.cycle-client-section,
+.cycle-client-filebar,
+.cycle-client-deliverable-group {
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.07);
+}
+
+.dark .cycle-client-brandbar,
+.dark .cycle-client-hero,
+.dark .cycle-client-section,
+.dark .cycle-client-filebar,
+.dark .cycle-client-deliverable-group {
+  box-shadow: 0 26px 85px rgba(0, 0, 0, 0.26);
+}
+
+.cycle-client-brandbar {
+  position: relative;
+  overflow: hidden;
+}
+
+.cycle-client-brandbar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.55), hsl(var(--next-cyan) / 0.55), transparent);
+}
+
+.cycle-client-hero {
+  background:
+    radial-gradient(circle at 82% 16%, hsl(var(--next-cyan) / 0.09), transparent 21rem),
+    radial-gradient(circle at 7% 82%, hsl(var(--next-pink) / 0.08), transparent 22rem),
+    linear-gradient(145deg, hsl(var(--card) / 0.98), hsl(var(--card) / 0.86));
+}
+
+.cycle-client-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, hsl(var(--next-pink)), hsl(var(--next-purple)), hsl(var(--next-cyan)));
+}
+
+.cycle-client-hero-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.23;
+  background-image:
+    linear-gradient(hsl(var(--border) / 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--border) / 0.18) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(180deg, black, transparent 78%);
+  pointer-events: none;
+}
+
+.cycle-client-mini-metric {
+  min-width: 7.5rem;
+  border: 1px solid hsl(var(--border) / 0.75);
+  border-radius: 0.9rem;
+  background: hsl(var(--background) / 0.44);
+  padding: 0.68rem 0.82rem;
+  backdrop-filter: blur(10px);
+}
+
+.cycle-client-mini-metric span {
+  display: block;
+  font-size: 0.625rem;
+  line-height: 1rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.cycle-client-mini-metric strong {
+  display: block;
+  margin-top: 0.08rem;
+  font-size: 1.05rem;
+  line-height: 1.25rem;
+  color: hsl(var(--foreground));
+}
+
+.cycle-client-section,
+.cycle-client-filebar,
+.cycle-client-deliverable-group {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+}
+
+.cycle-client-section::before,
+.cycle-client-deliverable-group::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.34), hsl(var(--next-cyan) / 0.34), transparent);
+}
+
+.cycle-client-filebar {
+  background: linear-gradient(110deg, hsl(var(--card) / 0.8), hsl(var(--next-pink) / 0.035), hsl(var(--card) / 0.8));
+}
+
+.cycle-client-agenda-card,
+.cycle-client-deliverable-card {
+  transition: transform 170ms ease, border-color 170ms ease, background-color 170ms ease, box-shadow 170ms ease;
+}
+
+.cycle-client-agenda-card:hover,
+.cycle-client-deliverable-card:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--next-cyan) / 0.26);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.07);
+}
+
+.cycle-client-deliverable-group {
+  background:
+    radial-gradient(circle at 100% 0%, hsl(var(--next-pink) / 0.035), transparent 16rem),
+    hsl(var(--card) / 0.68);
+}
+
+@media (max-width: 639px) {
+  .cycle-client-brandbar {
+    border-radius: 1rem;
+  }
+
+  .cycle-client-hero {
+    border-radius: 1.4rem;
+  }
+
+  .cycle-client-mini-metric {
+    min-width: 0;
+  }
+
+  .cycle-client-filebar a {
+    width: 100%;
+  }
+
+  .cycle-client-glow {
+    width: 16rem;
+    height: 16rem;
+    filter: blur(72px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cycle-client-agenda-card,
+  .cycle-client-deliverable-card,
+  .cycle-client-filebar a {
+    transition: none;
+  }
+}
