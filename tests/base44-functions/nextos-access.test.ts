@@ -126,10 +126,11 @@ Deno.test("matriz FINANCEIRO acessa somente financeiro e contexto de leitura nec
   assert(!canPerform(profile, "use_ai", "PropostaIA"));
 });
 
-Deno.test("modulos efetivos sao sempre a intersecao entre papel, habilitacao e plano", () => {
-  assertEquals(getEffectiveModules(activeProfile("producao", ["hoje", "financeiro", "usuarios"])), ["hoje"]);
+Deno.test("modulos efetivos respeitam papel, habilitacao e plano com Projetos obrigatorio para Produção", () => {
+  assertEquals(getEffectiveModules(activeProfile("producao", ["hoje", "financeiro", "usuarios"])), ["hoje", "projetos"]);
   assertEquals(getEffectiveModules(activeProfile("comercial", ["clientes", "tarefas", "financeiro"])), ["clientes"]);
   assert(!canAccessModule(activeProfile("producao", ["financeiro"]), "financeiro"));
+  assert(canAccessModule(activeProfile("producao", ["tarefas"]), "projetos"), "Perfil antigo de Produção deve receber Projetos automaticamente");
   assert(!canAccessModule(activeProfile("comercial", ["tarefas"]), "tarefas"));
 
   const startAdmin = { ...activeProfile("admin"), empresa_plano: "start" };
