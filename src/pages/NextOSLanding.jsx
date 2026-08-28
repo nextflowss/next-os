@@ -12,7 +12,6 @@ import {
   Loader2,
   Menu,
   MessageCircle,
-  ReceiptText,
   Send,
   ShieldCheck,
   Sparkles,
