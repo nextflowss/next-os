@@ -117,7 +117,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
-        <form onSubmit={onSubmit} className="space-y-6" noValidate>
+        <form onSubmit={onSubmit} className="os-modal-form space-y-6" noValidate>
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <FormField label="Pessoa" required error={errors.tipo_pessoa?.message}>
@@ -252,7 +252,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
             </FormField>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
               {cliente?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
             </div>
