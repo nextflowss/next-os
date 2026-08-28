@@ -16,6 +16,7 @@ import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
+import { humanMonthRef } from "@/lib/nextos";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -56,6 +57,19 @@ function bundleStatusDistribution(pieces = []) {
 
 function pieceResponsibleKey(piece) {
   return piece.responsavel_id || (piece.responsavel ? `legacy:${piece.responsavel}` : "");
+}
+
+function compactBundleContext(bundle) {
+  if (bundle?.projeto?.nome_projeto) return bundle.projeto.nome_projeto;
+  const cycleName = String(bundle?.ciclo?.nome_ciclo || "").trim();
+  const clientName = String(bundle?.cliente?.nome || "").trim();
+  const monthLabel = bundle?.ciclo?.mes_referencia ? humanMonthRef(bundle.ciclo.mes_referencia) : "";
+  if (!cycleName) return monthLabel || "Sem contexto operacional";
+  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
+  const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
+  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
+  if (repeatsClient || repeatsMonth) return monthLabel || "Ciclo mensal";
+  return monthLabel ? `${cycleName} · ${monthLabel}` : cycleName;
 }
 
 export default function OSPecas() {
