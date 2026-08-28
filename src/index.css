@@ -145,6 +145,81 @@
   }
 }
 
+/* Next OS internal visual system: premium hierarchy without changing behavior. */
+.os-app-shell {
+  background:
+    radial-gradient(circle at 82% -10%, hsl(var(--next-cyan) / 0.055), transparent 28rem),
+    radial-gradient(circle at 8% 0%, hsl(var(--next-pink) / 0.055), transparent 26rem),
+    hsl(var(--background));
+}
+
+.os-desktop-sidebar {
+  background: linear-gradient(180deg, hsl(var(--sidebar-background) / 0.98), hsl(var(--sidebar-background)));
+  box-shadow: 18px 0 60px rgba(0, 0, 0, 0.035);
+}
+
+.dark .os-desktop-sidebar { box-shadow: 18px 0 70px rgba(0, 0, 0, 0.22); }
+.os-main-content { scroll-behavior: smooth; }
+.os-page { position: relative; isolation: isolate; }
+
+.os-page-header {
+  position: relative;
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 1.25rem;
+  padding: 1rem;
+  background: linear-gradient(135deg, hsl(var(--card) / 0.96), hsl(var(--card) / 0.78));
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.045);
+  overflow: hidden;
+}
+
+.os-page-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: linear-gradient(180deg, hsl(var(--next-pink)), hsl(var(--next-cyan)));
+  opacity: 0.8;
+}
+
+.os-page-header h1 { letter-spacing: -0.035em; }
+.os-page-header p { max-width: 54rem; line-height: 1.55; }
+.os-surface, .os-metric-card { box-shadow: 0 14px 38px rgba(0, 0, 0, 0.035); }
+.dark .os-page-header, .dark .os-surface, .dark .os-metric-card { box-shadow: 0 18px 48px rgba(0, 0, 0, 0.17); }
+
+.os-metric-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--card) / 0.82));
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.os-metric-card::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.55), hsl(var(--next-cyan) / 0.55), transparent);
+  opacity: 0.55;
+}
+
+.os-metric-card:hover { transform: translateY(-1px); border-color: hsl(var(--next-pink) / 0.22); }
+.os-kpi-card, .os-surface { backdrop-filter: blur(10px); }
+.os-filter-bar, .os-filter-fields { position: relative; }
+.os-filter-bar :is(input, select), .os-filter-fields :is(input, select) { transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease; }
+.os-filter-bar :is(input, select):focus, .os-filter-fields :is(input, select):focus { border-color: hsl(var(--next-pink) / 0.45); box-shadow: 0 0 0 3px hsl(var(--next-pink) / 0.08); }
+
+@media (max-width: 639px) {
+  .os-page-header { border-radius: 1rem; padding: 0.875rem; }
+  .os-page-header > div:last-child { width: 100%; }
+  .os-page-header > div:last-child > button, .os-page-header > button { min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-metric-card, .os-filter-bar :is(input, select), .os-filter-fields :is(input, select) { transition: none; }
+}
+
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
