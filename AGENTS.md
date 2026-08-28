@@ -17,7 +17,7 @@ Engenharia civil e Next Empreendimentos estão fora do escopo.
 
 ## Regras de alteração
 
-1. Ler este arquivo e a Skill `nextos-alteracao-segura` antes de analisar uma mudança.
+1. Ler este arquivo e a Skill `nextos-alteracao-segura` antes de analisar uma mudança. Em tarefas de landing page, página comercial, hero, pricing, mockups públicos ou copy do Next OS, ler também `nextos-landing-impacto`.
 2. Mapear consumidores, imports, entidades Base44, schemas, RLS, enums e efeitos antes de editar.
 3. Fazer alterações pequenas, testáveis e reversíveis; não remover funcionalidades nem fazer grandes refatorações sem autorização.
 4. Não alterar runtime, entidades Base44, telas, serviços ou comandos em tarefas de configuração/documentação.
