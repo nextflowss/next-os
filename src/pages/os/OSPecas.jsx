@@ -188,8 +188,8 @@ export default function OSPecas() {
   };
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="os-page">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Entregáveis</h1>
           <p className="text-sm text-muted-foreground">Entregáveis do ciclo · produção, aprovação e publicação</p>
