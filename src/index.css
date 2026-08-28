@@ -124,6 +124,11 @@
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
+
+  .os-login-shell {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
 
 /* iOS fallback for Home Screen web apps. */
@@ -131,6 +136,11 @@
   @media (display-mode: standalone) {
     .os-mobile-topbar {
       padding-top: calc(0.75rem + env(safe-area-inset-top));
+    }
+
+    .os-login-shell {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
     }
   }
 }
