@@ -127,14 +127,14 @@ export default function CycleClientView() {
           </div>
         </header>
 
-        <section className="cycle-client-hero relative mb-6 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/85 px-5 py-6 shadow-2xl shadow-black/5 sm:px-7 sm:py-8">
+        <section className="cycle-client-hero relative mb-6 overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/[0.85] px-5 py-6 shadow-2xl shadow-black/5 sm:px-7 sm:py-8">
           <div className="cycle-client-hero-grid" />
           <div className="relative z-10 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
             <div className="min-w-0">
               <p className="text-[10px] font-black uppercase tracking-[0.22em] text-next-cyan">Acompanhamento da operação</p>
               <h1 className="mt-3 text-3xl font-black leading-[0.98] tracking-[-0.045em] text-foreground sm:text-4xl lg:text-5xl">{cycle.clientName}</h1>
               <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <span className="rounded-full border border-next-pink/20 bg-next-pink/8 px-3 py-1.5 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
+                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-3 py-1.5 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
                 {cycle.planName ? <span>{cycle.planName}</span> : null}
               </div>
             </div>
@@ -166,7 +166,7 @@ export default function CycleClientView() {
         </section>
 
         {cycle.deliverablesFolderUrl ? (
-          <section className="cycle-client-filebar mb-6 flex flex-col gap-4 rounded-2xl border border-border/70 bg-card/65 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <section className="cycle-client-filebar mb-6 flex flex-col gap-4 rounded-2xl border border-border/70 bg-card/[0.65] p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink">
                 <FolderOpen className="h-5 w-5" />
@@ -183,7 +183,7 @@ export default function CycleClientView() {
         ) : null}
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
-          <section className="cycle-client-section cycle-client-section--agenda mt-6 rounded-3xl border border-border/70 bg-card/78 p-5 sm:p-6">
+          <section className="cycle-client-section cycle-client-section--agenda mt-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-cyan/20 bg-next-cyan/10 text-next-cyan">
                 <CalendarClock className="h-5 w-5" />
@@ -201,7 +201,7 @@ export default function CycleClientView() {
                 const isPublication = item.type === "publicacao";
                 const displayTitle = compactScheduleTitle(item, cycle.clientName);
                 return (
-                  <article key={item.id} className={`cycle-client-agenda-card rounded-2xl border p-4 ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/[0.045]" : "border-border/80 bg-background/35"}`}>
+                  <article key={item.id} className={`cycle-client-agenda-card rounded-2xl border p-4 ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/[0.045]" : "border-border/80 bg-background/[0.35]"}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -226,7 +226,7 @@ export default function CycleClientView() {
         ) : null}
 
         {hasFinancialData ? (
-          <section className="cycle-client-section mt-6 overflow-hidden rounded-3xl border border-border/70 bg-card/78">
+          <section className="cycle-client-section mt-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
             <button
               type="button"
               onClick={() => setFinanceVisible((visible) => !visible)}
@@ -306,7 +306,7 @@ export default function CycleClientView() {
             {deliverableGroups.map(([groupLabel, items]) => {
               const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
               return (
-                <div key={groupLabel} className="cycle-client-deliverable-group rounded-3xl border border-border/70 bg-card/65 p-4 sm:p-5">
+                <div key={groupLabel} className="cycle-client-deliverable-group rounded-3xl border border-border/70 bg-card/[0.65] p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base font-black">{groupLabel}</h3>
@@ -316,7 +316,7 @@ export default function CycleClientView() {
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {items.map((item) => (
-                      <article key={item.id} className="cycle-client-deliverable-card rounded-2xl border border-border/80 bg-background/35 p-4">
+                      <article key={item.id} className="cycle-client-deliverable-card rounded-2xl border border-border/80 bg-background/[0.35] p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h4 className="font-bold">{item.name}</h4>
