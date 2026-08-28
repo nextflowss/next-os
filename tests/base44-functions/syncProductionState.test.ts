@@ -14,7 +14,7 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 type Failure = { entity: string; method: string; id?: string; remaining: number };
 
 function setup(options: { user?: any; seed?: Record<string, any[]>; failures?: Failure[] } = {}) {
-  const names = ["Tarefa", "PecaConteudo", "CicloMensal", "EventoSistema"];
+  const names = ["Tarefa", "PecaConteudo", "CicloMensal", "Agenda", "EventoSistema"];
   const stores: Record<string, Map<string, any>> = {};
   const log: string[] = [];
   const failures = options.failures || [];
@@ -74,6 +74,7 @@ function seed(): Record<string, any[]> {
     CicloMensal: [{ id: "cycle-1", cliente_id: "client-1", created_by: "owner@next.test", status_do_ciclo: "planejamento", arquivado: false }],
     PecaConteudo: [{ id: "piece-1", ciclo_mensal_id: "cycle-1", cliente_id: "client-1", created_by: "owner@next.test", status_da_peca: "briefing", publicado: false, arquivado: false }],
     Tarefa: [],
+    Agenda: [],
     EventoSistema: [],
   };
 }
