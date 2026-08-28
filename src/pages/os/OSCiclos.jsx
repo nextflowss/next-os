@@ -56,6 +56,25 @@ const STATUS_LABELS = {
   cancelado: "Cancelado",
 };
 
+const SAUDE_LABELS = {
+  saudavel: "Saudável",
+  bloqueado: "Bloqueado",
+  atrasado: "Atrasado",
+  concluido: "Concluído",
+  otimo: "Ótimo",
+  bom: "Bom",
+  atencao: "Atenção",
+  critico: "Crítico",
+};
+
+function cycleCardTitle(ciclo, cliente) {
+  const cycleName = String(ciclo?.nome_ciclo || "").trim();
+  const clientName = String(cliente?.nome || "").trim();
+  if (!cycleName) return clientName || "Ciclo";
+  if (clientName && cycleName.toLocaleLowerCase("pt-BR").includes(clientName.toLocaleLowerCase("pt-BR"))) return clientName;
+  return cycleName;
+}
+
 function normalizeWhatsAppNumber(value) {
   const digits = String(value || "").replace(/\D/g, "");
   if (!digits) return "";
