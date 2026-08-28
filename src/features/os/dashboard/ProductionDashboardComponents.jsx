@@ -111,6 +111,20 @@ export function ProductionKpiGrid({ items, partialByEntity = {} }) {
   );
 }
 
+function compactCycleContext(item) {
+  const cycleName = String(item?.cycle?.nome_ciclo || "").trim();
+  const clientName = String(item?.client?.nome || "").trim();
+  const monthLabel = item?.cycle?.mes_referencia ? humanMonthRef(item.cycle.mes_referencia) : "";
+  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
+  const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
+  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
+  return [
+    cycleName && !repeatsClient && !repeatsMonth ? cycleName : "",
+    monthLabel || "Sem competência",
+    CYCLE_STATUS_LABEL[item?.cycle?.status_do_ciclo] || item?.cycle?.status_do_ciclo,
+  ].filter(Boolean).join(" · ");
+}
+
 export function CycleHealthList({ items }) {
   if (!items.length) return <CompactEmpty message="Nenhum ciclo ativo no conjunto carregado." />;
   return (
@@ -123,9 +137,7 @@ export function CycleHealthList({ items }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{item.client?.nome || "Sem cliente"}</p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {item.cycle.mes_referencia ? humanMonthRef(item.cycle.mes_referencia) : "Sem competência"} · {CYCLE_STATUS_LABEL[item.cycle.status_do_ciclo] || item.cycle.status_do_ciclo}
-                </p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{compactCycleContext(item)}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Responsável: <span className={item.responsible?.unassigned || item.responsible?.inactive ? "font-semibold text-orange-400" : "text-foreground"}>{item.responsible?.name || "Sem responsável"}{item.responsible?.inactive ? " · sem acesso ativo" : ""}</span>
                 </p>
