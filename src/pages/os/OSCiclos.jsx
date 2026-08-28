@@ -384,10 +384,10 @@ export default function OSCiclos() {
             return (
               <div
                 key={ciclo.id}
-                className={`rounded-2xl border bg-card p-5 ${isAtrasado ? "border-red-500/30" : "border-border"}`}
+                className={`os-cycle-card rounded-2xl border bg-card p-5 ${isAtrasado ? "os-cycle-card--alert border-red-500/30" : "border-border"} ${isArchived ? "os-cycle-card--archived" : ""}`}
               >
                 {/* Card header */}
-                <div className="flex items-start justify-between gap-4">
+                <div className="os-cycle-card-header flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-bold text-foreground">{ciclo.nome_ciclo}</h3>
@@ -438,8 +438,8 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Progress */}
-                <div className="mt-4">
-                  <div className="mb-1 flex justify-between text-xs text-muted-foreground">
+                <div className="os-cycle-progress mt-4">
+                  <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
                     <span>Progresso operacional</span>
                     <span className="font-medium text-foreground">{ciclo.percentual_do_ciclo || 0}%</span>
                   </div>
@@ -449,7 +449,7 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Info grid */}
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Info
                     label="Status"
                     value={STATUS_LABELS[ciclo.status_do_ciclo] || ciclo.status_do_ciclo?.replaceAll("_", " ")}
@@ -474,7 +474,7 @@ export default function OSCiclos() {
                 <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
 
                 {/* Footer */}
-                <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+                <div className="os-card-actions mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Abrir cliente */}
                     {cliente && (
