@@ -132,8 +132,8 @@ export default function OSContratos() {
   };
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="os-page">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Contratos</h1>
           <p className="text-sm text-muted-foreground">Fluxo comercial → operacional do Next OS</p>
@@ -181,7 +181,7 @@ export default function OSContratos() {
         </div>
       </div>
 
-      <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="os-segment-strip mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {VIEW_OPTIONS.map((item) => (
           <button key={item.id} type="button" onClick={() => setView(item.id)}
             className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
@@ -195,7 +195,7 @@ export default function OSContratos() {
       {isLoading ? <LoadingBlock /> : error ? (
         <ErrorBlock message="Não foi possível carregar os contratos." onRetry={() => void refetchAll()} />
       ) : filteredContracts.length === 0 ? <EmptyBlock message="Nenhum contrato encontrado." /> : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="os-contract-table overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px]">
               <thead>
@@ -222,7 +222,7 @@ export default function OSContratos() {
                   return (
                     <tr
                       key={contrato.id}
-                      className="border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]"
+                      className="os-contract-row border-b border-border transition-colors last:border-0 hover:bg-foreground/[0.02]"
                       onClick={() => { if (canUpdateContract || canReadDocuments) handleEditContract(contrato); }}
                       style={{ cursor: canUpdateContract || canReadDocuments ? "pointer" : "default" }}
                     >
