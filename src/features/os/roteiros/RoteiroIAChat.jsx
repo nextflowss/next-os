@@ -20,7 +20,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
-  content: "Oi! 👋 Sou seu assistente de roteiros do **Next OS**.\n\nMe conta sobre o vídeo que você quer criar. Pode começar com:\n• O nicho ou segmento do cliente\n• O produto principal\n• O canal (Reels, TikTok, Stories, Shorts...)\n• Quantos vídeos você quer gerar\n\nVou fazer perguntas só se precisar de mais alguma info!",
+  content: "Oi! 👋 O que vamos criar?\n\nSe quiser, comece com:\n• nicho ou segmento\n• produto principal\n• canal (Reels, TikTok, Stories, Shorts...)\n• quantidade de vídeos\n\nEu pergunto o restante só se precisar.",
 };
 
 function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPreviewOptions }) {
@@ -691,23 +691,17 @@ Regras obrigatórias para a reescrita:
       )}
 
       {!showHeader && conversationHasClient ? (
-        <div className="rounded-xl border border-border bg-secondary/50 px-4 py-2 text-xs text-muted-foreground">
-          Contexto: <span className="font-semibold text-foreground">{clienteNome || "Cliente vinculado"}</span>
-          {cicloNome ? ` · ${cicloNome}` : " · sem ciclo selecionado"}
+        <div className="px-1 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">{clienteNome || "Cliente vinculado"}</span>
+          {cicloNome ? ` · ${cicloNome}` : ""}
         </div>
       ) : null}
 
       {!showHeader && !loadingHistory && conversaId && !conversationHasClient && (
-        <div className="rounded-xl border border-border bg-secondary/50 px-4 py-2 text-xs text-muted-foreground">
-          Conversa avulsa. Cliente e ciclo serão solicitados apenas se você salvar o PDF no Drive.
+        <div className="px-1 text-xs text-muted-foreground">
+          Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive.
         </div>
       )}
-      {configured === true && (
-        <div className="rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 text-xs text-green-400">
-          Chave OpenAI configurada. Este status não confirma saldo ou cota da API.
-        </div>
-      )}
-
       {/* Chat box */}
       <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
