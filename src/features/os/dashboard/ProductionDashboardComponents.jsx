@@ -75,7 +75,7 @@ export function DataScopeNotice({ scope, partialError = false, partialLoading = 
 
 export function DashboardSection({ title, description = "", action = null, children, className = "" }) {
   return (
-    <section className={`rounded-2xl border border-border bg-card ${className}`}>
+    <section className={`os-surface rounded-2xl border border-border bg-card ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div>
           <h2 className="text-sm font-bold text-foreground">{title}</h2>
@@ -96,7 +96,7 @@ export function ProductionKpiGrid({ items, partialByEntity = {} }) {
           key={label}
           to={to}
           aria-label={`${label}: ${partialByEntity[entity] ? `pelo menos ${value}` : value}. Abrir módulo relacionado`}
-          className={`group rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${KPI_TONES[tone] || KPI_TONES.pink}`}
+          className={`os-kpi-card group rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${KPI_TONES[tone] || KPI_TONES.pink}`}
         >
           <div className="mb-3 flex items-center justify-between">
             <Icon className="h-4 w-4" />
