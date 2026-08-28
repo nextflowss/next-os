@@ -18,6 +18,7 @@ import { CompactEmpty, DashboardSection } from "@/features/os/dashboard/Producti
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
+import { humanMonthRef } from "@/lib/nextos";
 
 const STATUS_STYLE = {
   pendente: "border-border bg-secondary text-muted-foreground",
@@ -39,6 +40,18 @@ function formatDate(value) {
   if (!value) return "Sem prazo";
   const [year, month, day] = value.split("-");
   return year && month && day ? `${day}/${month}/${year}` : value;
+}
+
+function compactCycleLabel(cycle, clientName = "") {
+  if (!cycle) return "Sem ciclo";
+  const cycleName = String(cycle.nome_ciclo || "").trim();
+  const monthLabel = cycle.mes_referencia ? humanMonthRef(cycle.mes_referencia) : "";
+  if (!cycleName) return monthLabel || "Ciclo mensal";
+  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
+  const repeatsClient = clientName && normalizedCycle.includes(String(clientName).toLocaleLowerCase("pt-BR"));
+  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
+  if (repeatsClient || repeatsMonth) return monthLabel || "Ciclo mensal";
+  return cycleName;
 }
 
 export function TodaySummary({ summary, partialTasks = false, partialPieces = false, onFocus, activeFocus = "all" }) {
@@ -126,7 +139,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{client?.nome || "Sem cliente"}</span>
-                      <span>{cycle?.nome_ciclo || "Sem ciclo"}</span>
+                      <span>{compactCycleLabel(cycle, client?.nome)}</span>
                       {piece ? <span>Entregável: {piece.nome_peca}</span> : null}
                       <ResponsibleStatus identity={responsible} compact />
                       <span className={item.isOverdue ? "font-semibold text-red-400" : ""}>{item.isToday ? "Hoje" : formatDate(task.prazo)}</span>
@@ -178,7 +191,7 @@ export function TodayOperationalGrid({ operations, clientsById, cyclesById, resp
   });
   if (operations.deliveries.length) cards.push({
     key: "deliveries", title: "Entregas próximas", icon: CalendarClock, tone: "text-yellow-400",
-    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientsById.get(delivery.record.cliente_id)?.nome || "Sem cliente" : cyclesById.get(delivery.record.ciclo_mensal_id)?.nome_ciclo || "Sem ciclo", deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? "/os/pecas" : "/os/tarefas" })),
+    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientsById.get(delivery.record.cliente_id)?.nome || "Sem cliente" : compactCycleLabel(cyclesById.get(delivery.record.ciclo_mensal_id)), deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? "/os/pecas" : "/os/tarefas" })),
   });
   if (operations.blocked.length) cards.push({
     key: "blocked", title: "Bloqueios", icon: AlertTriangle, tone: "text-orange-400",
