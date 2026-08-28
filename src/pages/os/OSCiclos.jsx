@@ -271,9 +271,9 @@ export default function OSCiclos() {
   };
 
   return (
-    <div>
+    <div className="os-page">
       {/* Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Ciclos</h1>
           <p className="text-sm text-muted-foreground">Handoff operacional · Ciclo → Tarefas → Entregáveis</p>
