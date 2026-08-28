@@ -83,8 +83,8 @@ export default function EmpresasPanel() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="os-page space-y-6">
+      <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black">Empresas</h1>
           <p className="mt-1 text-sm text-muted-foreground">Workspaces independentes que usam a mesma instalação do Next OS.</p>
@@ -95,7 +95,7 @@ export default function EmpresasPanel() {
       </div>
 
       {creating ? (
-        <div className="rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5">
+        <div className="os-config-card rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5">
           <h2 className="font-bold">Criar workspace</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <label className="text-xs text-muted-foreground">Empresa<input value={form.nome} onChange={(event) => setForm({ ...form, nome: event.target.value })} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Nome da empresa" /></label>
@@ -117,7 +117,7 @@ export default function EmpresasPanel() {
       {loading ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando empresas...</div> : (
         <div className="grid gap-3 lg:grid-cols-2">
           {filtered.map((company) => (
-            <article key={company.id} className="rounded-2xl border border-border bg-card p-5">
+            <article key={company.id} className="os-company-card rounded-2xl border border-border bg-card p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-next-pink/10"><Building2 className="h-5 w-5 text-next-pink" /></div>
