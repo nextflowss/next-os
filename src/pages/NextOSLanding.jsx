@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
-import NextLogo from "@/components/NextLogo";
+import { NEXT_OS_ICON, NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 
 const PLANS = {
   start: {
@@ -89,10 +89,11 @@ function scrollToSection(id) {
 
 function Wordmark({ compact = false }) {
   return (
-    <div className="flex items-center gap-1.5" aria-label="Next OS">
-      <NextLogo size="md" className={compact ? "!h-6 sm:!h-7" : "!h-7 sm:!h-8"} />
-      <span className={`${compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[1.7rem]"} -translate-y-[1px] font-black lowercase leading-none tracking-[-.06em] bg-gradient-to-r from-fuchsia-500 via-violet-500 to-cyan-400 bg-clip-text text-transparent`}>os</span>
-    </div>
+    <img
+      src={NEXT_OS_WORDMARK}
+      alt="Next OS"
+      className={`${compact ? "h-6 sm:h-7" : "h-7 sm:h-8"} w-auto object-contain`}
+    />
   );
 }
 
