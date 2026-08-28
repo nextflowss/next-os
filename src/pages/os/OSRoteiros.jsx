@@ -97,7 +97,7 @@ export default function OSRoteiros() {
   };
 
   return (
-    <div className="os-ai-page flex h-[calc(100dvh-96px)] w-full min-h-0 flex-col gap-0 overflow-hidden">
+    <div className="os-ai-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
       <div className="os-ai-page-header mb-4 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
