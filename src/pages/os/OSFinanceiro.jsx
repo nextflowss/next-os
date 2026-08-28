@@ -501,8 +501,8 @@ export default function OSFinanceiro() {
   };
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="os-page">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="mt-1 rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><Icon className="h-5 w-5" /></div>
           <div>
