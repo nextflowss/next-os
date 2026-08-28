@@ -220,6 +220,162 @@
   .os-metric-card, .os-filter-bar :is(input, select), .os-filter-fields :is(input, select) { transition: none; }
 }
 
+/* Second visual pass: Ciclos, Tarefas e Entregáveis. */
+.os-cycle-card,
+.os-task-group,
+.os-delivery-column {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--card) / 0.9));
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.045);
+}
+
+.dark .os-cycle-card,
+.dark .os-task-group,
+.dark .os-delivery-column {
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+}
+
+.os-cycle-card::before,
+.os-task-group::before,
+.os-delivery-column::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.45), hsl(var(--next-cyan) / 0.35), transparent);
+  pointer-events: none;
+}
+
+.os-cycle-card {
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.os-cycle-card:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--next-pink) / 0.2);
+}
+
+.os-cycle-card--alert {
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(0 70% 10% / 0.08));
+}
+
+.os-cycle-card--archived {
+  opacity: 0.82;
+}
+
+.os-cycle-card-header h3 {
+  letter-spacing: -0.02em;
+}
+
+.os-cycle-progress {
+  border-radius: 0.9rem;
+  border: 1px solid hsl(var(--border) / 0.75);
+  background: hsl(var(--secondary) / 0.32);
+  padding: 0.75rem;
+}
+
+.os-cycle-info-grid > * {
+  min-height: 4.5rem;
+}
+
+.os-card-actions {
+  background: linear-gradient(180deg, transparent, hsl(var(--secondary) / 0.18));
+  margin-left: -1.25rem;
+  margin-right: -1.25rem;
+  margin-bottom: -1.25rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.os-task-group-header {
+  background: linear-gradient(180deg, hsl(var(--card) / 0.98), hsl(var(--secondary) / 0.22));
+}
+
+.os-task-group-header:hover {
+  background: linear-gradient(180deg, hsl(var(--card)), hsl(var(--secondary) / 0.38));
+}
+
+.os-task-row {
+  position: relative;
+  background: hsl(var(--card) / 0.74);
+}
+
+.os-task-row:nth-child(even) {
+  background: hsl(var(--secondary) / 0.18);
+}
+
+.os-task-row:hover {
+  background: linear-gradient(90deg, hsl(var(--next-pink) / 0.035), hsl(var(--next-cyan) / 0.02));
+}
+
+.os-task-row--late {
+  background: linear-gradient(90deg, hsl(0 75% 50% / 0.055), transparent 32%);
+}
+
+.os-delivery-column {
+  min-height: 11rem;
+}
+
+.os-delivery-column > div:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -1rem -1rem 1rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid hsl(var(--border) / 0.8);
+  background: hsl(var(--card) / 0.96);
+  backdrop-filter: blur(10px);
+}
+
+.os-delivery-bundle {
+  box-shadow: inset 0 1px 0 hsl(var(--foreground) / 0.025);
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.os-delivery-bundle:hover {
+  transform: translateY(-1px);
+}
+
+.os-delivery-bundle--late {
+  background: linear-gradient(145deg, hsl(var(--secondary)), hsl(0 75% 50% / 0.045));
+}
+
+@media (max-width: 639px) {
+  .os-cycle-card,
+  .os-task-group,
+  .os-delivery-column {
+    border-radius: 1rem;
+  }
+
+  .os-card-actions {
+    justify-content: stretch;
+    gap: 0.5rem;
+  }
+
+  .os-card-actions > div {
+    width: 100%;
+  }
+
+  .os-card-actions a,
+  .os-card-actions button {
+    min-height: 2.5rem;
+  }
+
+  .os-task-row {
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+
+  .os-delivery-column > div:first-child {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-cycle-card,
+  .os-delivery-bundle { transition: none; }
+}
+
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
