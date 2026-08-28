@@ -132,7 +132,7 @@ export default function OSRegistroIA() {
             </button>
           )}
         </div>
-        <div className="os-filter-fields grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="os-filter-fields grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <div>
             <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">Data</label>
             <input type="date" value={filtroData} onChange={(e) => setFiltroData(e.target.value)} className={inputClass} />
