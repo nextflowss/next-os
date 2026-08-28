@@ -48,7 +48,7 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
   const maximum = policy?.roleMaxModules?.[draft.papel] || [];
   const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
   return (
-    <div className="space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
+    <div className="os-config-card space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
       <div className="grid gap-3 lg:grid-cols-3">
         <input value={draft.nome} onChange={(event) => setDraft({ ...draft, nome: event.target.value })} placeholder="Nome" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
         {includeEmail ? <input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="E-mail" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
@@ -185,8 +185,8 @@ export default function UsuariosAcessosPanel() {
     : "";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="os-page space-y-6">
+      <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-2xl font-black">Usuários e acessos</h1><p className="mt-1 text-sm text-muted-foreground">Autorizações próprias do Next OS, separadas da entidade nativa User.</p></div>
         <button type="button" onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Nova autorização</button>
       </div>
@@ -230,7 +230,7 @@ export default function UsuariosAcessosPanel() {
           {filtered.map((profile) => editing?.id === profile.id && policy ? (
             <ProfileForm key={profile.id} initial={{ ...profile }} policy={policy} onCancel={() => setEditing(null)} onSave={update} saving={saving} />
           ) : (
-            <div key={profile.id} className="rounded-2xl border border-border bg-card p-4">
+            <div key={profile.id} className="os-user-card rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p><p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.nativeAccount && profile.status === "convidado" ? "ativo" : profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
