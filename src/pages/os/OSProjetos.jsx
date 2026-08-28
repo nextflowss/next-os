@@ -111,7 +111,7 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
     } catch (error) { toast.error(error?.message || "Não foi possível salvar o projeto."); }
     finally { setSaving(false); }
   };
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+  return <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
     <div className="os-modal-header mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, produção One-Demand, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={onClose}><X className="h-5 w-5" /></button></div>
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Nome do projeto *"><input value={form.nome_projeto || ""} onChange={(e) => set("nome_projeto", e.target.value)} className={inputClass} /></Field>
