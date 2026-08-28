@@ -293,19 +293,20 @@ export default function CycleClientView() {
         ) : null}
 
         <section className="mt-6">
-          <div className="mb-3 flex items-end justify-between gap-3">
+          <div className="mb-4 flex items-end justify-between gap-3 px-1">
             <div>
-              <h2 className="text-lg font-black">Entregáveis</h2>
-              <p className="text-sm text-muted-foreground">Acompanhe cada tipo de conteúdo separadamente.</p>
+              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-pink">Produção</p>
+              <h2 className="mt-1 text-xl font-black">Entregáveis</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Acompanhe o que já avançou e o que vem a seguir.</p>
             </div>
-            <span className="text-xs text-muted-foreground">{deliverables.length} entregáveis</span>
+            <span className="shrink-0 rounded-full border border-border bg-card/60 px-3 py-1.5 text-[10px] font-semibold text-muted-foreground">{deliverables.length} no total</span>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-5">
             {deliverableGroups.map(([groupLabel, items]) => {
               const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
               return (
-                <div key={groupLabel} className="rounded-3xl border border-border bg-card/40 p-4 sm:p-5">
+                <div key={groupLabel} className="cycle-client-deliverable-group rounded-3xl border border-border/70 bg-card/65 p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base font-black">{groupLabel}</h3>
@@ -315,7 +316,7 @@ export default function CycleClientView() {
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {items.map((item) => (
-                      <article key={item.id} className="rounded-2xl border border-border bg-card p-4">
+                      <article key={item.id} className="cycle-client-deliverable-card rounded-2xl border border-border/80 bg-background/35 p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h4 className="font-bold">{item.name}</h4>
@@ -341,7 +342,7 @@ export default function CycleClientView() {
           </div>
         </section>
 
-        <footer className="py-8 text-center text-xs text-muted-foreground">Atualizado automaticamente pelo Next OS.</footer>
+        <footer className="py-9 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
       </div>
     </main>
   );
