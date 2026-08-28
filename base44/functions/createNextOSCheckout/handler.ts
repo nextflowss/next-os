@@ -5,15 +5,15 @@ const PLAN_CONFIG = {
     mensal: 19700,
     implantacao: 69000,
     label: "Next OS Start",
-    stripeMonthlyLookupKey: "next_os_start_monthly",
-    stripeSetupLookupKey: "next_os_start_setup",
+    stripeMonthlyPriceId: "price_1U8S4aE3hRQBoTel0AP8DNrB",
+    stripeSetupPriceId: "price_1U8S4jE3hRQBoTelMdNmO3tK",
   },
   business: {
     mensal: 39700,
     implantacao: 129000,
     label: "Next OS Business",
-    stripeMonthlyLookupKey: "next_os_business_monthly",
-    stripeSetupLookupKey: "next_os_business_setup",
+    stripeMonthlyPriceId: "price_1U8S4sE3hRQBoTel8YLDOanW",
+    stripeSetupPriceId: "price_1U8S52E3hRQBoTelrNw5yd3t",
   },
 } as const;
 
@@ -165,12 +165,8 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][assinatura_saas_id]", String(assinatura.id));
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
-    const [setupPriceId, monthlyPriceId] = await Promise.all([
-      stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
-      stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
-    ]);
-    addStoredPrice(params, 0, setupPriceId);
-    addStoredPrice(params, 1, monthlyPriceId);
+    addStoredPrice(params, 0, plan.stripeSetupPriceId);
+    addStoredPrice(params, 1, plan.stripeMonthlyPriceId);
 
     const session = await stripePost("checkout/sessions", params);
     await entities.AssinaturaSaaS.update(String(assinatura.id), {
