@@ -47,8 +47,8 @@ export default function OSCatalogo() {
         if (!open)
             setSelectedItem(null);
     };
-    return (<div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    return (<div className="os-page">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Catálogo</h1>
           <p className="text-sm text-muted-foreground">Produtos, planos e ofertas do Next OS</p>
@@ -90,7 +90,7 @@ export default function OSCatalogo() {
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sortedItems.map((item) => {
                 const isToggling = toggleVisibility.isPending && toggleVisibility.variables?.id === item.id;
-                return (<div key={item.id} className="rounded-2xl border border-border bg-card p-5 transition-all hover:border-foreground/20">
+                return (<div key={item.id} className="os-catalog-card rounded-2xl border border-border bg-card p-5 transition-all hover:border-foreground/20">
                 <div className="mb-3 flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <h3 className="mb-1 truncate font-bold text-foreground">{item.nome_produto}</h3>
@@ -136,11 +136,11 @@ export default function OSCatalogo() {
 
       {syncDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
-          <div className="mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-2 text-lg font-bold text-foreground">Sincronizar catálogo</h3>
+          <div className="os-modal-panel mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()>
+            <div className="os-modal-header mb-4"><h3 className="text-lg font-bold text-foreground">Sincronizar catálogo</h3></div>
             <p className="mb-1 text-sm text-muted-foreground">Esta ação cria produtos padrão que ainda não existem no catálogo.</p>
             <p className="mb-5 text-xs text-amber-400">⚠️ Produtos já existentes podem ter seus campos sobrescritos pelos valores padrão. Confirme apenas se quiser restaurar os padrões.</p>
-            <div className="flex gap-3 justify-end">
+            <div className="os-modal-footer flex gap-3 justify-end">
               <button type="button" onClick={() => setSyncDialogOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm text-foreground">Cancelar</button>
               <button type="button" onClick={async () => { setSyncDialogOpen(false); await seedCatalog.mutateAsync(); }} className="rounded-xl bg-next-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-next-cyan/90">Confirmar sincronização</button>
             </div>
