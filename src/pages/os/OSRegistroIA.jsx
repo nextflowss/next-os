@@ -97,8 +97,8 @@ export default function OSRegistroIA() {
   }), [registros]);
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="os-page">
+      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Registro IA e Automações</h1>
           <p className="text-sm text-muted-foreground">Histórico completo de ações executadas por IA ou automações</p>
@@ -122,7 +122,7 @@ export default function OSRegistroIA() {
         ]} />
 
       {/* Filtros */}
-      <div className="mb-4 rounded-xl border border-border bg-card p-3">
+      <div className="os-config-card mb-4 rounded-xl border border-border bg-card p-3">
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-foreground">
           <Filter className="h-4 w-4 text-muted-foreground" />
           Filtros
@@ -202,7 +202,7 @@ export default function OSRegistroIA() {
             const statusTextColor = STATUS_BADGE[r.status]?.split(" ").find((c) => c.startsWith("text-")) || "text-muted-foreground";
 
             return (
-              <div key={r.id} className="overflow-hidden rounded-2xl border border-border bg-card">
+              <div key={r.id} className="os-log-card overflow-hidden rounded-2xl border border-border bg-card">
                 <button
                   type="button"
                   onClick={() => setExpandedId(isExpanded ? null : r.id)}
