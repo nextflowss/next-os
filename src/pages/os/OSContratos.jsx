@@ -138,7 +138,7 @@ export default function OSContratos() {
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Contratos</h1>
           <p className="text-sm text-muted-foreground">Fluxo comercial → operacional do Next OS</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           {canAccessModule("configuracoes") ? <Link to="/os/config"
             className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
             <Settings2 className="h-4 w-4" /> Dados jurídicos e foro
