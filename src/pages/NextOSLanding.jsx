@@ -319,9 +319,9 @@ export default function NextOSLanding() {
             <img src={NEXT_OS_ICON} alt="Símbolo Next OS" className="relative h-full w-full object-contain drop-shadow-[0_18px_38px_rgba(236,36,187,.18)]" />
           </div>
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.035] px-3 py-1.5 text-[10px] font-bold text-white/55 sm:text-[11px]"><Zap className="h-3.5 w-3.5 text-next-cyan" />Gestão, IA e automação no mesmo fluxo</div>
-          <h1 className="mx-auto mt-7 max-w-5xl text-balance text-5xl font-black leading-[.92] tracking-[-.06em] sm:text-7xl lg:text-[6.7rem]">
+          <h1 className="mx-auto mt-7 max-w-5xl text-balance text-5xl font-black leading-[.92] tracking-[-.05em] sm:text-7xl lg:text-[6.7rem]">
             Sua operação<br />
-            <span className="bg-gradient-to-r from-white via-white to-white/45 bg-clip-text text-transparent">Sem o caos</span>
+            <span className="inline-block px-[0.04em] bg-gradient-to-r from-white via-white to-white/45 bg-clip-text text-transparent">Sem o caos</span>
           </h1>
           <p className="mx-auto mt-7 max-w-2xl text-base leading-7 text-white/52 sm:text-lg sm:leading-8">O Next OS conecta clientes, propostas, contratos, projetos, produção, financeiro, Drive e IA para você parar de administrar o trabalho no improviso.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
