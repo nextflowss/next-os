@@ -304,7 +304,7 @@ export default function OSLayout() {
 
       <div className="flex flex-1 flex-col overflow-hidden">
         <div className="os-mobile-topbar flex items-center gap-3 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-xl xl:hidden">
-          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="rounded text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
+          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-secondary/60 text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
             <Menu className="h-5 w-5" />
           </button>
           <NextLogo size="sm" />
