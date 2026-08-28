@@ -220,6 +220,20 @@
   .os-page-header > div:last-child > button, .os-page-header > button { min-height: 2.75rem; }
   .os-segment-strip button { min-height: 2.5rem; }
   .os-card-actions :is(button, a) { min-height: 2.5rem; display: inline-flex; align-items: center; }
+
+  .os-mobile-compact-action {
+    min-height: 2.375rem !important;
+    padding: 0.45rem 0.7rem !important;
+    border-radius: 0.75rem !important;
+    gap: 0.35rem !important;
+    font-size: 0.75rem !important;
+    line-height: 1rem !important;
+  }
+
+  .os-mobile-compact-action svg {
+    width: 0.875rem !important;
+    height: 0.875rem !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -909,7 +923,7 @@
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
@@ -987,7 +1001,7 @@
   }
 }
 
-@media (min-width: 480px) {
+@media (min-width: 768px) {
   .os-filter-bar.os-filter-bar--paired {
     grid-template-columns:
       minmax(0, 1fr)
