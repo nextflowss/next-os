@@ -24,7 +24,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 sm:p-6">
+    <div className="os-modal-overlay fixed inset-0 z-50 flex items-start justify-center p-4 sm:p-6">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
