@@ -320,8 +320,8 @@ export default function NextOSLanding() {
           </div>
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.035] px-3 py-1.5 text-[10px] font-bold text-white/55 sm:text-[11px]"><Zap className="h-3.5 w-3.5 text-next-cyan" />Gestão, IA e automação no mesmo fluxo</div>
           <h1 className="mx-auto mt-7 max-w-5xl text-balance text-5xl font-black leading-[.92] tracking-[-.06em] sm:text-7xl lg:text-[6.7rem]">
-            Sua operação.<br />
-            <span className="bg-gradient-to-r from-white via-white to-white/45 bg-clip-text text-transparent">Sem o caos.</span>
+            Sua operação<br />
+            <span className="bg-gradient-to-r from-white via-white to-white/45 bg-clip-text text-transparent">Sem o caos</span>
           </h1>
           <p className="mx-auto mt-7 max-w-2xl text-base leading-7 text-white/52 sm:text-lg sm:leading-8">O Next OS conecta clientes, propostas, contratos, projetos, produção, financeiro, Drive e IA para você parar de administrar o trabalho no improviso.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
@@ -355,7 +355,7 @@ export default function NextOSLanding() {
         <div className="mx-auto max-w-7xl">
           <div className="max-w-3xl">
             <Kicker cyan>Um fluxo. Não oito ferramentas soltas.</Kicker>
-            <h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">A venda entra. A operação continua.</h2>
+            <h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">A venda entra<br />A operação continua</h2>
             <p className="mt-5 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">O Next OS reaproveita contexto para que uma etapa alimente a próxima. Menos copiar, colar, procurar e cobrar.</p>
           </div>
 
@@ -454,7 +454,7 @@ export default function NextOSLanding() {
 
       <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo.</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar o fluxo. Business para comandar operação, inteligência e financeiro completo.</p></div>
+          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar o fluxo. Business para comandar operação, inteligência e financeiro completo.</p></div>
           <div className="grid items-stretch gap-5 lg:grid-cols-2">
             {Object.entries(PLANS).map(([key,plan]) => (
               <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.08),rgba(255,255,255,.015))] shadow-[0_28px_90px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
@@ -487,7 +487,7 @@ export default function NextOSLanding() {
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(236,36,187,.19),transparent_30%),radial-gradient(circle_at_70%_50%,rgba(34,211,238,.13),transparent_30%)]" />
         <div className="relative mx-auto max-w-4xl text-center">
           <p className="text-[10px] font-black uppercase tracking-[.24em] text-next-pink">Chega de administrar o caos</p>
-          <h2 className="mt-5 text-balance text-5xl font-black tracking-[-.055em] sm:text-7xl">Sua operação merece um sistema.</h2>
+          <h2 className="mt-5 text-balance text-5xl font-black tracking-[-.055em] sm:text-7xl">Sua operação merece um sistema</h2>
           <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-white/50">Centralize o que hoje está dividido entre memória, WhatsApp, Drive, planilhas e ferramentas soltas.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row"><PrimaryButton onClick={() => goTo("planos")}>Escolher meu plano</PrimaryButton><PrimaryButton secondary onClick={() => goTo("produto")}>Ver o produto novamente</PrimaryButton></div>
           <div className="mt-8 inline-flex items-center gap-2 rounded-full border border-white/8 bg-white/[.02] px-3 py-1.5 text-[11px] text-white/38"><ShieldCheck className="h-4 w-4 text-next-cyan" />Checkout processado pelo Stripe</div>
