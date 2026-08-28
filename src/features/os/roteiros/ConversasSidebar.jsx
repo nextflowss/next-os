@@ -68,7 +68,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   });
 
   return (
-    <div className="flex h-full w-64 flex-shrink-0 flex-col rounded-2xl border border-border bg-card overflow-hidden">
+    <div className="os-ai-sidebar flex h-full w-64 flex-shrink-0 flex-col rounded-2xl border border-border bg-card overflow-hidden">
       {/* Header */}
       <div className="border-b border-border p-3">
         <button
@@ -115,7 +115,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
               <div
                 key={c.id}
                 onClick={() => onSelect(c.id)}
-                className={`group relative mx-1 my-0.5 cursor-pointer rounded-xl px-3 py-2.5 transition-colors ${
+                className={`os-ai-conversation group relative mx-1 my-0.5 cursor-pointer rounded-xl px-3 py-2.5 transition-colors ${
                   isActive
                     ? "bg-next-pink/10 border border-next-pink/20"
                     : "hover:bg-secondary border border-transparent"
