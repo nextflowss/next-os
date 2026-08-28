@@ -577,7 +577,7 @@ export default function OSPropostas() {
           </div>
         </div>
         {ctxLoading ? <Loader2 className="hidden h-4 w-4 shrink-0 animate-spin text-muted-foreground sm:block" aria-label="Carregando base de leads" /> : null}
-        <button type="button" onClick={() => void handleNewChat()} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={() => void handleNewChat()} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
