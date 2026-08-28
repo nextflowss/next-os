@@ -349,11 +349,11 @@ export default function OSTarefas() {
             const title = group.ciclo?.nome_ciclo || group.projeto?.nome_projeto || "Tarefas sem contexto";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
-              <section key={group.key} className="overflow-hidden rounded-2xl border border-border bg-card">
+              <section key={group.key} className="os-task-group overflow-hidden rounded-2xl border border-border bg-card">
                 <button
                   type="button"
                   onClick={() => setGroupOpenState((current) => ({ ...current, [group.key]: !open }))}
-                  className="flex w-full items-start justify-between gap-4 px-4 py-4 text-left transition hover:bg-foreground/[0.02] sm:px-5"
+                  className="os-task-group-header flex w-full items-start justify-between gap-4 px-4 py-4 text-left transition hover:bg-foreground/[0.02] sm:px-5"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -397,7 +397,7 @@ export default function OSTarefas() {
                       return (
                         <div
                           key={tarefa.id}
-                          className={`px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "border-l-2 border-l-red-400" : ""}`}
+                          className={`os-task-row px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "os-task-row--late border-l-2 border-l-red-400" : ""}`}
                           onClick={() => setModal(tarefa)}
                           style={{ cursor: "pointer" }}
                         >
