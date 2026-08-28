@@ -625,8 +625,8 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-start justify-between gap-4 mb-4">
+      <div className="os-modal-panel bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(event) => event.stopPropagation()}>
+        <div className="os-modal-header flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="text-xl font-black text-foreground">{form.id ? "Editar tarefa" : "Nova tarefa"}</h2>
             <p className="mt-1 text-sm text-muted-foreground">Tarefa operacional de ciclo, projeto ou entregável</p>
@@ -806,7 +806,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           </Field>
         </div>
 
-        <div className="flex items-center justify-between gap-3 mt-6">
+        <div className="os-modal-footer flex items-center justify-between gap-3 mt-6">
           <div>
             {form.id && canArchive ? <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar tarefa</button> : null}
           </div>
