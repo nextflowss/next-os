@@ -165,42 +165,22 @@ export default function CycleClientView() {
           </div>
         </section>
 
-        <section className="cycle-client-section rounded-3xl border border-border/70 bg-card/78 p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-black">Resumo do mês</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Prazo {formatDateBR(cycle.dueDate)}</p>
+        {cycle.deliverablesFolderUrl ? (
+          <section className="cycle-client-filebar mb-6 flex flex-col gap-4 rounded-2xl border border-border/70 bg-card/65 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink">
+                <FolderOpen className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-bold text-foreground">Arquivos do mês</p>
+                <p className="truncate text-xs text-muted-foreground">Acesse os materiais finais organizados no Drive.</p>
+              </div>
             </div>
-            <span className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-3 py-1 text-xs font-semibold text-next-cyan">{cycle.status}</span>
-          </div>
-
-          <div className="mt-6">
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Progresso</span>
-              <strong>{cycle.progress}%</strong>
-            </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-foreground/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan" style={{ width: `${cycle.progress}%` }} />
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-background/40 p-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="h-4 w-4 text-next-cyan" /> Tarefas</div>
-              <p className="mt-2 text-2xl font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</p>
-            </div>
-            <div className="rounded-2xl border border-border bg-background/40 p-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Layers3 className="h-4 w-4 text-next-purple" /> Entregáveis</div>
-              <p className="mt-2 text-2xl font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</p>
-            </div>
-          </div>
-
-          {cycle.deliverablesFolderUrl ? (
-            <a href={cycle.deliverablesFolderUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-              <FolderOpen className="h-4 w-4" /> Abrir entregáveis <ExternalLink className="h-3.5 w-3.5" />
+            <a href={cycle.deliverablesFolderUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-next-pink/90">
+              Abrir entregáveis <ExternalLink className="h-3.5 w-3.5" />
             </a>
-          ) : null}
-        </section>
+          </section>
+        ) : null}
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
           <section className="mt-6 rounded-3xl border border-border bg-card p-5 sm:p-6">
