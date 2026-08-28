@@ -85,23 +85,12 @@ async function stripePost(path: string, params: URLSearchParams) {
   return payload as any;
 }
 
-async function stripePriceByLookupKey(lookupKey: string, expected: { amount: number; recurring: boolean }) {
-  const params = new URLSearchParams();
-  params.append("lookup_keys[]", lookupKey);
-  params.append("active", "true");
-  params.append("limit", "10");
-  const result = await stripeGet("prices", params);
-  const prices = Array.isArray(result?.data) ? result.data : [];
-  const price = prices.find((item: any) => (
-    item?.active === true
-    && item?.currency === "brl"
-    && Number(item?.unit_amount) === expected.amount
-    && (expected.recurring ? item?.type === "recurring" && item?.recurring?.interval === "month" : item?.type === "one_time")
-  ));
-  if (!price?.id) {
-    throw new CheckoutError(503, `O preço ${lookupKey} não foi encontrado no ambiente Stripe conectado.`, "STRIPE_PRICE_NOT_FOUND");
+function priceIdFromSecret(secretName: string, expectedAmount: number) {
+  const priceId = text(Deno.env.get(secretName), 200);
+  if (!priceId || !priceId.startsWith("price_")) {
+    throw new CheckoutError(503, `O Price ID do Stripe não está configurado (${secretName}).`, "STRIPE_PRICE_NOT_CONFIGURED");
   }
-  return text(price.id, 200);
+  return priceId;
 }
 
 function addStoredPrice(params: URLSearchParams, index: number, priceId: string) {
@@ -166,8 +155,8 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
     const [setupPriceId, monthlyPriceId] = await Promise.all([
-      stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
-      stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
+      priceIdFromSecret(plan.setupPriceSecret, plan.implantacao),
+      priceIdFromSecret(plan.monthlyPriceSecret, plan.mensal),
     ]);
     addStoredPrice(params, 0, setupPriceId);
     addStoredPrice(params, 1, monthlyPriceId);
