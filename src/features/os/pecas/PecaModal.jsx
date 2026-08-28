@@ -150,7 +150,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const isBusy = savePeca.isPending || deletePeca.isPending;
     return (<>
       <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description={structuralContextLocked ? "Controle individual do criativo" : "Entregável operacional de ciclo ou projeto"} className="max-w-3xl">
-        <form onSubmit={onSubmit} className="space-y-6" noValidate>
+        <form onSubmit={onSubmit} className="os-modal-form space-y-6" noValidate>
           {structuralContextLocked ? (
             <div className="rounded-2xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -306,7 +306,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
 
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
               {peca?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>
                   Arquivar entregável
