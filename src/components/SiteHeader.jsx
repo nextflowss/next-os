@@ -51,7 +51,7 @@ export default function SiteHeader() {
           </a>
 
           <Link
-            to="/login"
+            to="/next-os/entrar"
             className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-foreground/80 transition-colors hover:text-foreground"
           >
             <LogIn className="h-4 w-4" />
@@ -88,7 +88,7 @@ export default function SiteHeader() {
               <MessageCircle className="h-4 w-4" />
               Falar no WhatsApp
             </a>
-            <Link to="/login" onClick={() => setOpen(false)} className="flex items-center gap-2 text-sm text-foreground/70">
+            <Link to="/next-os/entrar" onClick={() => setOpen(false)} className="flex items-center gap-2 text-sm text-foreground/70">
               <LogIn className="h-4 w-4" />
               Entrar
             </Link>
