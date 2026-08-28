@@ -10,7 +10,7 @@ export default function EntrarOS() {
   };
 
   return (
-    <main className="relative min-h-[100dvh] overflow-hidden bg-[#050505] px-5 text-white sm:px-8">
+    <main className="os-login-shell relative min-h-[100dvh] overflow-hidden bg-[#050505] px-5 text-white sm:px-8">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(236,36,187,.15),transparent_28%),radial-gradient(circle_at_80%_70%,rgba(34,211,238,.08),transparent_28%)]" />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
       <div className="pointer-events-none absolute left-1/2 top-[42%] h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[.035]" />
