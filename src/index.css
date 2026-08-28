@@ -569,20 +569,22 @@
     min-width: 100%;
   }
 
-  .os-crm-table th:nth-child(n+3),
-  .os-crm-table td:nth-child(n+3) {
+  .os-crm-table th:not(:first-child),
+  .os-crm-table td:not(:first-child) {
     display: none;
   }
 
   .os-crm-table th:first-child,
   .os-crm-table td:first-child {
-    width: 70%;
+    display: table-cell;
+    width: 72%;
   }
 
-  .os-crm-table th:nth-child(2),
-  .os-crm-table td:nth-child(2) {
+  .os-crm-table th:nth-child(5),
+  .os-crm-table td:nth-child(5) {
     display: table-cell;
-    width: 30%;
+    width: 28%;
+    text-align: right;
   }
 }
 
