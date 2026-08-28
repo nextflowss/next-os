@@ -121,20 +121,31 @@ export async function handleRequest(request: Request) {
       const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const tasksById = new Map(activeTasks.map((item: any) => [String(item.id || ""), item]));
       const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
-        .filter((item: any) => item.arquivado !== true && item.status !== "cancelado" && safeText(item.data, 30))
-        .map((item: any) => ({
-          id: safeText(item.id, 120),
-          source: "agenda",
-          type: safeText(item.tipo || "outro", 40),
-          title: safeText(item.titulo, 240),
-          date: safeText(item.data, 30),
-          startTime: safeText(item.hora_inicio, 20),
-          endTime: safeText(item.hora_fim, 20),
-          location: safeText(item.local, 500),
-          status: safeText(item.status, 40),
-          deliverableId: safeText(item.peca_conteudo_id, 120),
-        }));
+        .filter((item: any) => item.arquivado !== true && safeText(item.data, 30))
+        .map((item: any) => {
+          const linkedTask = tasksById.get(String(item.tarefa_id || ""));
+          const linkedTaskStatus = safeText(linkedTask?.status, 40);
+          const effectiveStatus = linkedTask?.concluida === true || linkedTaskStatus === "concluida"
+            ? "realizado"
+            : linkedTaskStatus === "cancelada"
+              ? "cancelado"
+              : safeText(item.status, 40);
+          return {
+            id: safeText(item.id, 120),
+            source: "agenda",
+            type: safeText(item.tipo || "outro", 40),
+            title: safeText(item.titulo, 240),
+            date: safeText(item.data, 30),
+            startTime: safeText(item.hora_inicio, 20),
+            endTime: safeText(item.hora_fim, 20),
+            location: safeText(item.local, 500),
+            status: effectiveStatus,
+            deliverableId: safeText(item.peca_conteudo_id, 120),
+          };
+        })
+        .filter((item: any) => item.status !== "cancelado");
       const scheduledPublicationKeys = new Set(agendaItems
         .filter((item: any) => item.type === "publicacao")
         .map((item: any) => `${item.deliverableId}|${item.date}`));
