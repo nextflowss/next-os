@@ -777,6 +777,129 @@
   .os-ai-suggestions button { transition: none; }
 }
 
+/* Fifth visual pass: secondary areas and final consistency layer. */
+.os-catalog-card,
+.os-config-card,
+.os-log-card,
+.os-portfolio-card,
+.os-portfolio-media,
+.os-user-card,
+.os-company-card,
+.os-doc-card,
+.os-doc-step {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--card) / 0.92));
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.045);
+}
+
+.dark .os-catalog-card,
+.dark .os-config-card,
+.dark .os-log-card,
+.dark .os-portfolio-card,
+.dark .os-portfolio-media,
+.dark .os-user-card,
+.dark .os-company-card,
+.dark .os-doc-card,
+.dark .os-doc-step {
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.18);
+}
+
+.os-catalog-card,
+.os-portfolio-card,
+.os-portfolio-media,
+.os-user-card,
+.os-company-card,
+.os-doc-card,
+.os-doc-step {
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.os-catalog-card::before,
+.os-config-card::before,
+.os-log-card::before,
+.os-portfolio-card::before,
+.os-portfolio-media::before,
+.os-user-card::before,
+.os-company-card::before,
+.os-doc-card::before,
+.os-doc-step::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--next-pink) / 0.38), hsl(var(--next-cyan) / 0.3), transparent);
+}
+
+.os-catalog-card:hover,
+.os-portfolio-card:hover,
+.os-portfolio-media:hover,
+.os-user-card:hover,
+.os-company-card:hover,
+.os-doc-step:hover {
+  transform: translateY(-1px);
+  border-color: hsl(var(--next-pink) / 0.2);
+}
+
+.os-log-card > button {
+  background: linear-gradient(180deg, hsl(var(--card) / 0.98), hsl(var(--secondary) / 0.2));
+}
+
+.os-log-card > button:hover {
+  background: linear-gradient(90deg, hsl(var(--next-pink) / 0.03), hsl(var(--next-cyan) / 0.02));
+}
+
+.os-doc-card summary {
+  background: linear-gradient(180deg, hsl(var(--card) / 0.98), hsl(var(--secondary) / 0.2));
+}
+
+.os-doc-card[open] summary {
+  background: linear-gradient(180deg, hsl(var(--card)), hsl(var(--secondary) / 0.32));
+}
+
+.os-portfolio-media > div:first-child {
+  box-shadow: inset 0 -1px 0 hsl(var(--border) / 0.75);
+}
+
+.os-user-card,
+.os-company-card {
+  overflow: visible;
+}
+
+@media (max-width: 639px) {
+  .os-catalog-card,
+  .os-config-card,
+  .os-log-card,
+  .os-portfolio-card,
+  .os-portfolio-media,
+  .os-user-card,
+  .os-company-card,
+  .os-doc-card,
+  .os-doc-step {
+    border-radius: 1rem;
+  }
+
+  .os-user-card > div:first-child,
+  .os-company-card > div:first-child {
+    gap: 0.65rem;
+  }
+
+  .os-portfolio-media .grid-cols-4 {
+    gap: 0.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-catalog-card,
+  .os-portfolio-card,
+  .os-portfolio-media,
+  .os-user-card,
+  .os-company-card,
+  .os-doc-card,
+  .os-doc-step { transition: none; }
+}
+
 /* Compact list filters used only inside NextOS list/report views. */
 .os-filter-bar {
   display: grid;
