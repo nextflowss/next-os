@@ -314,6 +314,10 @@ export default function NextOSLanding() {
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(236,36,187,.17),transparent_30%),radial-gradient(circle_at_80%_30%,rgba(34,211,238,.09),transparent_25%)]" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
         <div className="relative mx-auto max-w-7xl text-center">
+          <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center sm:h-24 sm:w-24">
+            <div className="absolute inset-0 rounded-full bg-next-pink/20 blur-2xl" />
+            <img src={NEXT_OS_ICON} alt="Símbolo Next OS" className="relative h-full w-full object-contain drop-shadow-[0_18px_38px_rgba(236,36,187,.18)]" />
+          </div>
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[.035] px-3 py-1.5 text-[10px] font-bold text-white/55 sm:text-[11px]"><Zap className="h-3.5 w-3.5 text-next-cyan" />Gestão, IA e automação no mesmo fluxo</div>
           <h1 className="mx-auto mt-7 max-w-5xl text-balance text-5xl font-black leading-[.92] tracking-[-.06em] sm:text-7xl lg:text-[6.7rem]">
             Sua operação.<br />
