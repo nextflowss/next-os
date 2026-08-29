@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,13 +8,19 @@ const mocks = vi.hoisted(() => ({
   getHealth: vi.fn(),
   loadMessages: vi.fn(),
   onConversaChange: vi.fn(),
+  saveMessage: vi.fn(),
+  updateConversa: vi.fn(),
 }));
 
 vi.mock("./roteiroAgent", () => ({
   sendMessageToAgent: vi.fn(), parseAgentResponse: vi.fn(), getSavedRoteiros: vi.fn(),
   saveRoteiros: vi.fn(), clearRoteiros: vi.fn(),
 }));
-vi.mock("./exportRoteirosPDF", () => ({ exportPDFCliente: vi.fn(), exportPDFVideomaker: vi.fn() }));
+vi.mock("./exportRoteirosPDF", () => ({
+  exportPDFCliente: vi.fn(),
+  exportPDFVideomaker: vi.fn(),
+  parseRoteirosFromText: vi.fn((text) => String(text).includes("Take 1") ? [{ takes: [{}] }] : []),
+}));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
 vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn() }));
 vi.mock("./RoteiroCard", () => ({
@@ -27,8 +33,8 @@ vi.mock("./conversaIAService", () => ({
   getOrCreateConversa: mocks.getOrCreateConversa,
   loadMessages: mocks.loadMessages,
   makeConversationTitle: vi.fn(),
-  saveMessage: vi.fn(),
-  updateConversa: vi.fn(),
+  saveMessage: mocks.saveMessage,
+  updateConversa: mocks.updateConversa,
   archiveAndNew: vi.fn(),
 }));
 vi.mock("./MessageActions", () => ({ default: () => null }));
@@ -57,6 +63,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
         ? { id: "conversa-peca", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1" }
         : { id: "conversa-avulsa", cliente_id: "", ciclo_mensal_id: "", peca_conteudo_id: "" }
     ));
+    mocks.saveMessage.mockResolvedValue({ id: "mensagem-revisao" });
+    mocks.updateConversa.mockResolvedValue({ id: "conversa-avulsa", possui_roteiros: true, quantidade_roteiros: 1 });
     mocks.associateConversaContext.mockImplementation(async (id, context) => ({
       id,
       cliente_id: context.clienteId,
@@ -71,7 +79,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
     expect(input.disabled).toBe(false);
-    expect(screen.getByText(/Cliente e ciclo serão solicitados apenas/i)).toBeTruthy();
+    expect(screen.getByText(/Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive/i)).toBeTruthy();
   });
 
   it("carrega e exibe o histórico persistido da conversa selecionada", async () => {
@@ -126,5 +134,23 @@ describe("RoteiroIAChat com contexto opcional", () => {
     }));
     expect(mocks.associateConversaContext).not.toHaveBeenCalled();
     expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-peca", expect.objectContaining({ peca_conteudo_id: "peca-1" }));
+  });
+
+  it("salva edição manual como nova versão e preserva a conversa", async () => {
+    const original = "**Vídeo 1**\n**Título do vídeo:** Original\n**Take 1:**\n- Fala/narração: Fala: versão original\n**CTA final:** N/A";
+    const revised = "**Vídeo 1**\n**Título do vídeo:** Revisado\n**Take 1:**\n- Fala/narração: Fala: versão revisada\n**CTA final:** N/A";
+    mocks.loadMessages.mockResolvedValueOnce([{ role: "assistant", conteudo: original }]);
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    const editor = screen.getByLabelText("Conteúdo editável do roteiro");
+    expect(editor.value).toContain("versão original");
+    fireEvent.change(editor, { target: { value: revised } });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar versão revisada/i }));
+
+    await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledWith("conversa-avulsa", "assistant", revised, 2));
+    expect(mocks.updateConversa).toHaveBeenCalledWith("conversa-avulsa", revised, expect.objectContaining({ possui_roteiros: true, quantidade_roteiros: 1 }));
+    expect(screen.queryByLabelText("Conteúdo editável do roteiro")).toBeNull();
   });
 });
