@@ -5,6 +5,45 @@ vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: vi.fn() }));
 import { parseRoteirosFromText } from "./exportRoteirosPDF";
 
 describe("exportRoteirosPDF", () => {
+  it("aceita vídeo institucional sem CTA e preserva a decisão estratégica", () => {
+    const text = `
+**Vídeo 1**
+**Título do vídeo:** Por que fazemos desse jeito
+**Tipo de vídeo:** Institucional
+**Etapa do funil:** Topo
+**Necessidade de CTA:** Não — o objetivo é reforçar percepção de marca
+**Papel no planejamento:** Posicionamento
+**Duração alvo:** 30s
+**Gancho:** Nem todo cuidado aparece no resultado final.
+**Ideia central:** Mostrar o processo que sustenta a qualidade percebida.
+**Conexão com o planejamento:** Reforça a forma como a marca quer ser lembrada.
+
+**Take 1:**
+- Função do take: Gancho
+- Imagem: Bastidores da equipe
+- Enquadramento: Plano médio
+- Áudio: Fala
+- Fala/narração: Fala: O resultado começa muito antes da entrega.
+- Tempo: 8s
+
+**Take 2:**
+- Função do take: Fechamento natural
+- Imagem: Equipe revisando o trabalho
+- Enquadramento: Detalhe
+- Áudio: Narração
+- Fala/narração: Narração: É esse cuidado que a gente leva para cada projeto.
+- Tempo: 18s
+
+**CTA final:** N/A
+`;
+
+    const [video] = parseRoteirosFromText(text);
+    expect(video.tipo_video).toBe("Institucional");
+    expect(video.necessidade_cta).toContain("Não");
+    expect(video.takes).toHaveLength(2);
+    expect(video.cta).toBeNull();
+  });
+
   it("preserva duração, papel no planejamento e takes extras de roteiros longos", () => {
     const text = `
 **Vídeo 1**
