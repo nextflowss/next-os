@@ -23,6 +23,8 @@ const MONTHLY_FIELDS = [
   { key: "resumo_cliente", label: "Resumo do que o cliente trouxe" },
   { key: "objetivos_mes", label: "Objetivos do mês" },
   { key: "temas_prioritarios", label: "Temas prioritários" },
+  { key: "posicionamento_desejado", label: "Como a marca quer ser lembrada" },
+  { key: "provas_diferenciais", label: "Diferenciais / provas mencionadas" },
   { key: "ofertas_campanhas", label: "Ofertas e campanhas" },
   { key: "datas_importantes", label: "Datas e eventos importantes" },
   { key: "novidades", label: "Novidades e avisos" },
@@ -100,9 +102,11 @@ REGRAS:
 2. Nos campos de informações do cliente, registre somente o que foi efetivamente informado. Se faltar, use string vazia "".
 3. Em "pautas_sugeridas", você pode criar de 6 a 10 ideias com base nos insumos recebidos. Separe uma ideia por linha no formato "Título — ângulo — objetivo".
 4. As pautas são recomendações estratégicas da Next/IA, não declarações do cliente.
-5. Priorize ideias que possam virar vídeos curtos, campanhas do mês e roteiros. Evite ideias genéricas ou repetitivas.
-6. Se o briefing estiver pobre, sugira pautas seguras baseadas apenas no contexto disponível e registre em observações o que ainda precisa ser perguntado ao cliente.
-7. Escreva em português do Brasil, direto e operacional.
+5. Se o cliente disser como quer ser lembrado, registre isso em "posicionamento_desejado" sem transformar a fala em slogan. Se citar experiência, processo, atendimento, resultado, especialização, conveniência ou outro motivo concreto para ser escolhido, registre em "provas_diferenciais".
+6. Em "pautas_sugeridas", use o posicionamento e as provas como norte quando existirem: varie temas e formatos, mas ajude a reforçar uma associação consistente da marca. Não invente diferencial, liderança, pioneirismo ou resultado.
+7. Priorize ideias que possam virar vídeos curtos, campanhas do mês e roteiros. Evite ideias genéricas ou repetitivas.
+8. Se o briefing estiver pobre, sugira pautas seguras baseadas apenas no contexto disponível e registre em observações o que ainda precisa ser perguntado ao cliente.
+9. Escreva em português do Brasil, direto e operacional.
 
 Retorne APENAS o JSON solicitado pelo schema, sem texto adicional.`
         : `Você é um assistente de produção de uma empresa de crescimento, marketing e tecnologia.
