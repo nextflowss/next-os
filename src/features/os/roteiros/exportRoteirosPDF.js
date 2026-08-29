@@ -108,7 +108,8 @@ function parseCTA(videoContent) {
   const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?CTA\s*final:?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s+|(?:\*\*)?(?:Cronograma|Sugest|Orientação|Trilha|Textos na tela|Legenda|Hashtags|Checklist|Versão))|$)/i;
   const m = videoContent.match(regex);
   if (!m) return null;
-  const raw = m[1];
+  const raw = m[1].trim();
+  if (/^N\/A\b/i.test(raw)) return null;
   return {
     imagem: extractBullet(raw, "Imagem") || extractField(raw, "Imagem"),
     enquadramento: extractBullet(raw, "Enquadramento") || extractField(raw, "Enquadramento"),
@@ -159,7 +160,9 @@ function parseVideo(block) {
     num: block.num,
     titulo: extractField(c, "Título do vídeo"),
     abordagem: extractField(c, "Abordagem utilizada"),
+    tipo_video: extractField(c, "Tipo de vídeo"),
     funil: extractField(c, "Etapa do funil"),
+    necessidade_cta: extractField(c, "Necessidade de CTA"),
     objetivo: extractField(c, "Objetivo"),
     publico: extractField(c, "Público"),
     produto: extractField(c, "Produto principal"),
@@ -516,6 +519,7 @@ function renderClienteCard(v) {
   const message = compactText(v.versao_cliente || v.ideia || v.objetivo, 280);
   const closing = compactText(v.cta?.fala || v.cta?.cta || "", 170);
   const action = compactText(v.cta?.cta || "", 90);
+  const hasCTA = Boolean(v.cta && (v.cta.fala || v.cta.cta || v.cta.imagem || v.cta.texto_tela));
   const hookClean = cleanSpokenText(v.gancho);
   const closingClean = cleanSpokenText(v.cta?.fala || v.cta?.cta);
   const spokenTakes = (v.takes || [])
@@ -550,8 +554,8 @@ function renderClienteCard(v) {
           </div>
           <div class="client-info action">
             <span class="client-card-label">Fechamento</span>
-            <div class="client-card-copy">${esc(closing || action || "Fechamento de acordo com o objetivo do conteúdo.")}</div>
-            ${action && closing !== action ? `<div style="margin-top:4px"><strong>Ação:</strong> ${esc(action)}</div>` : ""}
+            <div class="client-card-copy">${esc(hasCTA ? (closing || action) : "Sem chamada para ação. O vídeo encerra na própria mensagem.")}</div>
+            ${hasCTA && action && closing !== action ? `<div style="margin-top:4px"><strong>Ação:</strong> ${esc(action)}</div>` : ""}
           </div>
         </div>
         ${(studyLines.length || closingStudy) ? `<div class="client-script">
@@ -704,7 +708,7 @@ function openPDF(htmlBody, title, previewOptions = {}) {
 function assertValidRoteirosForPDF(videos) {
   if (!videos || videos.length === 0) {
     alert(
-      "Não foi possível montar o PDF formatado. A resposta atual não está no formato de roteiro completo. Gere os roteiros finais primeiro ou peça para a IA reformatar em: Vídeo 1, Take 1, Take 2, CTA final, Cronograma e Checklist."
+      "Não foi possível montar o PDF formatado. A resposta atual não está no formato de roteiro completo. Gere os roteiros finais primeiro ou peça para a IA reformatar em: Vídeo 1, Take 1 e demais takes necessários. CTA final pode ser N/A quando o vídeo não precisar de chamada para ação."
     );
     return false;
   }
