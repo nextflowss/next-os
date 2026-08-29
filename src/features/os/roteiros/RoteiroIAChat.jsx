@@ -573,13 +573,60 @@ Regras obrigatórias para a reescrita:
     downloadConversationText(exportable, "roteiro-ia");
   };
 
-  // Detecta se há roteiros em formato texto nas mensagens
-  const hasTextRoteiros = messages.some(
-    (m) => m.role === "assistant" && (normalizeAIContent(m.content).includes("**Vídeo") || normalizeAIContent(m.content).includes("**Take 1"))
-  );
-  const lastRoteiroText = [...messages].reverse().find(
-    (m) => m.role === "assistant" && (normalizeAIContent(m.content).includes("**Vídeo") || normalizeAIContent(m.content).includes("**Take 1"))
-  )?.content || "";
+  // A última versão em texto é a fonte editável e também alimenta os PDFs revisados.
+  const roteiroTextMessages = messages.filter((m) => {
+    if (m.role !== "assistant") return false;
+    const content = normalizeAIContent(m.content);
+    const hasVideo = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?(?:V[ÍI]DEO|Vídeo|Video)\s*\d+/i.test(content);
+    const hasTake = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?Take\s*1\s*:?/i.test(content);
+    return hasVideo && hasTake;
+  });
+  const hasTextRoteiros = roteiroTextMessages.length > 0;
+  const lastRoteiroText = roteiroTextMessages.at(-1)?.content || "";
+
+  const openRoteiroEditor = () => {
+    setRoteiroDraft(normalizeAIContent(lastRoteiroText));
+    setRoteiroEditorError("");
+    setRoteiroEditorOpen(true);
+  };
+
+  const handleSaveRoteiroRevision = async () => {
+    const revised = String(roteiroDraft || "").trim();
+    if (!revised) {
+      setRoteiroEditorError("O roteiro não pode ficar vazio.");
+      return;
+    }
+    const parsed = parseRoteirosFromText(revised);
+    if (!parsed.length || parsed.some((video) => !Array.isArray(video.takes) || video.takes.length === 0)) {
+      setRoteiroEditorError("Mantenha pelo menos um bloco de Vídeo com Take 1. Você pode editar falas, cenas, gancho, legenda e CTA livremente.");
+      return;
+    }
+    if (!conversaId) {
+      setRoteiroEditorError("Não foi possível identificar a conversa para salvar esta revisão.");
+      return;
+    }
+
+    setSavingRevision(true);
+    setRoteiroEditorError("");
+    try {
+      const aiOrder = msgOrder + 1;
+      await saveMessage(conversaId, "assistant", revised, aiOrder);
+      const updated = await updateConversa(conversaId, revised, {
+        possui_roteiros: true,
+        quantidade_roteiros: parsed.length,
+      });
+      setMsgOrder(aiOrder);
+      setMessages((prev) => [...prev, { role: "assistant", content: revised }]);
+      setConversa((current) => ({ ...current, ...updated }));
+      onConversaChange?.(conversaId, updated);
+      onRoteirosSalvos?.();
+      setRoteiroEditorOpen(false);
+    } catch (revisionError) {
+      setRoteiroEditorError(revisionError?.message || "Não foi possível salvar a versão revisada.");
+    } finally {
+      setSavingRevision(false);
+    }
+  };
 
   const hasApiKey = configured === true;
   const conversationClientId = conversa?.cliente_id || "";
@@ -659,6 +706,10 @@ Regras obrigatórias para a reescrita:
             {/* PDF export — formato texto (novo) */}
             {hasTextRoteiros && (
               <>
+                <button type="button" onClick={openRoteiroEditor}
+                  className="flex items-center gap-1.5 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/15">
+                  <Pencil className="h-3.5 w-3.5" /> Editar roteiro
+                </button>
                 <button type="button"
                   onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
                   className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
@@ -726,6 +777,25 @@ Regras obrigatórias para a reescrita:
           Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive.
         </div>
       )}
+
+      {!showHeader && hasTextRoteiros && (
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card px-3 py-2">
+          <span className="mr-auto text-xs text-muted-foreground">Versão atual do roteiro</span>
+          <button type="button" onClick={openRoteiroEditor}
+            className="flex items-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2.5 py-1.5 text-xs font-semibold text-next-cyan">
+            <Pencil className="h-3.5 w-3.5" /> Editar
+          </button>
+          <button type="button" onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-xs font-semibold text-foreground">
+            <Printer className="h-3.5 w-3.5" /> PDF Cliente
+          </button>
+          <button type="button" onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
+            className="flex items-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-1.5 text-xs font-semibold text-white">
+            <Printer className="h-3.5 w-3.5" /> PDF Produção
+          </button>
+        </div>
+      )}
+
       {/* Chat box */}
       <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
@@ -779,6 +849,40 @@ Regras obrigatórias para a reescrita:
           </div>
         </div>
       </div>
+
+      {roteiroEditorOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setRoteiroEditorOpen(false)}>
+          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
+              <div>
+                <h3 className="font-black text-foreground">Editar versão do roteiro</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Edite falas, takes, cenas, gancho, legenda ou CTA. Ao salvar, a versão original permanece no histórico e a revisão passa a alimentar os PDFs.</p>
+              </div>
+              <button type="button" disabled={savingRevision} onClick={() => setRoteiroEditorOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40" aria-label="Fechar editor">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+              <textarea
+                value={roteiroDraft}
+                onChange={(event) => setRoteiroDraft(event.target.value)}
+                className="min-h-[55dvh] w-full resize-y rounded-xl border border-border bg-background p-4 font-mono text-[12px] leading-5 text-foreground focus:border-next-cyan/50 focus:outline-none"
+                spellCheck="true"
+                aria-label="Conteúdo editável do roteiro"
+              />
+              {roteiroEditorError ? <p className="mt-2 text-xs text-red-400">{roteiroEditorError}</p> : null}
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Mantenha os títulos “Vídeo” e pelo menos “Take 1” para o PDF reconhecer a estrutura. CTA final: N/A é válido quando o conteúdo não precisa de chamada para ação.</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+              <button type="button" disabled={savingRevision} onClick={() => setRoteiroEditorOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm text-foreground disabled:opacity-40">Cancelar</button>
+              <button type="button" disabled={savingRevision || !roteiroDraft.trim()} onClick={() => void handleSaveRoteiroRevision()} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+                {savingRevision ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {savingRevision ? "Salvando..." : "Salvar versão revisada"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Roteiros gerados */}
       {roteiros && roteiros.length > 0 && (
