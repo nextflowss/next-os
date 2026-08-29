@@ -38,6 +38,15 @@ describe("ações das mensagens do Assistente de Roteiros", () => {
     expect(onCopy).toHaveBeenCalledWith("linha 1\nlinha 2", "m2");
   });
 
+  it("roteiro sem CTA continua sendo reconhecido como roteiro final para PDF", () => {
+    const onCopy = vi.fn();
+    const content = "**Vídeo 1**\n\n**Tipo de vídeo:** Institucional\n\n**Necessidade de CTA:** Não\n\n**Take 1:** Cena real\n\n**Take 2:** Fechamento natural\n\n**CTA final:** N/A\n\n**Legenda para publicação:**\nBastidores que mostram o cuidado por trás do trabalho.";
+    render(<MessageActions content={content} msgId="sem-cta" onCopy={onCopy} />);
+
+    expect(screen.getByRole("button", { name: /PDF Cliente/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /PDF Produção/ })).toBeTruthy();
+  });
+
   it("roteiro final mantém PDFs separados e legenda copiável", () => {
     const onCopy = vi.fn();
     const content = "**Vídeo 1**\n\n**Take 1:** Cena real\n\n**CTA final:** Chame no WhatsApp\n\n**Legenda para publicação:**\nUma legenda pronta para publicar ✨\n\n**Versão resumida para enviar ao cliente:** Vídeo direto.";
