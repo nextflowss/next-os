@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, Send, Loader2, Trash2, Printer, User } from "lucide-react";
+import { Copy, Download, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
-import { exportPDFCliente, exportPDFVideomaker } from "./exportRoteirosPDF";
+import { exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
 import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
@@ -99,6 +99,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
   const [companyBranding, setCompanyBranding] = useState({});
+  const [roteiroEditorOpen, setRoteiroEditorOpen] = useState(false);
+  const [roteiroDraft, setRoteiroDraft] = useState("");
+  const [roteiroEditorError, setRoteiroEditorError] = useState("");
+  const [savingRevision, setSavingRevision] = useState(false);
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
   const pecas = usePecas().data || [];
@@ -229,7 +233,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico, use cenas graváveis em loja/ambiente real e CTAs comerciais fortes para a ação desejada. Antes de escrever, defina uma única associação central de posicionamento para a marca a partir do contexto e faça os vídeos reforçarem essa mesma percepção por ângulos e provas diferentes, sem inventar diferenciais.`;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico e use cenas graváveis em ambiente real. Para Reels/vídeo curto até 40s, use 2–3 takes; para Stories/Storytelling curto, use 1–2 takes. Antes de escrever, classifique o tipo de vídeo e decida se CTA é realmente necessário: não force CTA em institucional, humor, storytelling, awareness ou outros conteúdos que fecham melhor sem chamada; em comercial/Ads/oferta/conversão, use CTA quando fizer sentido. Defina também uma única associação central de posicionamento para a marca e faça os vídeos reforçarem essa mesma percepção por ângulos e provas diferentes, sem inventar diferenciais.`;
   };
 
   const requestedDurationSeconds = (text = "") => {
@@ -241,22 +245,40 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return 40;
   };
 
-  const maxTakesForDuration = (seconds) => {
-    if (seconds <= 20) return 3;
-    if (seconds <= 40) return 4;
-    return null;
+  const requestedFormat = (text = "") => {
+    const source = `${tipoPeca || ""} ${canal || ""} ${text || ""}`.toLowerCase();
+    if (/stories?|storytelling/.test(source)) return "stories";
+    if (/reels?|tiktok|shorts?|video_curto|vídeo curto|video curto/.test(source)) return "short";
+    return "short";
   };
 
-  const hasTooManyTakesForDuration = (content = "", originalText = "") => {
-    const maxTakes = maxTakesForDuration(requestedDurationSeconds(originalText));
-    if (!maxTakes) return false;
-    const blocks = String(content).split(/(?=^##\s*Vídeo\s+\d+)/gim).filter((block) => /##\s*Vídeo\s+\d+/i.test(block));
-    const targets = blocks.length ? blocks : [String(content)];
-    return targets.some((block) => {
-      const numbers = [...block.matchAll(/\*\*Take\s+(\d+)\s*:\*\*/gi)]
-        .map((match) => Number(match[1]))
-        .filter(Number.isFinite);
-      return numbers.some((number) => number > maxTakes);
+  const takeRangeForRequest = (text = "") => {
+    const format = requestedFormat(text);
+    const seconds = requestedDurationSeconds(text);
+    if (format === "stories") return { min: 1, max: 2 };
+    if (seconds <= 40) return { min: 2, max: 3 };
+    return { min: 1, max: null };
+  };
+
+  const hasInvalidTakeCountForFormat = (content = "", originalText = "") => {
+    const range = takeRangeForRequest(originalText);
+    const videos = parseRoteirosFromText(content);
+    if (!videos.length) return false;
+    return videos.some((video) => {
+      const count = Array.isArray(video.takes) ? video.takes.length : 0;
+      if (count < range.min) return true;
+      return Number.isFinite(range.max) ? count > range.max : false;
+    });
+  };
+
+  const hasCTAContradiction = (content = "") => {
+    const videos = parseRoteirosFromText(content);
+    return videos.some((video) => {
+      const decision = String(video.necessidade_cta || "").trim().toLowerCase();
+      if (!decision) return false;
+      if (decision.startsWith("não") || decision.startsWith("nao")) return Boolean(video.cta);
+      if (decision.startsWith("sim")) return !video.cta;
+      return false;
     });
   };
 
@@ -319,7 +341,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       || problems.generic >= 1
       || problems.hardScenes >= 1
       || problems.weakCtas >= 1
-      || hasTooManyTakesForDuration(content, originalText);
+      || hasInvalidTakeCountForFormat(content, originalText)
+      || hasCTAContradiction(content);
   };
 
   const rewriteWeakRoteiros = async (historyForAPI, responseText, originalText) => {
@@ -340,10 +363,10 @@ Regras obrigatórias para a reescrita:
 2. Não use frases genéricas como: "visite nossa loja", "não perca essa chance", "momentos inesquecíveis", "qualidade incrível", "presente perfeito", "torça com estilo", "capture cada detalhe", "momentos únicos", "durar para sempre".
 3. Troque cenas difíceis por cenas reais e fáceis: loja, balcão, vitrine, vendedor falando, produto na mão, embalagem, teste de câmera, tela do WhatsApp, cliente simulado e atendimento.
 4. Não use cenas como telão, multidão, quadrilha encenada, jantar romântico produzido, cliente celebrando gol ou casal em cena complexa.
-5. O CTA deve ser direto e comercial, preferencialmente WhatsApp quando fizer sentido. Exemplo: "Chama no WhatsApp e veja os modelos disponíveis hoje".
+5. Classifique o tipo do vídeo e decida se CTA é necessário. Comercial/Ads/oferta/conversão normalmente pede CTA; institucional, cultura, humor, storytelling, awareness e bastidores podem encerrar sem CTA. Se não precisar, use **Necessidade de CTA: Não** e **CTA final: N/A**. Não invente CTA na legenda.
 6. Cada vídeo precisa ter abordagem, gancho e ideia central realmente diferentes.
-7. Produto principal sempre como protagonista. Bônus/oferta apenas como apoio natural.
-8. Respeite rigorosamente a duração pedida: até 20s use no máximo 3 takes; de 21–40s use no máximo 4 takes, preferindo 2–3. CTA não conta como take. Só use Take 5 ou superior quando a duração pedida for acima de 40s.
+7. Produto principal sempre como protagonista quando o vídeo for de produto. Bônus/oferta apenas como apoio natural em conteúdo comercial.
+8. Respeite o formato: Reels/TikTok/Shorts/vídeo curto até 40s = 2–3 takes, máximo 3; Stories/Storytelling curto = 1–2 takes, máximo 2. CTA não conta como take e pode não existir. Só ultrapasse 3 takes em vídeo acima de 40s solicitado explicitamente.
 9. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.
 10. Preserve uma única associação central de posicionamento para a marca. Cada vídeo deve reforçá-la por um ângulo, diferencial ou prova diferente. Não transforme o conjunto em campanhas desconectadas nem invente liderança, pioneirismo, exclusividade ou superioridade.`
         }
