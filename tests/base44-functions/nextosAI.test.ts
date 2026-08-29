@@ -342,8 +342,13 @@ Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
   assertEquals(endpoint, "https://api.openai.com/v1/chat/completions");
   assert(Array.isArray(received?.messages));
   assertEquals((received?.messages as Array<Record<string, unknown>>)[0].role, "system");
-  assert(String((received?.messages as Array<Record<string, unknown>>)[0].content || "").includes("POSICIONAMENTO DE MARCA"));
-  assert(String((received?.messages as Array<Record<string, unknown>>)[0].content || "").includes("associação central"));
+  const systemPrompt = String((received?.messages as Array<Record<string, unknown>>)[0].content || "");
+  assert(systemPrompt.includes("POSICIONAMENTO DE MARCA"));
+  assert(systemPrompt.includes("associação central"));
+  assert(systemPrompt.includes("REELS, TIKTOK, SHORTS"));
+  assert(systemPrompt.includes("STORIES / STORY / STORYTELLING"));
+  assert(systemPrompt.includes("Necessidade de CTA"));
+  assert(systemPrompt.includes("CTA final: N/A"));
   assertEquals(received?.max_completion_tokens, 16_000);
   assert(!Object.prototype.hasOwnProperty.call(received || {}, "max_tokens"));
 });
