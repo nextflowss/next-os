@@ -229,7 +229,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico, use cenas graváveis em loja/ambiente real e CTAs comerciais fortes para a ação desejada.`;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico, use cenas graváveis em loja/ambiente real e CTAs comerciais fortes para a ação desejada. Antes de escrever, defina uma única associação central de posicionamento para a marca a partir do contexto e faça os vídeos reforçarem essa mesma percepção por ângulos e provas diferentes, sem inventar diferenciais.`;
   };
 
   const requestedDurationSeconds = (text = "") => {
@@ -344,7 +344,8 @@ Regras obrigatórias para a reescrita:
 6. Cada vídeo precisa ter abordagem, gancho e ideia central realmente diferentes.
 7. Produto principal sempre como protagonista. Bônus/oferta apenas como apoio natural.
 8. Respeite rigorosamente a duração pedida: até 20s use no máximo 3 takes; de 21–40s use no máximo 4 takes, preferindo 2–3. CTA não conta como take. Só use Take 5 ou superior quando a duração pedida for acima de 40s.
-9. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.`
+9. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.
+10. Preserve uma única associação central de posicionamento para a marca. Cada vídeo deve reforçá-la por um ângulo, diferencial ou prova diferente. Não transforme o conjunto em campanhas desconectadas nem invente liderança, pioneirismo, exclusividade ou superioridade.`
         }
       ];
 
