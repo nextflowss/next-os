@@ -8,7 +8,7 @@
     },
     "titulo": {
       "type": "string",
-      "title": "Título"
+      "title": "T\u00edtulo"
     },
     "tipo": {
       "type": "string",
@@ -17,6 +17,7 @@
         "roteiro",
         "briefing",
         "central_ia",
+        "proposta",
         "suporte",
         "outro"
       ],
@@ -43,16 +44,16 @@
     },
     "peca_conteudo_id": {
       "type": "string",
-      "title": "Peça de Conteúdo ID"
+      "title": "Pe\u00e7a de Conte\u00fado ID"
     },
     "ultima_mensagem": {
       "type": "string",
-      "title": "Última Mensagem"
+      "title": "\u00daltima Mensagem"
     },
     "data_ultima_interacao": {
       "type": "string",
       "format": "date-time",
-      "title": "Última Interação"
+      "title": "\u00daltima Intera\u00e7\u00e3o"
     },
     "possui_roteiros": {
       "type": "boolean",
@@ -66,8 +67,12 @@
     },
     "possui_relatorio": {
       "type": "boolean",
-      "title": "Possui Relatório",
+      "title": "Possui Relat\u00f3rio",
       "default": false
+    },
+    "codigo_proposta": {
+      "type": "string",
+      "title": "C\u00f3digo da Proposta"
     },
     "nextos_owner_user_id": {
       "type": "string",
