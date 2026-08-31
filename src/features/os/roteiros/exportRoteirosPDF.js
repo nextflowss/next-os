@@ -538,7 +538,7 @@ function renderClienteCard(v) {
         <div class="client-card-duration">${esc(v.duracao_alvo || "até 40s")}</div>
       </div>
       <div class="client-card-body">
-        ${v.gancho ? `<div class="client-card-hook"><span class="client-card-label">Como começa</span>${esc(compactText(v.gancho, 180))}</div>` : ""}
+        ${v.gancho && studyLines.length === 0 ? `<div class="client-card-hook"><span class="client-card-label">Como começa</span>${esc(compactText(v.gancho, 180))}</div>` : ""}
         <div class="client-card-grid">
           <div class="client-info">
             <span class="client-card-label">O que vamos comunicar</span>
