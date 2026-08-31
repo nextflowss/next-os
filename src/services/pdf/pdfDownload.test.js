@@ -125,7 +125,7 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.addPage).not.toHaveBeenCalled();
     expect(mocks.pdf.addImage).toHaveBeenCalledWith(expect.any(String), "JPEG", 36, 36, expect.any(Number), expect.any(Number));
     expect(mocks.pdf.addImage.mock.calls.some((call) => (
-      String(call[0]).startsWith("data:image/png;base64,") && call[1] === "PNG"
+      String(call[0]).startsWith("data:image/jpeg;base64,") && call[1] === "JPEG"
     ))).toBe(true);
     expect(mocks.pdf.addImage.mock.calls.some((call) => call[1] === "WEBP")).toBe(false);
     expect(mocks.pdf.text).toHaveBeenCalledWith("Página 1 de 1", expect.any(Number), expect.any(Number), { align: "right" });
