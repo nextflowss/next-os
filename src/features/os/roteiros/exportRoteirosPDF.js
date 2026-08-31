@@ -105,7 +105,7 @@ function parseTake(videoContent, takeNum) {
 function parseCTA(videoContent) {
   // O CTA termina antes de qualquer seção seguinte. Isso evita vazar
   // "Editor · pós-produção", textos na tela ou legenda para o PDF do cliente.
-  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?CTA\s*final:?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s+|(?:\*\*)?(?:Cronograma|Sugest|Orientação|Trilha|Textos na tela|Legenda|Hashtags|Checklist|Versão))|$)/i;
+  const regex = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?CTA\s*final:?\s*(?:\*\*)?([\s\S]*?)(?=\n\s*(?:#{1,6}\s+|(?:\*\*)?(?:Cronograma|Sugest|Orientação|Trilha|Textos na tela|Legenda|Hashtags|Checklist|Versão|Roteiro para o cliente estudar))|$)/i;
   const m = videoContent.match(regex);
   if (!m) return null;
   const raw = m[1].trim();
