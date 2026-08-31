@@ -522,7 +522,7 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_M
 
   pdf.addImage?.(
     NEXT_OS_PDF_WORDMARK,
-    "PNG",
+    "JPEG",
     brandX,
     brandY,
     PDF_FOOTER_LOGO_WIDTH_PT,
