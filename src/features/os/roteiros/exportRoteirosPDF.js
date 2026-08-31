@@ -159,6 +159,7 @@ function parseVideo(block) {
   return {
     num: block.num,
     titulo: extractField(c, "Título do vídeo"),
+    formato: extractField(c, "Formato"),
     abordagem: extractField(c, "Abordagem utilizada"),
     tipo_video: extractField(c, "Tipo de vídeo"),
     funil: extractField(c, "Etapa do funil"),
@@ -519,22 +520,14 @@ function renderClienteCard(v) {
   const closing = compactText(v.cta?.fala || v.cta?.cta || "", 170);
   const action = compactText(v.cta?.cta || "", 90);
   const hasCTA = Boolean(v.cta && (v.cta.fala || v.cta.cta || v.cta.imagem || v.cta.texto_tela));
-  const hookClean = cleanSpokenText(v.gancho);
   const closingClean = cleanSpokenText(v.cta?.fala || v.cta?.cta);
-  const spokenTakes = (v.takes || [])
+  // A versão de estudo usa exatamente as falas dos takes. Não cria uma segunda versão
+  // do texto, evitando divergência entre o que foi aprovado e o que será gravado.
+  const studyLines = (v.takes || [])
     .map((take, index) => take?.fala && take.fala !== "N/A" ? { label: `T${index + 1}`, text: cleanSpokenText(take.fala) } : null)
     .filter((item) => item?.text)
-    .filter((item) => item.text.toLowerCase() !== hookClean.toLowerCase() && item.text.toLowerCase() !== closingClean.toLowerCase())
     .slice(0, 3);
-  const scriptedText = String(v.roteiro_cliente_estudar || "").trim();
-  const studyLines = scriptedText
-    ? scriptedText.split(/(?<=[.!?])\s+/)
-      .map((text, index) => ({ label: `F${index + 1}`, text: cleanSpokenText(text) }))
-      .filter((item) => item.text)
-      .filter((item) => item.text.toLowerCase() !== hookClean.toLowerCase() && item.text.toLowerCase() !== closingClean.toLowerCase())
-      .slice(0, 4)
-    : spokenTakes;
-  const closingStudy = closingClean ? { label: "Final", text: closingClean } : null;
+  const closingStudy = closingClean ? { label: "CTA", text: closingClean } : null;
   return `
     <section class="client-card">
       <div class="client-card-head">
