@@ -410,11 +410,12 @@ ROTEIRISTA / PUBLICAÇÃO
 **Vídeo [N]**
 
 **Título do vídeo:** [título criativo]
+**Formato:** [Reels / Stories / TikTok / Shorts / Outro]
 **Tipo de vídeo:** [Comercial / Institucional / Humor / Educacional / Storytelling / Demonstração / Prova social / Bastidores / outro tipo adequado]
 **Etapa do funil:** [Topo / Meio / Fundo]
 **Necessidade de CTA:** [Sim — motivo curto / Não — motivo curto]
 **Papel no planejamento:** [função deste vídeo no conjunto; em vídeo único, "Conteúdo independente"]
-**Duração alvo:** [até 40s como padrão para Reels ou a duração solicitada; Stories normalmente mais curtos]
+**Duração alvo:** [Reels/vídeo curto: até 40s por padrão; Stories: preferir 15–25s quando o usuário não informar duração; se o usuário pedir outro tempo, respeitar]
 **Gancho:** [gancho dos primeiros 0–3s]
 **Ideia central:** [uma frase objetiva]
 **Conexão com o planejamento:** [uma frase curta; em vídeo único, N/A]
@@ -492,7 +493,7 @@ Antes de finalizar, revise internamente:
 10. Existe emoção, desejo, prova ou urgência suficiente?
 11. O texto na tela está curto e separado da orientação de gravação para o editor?
 12. A duração respeita o pedido do usuário ou, se ele não pediu tempo, o padrão de até 40s?
-13. A soma dos tempos dos takes e, quando houver, do CTA é compatível com a duração alvo?
+13. A soma dos tempos e a contagem REAL de palavras dos takes + CTA cabem confortavelmente na duração alvo?
 14. Existe uma nova razão para continuar assistindo ao longo do desenvolvimento, sem enrolação?
 15. Se houver vários vídeos, cada um funciona sozinho e também tem papel claro no planejamento?
 16. O vídeo cumpre primeiro o objetivo concreto do briefing, sem transformar posicionamento em discurso obrigatório?
