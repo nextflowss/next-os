@@ -7,7 +7,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import {
   ChevronRight, Clock, Copy, Download,
-  Loader2, Menu, Plus, Send, User, X,
+  Loader2, Menu, Pencil, Plus, Save, Send, User, X,
 } from "lucide-react";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
@@ -246,7 +246,7 @@ const WELCOME_MSG = {
 
 // ─── MessageBubble ────────────────────────────────────────────────────────────
 
-function MessageBubble({ msg, copied, onCopy, onPDF }) {
+function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
   const isUser = msg.role === "user";
   const isProposal = !isUser && detectProposal(msg.content);
 
@@ -272,10 +272,16 @@ function MessageBubble({ msg, copied, onCopy, onPDF }) {
             </button>
           )}
           {isProposal && (
-            <button type="button" onClick={onPDF}
-              className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
-              <Download className="h-2.5 w-2.5" /> PDF Proposta
-            </button>
+            <>
+              <button type="button" onClick={onEdit}
+                className="flex items-center gap-1 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2 py-1 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15 transition-colors">
+                <Pencil className="h-2.5 w-2.5" /> Editar proposta
+              </button>
+              <button type="button" onClick={onPDF}
+                className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
+                <Download className="h-2.5 w-2.5" /> PDF Proposta
+              </button>
+            </>
           )}
           {msg.ts && (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
@@ -300,6 +306,10 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const [proposalCode, setProposalCode] = useState("");
   const [msgOrder, setMsgOrder] = useState(0);
   const [copied, setCopied] = useState(null);
+  const [proposalEditorOpen, setProposalEditorOpen] = useState(false);
+  const [proposalDraft, setProposalDraft] = useState("");
+  const [proposalEditorError, setProposalEditorError] = useState("");
+  const [savingRevision, setSavingRevision] = useState(false);
   // Persists the DB search result for the whole conversation session
   const searchCtxRef = useRef({ done: false, text: "" });
   const bottomRef = useRef(null);
@@ -448,6 +458,56 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     downloadConversationText(exportable, "propostas-ia");
   };
 
+  const proposalMessages = messages.filter((message) => (
+    message.role === "assistant" && detectProposal(normalizeAIContent(message.content))
+  ));
+  const lastProposalMessage = proposalMessages.at(-1) || null;
+  const lastProposalContent = lastProposalMessage ? normalizeAIContent(lastProposalMessage.content) : "";
+
+  const openProposalEditor = (content = lastProposalContent) => {
+    setProposalDraft(normalizeAIContent(content) || "");
+    setProposalEditorError("");
+    setProposalEditorOpen(true);
+  };
+
+  const handleSaveProposalRevision = async () => {
+    const revised = String(proposalDraft || "").trim();
+    if (!revised) {
+      setProposalEditorError("A proposta não pode ficar vazia.");
+      return;
+    }
+    if (!detectProposal(revised)) {
+      setProposalEditorError("Mantenha o título “Proposta Comercial” e a estrutura principal da proposta. Você pode editar livremente textos, valores, prazos, escopo e condições comerciais.");
+      return;
+    }
+    if (!conversaId) {
+      setProposalEditorError("Não foi possível identificar a conversa para salvar esta revisão.");
+      return;
+    }
+
+    setSavingRevision(true);
+    setProposalEditorError("");
+    try {
+      const aiOrder = msgOrder + 1;
+      const saved = await saveMessage(conversaId, "assistant", revised, aiOrder);
+      const updated = await updateConversa(conversaId, revised, { possui_relatorio: true });
+      setMsgOrder(aiOrder);
+      setMessages((prev) => [...prev, {
+        id: saved?.id || `revision-${Date.now()}`,
+        role: "assistant",
+        content: revised,
+        ts: saved?.created_date ? new Date(saved.created_date) : new Date(),
+      }]);
+      onConversaChange?.(conversaId, updated);
+      setProposalEditorOpen(false);
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);
+    } catch (revisionError) {
+      setProposalEditorError(revisionError?.message || "Não foi possível salvar a versão revisada da proposta.");
+    } finally {
+      setSavingRevision(false);
+    }
+  };
+
   const handleKey = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -465,6 +525,19 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           <span className="font-mono font-semibold text-foreground">Proposta nº {proposalCode}</span>
         </div>
       )}
+      {lastProposalMessage && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
+          <span className="mr-auto text-xs text-muted-foreground">Versão atual da proposta</span>
+          <button type="button" onClick={() => openProposalEditor(lastProposalContent)}
+            className="flex items-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2.5 py-1.5 text-xs font-semibold text-next-cyan hover:bg-next-cyan/15">
+            <Pencil className="h-3.5 w-3.5" /> Editar
+          </button>
+          <button type="button" onClick={() => exportPropostaPDF(lastProposalContent, "Proposta Comercial", ctx?.companyIdentity, proposalCode)}
+            className="flex items-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-next-pink/90">
+            <Download className="h-3.5 w-3.5" /> PDF
+          </button>
+        </div>
+      )}
       {/* Messages */}
       <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
         {loadingHistory && (
@@ -478,6 +551,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
+            onEdit={() => openProposalEditor(msg.content)}
             onPDF={() => exportPropostaPDF(normalizeAIContent(msg.content), "Proposta Comercial", ctx?.companyIdentity, proposalCode)}
           />
         ))}
