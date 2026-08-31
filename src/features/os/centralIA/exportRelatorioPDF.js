@@ -19,9 +19,9 @@ function markdownToHTML(md) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
   return escaped
-    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-keep-with-next>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-keep-with-next>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-keep-with-next>$1</h1>')
+    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-break-gutter="10" data-pdf-keep-with-next data-pdf-keep-with-next-lines="4">$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h2>')
+    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
@@ -30,10 +30,10 @@ function markdownToHTML(md) {
         const tds = row.split("|").filter(Boolean).map(d => `<td>${d.trim()}</td>`).join("");
         return `<tr>${tds}</tr>`;
       }).join("");
-      return `<table data-pdf-block><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+      return `<table data-pdf-block data-pdf-split><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
     })
     .replace(/^[-*] (.+)$/gm, "<li>$1</li>")
-    .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul data-pdf-block>$1</ul>')
+    .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul data-pdf-block data-pdf-split>$1</ul>')
     .replace(/^\d+\. (.+)$/gm, '<li data-pdf-block>$1</li>')
     .replace(/^---$/gm, "<hr>")
     .replace(/\n\n/g, "</p><p>")
@@ -88,22 +88,23 @@ const CSS = `
   }
 
   /* ── Conteúdo ── */
-  .content { padding: 20px 48px 48px; }
-  h1 { font-size: 16px; font-weight: 800; color: #111111; margin: 22px 0 8px; border-left: 3px solid #FF00C8; padding-left: 10px; }
-  h2 { font-size: 14px; font-weight: 700; color: #111111; margin: 18px 0 6px; }
-  h3 { font-size: 13px; font-weight: 600; color: #333333; margin: 14px 0 4px; }
-  p { font-size: 13px; line-height: 1.7; color: #333333; margin: 6px 0; }
-  ul, ol { padding-left: 18px; margin: 6px 0; }
-  li { font-size: 13px; line-height: 1.7; color: #333333; margin: 2px 0; }
+  .content { padding: 18px 44px 34px; }
+  h1 { font-size: 16px; font-weight: 800; color: #111111; margin: 17px 0 7px; border-left: 3px solid #FF00C8; padding-left: 10px; }
+  h2 { font-size: 14px; font-weight: 750; color: #111111; margin: 15px 0 6px; }
+  h3 { font-size: 13px; font-weight: 650; color: #333333; margin: 12px 0 4px; }
+  p { font-size: 12.5px; line-height: 1.58; color: #333333; margin: 5px 0; widows: 3; orphans: 3; }
+  ul, ol { padding-left: 18px; margin: 5px 0 8px; }
+  li { font-size: 12.5px; line-height: 1.58; color: #333333; margin: 2px 0; }
   strong { font-weight: 700; color: #111111; }
   em { font-style: italic; color: #444444; }
   hr { border: none; border-top: 1px solid #E5E5E5; margin: 16px 0; }
 
   /* ── Tabelas ── */
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12px; page-break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 11px 0 14px; font-size: 11.5px; page-break-inside: auto; }
   thead { background: #111111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  th { background: #111111; color: #FFFFFF; font-weight: 700; padding: 9px 12px; text-align: left; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; }
-  td { padding: 8px 12px; border-bottom: 1px solid #E5E5E5; color: #333333; }
+  tr { break-inside: avoid; }
+  th { background: #111111; color: #FFFFFF; font-weight: 700; padding: 8px 10px; text-align: left; font-size: 10px; letter-spacing: 0.45px; text-transform: uppercase; vertical-align: middle; }
+  td { padding: 7px 10px; border-bottom: 1px solid #E5E5E5; color: #333333; vertical-align: middle; line-height: 1.4; }
   tr:nth-child(even) td { background: #F5F5F7; }
   tr:hover td { background: #F0F0F5; }
 
