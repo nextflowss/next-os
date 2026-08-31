@@ -1,14 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: vi.fn() }));
+const mocks = vi.hoisted(() => ({ previewPdfHtml: vi.fn() }));
+vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: mocks.previewPdfHtml }));
 
-import { parseRoteirosFromText } from "./exportRoteirosPDF";
+import { exportPDFCliente, parseRoteirosFromText } from "./exportRoteirosPDF";
 
 describe("exportRoteirosPDF", () => {
+  beforeEach(() => mocks.previewPdfHtml.mockReset());
+
   it("aceita vídeo institucional sem CTA e preserva a decisão estratégica", () => {
     const text = `
 **Vídeo 1**
 **Título do vídeo:** Por que fazemos desse jeito
+**Formato:** Reels
 **Tipo de vídeo:** Institucional
 **Etapa do funil:** Topo
 **Necessidade de CTA:** Não — o objetivo é reforçar percepção de marca
@@ -38,10 +42,45 @@ describe("exportRoteirosPDF", () => {
 `;
 
     const [video] = parseRoteirosFromText(text);
+    expect(video.formato).toBe("Reels");
     expect(video.tipo_video).toBe("Institucional");
     expect(video.necessidade_cta).toContain("Não");
     expect(video.takes).toHaveLength(2);
     expect(video.cta).toBeNull();
+  });
+
+  it("PDF do cliente usa exatamente as falas dos takes e ignora uma segunda versão inventada", () => {
+    const text = `
+**Vídeo 1**
+**Título do vídeo:** Roteiro direto
+**Formato:** Reels
+**Duração alvo:** 30s
+**Gancho:** Começa assim.
+**Ideia central:** Explicar sem duplicar.
+
+**Take 1:**
+- Fala/narração: Fala: Essa é a fala exata do primeiro take.
+
+**Take 2:**
+- Fala/narração: Fala: Essa é a fala exata do segundo take.
+
+**CTA final:**
+- Fala/narração: Fala: Chama no WhatsApp.
+- CTA: Chamar no WhatsApp
+
+**Roteiro para o cliente estudar:** Esta versão não deve aparecer no PDF porque pode divergir do roteiro aprovado.
+`;
+
+    exportPDFCliente(text, "Cliente Teste", "Reels");
+    const html = mocks.previewPdfHtml.mock.calls[0][0].html;
+    expect(html).toContain("T1");
+    expect(html).toContain("Essa é a fala exata do primeiro take.");
+    expect(html).toContain("T2");
+    expect(html).toContain("Essa é a fala exata do segundo take.");
+    expect(html).toContain("CTA");
+    expect(html).toContain("Chama no WhatsApp.");
+    expect(html).not.toContain("Esta versão não deve aparecer no PDF");
+    expect(html).not.toContain(">F1<");
   });
 
   it("preserva duração, papel no planejamento e takes extras de roteiros longos", () => {
