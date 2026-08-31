@@ -5,7 +5,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { PdfPreviewDialog } from "@/components/os/PdfPreviewDialog";
-import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
+import { NEXT_OS_PDF_WORDMARK } from "@/lib/next-os-pdf-logo";
 
 const SOURCE_WIDTH_PX = 794;
 const PDF_SIDE_MARGIN_PT = 36;
@@ -19,8 +19,8 @@ const PDF_EXPLICIT_FOOTER_SPACE_PT = 22;
 const MIN_PAGE_FRAGMENT_PX = 24;
 const PAGE_TOLERANCE_PX = 2;
 const ASSET_TIMEOUT_MS = 10_000;
-const PDF_FOOTER_LOGO_WIDTH_PT = 54;
-const PDF_FOOTER_LOGO_HEIGHT_PT = 9.5;
+const PDF_FOOTER_LOGO_WIDTH_PT = 46;
+const PDF_FOOTER_LOGO_HEIGHT_PT = 15.3;
 
 let running = false;
 let previewRoot;
@@ -513,23 +513,18 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_M
   const height = pdf.internal.pageSize.getHeight();
   const footerY = height - 18;
   const brandX = sideMargin;
-  const brandY = footerY - 8.5;
-  const brandPadX = 5;
-  const brandPadY = 2.2;
-  const brandBoxWidth = PDF_FOOTER_LOGO_WIDTH_PT + (brandPadX * 2);
-  const brandBoxHeight = PDF_FOOTER_LOGO_HEIGHT_PT + (brandPadY * 2);
+  const brandY = footerY - 10.5;
+  const brandBoxWidth = PDF_FOOTER_LOGO_WIDTH_PT;
 
   pdf.setDrawColor?.(220, 220, 224);
   pdf.setLineWidth?.(0.45);
-  pdf.line?.(sideMargin, footerY - 12, width - sideMargin, footerY - 12);
+  pdf.line?.(sideMargin, footerY - 14, width - sideMargin, footerY - 14);
 
   try {
-    pdf.setFillColor?.(17, 17, 17);
-    pdf.roundedRect?.(brandX, brandY - brandPadY, brandBoxWidth, brandBoxHeight, 3, 3, "F");
     pdf.addImage?.(
-      NEXT_OS_WORDMARK,
+      NEXT_OS_PDF_WORDMARK,
       "WEBP",
-      brandX + brandPadX,
+      brandX,
       brandY,
       PDF_FOOTER_LOGO_WIDTH_PT,
       PDF_FOOTER_LOGO_HEIGHT_PT,
@@ -540,7 +535,7 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_M
     pdf.text?.("Next OS", brandX, footerY);
   }
 
-  const titleX = brandX + brandBoxWidth + 9;
+  const titleX = brandX + brandBoxWidth + 8;
   const availableTitleWidth = Math.max(60, width - sideMargin - titleX - 92);
   const titleText = String(title || "Documento");
   const titleLines = pdf.splitTextToSize?.(titleText, availableTitleWidth) || [titleText];
