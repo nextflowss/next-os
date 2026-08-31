@@ -262,14 +262,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
   const requestedFormat = (text = "") => {
     const source = `${tipoPeca || ""} ${canal || ""} ${text || ""}`.toLowerCase();
-    if (/stories?|storytelling/.test(source)) return "stories";
+    if (/stories?|storys?|storytelling/.test(source)) return "stories";
     if (/reels?|tiktok|shorts?|video_curto|vídeo curto|video curto/.test(source)) return "short";
     return "short";
   };
 
   const formatForVideo = (video = {}, text = "") => {
     const source = `${video?.formato || ""} ${tipoPeca || ""} ${canal || ""}`.toLowerCase();
-    if (/stories?|storytelling/.test(source)) return "stories";
+    if (/stories?|storys?|storytelling/.test(source)) return "stories";
     if (/reels?|tiktok|shorts?|video_curto|vídeo curto|video curto/.test(source)) return "short";
     return requestedFormat(text);
   };
@@ -322,9 +322,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const ctaWords = countSpokenWords(video?.cta?.fala);
       const totalWords = takeCounts.reduce((sum, value) => sum + value, 0) + ctaWords;
       const budget = spokenWordBudgetForVideo(video, originalText);
-      const perTakeLimit = format === "stories" ? 28 : 40;
+      const takeLimits = format === "stories" ? [28, 28] : [24, 40, 26];
       return (Number.isFinite(budget) && totalWords > budget)
-        || takeCounts.some((count) => count > perTakeLimit)
+        || takeCounts.some((count, index) => count > (takeLimits[index] || takeLimits.at(-1)))
         || ctaWords > 14;
     });
   };
