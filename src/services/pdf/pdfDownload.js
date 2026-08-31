@@ -5,7 +5,6 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { PdfPreviewDialog } from "@/components/os/PdfPreviewDialog";
-import { NEXT_OS_PDF_WORDMARK } from "@/lib/next-os-pdf-logo";
 
 const SOURCE_WIDTH_PX = 794;
 const PDF_SIDE_MARGIN_PT = 36;
@@ -19,8 +18,8 @@ const PDF_EXPLICIT_FOOTER_SPACE_PT = 22;
 const MIN_PAGE_FRAGMENT_PX = 24;
 const PAGE_TOLERANCE_PX = 2;
 const ASSET_TIMEOUT_MS = 10_000;
-const PDF_FOOTER_LOGO_WIDTH_PT = 46;
-const PDF_FOOTER_LOGO_HEIGHT_PT = 15.3;
+const PDF_FOOTER_BRAND_FONT_PT = 11.5;
+const PDF_FOOTER_BRAND_GAP_PT = 8;
 
 let running = false;
 let previewRoot;
@@ -508,37 +507,49 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [],
   return meaningfulPages.length ? meaningfulPages : [{ start: 0, end: totalHeight }];
 }
 
+function pdfTextWidth(pdf, text, fontSize) {
+  const measured = Number(pdf.getTextWidth?.(text));
+  if (Number.isFinite(measured) && measured > 0) return measured;
+  return String(text || "").length * fontSize * 0.52;
+}
+
+function drawNextOsBrand(pdf, x, baselineY) {
+  pdf.setFont?.("helvetica", "bold");
+  pdf.setFontSize?.(PDF_FOOTER_BRAND_FONT_PT);
+
+  pdf.setTextColor?.(17, 17, 17);
+  pdf.text?.("next", x, baselineY);
+  const nextWidth = pdfTextWidth(pdf, "next", PDF_FOOTER_BRAND_FONT_PT);
+
+  const osX = x + nextWidth + 1.3;
+  pdf.setTextColor?.(236, 0, 190);
+  pdf.text?.("O", osX, baselineY);
+  const oWidth = pdfTextWidth(pdf, "O", PDF_FOOTER_BRAND_FONT_PT);
+
+  pdf.setTextColor?.(0, 167, 214);
+  pdf.text?.("S", osX + oWidth - 0.3, baselineY);
+  const sWidth = pdfTextWidth(pdf, "S", PDF_FOOTER_BRAND_FONT_PT);
+
+  return (osX + oWidth + sWidth) - x;
+}
+
 function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_MARGIN_PT) {
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const footerY = height - 18;
   const brandX = sideMargin;
-  const brandY = footerY - 10.5;
-  const brandBoxWidth = PDF_FOOTER_LOGO_WIDTH_PT;
 
   pdf.setDrawColor?.(220, 220, 224);
   pdf.setLineWidth?.(0.45);
   pdf.line?.(sideMargin, footerY - 14, width - sideMargin, footerY - 14);
 
-  try {
-    pdf.addImage?.(
-      NEXT_OS_PDF_WORDMARK,
-      "WEBP",
-      brandX,
-      brandY,
-      PDF_FOOTER_LOGO_WIDTH_PT,
-      PDF_FOOTER_LOGO_HEIGHT_PT,
-    );
-  } catch {
-    pdf.setFontSize?.(8.5);
-    pdf.setTextColor?.(20, 20, 24);
-    pdf.text?.("Next OS", brandX, footerY);
-  }
-
-  const titleX = brandX + brandBoxWidth + 8;
+  const brandWidth = drawNextOsBrand(pdf, brandX, footerY);
+  const titleX = brandX + brandWidth + PDF_FOOTER_BRAND_GAP_PT;
   const availableTitleWidth = Math.max(60, width - sideMargin - titleX - 92);
   const titleText = String(title || "Documento");
   const titleLines = pdf.splitTextToSize?.(titleText, availableTitleWidth) || [titleText];
+
+  pdf.setFont?.("helvetica", "normal");
   pdf.setFontSize?.(7.4);
   pdf.setTextColor?.(105, 105, 112);
   pdf.text?.(String(titleLines[0] || titleText), titleX, footerY);
