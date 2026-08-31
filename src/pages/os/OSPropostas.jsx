@@ -625,6 +625,40 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
           </button>
         </div>
       </div>
+
+      {proposalEditorOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-x-hidden bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setProposalEditorOpen(false)}>
+          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
+              <div>
+                <h3 className="font-black text-foreground">Editar proposta</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Edite textos, escopo, valores, prazos e condições. A proposta original permanece no histórico; ao salvar, a revisão vira a versão atual usada no PDF.</p>
+              </div>
+              <button type="button" disabled={savingRevision} onClick={() => setProposalEditorOpen(false)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40" aria-label="Fechar editor">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5">
+              <textarea
+                value={proposalDraft}
+                onChange={(event) => setProposalDraft(event.target.value)}
+                className="min-h-[55dvh] w-full max-w-full resize-y rounded-xl border border-border bg-background p-4 font-mono text-[12px] leading-5 text-foreground focus:border-next-cyan/50 focus:outline-none"
+                spellCheck="true"
+                aria-label="Conteúdo editável da proposta"
+              />
+              {proposalEditorError ? <p className="mt-2 text-xs text-red-400">{proposalEditorError}</p> : null}
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Mantenha “Proposta Comercial” e os títulos principais para preservar o layout do PDF. Tabelas em Markdown continuam editáveis normalmente.</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+              <button type="button" disabled={savingRevision} onClick={() => setProposalEditorOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm text-foreground disabled:opacity-40">Cancelar</button>
+              <button type="button" disabled={savingRevision || !proposalDraft.trim()} onClick={() => void handleSaveProposalRevision()} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+                {savingRevision ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                {savingRevision ? "Salvando..." : "Salvar versão revisada"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
