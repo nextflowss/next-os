@@ -12,6 +12,7 @@ import {
   exportPropostaPDF,
   formatProposalCompanyLabel,
   hasCompleteProposalCompanyIdentity,
+  proposalCompanyLogoUrl,
 } from "./exportPropostaPDF";
 
 const proposal = `# Proposta Comercial — Cliente Teste
@@ -40,6 +41,12 @@ describe("identidade juridica da proposta", () => {
     expect(mocks.previewPdfHtml).not.toHaveBeenCalled();
   });
 
+  it("usa logo cadastrado e aplica fallback oficial somente para a Next", () => {
+    expect(proposalCompanyLogoUrl({ nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65" })).toBe("/next-logo-black.webp");
+    expect(proposalCompanyLogoUrl({ nome_fantasia: "Outra Empresa", cpf_cnpj: "00.000.000/0001-00" })).toBe("");
+    expect(proposalCompanyLogoUrl({ nome_fantasia: "Outra Empresa", logo_url: "https://cdn.test/logo.png" })).toBe("https://cdn.test/logo.png");
+  });
+
   it("usa exclusivamente nome e CNPJ recebidos da configuracao autorizada", async () => {
     const identity = {
       razao_social: "Next Teste Ltda",
@@ -53,6 +60,7 @@ describe("identidade juridica da proposta", () => {
     expect(mocks.previewPdfHtml).toHaveBeenCalledTimes(1);
     const payload = mocks.previewPdfHtml.mock.calls[0][0];
     expect(payload.html).toContain("Next Teste | CNPJ 00.000.000/0001-00");
+    expect(payload.html).toContain('src="/next-logo-black.webp"');
     expect(payload.html).toContain("CNPJ 00.000.000/0001-00 | Proposta gerada");
   });
 });
