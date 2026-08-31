@@ -233,17 +233,32 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem: **Vídeo 1**, **Vídeo 2**, **Vídeo 3**... Nunca continue como Vídeo 5, Vídeo 6 etc., salvo se o usuário pedir explicitamente continuação. Aplique rigorosamente o checklist anti-genérico e use cenas graváveis em ambiente real. Para Reels/vídeo curto até 40s, use 2–3 takes; para Stories/Storytelling curto, use 1–2 takes. Antes de escrever, classifique o tipo de vídeo e decida se CTA é realmente necessário: não force CTA em institucional, humor, storytelling, awareness ou outros conteúdos que fecham melhor sem chamada; em comercial/Ads/oferta/conversão, use CTA quando fizer sentido. Defina também uma única associação central de posicionamento para a marca e faça os vídeos reforçarem essa mesma percepção por ângulos e provas diferentes, sem inventar diferenciais.`;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem. Aplique o checklist anti-genérico e use cenas graváveis em ambiente real. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas no total; para Stories/Storytelling curto, use 1–2 takes e seja ainda mais enxuto. CTA é opcional e, quando existir, deve ser uma frase curta que não repete o último take. O objetivo concreto do vídeo vem antes do posicionamento: use posicionamento apenas como guardrail de coerência, sem inserir discurso de marca, atributos ou diferenciais que o briefing não pediu.`;
   };
 
-  const requestedDurationSeconds = (text = "") => {
+  const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
+
+  const buildRejectedRevisionHistory = (apiBase = []) => {
+    const contextPrefix = getContextMessage();
+    const userBrief = apiBase
+      .filter((message) => message.role === "user")
+      .map((message, index) => `Pedido/correção ${index + 1}: ${message.content}`)
+      .join("\n\n");
+    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}BRIEFING E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões anteriores do assistente foram REJEITADAS. Não reutilize títulos, ganchos, frases, estrutura narrativa ou justificativas dessas versões. Preserve somente os fatos do briefing e as correções explícitas do usuário. Crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
+    return [{ role: "user", content }];
+  };
+
+  const durationSecondsFromText = (text = "", fallback = 40) => {
     const normalized = String(text).toLowerCase();
     const match = normalized.match(/(?:até\s*)?(\d{1,3})\s*(?:s|seg|segs|segundo|segundos)\b/i);
     if (match) return Number(match[1]);
     const minuteMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:min|minuto|minutos)\b/i);
     if (minuteMatch) return Math.round(Number(minuteMatch[1].replace(",", ".")) * 60);
-    return 40;
+    return fallback;
   };
+
+  const requestedDurationSeconds = (text = "") => durationSecondsFromText(text, 40);
+  const hasExplicitDuration = (text = "") => /(?:\d{1,3}\s*(?:s|seg|segs|segundo|segundos)\b|\d+(?:[.,]\d+)?\s*(?:min|minuto|minutos)\b)/i.test(String(text));
 
   const requestedFormat = (text = "") => {
     const source = `${tipoPeca || ""} ${canal || ""} ${text || ""}`.toLowerCase();
@@ -252,22 +267,65 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return "short";
   };
 
-  const takeRangeForRequest = (text = "") => {
-    const format = requestedFormat(text);
-    const seconds = requestedDurationSeconds(text);
+  const formatForVideo = (video = {}, text = "") => {
+    const source = `${video?.formato || ""} ${tipoPeca || ""} ${canal || ""}`.toLowerCase();
+    if (/stories?|storytelling/.test(source)) return "stories";
+    if (/reels?|tiktok|shorts?|video_curto|vídeo curto|video curto/.test(source)) return "short";
+    return requestedFormat(text);
+  };
+
+  const takeRangeForVideo = (video = {}, text = "") => {
+    const format = formatForVideo(video, text);
+    const seconds = hasExplicitDuration(text)
+      ? requestedDurationSeconds(text)
+      : durationSecondsFromText(video?.duracao_alvo, format === "stories" ? 20 : 40);
     if (format === "stories") return { min: 1, max: 2 };
     if (seconds <= 40) return { min: 2, max: 3 };
     return { min: 1, max: null };
   };
 
   const hasInvalidTakeCountForFormat = (content = "", originalText = "") => {
-    const range = takeRangeForRequest(originalText);
     const videos = parseRoteirosFromText(content);
     if (!videos.length) return false;
     return videos.some((video) => {
+      const range = takeRangeForVideo(video, originalText);
       const count = Array.isArray(video.takes) ? video.takes.length : 0;
       if (count < range.min) return true;
       return Number.isFinite(range.max) ? count > range.max : false;
+    });
+  };
+
+  const countSpokenWords = (text = "") => String(text || "")
+    .replace(/^\s*(?:Fala|Narração)\s*:\s*/i, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  const spokenWordBudgetForVideo = (video = {}, originalText = "") => {
+    const format = formatForVideo(video, originalText);
+    const explicit = hasExplicitDuration(originalText);
+    let seconds = explicit
+      ? requestedDurationSeconds(originalText)
+      : durationSecondsFromText(video?.duracao_alvo, format === "stories" ? 20 : 40);
+    if (format === "stories" && !explicit) seconds = Math.min(seconds || 20, 25);
+    if (seconds > 40) return null;
+    return Math.max(20, Math.ceil(seconds * 2.15));
+  };
+
+  const hasOverlongSpokenCopy = (content = "", originalText = "") => {
+    const videos = parseRoteirosFromText(content);
+    if (!videos.length) return false;
+    return videos.some((video) => {
+      const format = formatForVideo(video, originalText);
+      const takes = Array.isArray(video.takes) ? video.takes : [];
+      const takeCounts = takes.map((take) => countSpokenWords(take?.fala));
+      const ctaWords = countSpokenWords(video?.cta?.fala);
+      const totalWords = takeCounts.reduce((sum, value) => sum + value, 0) + ctaWords;
+      const budget = spokenWordBudgetForVideo(video, originalText);
+      const perTakeLimit = format === "stories" ? 28 : 40;
+      return (Number.isFinite(budget) && totalWords > budget)
+        || takeCounts.some((count) => count > perTakeLimit)
+        || ctaWords > 14;
     });
   };
 
@@ -342,6 +400,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       || problems.hardScenes >= 1
       || problems.weakCtas >= 1
       || hasInvalidTakeCountForFormat(content, originalText)
+      || hasOverlongSpokenCopy(content, originalText)
       || hasCTAContradiction(content);
   };
 
@@ -352,11 +411,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       if (!shouldRewriteResponse(improved, originalText)) break;
 
       const rewriteHistory = [
-        ...historyForAPI,
-        { role: "assistant", content: improved },
+        ...historyForAPI.filter((message) => message.role === "user"),
         {
           role: "user",
-          content: `REPROVADO NO CHECKLIST DE QUALIDADE. Reescreva completamente a resposta anterior, mantendo a solicitação original do usuário: "${originalText}".
+          content: `A RESPOSTA ANTERIOR FOI DESCARTADA PELO CHECKLIST. Gere outra do zero, mantendo a solicitação original do usuário: "${originalText}". NÃO tente consertar ou reciclar frases da resposta descartada.
 
 Regras obrigatórias para a reescrita:
 1. Comece obrigatoriamente em **Vídeo 1**. Não use Vídeo 5, Vídeo 6, Vídeo 7 ou continuação de histórico.
@@ -366,9 +424,10 @@ Regras obrigatórias para a reescrita:
 5. Classifique o tipo do vídeo e decida se CTA é necessário. Comercial/Ads/oferta/conversão normalmente pede CTA; institucional, cultura, humor, storytelling, awareness e bastidores podem encerrar sem CTA. Se não precisar, use **Necessidade de CTA: Não** e **CTA final: N/A**. Não invente CTA na legenda.
 6. Cada vídeo precisa ter abordagem, gancho e ideia central realmente diferentes.
 7. Produto principal sempre como protagonista quando o vídeo for de produto. Bônus/oferta apenas como apoio natural em conteúdo comercial.
-8. Respeite o formato: Reels/TikTok/Shorts/vídeo curto até 40s = 2–3 takes, máximo 3; Stories/Storytelling curto = 1–2 takes, máximo 2. CTA não conta como take e pode não existir. Só ultrapasse 3 takes em vídeo acima de 40s solicitado explicitamente.
-9. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.
-10. Preserve uma única associação central de posicionamento para a marca. Cada vídeo deve reforçá-la por um ângulo, diferencial ou prova diferente. Não transforme o conjunto em campanhas desconectadas nem invente liderança, pioneirismo, exclusividade ou superioridade.`
+8. Respeite o formato: Reels/TikTok/Shorts/vídeo curto até 40s = 2–3 takes, máximo 3 e no máximo cerca de 85 palavras faladas no total; Stories/Storytelling curto = 1–2 takes, máximo 2 e falas ainda menores. CTA não conta como take e pode não existir; quando existir, use no máximo uma frase curta.
+9. Cada fato deve aparecer uma vez. Não use Take 3 para repetir Take 2 e não use CTA para repetir as regras já explicadas.
+10. Escreva como conversa com UMA pessoa: use "você", frases naturais e próximas, sem linguagem de plateia ou publicidade formal. Evite "vocês", "pessoal", "galera" e construções corporativas, salvo quando o contexto realmente exigir.
+11. O objetivo concreto do vídeo vem primeiro. Posicionamento é apenas guardrail de coerência: não injete "confiança", "transparência", "premium", "comunidade" ou outros atributos só para parecer estratégico e não invente diferenciais.`
         }
       ];
 
@@ -415,12 +474,14 @@ Regras obrigatórias para a reescrita:
       // Para nova leva de roteiros, não envia histórico antigo. Isso evita contaminação e Vídeo 5/6/7/8.
       const historyForAPI = isNewGeneration
         ? [{ role: "user", content: buildCleanGenerationMessage(text) }]
-        : apiBase.map((m, i) => {
-            if (m.role === "user" && i === 0 && contextPrefix) {
-              return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
-            }
-            return { role: m.role, content: m.content };
-          });
+        : isRejectedRevisionRequest(text)
+          ? buildRejectedRevisionHistory(apiBase)
+          : apiBase.map((m, i) => {
+              if (m.role === "user" && i === 0 && contextPrefix) {
+                return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
+              }
+              return { role: m.role, content: m.content };
+            });
 
       let responseText = normalizeAIContent(await sendMessageToAgent(historyForAPI));
       responseText = await rewriteWeakRoteiros(historyForAPI, responseText, text);
