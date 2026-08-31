@@ -364,9 +364,21 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     setLoading(true);
 
     if (conversaId) {
-      saveMessage(conversaId, "user", userText, userOrder).catch(() => {});
-      updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova proposta") }).catch(() => {});
-      onConversaChange?.(conversaId);
+      try {
+        await Promise.all([
+          saveMessage(conversaId, "user", userText, userOrder),
+          updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova proposta") }),
+        ]);
+        onConversaChange?.(conversaId);
+      } catch (persistError) {
+        console.error("Erro ao salvar mensagem da proposta", safeErrorLog(persistError, "Falha ao salvar histórico da proposta."));
+        setMessages((prev) => [
+          ...prev,
+          { id: Date.now() + 2, role: "assistant", content: "Não consegui salvar esta conversa no histórico. Tente novamente antes de atualizar a página.", ts: new Date() },
+        ]);
+        setLoading(false);
+        return;
+      }
     }
 
     try {
@@ -407,8 +419,10 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       setMessages((prev) => [...prev, aiMsg]);
 
       if (conversaId) {
-        saveMessage(conversaId, "assistant", responseText, aiOrder).catch(() => {});
-        updateConversa(conversaId, responseText, detectProposal(responseText) ? { possui_relatorio: true } : {}).catch(() => {});
+        await Promise.all([
+          saveMessage(conversaId, "assistant", responseText, aiOrder),
+          updateConversa(conversaId, responseText, detectProposal(responseText) ? { possui_relatorio: true } : {}),
+        ]);
         onConversaChange?.(conversaId);
       }
     } catch (err) {
