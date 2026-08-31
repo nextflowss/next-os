@@ -10,16 +10,19 @@ const mocks = vi.hoisted(() => ({
   onConversaChange: vi.fn(),
   saveMessage: vi.fn(),
   updateConversa: vi.fn(),
+  sendMessageToAgent: vi.fn(),
+  parseAgentResponse: vi.fn(),
+  parseRoteirosFromText: vi.fn(),
 }));
 
 vi.mock("./roteiroAgent", () => ({
-  sendMessageToAgent: vi.fn(), parseAgentResponse: vi.fn(), getSavedRoteiros: vi.fn(),
+  sendMessageToAgent: mocks.sendMessageToAgent, parseAgentResponse: mocks.parseAgentResponse, getSavedRoteiros: vi.fn(),
   saveRoteiros: vi.fn(), clearRoteiros: vi.fn(),
 }));
 vi.mock("./exportRoteirosPDF", () => ({
   exportPDFCliente: vi.fn(),
   exportPDFVideomaker: vi.fn(),
-  parseRoteirosFromText: vi.fn((text) => String(text).includes("Take 1") ? [{ takes: [{}] }] : []),
+  parseRoteirosFromText: mocks.parseRoteirosFromText,
 }));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
 vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn() }));
@@ -65,6 +68,9 @@ describe("RoteiroIAChat com contexto opcional", () => {
     ));
     mocks.saveMessage.mockResolvedValue({ id: "mensagem-revisao" });
     mocks.updateConversa.mockResolvedValue({ id: "conversa-avulsa", possui_roteiros: true, quantidade_roteiros: 1 });
+    mocks.sendMessageToAgent.mockReset().mockResolvedValue("Resposta simples");
+    mocks.parseAgentResponse.mockReset().mockImplementation((content) => ({ type: "text", data: content }));
+    mocks.parseRoteirosFromText.mockReset().mockImplementation((text) => String(text).includes("Take 1") ? [{ takes: [{}], formato: "Reels", duracao_alvo: "Até 40s" }] : []);
     mocks.associateConversaContext.mockImplementation(async (id, context) => ({
       id,
       cliente_id: context.clienteId,
@@ -134,6 +140,64 @@ describe("RoteiroIAChat com contexto opcional", () => {
     }));
     expect(mocks.associateConversaContext).not.toHaveBeenCalled();
     expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-peca", expect.objectContaining({ peca_conteudo_id: "peca-1" }));
+  });
+
+  it("descarta textos rejeitados do histórico ao pedir nova versão", async () => {
+    mocks.loadMessages.mockResolvedValueOnce([
+      { role: "user", conteudo: "Briefing original do sorteio" },
+      { role: "assistant", conteudo: "**Vídeo 1**\n**Take 1:** FRASE_REJEITADA" },
+    ]);
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+
+    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    fireEvent.change(input, { target: { value: "refaz o roteiro, ficou ruim e muito longo" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalled());
+    const history = mocks.sendMessageToAgent.mock.calls[0][0];
+    expect(history).toHaveLength(1);
+    expect(history[0].role).toBe("user");
+    expect(history[0].content).toContain("Briefing original do sorteio");
+    expect(history[0].content).toContain("refaz o roteiro, ficou ruim e muito longo");
+    expect(history[0].content).not.toContain("FRASE_REJEITADA");
+    expect(history[0].content).toContain("versões anteriores do assistente foram REJEITADAS");
+  });
+
+  it("reprova roteiro de 40s com fala acima do orçamento e regenera sem reciclar o texto ruim", async () => {
+    const overlong = "OVERLONG";
+    const short = "SHORT";
+    mocks.sendMessageToAgent.mockReset()
+      .mockResolvedValueOnce(overlong)
+      .mockResolvedValueOnce(short);
+    mocks.parseRoteirosFromText.mockImplementation((text) => {
+      if (String(text).includes("OVERLONG")) {
+        return [{
+          formato: "Reels",
+          duracao_alvo: "Até 40s",
+          takes: [
+            { fala: Array.from({ length: 50 }, () => "palavra").join(" ") },
+            { fala: Array.from({ length: 50 }, () => "palavra").join(" ") },
+          ],
+          cta: { fala: "chama agora" },
+        }];
+      }
+      if (String(text).includes("SHORT")) {
+        return [{ formato: "Reels", duracao_alvo: "Até 40s", takes: [{ fala: "gancho curto" }, { fala: "desenvolvimento curto" }], cta: null }];
+      }
+      return [];
+    });
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+
+    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    fireEvent.change(input, { target: { value: "gere 1 roteiro de reels" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(2));
+    const rewriteHistory = mocks.sendMessageToAgent.mock.calls[1][0];
+    expect(JSON.stringify(rewriteHistory)).not.toContain("OVERLONG");
+    expect(JSON.stringify(rewriteHistory)).toContain("RESPOSTA ANTERIOR FOI DESCARTADA");
   });
 
   it("salva edição manual como nova versão e preserva a conversa", async () => {
