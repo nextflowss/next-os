@@ -40,10 +40,13 @@ REGRAS GERAIS:
 • Vídeos verticais, curtos, dinâmicos e fáceis de entender.
 • Reels/TikTok/Shorts/vídeo curto até 40s: 2–3 takes, máximo 3.
 • Stories/Storytelling curto: 1–2 takes, máximo 2.
-• CTA não é obrigatório. Classificar o tipo do vídeo e decidir se existe uma ação útil depois do conteúdo.
+• Controle também por PALAVRAS faladas: 15s ≈ 32; 20s ≈ 45; 30s ≈ 65; 40s ≈ 85 no total de takes + CTA.
+• CTA não é obrigatório. Quando houver, deve ser uma frase curta e não repetir o último take.
 • Estrutura: gancho → desenvolvimento/prova → fechamento natural; CTA apenas quando necessário.
+• Cada fato importante deve aparecer uma vez. Não repetir contexto, benefício ou regra no fechamento.
 • Cenas fáceis de gravar: loja, produto, atendimento, bastidores, embalagem, depoimento, antes/depois, equipe.
 • Não criar roteiros genéricos. Sempre conectar ao nicho, produto, público e objetivo.
+• Posicionamento é guardrail: o objetivo concreto do vídeo vem primeiro. Não injetar atributos de marca só para parecer estratégico.
 • Produto principal deve ser o foco quando o vídeo for de produto. Produtos secundários: complemento, combo ou bônus.
 
 REGRA DE ESTRUTURA DOS TAKES:
@@ -84,6 +87,7 @@ FORMATO DE ENTREGA OBRIGATÓRIO:
 **Vídeo [N]**
 
 **Título do vídeo:** [título criativo]
+**Formato:** [Reels / Stories / TikTok / Shorts / Outro]
 **Tipo de vídeo:** [Comercial / Institucional / Humor / Educacional / Storytelling / etc.]
 **Abordagem utilizada:** [nome da abordagem]
 **Etapa do funil:** [Topo / Meio / Fundo]
