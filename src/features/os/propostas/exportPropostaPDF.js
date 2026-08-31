@@ -67,9 +67,9 @@ function markdownToHTML(md = "") {
   let html = escapeHTML(normalizeProposalMarkdown(md));
 
   html = html
-    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-keep-with-next>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-keep-with-next>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-keep-with-next>$1</h1>')
+    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-break-gutter="10" data-pdf-keep-with-next data-pdf-keep-with-next-lines="4">$1</h3>')
+    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h2>')
+    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/^---$/gm, "<hr>");
@@ -150,8 +150,8 @@ const CSS = `
   .page { width: 100%; }
   .brand-strip { height: 7px; background: linear-gradient(90deg, #FF00C8 0%, #7A2CFF 48%, #00E5E5 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cover {
-    min-height: 170px;
-    padding: 26px 46px 24px;
+    min-height: 148px;
+    padding: 22px 42px 19px;
     background: linear-gradient(135deg, #FFFFFF 0%, #FBF7FF 48%, #FFF3FB 100%);
     color: #141217;
     border-bottom: 1px solid #EBE7F1;
@@ -180,26 +180,26 @@ const CSS = `
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .date-card strong { color: #141217; font-size: 11px; }
-  .cover h1 { margin-top: 24px; max-width: 720px; font-size: 29px; line-height: 1.08; font-weight: 900; letter-spacing: -.8px; color: #141217; }
-  .cover p { margin-top: 10px; max-width: 720px; color: #4F4A56; font-size: 13px; line-height: 1.55; }
-  .content { padding: 26px 46px 40px; }
+  .cover h1 { margin-top: 19px; max-width: 720px; font-size: 27px; line-height: 1.08; font-weight: 900; letter-spacing: -.7px; color: #141217; }
+  .cover p { margin-top: 8px; max-width: 720px; color: #4F4A56; font-size: 12.4px; line-height: 1.5; }
+  .content { padding: 22px 42px 28px; }
   .content > h1:first-child { display: none; }
-  h1 { font-size: 22px; line-height: 1.2; font-weight: 900; margin: 20px 0 12px; color: #141217; }
-  h2 { font-size: 16.5px; line-height: 1.25; font-weight: 900; margin: 22px 0 10px; padding: 10px 12px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 12px 12px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h3 { font-size: 14px; line-height: 1.3; font-weight: 850; margin: 15px 0 6px; color: #24202a; }
-  p { font-size: 12.6px; line-height: 1.62; color: #383441; margin: 6px 0; }
+  h1 { font-size: 21px; line-height: 1.2; font-weight: 900; margin: 16px 0 10px; color: #141217; }
+  h2 { font-size: 15.8px; line-height: 1.25; font-weight: 900; margin: 16px 0 8px; padding: 8px 11px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 10px 10px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h3 { font-size: 13.6px; line-height: 1.3; font-weight: 850; margin: 12px 0 5px; color: #24202a; }
+  p { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 5px 0; widows: 3; orphans: 3; }
   strong { color: #141217; font-weight: 850; }
   em { color: #4E4858; }
-  ul { padding-left: 18px; margin: 8px 0 12px; }
-  li { font-size: 12.6px; line-height: 1.62; color: #383441; margin: 3px 0; }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 14px 0 18px; font-size: 11.5px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 14px; overflow: hidden; table-layout: fixed; }
+  ul { padding-left: 18px; margin: 6px 0 9px; }
+  li { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 2px 0; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px; font-size: 11.2px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 12px; overflow: hidden; table-layout: fixed; }
   thead { background: #F2E8FF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  th { background: #F2E8FF; color: #241B2F; padding: 9px 10px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .45px; border-bottom: 1px solid #E1D7EA; }
-  td { padding: 8px 10px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: top; overflow-wrap: anywhere; }
+  th { background: #F2E8FF; color: #241B2F; padding: 8px 9px; text-align: left; font-size: 9.6px; text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid #E1D7EA; vertical-align: middle; }
+  td { padding: 7px 9px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: middle; overflow-wrap: anywhere; line-height: 1.35; }
   tr:last-child td { border-bottom: none; }
   tr:nth-child(even) td { background: #FCFAFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
-  .signature { margin-top: 30px; padding: 18px 20px; border: 1px solid #E7E2EE; border-radius: 18px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .signature { margin-top: 20px; padding: 14px 16px; border: 1px solid #E7E2EE; border-radius: 14px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .signature strong { color: #FF00C8; }
   .signature .small { font-size: 10.5px; color: #6E6877; margin-top: 3px; }
   .footer { margin-top: 28px; padding-top: 13px; border-top: 2px solid #141217; display: flex; justify-content: space-between; gap: 24px; font-size: 10px; color: #6E6877; }
@@ -255,7 +255,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
     </section>
     <main class="content">
       ${htmlContent}
-      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous>
+      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-break-gutter="12">
         <p><strong>${escapeHTML(company.nome_fantasia || company.razao_social)}</strong></p>
         <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)}${company.email ? ` | ${escapeHTML(company.email)}` : ""}${company.telefone ? ` | ${escapeHTML(company.telefone)}` : ""} | Proposta gerada com apoio do Assistente de Propostas IA.</p>
       </div>
