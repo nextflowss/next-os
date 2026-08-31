@@ -502,8 +502,7 @@ function renderSheetHeader({ label, clienteNome, canal, pageIndex, totalPages, n
       </div>
       <div class="sheet-side">
         ${clienteNome ? `<strong>${esc(clienteNome)}</strong><br>` : ""}
-        ${canal ? `${esc(canal)} · ` : ""}${todayBR()}<br>
-        Página ${pageIndex + 1} de ${totalPages}
+        ${canal ? `${esc(canal)} · ` : ""}${todayBR()}
       </div>
     </div>
     <div class="sheet-title">
