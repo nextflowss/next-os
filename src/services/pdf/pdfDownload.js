@@ -5,6 +5,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { PdfPreviewDialog } from "@/components/os/PdfPreviewDialog";
+import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 
 const SOURCE_WIDTH_PX = 794;
 const PDF_SIDE_MARGIN_PT = 36;
@@ -18,6 +19,8 @@ const PDF_EXPLICIT_FOOTER_SPACE_PT = 22;
 const MIN_PAGE_FRAGMENT_PX = 24;
 const PAGE_TOLERANCE_PX = 2;
 const ASSET_TIMEOUT_MS = 10_000;
+const PDF_FOOTER_LOGO_WIDTH_PT = 54;
+const PDF_FOOTER_LOGO_HEIGHT_PT = 9.5;
 
 let running = false;
 let previewRoot;
@@ -198,6 +201,30 @@ function positionWithinRoot(element, root) {
   return { top, left };
 }
 
+function minimumLinkedFragmentHeight(element, root) {
+  const height = Number(element.offsetHeight) || 0;
+  if (height <= 0) return 0;
+  const top = positionWithinRoot(element, root).top;
+  const lineHeight = lineHeightFor(element) || 18;
+  let structuralHeight = 0;
+
+  if (element.tagName === "TABLE") {
+    const header = element.tHead || element.querySelector?.("thead");
+    const firstRow = Array.from(element.tBodies || []).flatMap((body) => Array.from(body.rows || []))[0];
+    const edge = firstRow || header;
+    if (edge) structuralHeight = (positionWithinRoot(edge, root).top + (Number(edge.offsetHeight) || 0)) - top;
+  } else if (["UL", "OL"].includes(element.tagName)) {
+    const items = Array.from(element.children || []).filter((child) => child.tagName === "LI").slice(0, 2);
+    const edge = items[items.length - 1];
+    if (edge) structuralHeight = (positionWithinRoot(edge, root).top + (Number(edge.offsetHeight) || 0)) - top;
+  } else if (isStructuralElement(element)) {
+    const firstChild = Array.from(element.children || []).find((child) => !["SCRIPT", "STYLE"].includes(child.tagName));
+    if (firstChild) structuralHeight = (positionWithinRoot(firstChild, root).top + (Number(firstChild.offsetHeight) || 0)) - top;
+  }
+
+  return Math.min(height, Math.max(84, lineHeight * 4, structuralHeight));
+}
+
 function elementMetric(element, root) {
   const { top, left } = positionWithinRoot(element, root);
   const height = Number(element.offsetHeight) || 0;
@@ -208,9 +235,10 @@ function elementMetric(element, root) {
     const nextElement = element.nextElementSibling;
     const nextTop = positionWithinRoot(nextElement, root).top;
     const nextHeight = Number(nextElement.offsetHeight) || 0;
-    const requestedLines = Math.max(1, Number.parseInt(element.getAttribute("data-pdf-keep-with-next-lines") || "3", 10) || 3);
+    const requestedLines = Math.max(1, Number.parseInt(element.getAttribute("data-pdf-keep-with-next-lines") || "4", 10) || 4);
     const nextLineHeight = lineHeightFor(nextElement) || lineHeightFor(element) || 18;
-    const minimumNextFragment = Math.min(nextHeight, Math.max(64, nextLineHeight * requestedLines));
+    const linkedFragmentHeight = minimumLinkedFragmentHeight(nextElement, root);
+    const minimumNextFragment = Math.min(nextHeight, Math.max(84, nextLineHeight * requestedLines, linkedFragmentHeight));
     keepWithNextHeight = Math.max(height, (nextTop - top) + minimumNextFragment);
   }
   return { element, top, left, width, height, keepWithNextHeight, pageBreakGutter };
@@ -480,17 +508,46 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [],
   return meaningfulPages.length ? meaningfulPages : [{ start: 0, end: totalHeight }];
 }
 
-function drawPdfFooter(pdf, pageIndex, pageCount, title) {
+function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_MARGIN_PT) {
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const footerY = height - 18;
-  pdf.setDrawColor?.(210, 210, 215);
-  pdf.setLineWidth?.(0.5);
-  pdf.line?.(PDF_SIDE_MARGIN_PT, footerY - 10, width - PDF_SIDE_MARGIN_PT, footerY - 10);
-  pdf.setFontSize?.(8);
-  pdf.setTextColor?.(90, 90, 98);
-  pdf.text?.(String(title || "Next OS"), PDF_SIDE_MARGIN_PT, footerY);
-  pdf.text?.(`Página ${pageIndex + 1} de ${pageCount}`, width - PDF_SIDE_MARGIN_PT, footerY, { align: "right" });
+  const brandX = sideMargin;
+  const brandY = footerY - 8.5;
+  const brandPadX = 5;
+  const brandPadY = 2.2;
+  const brandBoxWidth = PDF_FOOTER_LOGO_WIDTH_PT + (brandPadX * 2);
+  const brandBoxHeight = PDF_FOOTER_LOGO_HEIGHT_PT + (brandPadY * 2);
+
+  pdf.setDrawColor?.(220, 220, 224);
+  pdf.setLineWidth?.(0.45);
+  pdf.line?.(sideMargin, footerY - 12, width - sideMargin, footerY - 12);
+
+  try {
+    pdf.setFillColor?.(17, 17, 17);
+    pdf.roundedRect?.(brandX, brandY - brandPadY, brandBoxWidth, brandBoxHeight, 3, 3, "F");
+    pdf.addImage?.(
+      NEXT_OS_WORDMARK,
+      "WEBP",
+      brandX + brandPadX,
+      brandY,
+      PDF_FOOTER_LOGO_WIDTH_PT,
+      PDF_FOOTER_LOGO_HEIGHT_PT,
+    );
+  } catch {
+    pdf.setFontSize?.(8.5);
+    pdf.setTextColor?.(20, 20, 24);
+    pdf.text?.("Next OS", brandX, footerY);
+  }
+
+  const titleX = brandX + brandBoxWidth + 9;
+  const availableTitleWidth = Math.max(60, width - sideMargin - titleX - 92);
+  const titleText = String(title || "Documento");
+  const titleLines = pdf.splitTextToSize?.(titleText, availableTitleWidth) || [titleText];
+  pdf.setFontSize?.(7.4);
+  pdf.setTextColor?.(105, 105, 112);
+  pdf.text?.(String(titleLines[0] || titleText), titleX, footerY);
+  pdf.text?.(`Página ${pageIndex + 1} de ${pageCount}`, width - sideMargin, footerY, { align: "right" });
 }
 
 async function renderExplicitPdfPages({ pdf, root, pageElements, title }) {
@@ -533,7 +590,7 @@ async function renderExplicitPdfPages({ pdf, root, pageElements, title }) {
       renderedWidth,
       renderedHeight,
     );
-    drawPdfFooter(pdf, index, pageElements.length, title);
+    drawPdfFooter(pdf, index, pageElements.length, title, PDF_EXPLICIT_SIDE_MARGIN_PT);
   }
 }
 
@@ -638,7 +695,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
         contentWidthPt,
         renderedHeight,
       );
-      drawPdfFooter(pdf, index, pages.length, title);
+      drawPdfFooter(pdf, index, pages.length, title, PDF_SIDE_MARGIN_PT);
     }
 
     return pdf.output("blob");
