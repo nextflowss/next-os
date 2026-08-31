@@ -28,6 +28,16 @@ export function formatProposalCompanyLabel(identity = {}) {
   return name && normalized.cpf_cnpj ? `${name} | CNPJ ${normalized.cpf_cnpj}` : "";
 }
 
+export function proposalCompanyLogoUrl(identity = {}) {
+  const normalized = normalizeProposalCompanyIdentity(identity);
+  if (normalized.logo_url) return normalized.logo_url;
+  const name = `${normalized.nome_fantasia} ${normalized.razao_social}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return /(^|\s)next(\s|$)/.test(name) ? "/next-logo-black.webp" : "";
+}
+
 function escapeHTML(str = "") {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -219,6 +229,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
 
   const company = normalizeProposalCompanyIdentity(companyIdentity);
   const companyLabel = formatProposalCompanyLabel(company);
+  const companyLogoUrl = proposalCompanyLogoUrl(company);
   if (!companyLabel) {
     alert("Cadastre a identificação jurídica da empresa antes de exportar a proposta.");
     return;
@@ -242,7 +253,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
     <section class="cover" data-pdf-block>
       <div class="topbar">
         <div class="brand">
-          ${company.logo_url ? `<div class="logo-wrap"><img class="logo" src="${escapeHTML(company.logo_url)}" alt="${escapeHTML(company.nome_fantasia || company.razao_social || "Empresa")}" /></div>` : ""}
+          ${companyLogoUrl ? `<div class="logo-wrap"><img class="logo" src="${escapeHTML(companyLogoUrl)}" alt="${escapeHTML(company.nome_fantasia || company.razao_social || "Empresa")}" /></div>` : ""}
           <div>
             <div class="tag">Proposta Comercial</div>
             <div class="company">${escapeHTML(companyLabel)}</div>
