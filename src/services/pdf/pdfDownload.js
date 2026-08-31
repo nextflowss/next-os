@@ -520,22 +520,16 @@ function drawPdfFooter(pdf, pageIndex, pageCount, title, sideMargin = PDF_SIDE_M
   pdf.setLineWidth?.(0.45);
   pdf.line?.(sideMargin, footerY - 14, width - sideMargin, footerY - 14);
 
-  try {
-    pdf.addImage?.(
-      NEXT_OS_PDF_WORDMARK,
-      "PNG",
-      brandX,
-      brandY,
-      PDF_FOOTER_LOGO_WIDTH_PT,
-      PDF_FOOTER_LOGO_HEIGHT_PT,
-      undefined,
-      "FAST",
-    );
-  } catch {
-    pdf.setFontSize?.(8.5);
-    pdf.setTextColor?.(17, 17, 17);
-    pdf.text?.("Next OS", brandX, footerY);
-  }
+  pdf.addImage?.(
+    NEXT_OS_PDF_WORDMARK,
+    "PNG",
+    brandX,
+    brandY,
+    PDF_FOOTER_LOGO_WIDTH_PT,
+    PDF_FOOTER_LOGO_HEIGHT_PT,
+    undefined,
+    "FAST",
+  );
 
   const titleX = brandX + PDF_FOOTER_LOGO_WIDTH_PT + PDF_FOOTER_BRAND_GAP_PT;
   const availableTitleWidth = Math.max(60, width - sideMargin - titleX - 92);
