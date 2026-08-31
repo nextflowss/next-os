@@ -343,12 +343,16 @@ Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
   assert(Array.isArray(received?.messages));
   assertEquals((received?.messages as Array<Record<string, unknown>>)[0].role, "system");
   const systemPrompt = String((received?.messages as Array<Record<string, unknown>>)[0].content || "");
-  assert(systemPrompt.includes("POSICIONAMENTO DE MARCA"));
-  assert(systemPrompt.includes("associação central"));
+  assert(systemPrompt.includes("POSICIONAMENTO DE MARCA — GUARDRAIL"));
+  assert(systemPrompt.includes("O OBJETIVO CONCRETO DO VÍDEO vem primeiro"));
+  assert(systemPrompt.includes("Orçamento máximo de fala"));
+  assert(systemPrompt.includes("40s ≈ 85"));
   assert(systemPrompt.includes("REELS, TIKTOK, SHORTS"));
   assert(systemPrompt.includes("STORIES / STORY / STORYTELLING"));
   assert(systemPrompt.includes("Necessidade de CTA"));
   assert(systemPrompt.includes("CTA final: N/A"));
+  assert(systemPrompt.includes("considere o roteiro anterior REJEITADO"));
+  assert(!systemPrompt.includes("Roteiro para o cliente estudar"));
   assertEquals(received?.max_completion_tokens, 16_000);
   assert(!Object.prototype.hasOwnProperty.call(received || {}, "max_tokens"));
 });
