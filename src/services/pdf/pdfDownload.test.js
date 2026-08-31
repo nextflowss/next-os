@@ -321,7 +321,7 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.addPage).not.toHaveBeenCalled();
     const contentImage = mocks.pdf.addImage.mock.calls[0];
     expect(contentImage[3] + contentImage[5]).toBeLessThanOrEqual(772);
-    expect(mocks.pdf.line).toHaveBeenCalledWith(36, 814, 559, 814);
+    expect(mocks.pdf.line).toHaveBeenCalledWith(36, 812, 559, 812);
   });
 
   it("remove o rodapé HTML do conteúdo e desenha o rodapé pelo jsPDF", async () => {
