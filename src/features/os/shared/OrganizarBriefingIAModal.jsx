@@ -25,6 +25,9 @@ const MONTHLY_FIELDS = [
   { key: "temas_prioritarios", label: "Temas prioritários" },
   { key: "posicionamento_desejado", label: "Como a marca quer ser lembrada" },
   { key: "provas_diferenciais", label: "Diferenciais / provas mencionadas" },
+  { key: "dores_publico", label: "Dores do público" },
+  { key: "duvidas_publico", label: "Dúvidas do público" },
+  { key: "desejos_publico", label: "Desejos do público" },
   { key: "ofertas_campanhas", label: "Ofertas e campanhas" },
   { key: "datas_importantes", label: "Datas e eventos importantes" },
   { key: "novidades", label: "Novidades e avisos" },
@@ -103,10 +106,12 @@ REGRAS:
 3. Em "pautas_sugeridas", você pode criar de 6 a 10 ideias com base nos insumos recebidos. Separe uma ideia por linha no formato "Título — ângulo — objetivo".
 4. As pautas são recomendações estratégicas da Next/IA, não declarações do cliente.
 5. Se o cliente disser como quer ser lembrado, registre isso em "posicionamento_desejado" sem transformar a fala em slogan. Se citar experiência, processo, atendimento, resultado, especialização, conveniência ou outro motivo concreto para ser escolhido, registre em "provas_diferenciais".
-6. Em "pautas_sugeridas", use o posicionamento e as provas como norte quando existirem: varie temas e formatos, mas ajude a reforçar uma associação consistente da marca. Não invente diferencial, liderança, pioneirismo ou resultado.
-7. Priorize ideias que possam virar vídeos curtos, campanhas do mês e roteiros. Evite ideias genéricas ou repetitivas.
-8. Se o briefing estiver pobre, sugira pautas seguras baseadas apenas no contexto disponível e registre em observações o que ainda precisa ser perguntado ao cliente.
-9. Escreva em português do Brasil, direto e operacional.
+6. Organize os sinais reais do público nos campos "dores_publico", "duvidas_publico" e "desejos_publico". Não invente dores, dúvidas ou desejos que não possam ser inferidos com segurança a partir do que o cliente disse. Quando houver inferência estratégica da Next/IA, deixe isso claro em "observacoes".
+7. Em "pautas_sugeridas", use o Método NECTA como raciocínio: Norte de posicionamento → Estado do público (Dor/Dúvida/Desejo) → Pilar editorial (Técnico/Autoridade/Conexão/Objeção) → Tensão de atenção → Ação. Para cada pauta sugerida, use o formato "Título — estado — pilar — ângulo — objetivo".
+8. Varie os pilares editoriais no conjunto. Não gere uma lista inteira só de conteúdo técnico ou comercial, salvo quando o briefing exigir isso. Use posicionamento e provas como norte sem inventar diferencial, liderança, pioneirismo ou resultado.
+9. Priorize ideias que possam virar vídeos curtos, campanhas do mês e roteiros. Evite ideias genéricas ou repetitivas.
+10. Se o briefing estiver pobre, sugira pautas seguras baseadas apenas no contexto disponível e registre em observações o que ainda precisa ser perguntado ao cliente.
+11. Escreva em português do Brasil, direto e operacional.
 
 Retorne APENAS o JSON solicitado pelo schema, sem texto adicional.`
         : `Você é um assistente de produção de uma empresa de crescimento, marketing e tecnologia.
