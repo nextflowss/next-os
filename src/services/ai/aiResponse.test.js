@@ -62,6 +62,11 @@ describe("normalizeAIContent", () => {
     const json = '{"produto":"site","itens":[1,2,3]}';
     expect(normalizeAIContent(json)).toBe(json);
   });
+
+  it("preserva o contrato estruturado da Central IA ao remover envelopes", () => {
+    const central = { content: "Resposta", actions: [] };
+    expect(unwrapBase44FunctionResponse({ data: central })).toEqual(central);
+  });
 });
 
 describe("nextosAIClient", () => {
