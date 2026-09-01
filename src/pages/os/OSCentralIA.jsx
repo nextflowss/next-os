@@ -87,7 +87,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
   const queryClient = useQueryClient();
-  const { user, papel } = useAuth();
+  const { papel } = useAuth();
 
   useEffect(() => {
     async function init() {
