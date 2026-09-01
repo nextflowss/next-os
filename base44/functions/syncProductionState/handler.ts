@@ -335,26 +335,34 @@ function calculateCycle(cycle: any, tasks: any[], pieces: any[], now: Date): Cyc
   }
 
   const openTasks = activeTasks.filter((task) => !["concluida", "cancelada"].includes(taskStatus(task)));
+  const openPieces = activePieces.filter((piece) => !["publicado", "cancelado"].includes(pieceStatus(piece)));
   const blocked = openTasks.filter((task) => taskStatus(task) === "bloqueada" || taskIsBlocked(task, tasksById)).length;
-  const overdue = openTasks.filter((task) => {
+  const overdueTasks = openTasks.filter((task) => {
     const due = dueDate(task.prazo);
     return due && due < now;
   }).length;
+  const overduePieces = openPieces.filter((piece) => {
+    const due = dueDate(piece.prazo);
+    return due && due < now;
+  }).length;
+  const cycleDue = dueDate(cycle.prazo_do_mes);
+  const cycleOverdue = Boolean(cycleDue && cycleDue < now);
+  const overdue = overdueTasks + overduePieces;
   const attentionLimit = new Date(now);
   attentionLimit.setDate(attentionLimit.getDate() + 3);
-  const attention = openTasks.some((task) => {
+  const attention = Boolean(cycleDue && cycleDue >= now && cycleDue <= attentionLimit) || openTasks.some((task) => {
     const due = dueDate(task.prazo);
     return due && due >= now && due <= attentionLimit;
-  }) || activePieces.some((piece) => {
-    if (["publicado", "cancelado"].includes(pieceStatus(piece))) return false;
+  }) || openPieces.some((piece) => {
     const due = dueDate(piece.prazo);
     return due && due >= now && due <= attentionLimit;
   });
-  const health = status === "concluido" ? "concluido" : blocked > 0 ? "bloqueado" : overdue > 0 ? "atrasado" : attention ? "atencao" : "saudavel";
+  const health = status === "concluido" ? "concluido" : blocked > 0 ? "bloqueado" : (cycleOverdue || overdue > 0) ? "atrasado" : attention ? "atencao" : "saudavel";
   const percentual = activeTasks.length > 0 ? Math.round((completedTasks / activeTasks.length) * 100) : 0;
   const hash = stableHash({
     cycle: cycle.id,
     analysisDate: dateOnly(now),
+    cycleDue: cycle.prazo_do_mes || "",
     preservedCancellation: current === "cancelado" && cycle.status_override_ativo !== true ? current : "",
     override: cycle.status_override_ativo === true,
     tasks: activeTasks.map((task) => ({ id: task.id, status: taskStatus(task), archived: task.arquivado === true, dependencies: dependencyIds(task), due: task.prazo || "" })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
