@@ -17,7 +17,7 @@ import {
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
 import {
-  executeAction, logActionToHistory, parseActionBlocks, buildActionResultMessage,
+  executeAction, normalizeCentralAgentResponse, buildActionResultMessage,
 } from "@/features/os/centralIA/centralIAActions";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
@@ -163,8 +163,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
 
       const response = await invokeNextosAI("central-ia", { messages: authorizedMessages });
 
-      const rawText = normalizeAIContent(response);
-      const { cleanText, actions, confirms } = parseActionBlocks(rawText);
+      const { cleanText, actions, confirms } = normalizeCentralAgentResponse(response);
 
       // Execute immediate actions
       const executionResults = [];
@@ -173,7 +172,6 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
           try {
             const result = await executeAction(action);
             executionResults.push(result);
-            await logActionToHistory(action, result, user?.email);
           } catch (execErr) {
             executionResults.push({ success: false, operation: action.operation, entity: action.entity, error: execErr.message });
           }
@@ -238,7 +236,6 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
     let result;
     try {
       result = await executeAction(confirmAction, { humanConfirmed: true });
-      await logActionToHistory(confirmAction, result, user?.email);
       await invalidateActionResults(queryClient, [result]);
     } catch (err) {
       result = { success: false, operation: confirmAction.operation, entity: confirmAction.entity, error: err.message };
