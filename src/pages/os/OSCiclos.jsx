@@ -419,7 +419,6 @@ export default function OSCiclos() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-bold text-foreground">{cardTitle}</h3>
-
                     </div>
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
                       {showClientMeta ? <span>{cliente.nome}</span> : null}
