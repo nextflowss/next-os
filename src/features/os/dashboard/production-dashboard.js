@@ -267,6 +267,8 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
 
   const openTasks = tarefas.filter(isTaskOperationallyOpen);
   const overdueTasks = openTasks.filter((task) => task.prazo && task.prazo < today);
+  const overduePieces = pecas.filter((piece) => isOpenPiece(piece) && piece.prazo && piece.prazo < today);
+  const overdueCycles = cycleHealth.filter((item) => item.cycleOverdue).length;
   const blockedTasks = openTasks.filter((task) => isTaskBlocked(task, tarefas));
   const piecesInProduction = pecas.filter((piece) => piece.arquivado !== true && ["producao", "revisao_interna"].includes(piece.status_da_peca));
   const approvals = pecas.filter((piece) => piece.arquivado !== true && piece.status_da_peca === "aguardando_aprovacao");
@@ -280,6 +282,9 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
       activeCycles: activeCycles.length,
       tasksInProgress: openTasks.filter((task) => task.status === "em_andamento").length,
       overdueTasks: overdueTasks.length,
+      overduePieces: overduePieces.length,
+      overdueCycles,
+      overdueDeadlines: overdueTasks.length + overduePieces.length + overdueCycles,
       blockedTasks: blockedTasks.length,
       piecesInProduction: piecesInProduction.length,
       pendingApprovals: approvals.length,
@@ -291,7 +296,10 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
     weeklyDeliveries: buildWeeklyDeliveries(tarefas, pecas, today),
     bottlenecks: {
       overdueTasks: overdueTasks.length,
-      maxOverdueDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0)),
+      overduePieces: overduePieces.length,
+      overdueCycles,
+      overdueDeadlines: overdueTasks.length + overduePieces.length + overdueCycles,
+      maxOverdueDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0), ...overduePieces.map((piece) => dateDistanceInDays(piece.prazo, today) || 0), ...cycleHealth.filter((item) => item.cycleOverdue).map((item) => dateDistanceInDays(item.cycle.prazo_do_mes, today) || 0)),
       blockedTasks: blockedTasks.length,
       blockingDependencies: uniqueBlockers.size,
       riskyCycles: cycleHealth.filter((item) => ["bloqueado", "atrasado", "atencao"].includes(item.health)).length,
