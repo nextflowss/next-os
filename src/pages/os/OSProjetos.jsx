@@ -14,8 +14,6 @@ import { formatDateBR } from "@/lib/date-format";
 import { localDateKey } from "@/features/os/dashboard/production-dashboard";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
-const CLOSED_PROJECT_STATUSES = new Set(["concluido", "cancelado"]);
-
 const PROJECT_HEALTH = {
   atrasado: { label: "Atrasado", badge: "border-red-500/30 bg-red-500/10 text-red-400", card: "border-red-500/50" },
   critico: { label: "Crítico", badge: "border-orange-500/30 bg-orange-500/10 text-orange-400", card: "border-orange-500/40" },
