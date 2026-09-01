@@ -8,7 +8,7 @@ import {
 } from "@/services/ai/aiResponse";
 
 const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "organizar-briefing-mensal": "organizar_briefing_mensal", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
-const TEXT_OPERATIONS = new Set(["central_operacional", "gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
+const TEXT_OPERATIONS = new Set(["gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
 
 async function invokeFunction(functionName, payload) {
   try {
@@ -24,6 +24,16 @@ async function invokeFunction(functionName, payload) {
 export async function invokeNextosAI(operation, payload = {}) {
   const mapped = OPERATION_MAP[operation] || operation;
   const result = await invokeFunction("nextosAI", { operation: mapped, ...payload });
+
+  if (mapped === "central_operacional") {
+    if (!result || typeof result !== "object" || Array.isArray(result)
+      || typeof result.content !== "string" || !Array.isArray(result.actions)) {
+      throw new Base44FunctionError("A Central IA retornou uma resposta estruturada inválida.", {
+        code: "INVALID_AI_RESPONSE",
+      });
+    }
+    return result;
+  }
 
   if (!TEXT_OPERATIONS.has(mapped)) return result;
 
