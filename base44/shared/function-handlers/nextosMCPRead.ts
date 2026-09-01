@@ -74,6 +74,11 @@ function isPendingDeliverable(record: any) {
   return record?.publicado !== true && !["publicado", "concluido", "cancelado"].includes(String(record?.status_da_peca || "").toLowerCase());
 }
 
+function isPastDue(value: unknown, today: string) {
+  const due = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today;
+}
+
 export async function handleRequest(request: Request, dependencies: MCPReadDependencies = {}) {
   const delegate = dependencies.delegate || handleAuthorizedData;
   const now = dependencies.now || (() => new Date());
@@ -139,11 +144,11 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
       },
       tasks: {
         open: tarefas.filter(isIncompleteTask).length,
-        overdue: tarefas.filter((item) => isIncompleteTask(item) && String(item?.prazo || "").slice(0, 10) < today).length,
+        overdue: tarefas.filter((item) => isIncompleteTask(item) && isPastDue(item?.prazo, today)).length,
       },
       deliverables: {
         pending: entregaveis.filter(isPendingDeliverable).length,
-        overdue: entregaveis.filter((item) => isPendingDeliverable(item) && String(item?.prazo || item?.data_publicacao_prevista || "").slice(0, 10) < today).length,
+        overdue: entregaveis.filter((item) => isPendingDeliverable(item) && isPastDue(item?.prazo || item?.data_publicacao_prevista, today)).length,
       },
     });
   }
@@ -152,7 +157,8 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
   const result = await callAuthorized(request, {
     operation: "list_resources",
     resources: [resource],
-    sort: { [resource]: operation === "financial_summary" ? "data_vencimento" : "-created_date" },
+    sort: { [resource]: operation === "financial_summary" ? "data_vencimento" :
+      ["list_overdue_tasks", "list_pending_deliverables"].includes(operation) ? "prazo" : "-created_date" },
   }, delegate);
   if (!result.ok) return result.response;
   let rows = listOf(result.data, resource);
@@ -173,7 +179,7 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
   }
   if (operation === "list_overdue_tasks") {
     const today = now().toISOString().slice(0, 10);
-    rows = rows.filter((item) => isIncompleteTask(item) && /^\d{4}-\d{2}-\d{2}/.test(String(item?.prazo || "")) && String(item.prazo).slice(0, 10) < today);
+    rows = rows.filter((item) => isIncompleteTask(item) && isPastDue(item?.prazo, today));
     return Response.json({ overdue_tasks: limited(rows, body?.limit), total: rows.length, reference_date: today });
   }
   if (operation === "list_pending_deliverables") {
@@ -181,8 +187,7 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
     rows = rows.filter(isPendingDeliverable);
     if (body?.overdue_only === true) {
       rows = rows.filter((item) => {
-        const due = String(item?.prazo || item?.data_publicacao_prevista || "").slice(0, 10);
-        return /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today;
+        return isPastDue(item?.prazo || item?.data_publicacao_prevista, today);
       });
     }
     return Response.json({ pending_deliverables: limited(rows, body?.limit), total: rows.length, reference_date: today });
