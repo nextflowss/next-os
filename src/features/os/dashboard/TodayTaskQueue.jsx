@@ -57,7 +57,7 @@ function compactCycleLabel(cycle, clientName = "") {
 export function TodaySummary({ summary, partialTasks = false, partialPieces = false, onFocus, activeFocus = "all" }) {
   const items = [
     { label: "Hoje", value: summary.dueToday, icon: CheckSquare2, color: "text-next-cyan", partial: partialTasks, focus: "today" },
-    { label: "Atrasadas", value: summary.overdue, icon: Clock3, color: "text-red-400", partial: partialTasks, focus: "overdue" },
+    { label: "Atrasos", value: summary.overdue, icon: Clock3, color: "text-red-400", partial: partialTasks || partialPieces, focus: "overdue" },
     { label: "Bloqueadas", value: summary.blocked, icon: LockKeyhole, color: "text-orange-400", partial: partialTasks, focus: "blocked" },
     { label: "Aprovações", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces, to: "/os/pecas" },
   ];
@@ -181,6 +181,10 @@ function RouteButton({ to, label, compact = false }) {
 
 export function TodayOperationalGrid({ operations, clientsById, cyclesById, responsibleDirectory = [] }) {
   const cards = [];
+  if (operations.overduePieces.length) cards.push({
+    key: "overdue-pieces", title: "Entregáveis atrasados", icon: AlertTriangle, tone: "text-red-400",
+    content: operations.overduePieces.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: `Prazo: ${formatDate(piece.prazo)}`, to: "/os/pecas" })),
+  });
   if (operations.recordings.length) cards.push({
     key: "recordings", title: "Gravações de hoje", icon: Video, tone: "text-next-cyan",
     content: operations.recordings.slice(0, 6).map(({ task }) => ({ id: task.id, title: task.titulo, detail: `${clientsById.get(task.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(task, responsibleDirectory).name}`, deadline: "Hoje", to: "/os/tarefas" })),
