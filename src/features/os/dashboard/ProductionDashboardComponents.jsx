@@ -237,17 +237,18 @@ export function WeeklyDeliveries({ data }) {
 
 export function OperationalAlerts({ data }) {
   const alerts = [
-    { label: "Tarefas atrasadas", value: data.overdueTasks, detail: data.maxOverdueDays ? `Maior atraso: ${data.maxOverdueDays} dia(s)` : "Sem atraso", danger: data.overdueTasks > 0 },
-    { label: "Dependências bloqueantes", value: data.blockingDependencies, detail: `${data.blockedTasks} tarefa(s) afetada(s)`, danger: data.blockedTasks > 0 },
-    { label: "Ciclos com risco", value: data.riskyCycles, detail: "Bloqueio, atraso ou atenção", danger: data.riskyCycles > 0 },
-    { label: "Entregáveis parados", value: data.stalledPieces, detail: "Sem atualização há mais de 7 dias", danger: data.stalledPieces > 0 },
-    { label: "Sem responsável", value: data.ownerlessTasks, detail: "Tarefas abertas sem ownership", danger: data.ownerlessTasks > 0 },
+    { label: "Tarefas atrasadas", value: data.overdueTasks, detail: data.maxOverdueTaskDays ? `Maior atraso: ${data.maxOverdueTaskDays} dia(s)` : "Sem atraso", danger: data.overdueTasks > 0, to: "/os/tarefas" },
+    { label: "Entregáveis atrasados", value: data.overduePieces, detail: data.maxOverduePieceDays ? `Maior atraso: ${data.maxOverduePieceDays} dia(s)` : "Sem atraso", danger: data.overduePieces > 0, to: "/os/pecas" },
+    { label: "Dependências bloqueantes", value: data.blockingDependencies, detail: `${data.blockedTasks} tarefa(s) afetada(s)`, danger: data.blockedTasks > 0, to: "/os/tarefas" },
+    { label: "Ciclos com risco", value: data.riskyCycles, detail: "Bloqueio, atraso ou atenção", danger: data.riskyCycles > 0, to: "/os/ciclos" },
+    { label: "Entregáveis parados", value: data.stalledPieces, detail: "Sem atualização há mais de 7 dias", danger: data.stalledPieces > 0, to: "/os/pecas" },
+    { label: "Sem responsável", value: data.ownerlessTasks, detail: "Tarefas abertas sem responsável", danger: data.ownerlessTasks > 0, to: "/os/tarefas" },
   ];
   if (!alerts.some((item) => item.value > 0)) return <CompactEmpty message="Nenhum gargalo relevante no conjunto carregado." success />;
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
       {alerts.map((item) => (
-        <Link key={item.label} to={item.label === "Entregáveis parados" ? "/os/pecas" : item.label === "Ciclos com risco" ? "/os/ciclos" : "/os/tarefas"} className={`rounded-xl border p-3 transition hover:brightness-110 ${item.danger ? "border-red-500/20 bg-red-500/5" : "border-border bg-secondary/40"}`}>
+        <Link key={item.label} to={item.to} className={`rounded-xl border p-3 transition hover:brightness-110 ${item.danger ? "border-red-500/20 bg-red-500/5" : "border-border bg-secondary/40"}`}>
           <div className="flex items-center justify-between"><p className="text-xs font-semibold text-foreground">{item.label}</p>{item.danger ? <CircleAlert className="h-4 w-4 text-red-400" /> : null}</div>
           <p className={`mt-2 text-xl font-black ${item.danger ? "text-red-400" : "text-foreground"}`}>{item.value}</p>
           <p className="mt-1 text-[10px] text-muted-foreground">{item.detail}</p>
