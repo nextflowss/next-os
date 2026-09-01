@@ -120,6 +120,9 @@ export function buildTodayOperations({ tarefas = [], pecas = [], today = localDa
     .filter((item) => item.isOpen && item.task.tipo === "gravacao" && item.task.prazo === today)
     .sort(compareTodayTasks);
   const blocked = decoratedTasks.filter((item) => item.isBlocked).sort(compareTodayTasks);
+  const dueTodayPieces = pecas
+    .filter((piece) => isOpenPiece(piece) && piece.prazo === today)
+    .sort((a, b) => String(a.nome_peca || "").localeCompare(String(b.nome_peca || ""), "pt-BR"));
   const overduePieces = pecas
     .filter((piece) => isOpenPiece(piece) && piece.prazo && piece.prazo < today)
     .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || String(a.nome_peca || "").localeCompare(String(b.nome_peca || ""), "pt-BR"));
@@ -140,9 +143,12 @@ export function buildTodayOperations({ tarefas = [], pecas = [], today = localDa
     approvals,
     deliveries,
     blocked,
+    dueTodayPieces,
     overduePieces,
     summary: {
-      dueToday: decoratedTasks.filter((item) => item.isToday).length,
+      dueTodayTasks: decoratedTasks.filter((item) => item.isToday).length,
+      dueTodayPieces: dueTodayPieces.length,
+      dueToday: decoratedTasks.filter((item) => item.isToday).length + dueTodayPieces.length,
       overdueTasks: decoratedTasks.filter((item) => item.isOverdue).length,
       overduePieces: overduePieces.length,
       overdue: decoratedTasks.filter((item) => item.isOverdue).length + overduePieces.length,
@@ -305,6 +311,8 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
       overduePieces: overduePieces.length,
       overdueCycles,
       overdueDeadlines: overdueTasks.length + overduePieces.length,
+      maxOverdueTaskDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0)),
+      maxOverduePieceDays: Math.max(0, ...overduePieces.map((piece) => dateDistanceInDays(piece.prazo, today) || 0)),
       maxOverdueDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0), ...overduePieces.map((piece) => dateDistanceInDays(piece.prazo, today) || 0)),
       blockedTasks: blockedTasks.length,
       blockingDependencies: uniqueBlockers.size,
