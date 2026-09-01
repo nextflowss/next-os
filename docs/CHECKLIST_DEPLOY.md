@@ -8,9 +8,12 @@ Este checklist é pré-condição operacional. A presente revisão não executou
 - [ ] Validar as RLS em homologação, com usuário anônimo, usuário autenticado, perfis operacionais e administrador.
 - [ ] Confirmar que `OPENAI_API_KEY` existe somente como Secret protegido das Base44 Functions.
 - [ ] Configurar nas Base44 Functions:
-  - [ ] `OPENAI_API_KEY`
-  - [ ] `OPENAI_ROTEIRO_MODEL`, se for necessário sobrescrever o modelo padrão.
-  - [ ] `OPENAI_TRANSCRIPTION_MODEL`, se for necessário sobrescrever o modelo padrão.
+  - [ ] `OPENAI_API_KEY`.
+  - [ ] `NEXTOS_AI_PROVIDER=openai`, opcional enquanto OpenAI for o padrão.
+  - [ ] `NEXTOS_AI_MODEL`, se for necessário sobrescrever o modelo padrão do Gateway.
+  - [ ] `NEXTOS_AI_CENTRAL_MODEL`, `NEXTOS_AI_PROPOSTAS_MODEL`, `NEXTOS_AI_ROTEIROS_MODEL` e `NEXTOS_AI_OPERACIONAL_MODEL`, somente quando um agente precisar de modelo específico.
+  - [ ] `OPENAI_TRANSCRIPTION_MODEL`, se for necessário sobrescrever o modelo de transcrição.
+  - [ ] `OPENAI_ROTEIRO_MODEL` somente como compatibilidade temporária com a configuração legada.
 - [ ] Publicar `nextosAI` e `transcribeAudio` e confirmar que ambas estão acessíveis pelo SDK Base44 autenticado.
 - [ ] Confirmar limites de payload, timeout, allowlist de operações e mensagens de erro sanitizadas.
 - [ ] Revisar logs para garantir ausência de tokens, prompts sensíveis e stack traces.
@@ -18,8 +21,8 @@ Este checklist é pré-condição operacional. A presente revisão não executou
 ## Homologação funcional
 
 - [ ] Testar login, sessão expirada, logout e acesso negado a rota protegida.
-- [ ] Executar as sete funcionalidades de IA: Central IA, Propostas IA, Resumo do dia, Roteiros, Organização de briefing, Revisão de tarefa e Geração de conteúdo de peça.
-- [ ] Confirmar que os modelos efetivos vêm de `OPENAI_ROTEIRO_MODEL` e `OPENAI_TRANSCRIPTION_MODEL` nas Functions, mantendo os padrões definidos no backend.
+- [ ] Executar as sete funcionalidades de IA: Central IA, Propostas IA, Resumo do dia, Roteiros, Organização de briefing, Revisão de tarefa e Geração de conteúdo de entregável.
+- [ ] Confirmar que os modelos de Central, Propostas, Roteiros e operações auxiliares vêm do AI Gateway e das variáveis `NEXTOS_AI_*`; confirmar separadamente `OPENAI_TRANSCRIPTION_MODEL`.
 - [ ] Testar limite de payload, operação não autorizada, sessão ausente/expirada e timeout da OpenAI.
 - [ ] Testar MCP com Base44 real, token de menor privilégio, paginação, filtro de arquivamento, sanitização e falha fechada.
 - [ ] Testar agente com Base44 real, somente leitura, determinismo, entidades arquivadas e ausência de execução de commands.
