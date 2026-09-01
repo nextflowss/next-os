@@ -43,7 +43,7 @@ function renderPage() {
 describe("OSDashboard", () => {
   it("mostra resumo executivo, saúde, capacidade, entregas e pontos de atenção", () => {
     const { container } = renderPage();
-    for (const label of ["Ciclos ativos", "Atrasadas", "Em produção", "Aprovações"]) {
+    for (const label of ["Ciclos ativos", "Prazos vencidos", "Em produção", "Aprovações"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getByText("Saúde da operação")).toBeTruthy();
@@ -63,9 +63,24 @@ describe("OSDashboard", () => {
     expect(screen.getByText(/Ciclo atual/)).toBeTruthy();
     expect(screen.getByText(/Ciclo atual.*Em andamento/)).toBeTruthy();
     expect(screen.getByText("Bloqueado")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Prazos vencidos/ }).getAttribute("href")).toBe("/os/hoje");
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/ciclos")).toBe(true);
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/tarefas")).toBe(true);
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/pecas")).toBe(true);
+  });
+
+  it("mostra quatro entregáveis vencidos sem somar novamente os dois ciclos-pai", () => {
+    const lateDate = "2000-01-01";
+    mocks.state = baseState({
+      ciclos: [
+        { id: "cycle-1", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: lateDate },
+        { id: "cycle-2", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: lateDate },
+      ],
+      tarefas: [],
+      pecas: Array.from({ length: 4 }, (_, index) => ({ id: `piece-${index}`, nome_peca: `Vídeo ${index}`, status_da_peca: "producao", prazo: lateDate, ciclo_mensal_id: index < 2 ? "cycle-1" : "cycle-2" })),
+    });
+    renderPage();
+    expect(screen.getByRole("link", { name: /Prazos vencidos: 4/ })).toBeTruthy();
   });
 
   it("sinaliza truncamento e não apresenta contagens como totais globais", () => {
