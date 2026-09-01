@@ -72,6 +72,10 @@ export function unwrapBase44FunctionResponse(response) {
   for (let depth = 0; depth < 4; depth += 1) {
     throwIfFunctionError(current);
 
+    if (typeof current?.content === "string" && Array.isArray(current?.actions)) {
+      break;
+    }
+
     if (hasOwn(current, "content")) {
       current = current.content;
       continue;
