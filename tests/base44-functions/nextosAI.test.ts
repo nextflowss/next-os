@@ -24,7 +24,6 @@ function request(body: unknown) {
 
 function client(options: {
   user?: unknown;
-  invoke?: (payload: Record<string, unknown>) => unknown | Promise<unknown>;
   cleanup?: () => void;
   accessRole?: "admin" | "producao" | "comercial" | "financeiro";
   accessOverrides?: Record<string, unknown>;
@@ -36,12 +35,6 @@ function client(options: {
   return {
     auth: { me: async () => user },
     asServiceRole: { entities: withAccessEntities(options.entities || {}, user, options.accessRole || "admin", options.accessOverrides) },
-    integrations: {
-      Core: {
-        InvokeLLM: options.invoke || (async ({ prompt, response_json_schema }) =>
-          response_json_schema ? { resumo: `structured:${prompt}` } : `text:${prompt}`),
-      },
-    },
     cleanup: options.cleanup || (() => undefined),
   };
 }
@@ -421,8 +414,8 @@ Deno.test("informa OPENAI_API_KEY ausente", async () => {
   ));
 
   assertEquals(response.status, 503);
-  assertEquals(response.body.error, "A OpenAI ainda não foi configurada para roteiros.");
-  assertEquals(response.body.code, "OPENAI_NOT_CONFIGURED");
+  assertEquals(response.body.error, "O motor de IA do Next OS ainda não foi configurado.");
+  assertEquals(response.body.code, "AI_NOT_CONFIGURED");
 });
 
 Deno.test("sanitiza timeout da OpenAI", async () => {
@@ -447,23 +440,24 @@ Deno.test("sanitiza timeout da OpenAI", async () => {
 
   assertEquals(response.status, 504);
   assertEquals(response.body.error, "A solicitação demorou mais que o esperado.");
-  assertEquals(configuredTimeout, 25_000);
+  assertEquals(configuredTimeout, 90_000);
   assertEquals(clearedTimer, 7);
 });
 
-Deno.test("sanitiza erro do InvokeLLM", async () => {
+Deno.test("sanitiza erro do Gateway OpenAI na Central IA", async () => {
   const response = await result(await handleRequest(
     request({ operation: "central_operacional", messages: [{ role: "user", content: "teste" }], context: {} }),
     dependencies({
-      createClient: () => client({ invoke: async () => {
-        throw new Error("credencial-interna-invoke");
-      } }),
+      fetch: async () => {
+        throw new Error("credencial-interna-openai");
+      },
     }),
   ));
 
   assertEquals(response.status, 503);
-  assertEquals(response.body.error, "A IA da Base44 está temporariamente indisponível.");
-  assert(!JSON.stringify(response.body).includes("credencial-interna-invoke"));
+  assertEquals(response.body.error, "A OpenAI recusou a solicitação.");
+  assertEquals(response.body.code, "OPENAI_REQUEST_FAILED");
+  assert(!JSON.stringify(response.body).includes("credencial-interna-openai"));
 });
 
 Deno.test("sanitiza erro da OpenAI", async () => {
@@ -522,6 +516,71 @@ Deno.test("distingue modelo de roteiros indisponível", async () => {
   assertEquals(response.body.error, "O modelo de roteiros não está disponível para este projeto.");
   assertEquals(response.body.code, "OPENAI_ROTEIRO_MODEL_UNAVAILABLE");
   assert(!JSON.stringify(response.body).includes("modelo interno"));
+});
+
+Deno.test("seleciona modelos independentes por agente no backend", async () => {
+  const captured: Record<string, unknown> = {};
+  const cases = [
+    {
+      operation: "central_operacional",
+      env: "NEXTOS_AI_CENTRAL_MODEL",
+      model: "modelo-central",
+      payload: { messages: [{ role: "user", content: "resumo operacional" }] },
+    },
+    {
+      operation: "gerar_proposta",
+      env: "NEXTOS_AI_PROPOSTAS_MODEL",
+      model: "modelo-propostas",
+      payload: { prompt: "proposta" },
+    },
+    {
+      operation: "gerar_roteiro",
+      env: "NEXTOS_AI_ROTEIROS_MODEL",
+      model: "modelo-roteiros",
+      payload: { messages: [{ role: "user", content: "roteiro" }] },
+    },
+  ];
+
+  for (const item of cases) {
+    const response = await result(await handleRequest(
+      request({ operation: item.operation, ...item.payload }),
+      dependencies({
+        envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret" :
+          name === item.env ? item.model : undefined,
+        fetch: async (_input, init) => {
+          const body = JSON.parse(String(init?.body));
+          captured[item.operation] = body.model;
+          return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+        },
+      }),
+    ));
+    assertEquals(response.status, 200);
+  }
+
+  assertEquals(captured, {
+    central_operacional: "modelo-central",
+    gerar_proposta: "modelo-propostas",
+    gerar_roteiro: "modelo-roteiros",
+  });
+});
+
+Deno.test("rejeita provedor ainda não implementado sem chamar a rede", async () => {
+  let networkCalls = 0;
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_proposta", prompt: "proposta" }),
+    dependencies({
+      envGet: (name) => name === "NEXTOS_AI_PROVIDER" ? "anthropic" :
+        name === "OPENAI_API_KEY" ? "test-secret" : undefined,
+      fetch: async () => {
+        networkCalls += 1;
+        return new Response();
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.code, "AI_PROVIDER_UNSUPPORTED");
+  assertEquals(networkCalls, 0);
 });
 
 Deno.test("ignora tentativa do frontend de selecionar outro modelo", async () => {
