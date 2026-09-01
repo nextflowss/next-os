@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCycleOperationalSummary,
   deriveCycleOperationalHealth,
+  formatCycleOperationalIssues,
   getEffectiveTaskStatus,
   isPiecePublished,
   isTaskComplete,
@@ -41,6 +42,12 @@ describe("production state selectors", () => {
     expect(summary.cycleOverdue).toBe(true);
     expect(summary.overdue).toBe(1);
     expect(summary.overduePieces).toBe(1);
+  });
+
+  it("descreve atrasos por tipo de item sem sugerir que entregáveis são tarefas", () => {
+    expect(formatCycleOperationalIssues({ overdueTasks: 0, overduePieces: 3, blocked: 0 })).toBe("3 entregáveis atrasados");
+    expect(formatCycleOperationalIssues({ overdueTasks: 1, overduePieces: 1, blocked: 1 })).toBe("1 tarefa atrasada · 1 entregável atrasado · 1 tarefa bloqueada");
+    expect(formatCycleOperationalIssues({})).toBe("Nenhum atraso ou bloqueio");
   });
 
   it("ignora entregável encerrado e sinaliza atenção quando o prazo do ciclo está próximo", () => {
