@@ -483,6 +483,20 @@ function actorIdentifier(user: any) {
   return String(user?.id || "usuario-autenticado");
 }
 
+function normalizeCommandId(value: unknown) {
+  const candidate = String(value || "").trim();
+  if (!candidate) return crypto.randomUUID();
+  if (!/^[A-Za-z0-9:_-]{8,128}$/.test(candidate)) {
+    throw new SafeDataError(400, "Identificador do comando inválido.", "INVALID_COMMAND_ID");
+  }
+  return candidate;
+}
+
+function normalizeCommandOrigin(value: unknown) {
+  const origin = String(value || "funcao_backend").trim().toLowerCase();
+  return ["central_ia", "mcp", "whatsapp", "funcao_backend"].includes(origin) ? origin : "funcao_backend";
+}
+
 async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
   const cost = Number(project?.custo_interno || 0);
   if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
@@ -516,15 +530,15 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   });
 }
 
-async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string }, now: () => Date) {
+async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string; commandId: string; origin: string }, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
     empresa_id: input.empresaId,
     entidade: input.resource, registro_id: input.id, acao: input.action === "create" ? "create" : "update",
     dados_anteriores: "{}",
     dados_posteriores: JSON.stringify({ operacao: input.action, ator: input.actor, resultado: "sucesso", timestamp }),
-    usuario_id: input.actor, origem: "funcao_backend", comando: `nextos_${input.action}_${input.resource}`,
-    correlation_id: crypto.randomUUID(), status_processamento: "nao_aplicavel",
+    usuario_id: input.actor, origem: input.origin, comando: `nextos_${input.action}_${input.resource}`,
+    correlation_id: input.commandId, status_processamento: "nao_aplicavel",
     processado_pelo_agente: false, data_evento: timestamp,
   });
 }
@@ -718,6 +732,22 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const entity = entities[resource];
+    const commandId = normalizeCommandId(body?.commandId);
+    const commandOrigin = normalizeCommandOrigin(body?.origin);
+    const previousEvents = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => []);
+    const previousEvent = (Array.isArray(previousEvents) ? previousEvents : []).find((item: any) =>
+      String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
+    if (previousEvent) {
+      const previousRecord = await entity.get(String(previousEvent.registro_id)).catch(() => null);
+      if (previousRecord && String(previousRecord.empresa_id || "") === empresaId) {
+        return Response.json({
+          record: projectRecord(resource, previousRecord, profile),
+          auditRecorded: true,
+          idempotentReplay: true,
+          commandId,
+        });
+      }
+    }
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
@@ -820,7 +850,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     let auditRecorded = true;
     try {
-      await appendEvent(entities, { empresaId, resource, id: String(record.id), action, actor: actorIdentifier(user) }, now);
+      await appendEvent(entities, {
+        empresaId,
+        resource,
+        id: String(record.id),
+        action,
+        actor: actorIdentifier(user),
+        commandId,
+        origin: commandOrigin,
+      }, now);
       await appendResponsibleEvent(entities, {
         empresaId,
         resource,
@@ -833,7 +871,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
     }
-    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded });
+    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId });
   } catch (caught) {
     const error = caught instanceof SafeDataError
       ? caught
