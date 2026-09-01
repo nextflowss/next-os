@@ -120,11 +120,11 @@ export default function OSHoje() {
           {allClear ? (
             <div className="rounded-2xl border border-green-500/20 bg-green-500/5 px-4 py-4 text-sm text-green-400">
               <p className="font-semibold">Tudo em dia</p>
-              <p className="mt-1 text-xs text-green-300/80">Nenhuma tarefa, compromisso ou aprovação exige sua atenção agora.</p>
+              <p className="mt-1 text-xs text-green-300/80">Nenhuma tarefa, entregável, compromisso ou aprovação exige sua atenção agora.</p>
             </div>
           ) : (
             <>
-              <TodayTaskQueue
+              {operations.queue.length ? <TodayTaskQueue
                 items={filteredQueue}
                 clientsById={clientsById}
                 cyclesById={cyclesById}
@@ -133,7 +133,7 @@ export default function OSHoje() {
                 onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
                 actionTaskId={actionTaskId}
                 responsibleDirectory={responsibleDirectory}
-              />
+              /> : null}
               <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
             </>
           )}
