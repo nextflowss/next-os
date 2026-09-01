@@ -17,7 +17,7 @@ import { MetricGrid } from "@/components/os/MetricGrid";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
 import { useRecalculateCycleStatusMutation, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
-import { buildCycleOperationalSummary } from "@/services/producao/production-state";
+import { buildCycleOperationalSummary, formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
@@ -342,6 +342,7 @@ export default function OSCiclos() {
           <option value="todos">Toda saúde</option>
           <option value="saudavel">Saudável</option>
           <option value="atencao">Atenção</option>
+          <option value="atrasado">Atrasado</option>
           <option value="bloqueado">Bloqueado</option>
           <option value="concluido">Concluído</option>
         </select>
@@ -418,11 +419,7 @@ export default function OSCiclos() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-bold text-foreground">{cardTitle}</h3>
-                      {isAtrasado && (
-                        <span className="flex items-center gap-1 rounded-full border border-red-500/20 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-400">
-                          <AlertTriangle className="h-2.5 w-2.5" /> Prazo vencido
-                        </span>
-                      )}
+
                     </div>
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
                       {showClientMeta ? <span>{cliente.nome}</span> : null}
@@ -498,7 +495,7 @@ export default function OSCiclos() {
                     highlight={!isArchived && !financeiroDoCiclo.items.length}
                   />
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">{summary.overdue} atrasada(s) · {summary.blocked} bloqueada(s)</p>
+                <p className={`mt-2 text-xs ${summary.overdue || summary.blocked ? "text-red-400" : "text-muted-foreground"}`}>{formatCycleOperationalIssues(summary)}</p>
 
                 {/* Footer */}
                 <div className="os-card-actions mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
