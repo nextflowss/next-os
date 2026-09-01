@@ -1,0 +1,19 @@
+{
+  "name": "maintainOperationalDeadlines",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "scheduled",
+      "name": "daily_operational_deadline_maintenance",
+      "description": "Recalcula diariamente a saúde de ciclos e avança projetos apenas quando existe evidência operacional.",
+      "function_args": { "mode": "scheduled_deadline_maintenance" },
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "days",
+      "repeat_interval": 1,
+      "start_time": "10:05",
+      "ends_type": "never"
+    }
+  ]
+}
