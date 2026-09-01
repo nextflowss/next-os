@@ -734,7 +734,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const entity = entities[resource];
     const commandId = normalizeCommandId(body?.commandId);
     const commandOrigin = normalizeCommandOrigin(body?.origin);
-    const previousEvents = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => []);
+    const previousEvents = typeof entities.EventoSistema?.filter === "function"
+      ? await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => [])
+      : [];
     const previousEvent = (Array.isArray(previousEvents) ? previousEvents : []).find((item: any) =>
       String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
     if (previousEvent) {
