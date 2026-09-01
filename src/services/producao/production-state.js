@@ -48,33 +48,45 @@ export function deriveCycleOperationalHealth({ cycle, tasks = [], pieces = [], n
   }
 
   const openTasks = activeTasks.filter(isTaskOperationallyOpen);
-  if (openTasks.some((task) => {
+  const openPieces = pieces.filter((piece) => piece.arquivado !== true && !CLOSED_PIECE_STATUSES.has(piece.status_da_peca));
+  const cycleDue = parseDate(cycle?.prazo_do_mes);
+  const hasOverdueTask = openTasks.some((task) => {
     const due = parseDate(task.prazo);
     return due && due < now;
-  })) return "atrasado";
+  });
+  const hasOverduePiece = openPieces.some((piece) => {
+    const due = parseDate(piece.prazo);
+    return due && due < now;
+  });
+  if ((cycleDue && cycleDue < now) || hasOverdueTask || hasOverduePiece) return "atrasado";
 
   const attentionLimit = new Date(now);
   attentionLimit.setDate(attentionLimit.getDate() + attentionDays);
+  const hasNearCycle = Boolean(cycleDue && cycleDue >= now && cycleDue <= attentionLimit);
   const hasNearTask = openTasks.some((task) => {
     const due = parseDate(task.prazo);
     return due && due >= now && due <= attentionLimit;
   });
-  const hasNearPiece = pieces.some((piece) => {
-    if (piece.arquivado === true || CLOSED_PIECE_STATUSES.has(piece.status_da_peca)) return false;
+  const hasNearPiece = openPieces.some((piece) => {
     const due = parseDate(piece.prazo);
     return due && due >= now && due <= attentionLimit;
   });
-  return hasNearTask || hasNearPiece ? "atencao" : "saudavel";
+  return hasNearCycle || hasNearTask || hasNearPiece ? "atencao" : "saudavel";
 }
 
 export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now = new Date()) {
   const includeArchivedChildren = cycle?.arquivado === true;
   const cycleTasks = tasks.filter((task) => task.ciclo_mensal_id === cycle?.id && (includeArchivedChildren || task.arquivado !== true));
   const cyclePieces = pieces.filter((piece) => piece.ciclo_mensal_id === cycle?.id && (includeArchivedChildren || piece.arquivado !== true));
-  const overdue = cycleTasks.filter((task) => {
+  const overdueTasks = cycleTasks.filter((task) => {
     const due = parseDate(task.prazo);
     return isTaskOperationallyOpen(task) && due && due < now;
   });
+  const overduePieces = cyclePieces.filter((piece) => {
+    const due = parseDate(piece.prazo);
+    return piece.arquivado !== true && !CLOSED_PIECE_STATUSES.has(piece.status_da_peca) && due && due < now;
+  });
+  const cycleDue = parseDate(cycle?.prazo_do_mes);
   const blocked = cycleTasks.filter((task) => getEffectiveTaskStatus(task, cycleTasks) === "bloqueada");
 
   const deliverableProgress = getDeliverableGroupProgress(cyclePieces);
@@ -82,7 +94,10 @@ export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now
   return {
     tasks: { completed: cycleTasks.filter(isTaskComplete).length, total: cycleTasks.length },
     pieces: { completed: deliverableProgress.done, total: deliverableProgress.total },
-    overdue: overdue.length,
+    overdue: overdueTasks.length + overduePieces.length,
+    overdueTasks: overdueTasks.length,
+    overduePieces: overduePieces.length,
+    cycleOverdue: Boolean(cycleDue && cycleDue < now),
     blocked: blocked.length,
     health: deriveCycleOperationalHealth({ cycle, tasks: cycleTasks, pieces: cyclePieces, now }),
   };
