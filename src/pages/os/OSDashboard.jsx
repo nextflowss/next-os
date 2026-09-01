@@ -53,10 +53,11 @@ export default function OSDashboard() {
     ciclos: scope.truncated.includes("ciclos"),
     tarefas: scope.truncated.includes("tarefas"),
     pecas: scope.truncated.includes("pecas"),
+    atrasos: scope.truncated.includes("tarefas") || scope.truncated.includes("pecas"),
   };
   const kpis = [
     { icon: RefreshCw, label: "Ciclos ativos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Operação mensal em curso" },
-    { icon: AlertTriangle, label: "Prazos vencidos", value: overview.kpis.overdueDeadlines, tone: "red", to: "/os/tarefas", entity: "tarefas", help: "Ciclos, tarefas e entregáveis com prazo vencido" },
+    { icon: AlertTriangle, label: "Prazos vencidos", value: overview.kpis.overdueDeadlines, tone: "red", to: "/os/hoje", entity: "atrasos", help: "Tarefas e entregáveis pendentes com prazo vencido" },
     { icon: Film, label: "Em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", help: "Entregáveis em edição e revisão" },
     { icon: CheckCircle2, label: "Aprovações", value: overview.kpis.pendingApprovals, tone: "green", to: "/os/pecas", entity: "pecas", help: "Aguardando retorno do cliente" },
   ];
