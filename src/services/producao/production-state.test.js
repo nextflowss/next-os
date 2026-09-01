@@ -27,6 +27,28 @@ describe("production state selectors", () => {
     const summary = buildCycleOperationalSummary(cycle, tasks, [], new Date("2027-04-10T12:00:00Z"));
     expect(summary.health).toBe("atrasado");
     expect(summary.overdue).toBe(1);
+    expect(summary.overdueTasks).toBe(1);
+    expect(summary.overduePieces).toBe(0);
     expect(deriveCycleOperationalHealth({ cycle: { ...cycle, status_do_ciclo: "concluido" }, tasks, now: new Date("2027-04-10T12:00:00Z") })).toBe("concluido");
+  });
+
+  it("considera prazo do ciclo e entregáveis abertos na saúde operacional", () => {
+    const now = new Date("2027-04-10T12:00:00Z");
+    const cycle = { id: "cycle-1", status_do_ciclo: "em_andamento", prazo_do_mes: "2027-04-05" };
+    const pieces = [{ id: "piece-1", ciclo_mensal_id: "cycle-1", status_da_peca: "producao", prazo: "2027-04-08" }];
+    const summary = buildCycleOperationalSummary(cycle, [], pieces, now);
+    expect(summary.health).toBe("atrasado");
+    expect(summary.cycleOverdue).toBe(true);
+    expect(summary.overdue).toBe(1);
+    expect(summary.overduePieces).toBe(1);
+  });
+
+  it("ignora entregável encerrado e sinaliza atenção quando o prazo do ciclo está próximo", () => {
+    const now = new Date("2027-04-10T12:00:00Z");
+    const cycle = { id: "cycle-1", status_do_ciclo: "em_andamento", prazo_do_mes: "2027-04-12" };
+    const pieces = [{ id: "piece-1", ciclo_mensal_id: "cycle-1", status_da_peca: "publicado", prazo: "2027-04-01" }];
+    const summary = buildCycleOperationalSummary(cycle, [], pieces, now);
+    expect(summary.health).toBe("atencao");
+    expect(summary.overduePieces).toBe(0);
   });
 });
