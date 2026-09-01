@@ -120,6 +120,9 @@ export function buildTodayOperations({ tarefas = [], pecas = [], today = localDa
     .filter((item) => item.isOpen && item.task.tipo === "gravacao" && item.task.prazo === today)
     .sort(compareTodayTasks);
   const blocked = decoratedTasks.filter((item) => item.isBlocked).sort(compareTodayTasks);
+  const overduePieces = pecas
+    .filter((piece) => isOpenPiece(piece) && piece.prazo && piece.prazo < today)
+    .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || String(a.nome_peca || "").localeCompare(String(b.nome_peca || ""), "pt-BR"));
   const deliveryEnd = addDaysToDateKey(today, 7);
   const piecesWithDeadline = pecas
     .filter((piece) => isOpenPiece(piece) && piece.status_da_peca !== "aguardando_aprovacao" && piece.prazo && piece.prazo >= today && piece.prazo <= deliveryEnd)
@@ -137,9 +140,12 @@ export function buildTodayOperations({ tarefas = [], pecas = [], today = localDa
     approvals,
     deliveries,
     blocked,
+    overduePieces,
     summary: {
       dueToday: decoratedTasks.filter((item) => item.isToday).length,
-      overdue: decoratedTasks.filter((item) => item.isOverdue).length,
+      overdueTasks: decoratedTasks.filter((item) => item.isOverdue).length,
+      overduePieces: overduePieces.length,
+      overdue: decoratedTasks.filter((item) => item.isOverdue).length + overduePieces.length,
       blocked: blocked.length,
       approvals: approvals.length,
     },
@@ -284,7 +290,7 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
       overdueTasks: overdueTasks.length,
       overduePieces: overduePieces.length,
       overdueCycles,
-      overdueDeadlines: overdueTasks.length + overduePieces.length + overdueCycles,
+      overdueDeadlines: overdueTasks.length + overduePieces.length,
       blockedTasks: blockedTasks.length,
       piecesInProduction: piecesInProduction.length,
       pendingApprovals: approvals.length,
@@ -298,8 +304,8 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
       overdueTasks: overdueTasks.length,
       overduePieces: overduePieces.length,
       overdueCycles,
-      overdueDeadlines: overdueTasks.length + overduePieces.length + overdueCycles,
-      maxOverdueDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0), ...overduePieces.map((piece) => dateDistanceInDays(piece.prazo, today) || 0), ...cycleHealth.filter((item) => item.cycleOverdue).map((item) => dateDistanceInDays(item.cycle.prazo_do_mes, today) || 0)),
+      overdueDeadlines: overdueTasks.length + overduePieces.length,
+      maxOverdueDays: Math.max(0, ...overdueTasks.map((task) => dateDistanceInDays(task.prazo, today) || 0), ...overduePieces.map((piece) => dateDistanceInDays(piece.prazo, today) || 0)),
       blockedTasks: blockedTasks.length,
       blockingDependencies: uniqueBlockers.size,
       riskyCycles: cycleHealth.filter((item) => ["bloqueado", "atrasado", "atencao"].includes(item.health)).length,
