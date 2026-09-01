@@ -70,9 +70,10 @@ describe("nextosAIClient", () => {
     mocks.backendInvoke.mockReset();
   });
 
-  it("retorna string para operação textual", async () => {
-    mocks.backendInvoke.mockResolvedValue({ content: "resposta" });
-    await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toBe("resposta");
+  it("retorna o contrato estruturado da Central IA", async () => {
+    const centralResponse = { content: "resposta", actions: [] };
+    mocks.backendInvoke.mockResolvedValue(centralResponse);
+    await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toEqual(centralResponse);
     expect(mocks.backendInvoke).toHaveBeenCalledWith("nextosAI", {
       operation: "central_operacional",
       prompt: "teste",
