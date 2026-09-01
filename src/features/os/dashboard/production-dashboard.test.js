@@ -88,6 +88,20 @@ describe("selectors da página Hoje", () => {
     expect(result.blocked.map((item) => item.task.id)).toEqual(["blocked"]);
   });
 
+  it("inclui entregáveis vencidos abertos e ignora tarefas e entregáveis encerrados", () => {
+    const tarefas = [task("done", { status: "concluida", prazo: "2026-08-01" })];
+    const pecas = [
+      piece("late-open", { status_da_peca: "producao", prazo: "2026-08-01" }),
+      piece("late-published", { status_da_peca: "publicado", prazo: "2026-08-01" }),
+    ];
+
+    const result = buildTodayOperations({ tarefas, pecas, today });
+
+    expect(result.queue).toEqual([]);
+    expect(result.overduePieces.map((item) => item.id)).toEqual(["late-open"]);
+    expect(result.summary).toMatchObject({ overdueTasks: 0, overduePieces: 1, overdue: 1 });
+  });
+
   it("filtra por identidade, responsável, cliente, atraso e bloqueio", () => {
     const tarefas = [
       task("mine-overdue", { prazo: "2026-08-01", responsavel: "ANA@NEXT.COM", cliente_id: "client-1" }),
@@ -137,6 +151,24 @@ describe("selectors da Visão Geral", () => {
       ["late", "atrasado"],
       ["healthy", "saudavel"],
     ]);
+  });
+
+  it("não duplica entregáveis vencidos com o prazo vencido dos ciclos-pai", () => {
+    const ciclos = [
+      { id: "cycle-1", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: "2026-08-01" },
+      { id: "cycle-2", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: "2026-08-01" },
+    ];
+    const pecas = [
+      piece("one", { ciclo_mensal_id: "cycle-1", status_da_peca: "producao", prazo: "2026-08-01" }),
+      piece("two", { ciclo_mensal_id: "cycle-1", status_da_peca: "producao", prazo: "2026-08-01" }),
+      piece("three", { ciclo_mensal_id: "cycle-2", status_da_peca: "producao", prazo: "2026-08-01" }),
+      piece("four", { ciclo_mensal_id: "cycle-2", status_da_peca: "producao", prazo: "2026-08-01" }),
+    ];
+
+    const result = buildProductionOverview({ clientes: [], ciclos, tarefas: [], pecas, today });
+
+    expect(result.kpis).toMatchObject({ overdueTasks: 0, overduePieces: 4, overdueCycles: 2, overdueDeadlines: 4 });
+    expect(result.bottlenecks.overdueDeadlines).toBe(4);
   });
 
   it("agrupa carga sem responsável sem transformar a visão em ranking", () => {
