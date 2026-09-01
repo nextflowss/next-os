@@ -152,7 +152,7 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   const messages = received?.messages as Array<Record<string, unknown>>;
   assertEquals(messages?.[0]?.role, "system");
   assert(String(messages?.[1]?.content || "").includes("estado operacional"));
-  assertEquals(received?.max_completion_tokens, 8_000);
+  assertEquals(received?.max_completion_tokens, 4_000);
 });
 
 Deno.test("Central IA PRODUCAO nunca carrega Financeiro ou Contrato no contexto enviado ao modelo", async () => {
@@ -291,7 +291,7 @@ Deno.test("Propostas usa o Gateway OpenAI", async () => {
     role: "user",
     content: "proposta completa",
   });
-  assertEquals(received?.max_completion_tokens, 12_000);
+  assertEquals(received?.max_completion_tokens, 6_000);
 });
 
 Deno.test("Organizar briefing solicita resposta estruturada à OpenAI", async () => {
@@ -383,8 +383,9 @@ Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
   assert(systemPrompt.includes("Necessidade de CTA"));
   assert(systemPrompt.includes("CTA final: N/A"));
   assert(systemPrompt.includes("considere o roteiro anterior REJEITADO"));
+  assert(systemPrompt.length < 10_000, "Prompt de roteiros deve permanecer condensado");
   assert(!systemPrompt.includes("Roteiro para o cliente estudar"));
-  assertEquals(received?.max_completion_tokens, 16_000);
+  assertEquals(received?.max_completion_tokens, 8_000);
   assert(!Object.prototype.hasOwnProperty.call(received || {}, "max_tokens"));
 });
 
