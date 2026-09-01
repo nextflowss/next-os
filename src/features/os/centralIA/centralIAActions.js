@@ -113,6 +113,15 @@ function responsibleConfirmation(action) {
   };
 }
 
+function guidedConfirmation(action) {
+  const label = ENTITY_LABELS[action?.entity] || action?.entity || "registro";
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || `Confirme esta ação em ${label}.`,
+    actionLabel: action?.actionLabel || "Confirmar ação",
+  };
+}
+
 function separateActions(inputActions) {
   const actions = [];
   const confirms = [];
@@ -121,7 +130,8 @@ function separateActions(inputActions) {
     if (!action?.entity || !["create", "update", "delete", "archive"].includes(action.operation)) continue;
     const modelRequiresConfirmation = input?.requires_confirmation === true;
     if (isDestructiveAction(action)) confirms.push(destructiveConfirmation(action));
-    else if (requiresResponsibleConfirmation(action) || modelRequiresConfirmation) confirms.push(responsibleConfirmation(action));
+    else if (requiresResponsibleConfirmation(action)) confirms.push(responsibleConfirmation(action));
+    else if (modelRequiresConfirmation) confirms.push(guidedConfirmation(action));
     else actions.push(action);
   }
   return { actions, confirms };
