@@ -92,6 +92,7 @@ describe("selectors da página Hoje", () => {
     const tarefas = [task("done", { status: "concluida", prazo: "2026-08-01" })];
     const pecas = [
       piece("late-open", { status_da_peca: "producao", prazo: "2026-08-01" }),
+      piece("due-today", { status_da_peca: "producao", prazo: today }),
       piece("late-published", { status_da_peca: "publicado", prazo: "2026-08-01" }),
     ];
 
@@ -99,7 +100,8 @@ describe("selectors da página Hoje", () => {
 
     expect(result.queue).toEqual([]);
     expect(result.overduePieces.map((item) => item.id)).toEqual(["late-open"]);
-    expect(result.summary).toMatchObject({ overdueTasks: 0, overduePieces: 1, overdue: 1 });
+    expect(result.dueTodayPieces.map((item) => item.id)).toEqual(["due-today"]);
+    expect(result.summary).toMatchObject({ dueTodayTasks: 0, dueTodayPieces: 1, dueToday: 1, overdueTasks: 0, overduePieces: 1, overdue: 1 });
   });
 
   it("filtra por identidade, responsável, cliente, atraso e bloqueio", () => {
