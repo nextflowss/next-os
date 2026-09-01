@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, normalizeCentralAction, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+import { executeAction, isDestructiveAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -55,5 +55,34 @@ describe("Central IA destructive action boundary", () => {
 
   it("também exige confirmação ao alterar lista de responsáveis de tarefa", () => {
     expect(requiresResponsibleConfirmation({ entity: "Tarefa", operation: "update", data: { responsaveis_ids: ["access-1", "access-2"] } })).toBe(true);
+  });
+
+  it("normaliza o contrato estruturado do Agent Gateway sem expor JSON na conversa", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Preparei a alteração.",
+      actions: [{
+        operation: "update", entity: "PecaConteudo", id: "piece-1",
+        data_json: JSON.stringify({ tema_titulo: "Novo título" }),
+        requires_confirmation: false, confirm_message: "",
+      }],
+    });
+    expect(parsed.cleanText).toBe("Preparei a alteração.");
+    expect(parsed.actions).toHaveLength(1);
+    expect(parsed.actions[0]).toMatchObject({
+      operation: "update", entity: "PecaConteudo", id: "piece-1", data: { tema_titulo: "Novo título" },
+    });
+    expect(parsed.actions[0].commandId).toBeTruthy();
+  });
+
+  it("não confia no modelo para dispensar confirmação sensível", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Ação preparada.",
+      actions: [{
+        operation: "archive", entity: "Cliente", id: "client-1", data_json: "{}",
+        requires_confirmation: false, confirm_message: "",
+      }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
   });
 });
