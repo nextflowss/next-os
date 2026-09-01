@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, DollarSign, Plus, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Briefcase, DollarSign, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -11,8 +11,21 @@ import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { formatDateBR } from "@/lib/date-format";
+import { localDateKey } from "@/features/os/dashboard/production-dashboard";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
+const CLOSED_PROJECT_STATUSES = new Set(["concluido", "cancelado"]);
+
+function projectDeadlineState(projeto, today = localDateKey()) {
+  if (!projeto?.prazo || CLOSED_PROJECT_STATUSES.has(projeto.status)) return null;
+  if (projeto.prazo < today) return { label: "Prazo vencido", overdue: true };
+  if (projeto.prazo === today) return { label: "Vence hoje", overdue: false };
+  const due = new Date(`${projeto.prazo}T12:00:00`);
+  const current = new Date(`${today}T12:00:00`);
+  const days = Math.round((due.getTime() - current.getTime()) / 86_400_000);
+  if (days > 0 && days <= 3) return { label: `Vence em ${days} dia${days === 1 ? "" : "s"}`, overdue: false };
+  return null;
+}
 
 export default function OSProjetos() {
   const { isAdmin, canAccessModule, canPerform } = useAuth();
@@ -85,8 +98,9 @@ export default function OSProjetos() {
       const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
-      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className="os-project-card rounded-2xl border border-border bg-card p-5 text-left transition hover:border-next-pink/30">
-        <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-next-purple" /><h2 className="font-bold">{projeto.nome_projeto}</h2></div><p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p></div><span className="rounded-full border border-border px-2 py-1 text-[10px] uppercase text-muted-foreground">{projeto.status?.replaceAll("_", " ")}</span></div>
+      const deadline = projectDeadlineState(projeto);
+      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition hover:border-next-pink/30 ${deadline?.overdue ? "border-red-500/50" : "border-border"}`}>
+        <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-next-purple" /><h2 className="font-bold">{projeto.nome_projeto}</h2></div><p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p></div><div className="flex flex-col items-end gap-1.5"><span className="rounded-full border border-border px-2 py-1 text-[10px] uppercase text-muted-foreground">{projeto.status?.replaceAll("_", " ")}</span>{deadline ? <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold ${deadline.overdue ? "border-red-500/30 bg-red-500/10 text-red-400" : "border-amber-500/30 bg-amber-500/10 text-amber-400"}`}><AlertTriangle className="h-3 w-3" />{deadline.label}</span> : null}</div></div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><Info label="Serviço" value={produto?.nome_produto || "Personalizado"} /><Info label="Prazo" value={formatDateBR(projeto.prazo)} /><Info label="Responsável" value={<ResponsibleStatus identity={responsible} compact />} />{isAdmin ? <Info label="Valor" value={formatCurrencyBRL(projeto.valor_venda || 0)} /> : null}</div>
         {isAdmin && Number(projeto.valor_venda) > 0 ? <div className="mt-4 border-t border-border pt-3"><button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="inline-flex items-center gap-2 rounded-xl border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Conta a receber criada" : "Gerar conta a receber"}</button></div> : null}
       </button>;
