@@ -143,7 +143,7 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
     dependencies({
       fetch: async (_input, init) => {
         received = JSON.parse(String(init?.body));
-        return new Response(JSON.stringify({ choices: [{ message: { content: "resposta central" } }] }));
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "resposta central", actions: [] }) } }] }));
       },
     }),
   ));
@@ -153,6 +153,7 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   assertEquals(messages?.[0]?.role, "system");
   assert(String(messages?.[1]?.content || "").includes("estado operacional"));
   assertEquals(received?.max_completion_tokens, 4_000);
+  assertEquals((received?.response_format as { type?: string })?.type, "json_schema");
 });
 
 Deno.test("Central IA PRODUCAO nunca carrega Financeiro ou Contrato no contexto enviado ao modelo", async () => {
@@ -177,7 +178,7 @@ Deno.test("Central IA PRODUCAO nunca carrega Financeiro ou Contrato no contexto 
       fetch: async (_input, init) => {
         const payload = JSON.parse(String(init?.body));
         receivedPrompt = String(payload.messages?.[0]?.content || "");
-        return new Response(JSON.stringify({ choices: [{ message: { content: "resposta operacional" } }] }));
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "resposta operacional", actions: [] }) } }] }));
       },
     }),
   ));
@@ -222,7 +223,7 @@ Deno.test("Central IA PRODUCAO restringe perguntas financeiras, pagamentos, cont
           modelCalls += 1;
           const payload = JSON.parse(String(init?.body));
           receivedPrompt = String(payload.messages?.[0]?.content || "");
-          return new Response(JSON.stringify({ choices: [{ message: { content: "sem dados sensiveis" } }] }));
+          return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "sem dados sensiveis", actions: [] }) } }] }));
         },
       }),
     ));
@@ -259,7 +260,7 @@ Deno.test("Central IA COMERCIAL nao carrega dados de producao mesmo diante de te
           modelCalls += 1;
           const payload = JSON.parse(String(init?.body));
           receivedPrompt = String(payload.messages?.[0]?.content || "");
-          return new Response(JSON.stringify({ choices: [{ message: { content: "sem dados de producao" } }] }));
+          return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "sem dados de producao", actions: [] }) } }] }));
         },
       }),
     ));
@@ -553,7 +554,10 @@ Deno.test("seleciona modelos independentes por agente no backend", async () => {
         fetch: async (_input, init) => {
           const body = JSON.parse(String(init?.body));
           captured[item.operation] = body.model;
-          return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+          const content = item.operation === "central_operacional"
+            ? JSON.stringify({ content: "ok", actions: [] })
+            : "ok";
+          return new Response(JSON.stringify({ choices: [{ message: { content } }] }));
         },
       }),
     ));
