@@ -56,7 +56,7 @@ function compactCycleLabel(cycle, clientName = "") {
 
 export function TodaySummary({ summary, partialTasks = false, partialPieces = false, onFocus, activeFocus = "all" }) {
   const items = [
-    { label: "Hoje", value: summary.dueToday, icon: CheckSquare2, color: "text-next-cyan", partial: partialTasks, focus: "today" },
+    { label: "Hoje", value: summary.dueToday, icon: CheckSquare2, color: "text-next-cyan", partial: partialTasks || partialPieces, focus: "today" },
     { label: "Atrasos", value: summary.overdue, icon: Clock3, color: "text-red-400", partial: partialTasks || partialPieces, focus: "overdue" },
     { label: "Bloqueadas", value: summary.blocked, icon: LockKeyhole, color: "text-orange-400", partial: partialTasks, focus: "blocked" },
     { label: "Aprovações", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces, to: "/os/pecas" },
