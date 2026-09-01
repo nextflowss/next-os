@@ -86,6 +86,20 @@ describe("OSHoje", () => {
     expect(screen.getByText("Nenhuma tarefa corresponde aos filtros atuais.")).toBeTruthy();
   });
 
+  it("não mostra Tudo em dia quando há entregável vencido sem tarefa vencida", () => {
+    mocks.state = baseState({
+      tarefas: [{ id: "done", titulo: "Concluída", status: "concluida", prazo: "2000-01-01", cliente_id: "client-1", ciclo_mensal_id: "cycle-1" }],
+      pecas: [{ id: "late-piece", nome_peca: "Vídeo atrasado", status_da_peca: "producao", prazo: "2000-01-01", cliente_id: "client-1", ciclo_mensal_id: "cycle-1", responsavel: "ana@next.com" }],
+      agenda: [],
+    });
+    renderPage();
+    expect(screen.queryByText("Tudo em dia")).toBeNull();
+    expect(screen.getByRole("button", { name: /Atrasos/ }).textContent).toContain("1");
+    expect(screen.getByText("Entregáveis atrasados")).toBeTruthy();
+    expect(screen.getByText("Vídeo atrasado")).toBeTruthy();
+    expect(screen.queryByText("Prioridades de hoje")).toBeNull();
+  });
+
   it("executa ações rápidas somente pelo command existente e atualiza os dados", async () => {
     renderPage();
     fireEvent.click(screen.getAllByRole("button", { name: "Iniciar" })[0]);
