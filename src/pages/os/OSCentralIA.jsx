@@ -324,7 +324,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
           </button>
         </div>
         <p className="mt-2 text-[10px] text-muted-foreground">
-          Ações de criação/edição são executadas imediatamente. Exclusões e alterações sensíveis pedem confirmação.
+          Atualizações operacionais seguras podem ser aplicadas diretamente. Criações, arquivamentos e alterações sensíveis pedem confirmação.
         </p>
       </div>
     </div>
