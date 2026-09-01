@@ -610,8 +610,33 @@ const STRUCTURED_SCHEMAS: Record<string, object> = {
   revisar_tarefa: { type: "object", additionalProperties: false, properties: { resumo: { type: "string" }, pontos_claros: { type: "array", items: { type: "string" } }, pontos_faltando: { type: "array", items: { type: "string" } }, descricao_melhorada: { type: "string" }, checklist_execucao: { type: "string" }, prioridade_sugerida: { type: "string", enum: ["baixa", "normal", "alta", "urgente"] }, nota_clareza: { type: "number" } }, required: ["resumo", "pontos_claros", "pontos_faltando", "descricao_melhorada", "checklist_execucao", "prioridade_sugerida", "nota_clareza"] },
   gerar_conteudo: { type: "object", additionalProperties: false, properties: { ideia_central: { type: "string" }, gancho: { type: "string" }, roteiro_takes: { type: "string" }, texto_na_tela: { type: "string" }, legenda: { type: "string" }, cta: { type: "string" }, hashtags: { type: "string" }, sugestao_capa: { type: "string" }, direcao_visual: { type: "string" }, checklist_producao: { type: "string" } }, required: ["ideia_central", "gancho", "roteiro_takes", "texto_na_tela", "legenda", "cta", "hashtags", "sugestao_capa", "direcao_visual", "checklist_producao"] },
 };
-const BASE44_OPS = new Set(["central_operacional", "gerar_proposta", "organizar_briefing", "organizar_briefing_mensal", "revisar_tarefa", "gerar_conteudo", "resumo_dia"]);
-const OPENAI_OPS = new Set(["gerar_roteiro", "reescrever_roteiro"]);
+const AI_OPS = new Set([
+  "central_operacional",
+  "gerar_proposta",
+  "organizar_briefing",
+  "organizar_briefing_mensal",
+  "revisar_tarefa",
+  "gerar_conteudo",
+  "resumo_dia",
+  "gerar_roteiro",
+  "reescrever_roteiro",
+]);
+const ROTEIRO_OPS = new Set(["gerar_roteiro", "reescrever_roteiro"]);
+const AGENT_CONFIG: Record<string, {
+  agent: "central" | "propostas" | "roteiros" | "operacional";
+  modelEnv: string;
+  maxCompletionTokens: number;
+}> = {
+  central_operacional: { agent: "central", modelEnv: "NEXTOS_AI_CENTRAL_MODEL", maxCompletionTokens: 8_000 },
+  gerar_proposta: { agent: "propostas", modelEnv: "NEXTOS_AI_PROPOSTAS_MODEL", maxCompletionTokens: 12_000 },
+  gerar_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 16_000 },
+  reescrever_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 16_000 },
+  organizar_briefing: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+  organizar_briefing_mensal: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+  revisar_tarefa: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+  gerar_conteudo: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+  resumo_dia: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+};
 const CENTRAL_HISTORY_LIMIT = 30;
 
 function error(status: number, message: string, code?: string) { return Response.json({ error: message, ...(code ? { code } : {}) }, { status }); }
@@ -788,14 +813,66 @@ const defaultDependencies: NextosAIDependencies = {
   createClient: createClientFromRequest,
 };
 
-async function openAI(messages: unknown[], deps: NextosAIDependencies) {
+type AIGatewayRequest = {
+  operation: string;
+  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+  schema?: object;
+};
+
+function resolveProvider(envGet: (name: string) => string | undefined) {
+  return String(envGet("NEXTOS_AI_PROVIDER") || "openai").trim().toLowerCase();
+}
+
+function resolveModel(operation: string, envGet: (name: string) => string | undefined) {
+  const config = AGENT_CONFIG[operation] || AGENT_CONFIG.resumo_dia;
+  const legacyRoteiroModel = config.agent === "roteiros" ? envGet("OPENAI_ROTEIRO_MODEL") : undefined;
+  return envGet(config.modelEnv) || legacyRoteiroModel || envGet("NEXTOS_AI_MODEL") || "gpt-5.5";
+}
+
+function parseStructuredContent(content: string) {
+  try {
+    const parsed = JSON.parse(content);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid object");
+    return parsed;
+  } catch {
+    throw new OpenAIRequestError(
+      503,
+      "O motor de IA retornou uma resposta estruturada inválida.",
+      "AI_INVALID_STRUCTURED_RESPONSE",
+    );
+  }
+}
+
+async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) {
   const envGet = deps.envGet || Deno.env.get;
   const key = envGet("OPENAI_API_KEY");
   if (!key) throw Object.assign(new Error("missing key"), { code: "MISSING_KEY" });
+  const config = AGENT_CONFIG[request.operation] || AGENT_CONFIG.resumo_dia;
   const controller = new AbortController();
   const timer = (deps.setTimeout || setTimeout)(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await (deps.fetch || fetch)("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, signal: controller.signal, body: JSON.stringify({ model: envGet("OPENAI_ROTEIRO_MODEL") || "gpt-5.5", messages, max_completion_tokens: 16_000 }) });
+    const response = await (deps.fetch || fetch)("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: resolveModel(request.operation, envGet),
+        messages: request.messages,
+        max_completion_tokens: config.maxCompletionTokens,
+        ...(request.schema
+          ? {
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: `nextos_${request.operation}`,
+                strict: true,
+                schema: request.schema,
+              },
+            },
+          }
+          : {}),
+      }),
+    });
     const data = await readResponseBody(response);
     if (!response.ok) {
       const failure = classifyOpenAIError(response, data);
@@ -810,7 +887,7 @@ async function openAI(messages: unknown[], deps: NextosAIDependencies) {
       logOpenAIError(deps, failure);
       throw failure;
     }
-    return content;
+    return request.schema ? parseStructuredContent(content) : content;
   } catch (caught) {
     if (caught instanceof OpenAIRequestError) throw caught;
     const timedOut = (caught as Error)?.name === "AbortError";
@@ -823,6 +900,13 @@ async function openAI(messages: unknown[], deps: NextosAIDependencies) {
     if (deps.clearTimeout) deps.clearTimeout(timer);
     else clearTimeout(timer as ReturnType<typeof setTimeout>);
   }
+}
+
+async function runAIGateway(request: AIGatewayRequest, deps: NextosAIDependencies) {
+  const envGet = deps.envGet || Deno.env.get;
+  const provider = resolveProvider(envGet);
+  if (provider === "openai") return runOpenAI(request, deps);
+  throw Object.assign(new Error("unsupported provider"), { code: "UNSUPPORTED_PROVIDER" });
 }
 
 export async function handleRequest(
@@ -839,9 +923,15 @@ export async function handleRequest(
     const profile = access.rawProfile;
     if (operation === "health") {
       if (!canPerform(profile, "use_ai", "PecaConteudo")) return error(403, "Acesso negado.", "FORBIDDEN");
-      return Response.json({ openai_configured: Boolean(envGet("OPENAI_API_KEY")) });
+      const provider = resolveProvider(envGet);
+      const configured = provider === "openai" && Boolean(envGet("OPENAI_API_KEY"));
+      return Response.json({
+        ai_configured: configured,
+        ai_provider: provider,
+        openai_configured: configured,
+      });
     }
-    if (!BASE44_OPS.has(operation) && !OPENAI_OPS.has(operation)) return error(400, "Operação não permitida.");
+    if (!AI_OPS.has(operation)) return error(400, "Operação não permitida.");
     if (operation === "central_operacional") {
       if (!canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
       const messages = body?.messages;
@@ -851,26 +941,39 @@ export async function handleRequest(
       if (forbiddenCentralIntent(profile, messages)) return error(403, "Acesso negado para esta informação.", "CENTRAL_INTENT_FORBIDDEN");
       const context = await buildCentralContext(base44.asServiceRole.entities, profile);
       const prompt = centralInstructions(profile, context, messages);
-      const result = await base44.integrations.Core.InvokeLLM({ prompt });
+      const result = await runAIGateway({
+        operation,
+        messages: [{ role: "user", content: prompt }],
+      }, deps);
       return Response.json({ content: result });
     }
     if (operation === "gerar_proposta" && !canPerform(profile, "use_ai", "PropostaIA")) return error(403, "Acesso negado.", "FORBIDDEN");
     if (["organizar_briefing", "organizar_briefing_mensal", "revisar_tarefa", "gerar_conteudo", "resumo_dia"].includes(operation) && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
-    if (OPENAI_OPS.has(operation)) {
+    if (ROTEIRO_OPS.has(operation)) {
       if (!canPerform(profile, "use_ai", "PecaConteudo")) return error(403, "Acesso negado.", "FORBIDDEN");
       const messages = body?.messages;
       if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES || !messages.every((m) => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.length <= 16_000)) return error(400, "Payload inválido para roteiros.");
-      if (!envGet("OPENAI_API_KEY")) return error(503, "A OpenAI ainda não foi configurada para roteiros.", "OPENAI_NOT_CONFIGURED");
-      const content = await openAI([{ role: "system", content: ROTEIRO_SYSTEM_PROMPT }, ...messages], deps);
-      if (!content || typeof content !== "string") return error(503, "A IA da Base44 está temporariamente indisponível.");
+      const content = await runAIGateway({
+        operation,
+        messages: [{ role: "system", content: ROTEIRO_SYSTEM_PROMPT }, ...messages],
+      }, deps);
       return Response.json({ content });
     }
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > MAX_PROMPT) return error(400, "Payload inválido para esta operação.");
     const schema = STRUCTURED_SCHEMAS[operation];
-    const result = await base44.integrations.Core.InvokeLLM({ prompt: body.prompt, ...(schema ? { response_json_schema: schema } : {}) });
+    const result = await runAIGateway({
+      operation,
+      messages: [{ role: "user", content: body.prompt }],
+      ...(schema ? { schema } : {}),
+    }, deps);
     return Response.json(schema ? { data: result } : { content: result });
   } catch (caught) {
-    if ((caught as { code?: string })?.code === "MISSING_KEY") return error(503, "A OpenAI ainda não foi configurada para roteiros.", "OPENAI_NOT_CONFIGURED");
+    if ((caught as { code?: string })?.code === "MISSING_KEY") {
+      return error(503, "O motor de IA do Next OS ainda não foi configurado.", "AI_NOT_CONFIGURED");
+    }
+    if ((caught as { code?: string })?.code === "UNSUPPORTED_PROVIDER") {
+      return error(503, "O provedor configurado para o motor de IA não é suportado.", "AI_PROVIDER_UNSUPPORTED");
+    }
     const [status, message, code] = sanitizedError(caught); return error(status, message, code);
   } finally { base44.cleanup?.(); }
 }
