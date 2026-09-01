@@ -74,6 +74,17 @@ export function deriveCycleOperationalHealth({ cycle, tasks = [], pieces = [], n
   return hasNearCycle || hasNearTask || hasNearPiece ? "atencao" : "saudavel";
 }
 
+export function formatCycleOperationalIssues(summary = {}) {
+  const issues = [];
+  if (summary.overdueTasks === 1) issues.push("1 tarefa atrasada");
+  else if (summary.overdueTasks > 1) issues.push(`${summary.overdueTasks} tarefas atrasadas`);
+  if (summary.overduePieces === 1) issues.push("1 entregável atrasado");
+  else if (summary.overduePieces > 1) issues.push(`${summary.overduePieces} entregáveis atrasados`);
+  if (summary.blocked === 1) issues.push("1 tarefa bloqueada");
+  else if (summary.blocked > 1) issues.push(`${summary.blocked} tarefas bloqueadas`);
+  return issues.length ? issues.join(" · ") : "Nenhum atraso ou bloqueio";
+}
+
 export function buildCycleOperationalSummary(cycle, tasks = [], pieces = [], now = new Date()) {
   const includeArchivedChildren = cycle?.arquivado === true;
   const cycleTasks = tasks.filter((task) => task.ciclo_mensal_id === cycle?.id && (includeArchivedChildren || task.arquivado !== true));
