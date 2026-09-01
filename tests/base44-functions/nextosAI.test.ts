@@ -149,7 +149,9 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   ));
 
   assertEquals(response.body.content, "resposta central");
-  assert(String((received?.messages as Array<Record<string, unknown>>)?.[0]?.content || "").includes("estado operacional"));
+  const messages = received?.messages as Array<Record<string, unknown>>;
+  assertEquals(messages?.[0]?.role, "system");
+  assert(String(messages?.[1]?.content || "").includes("estado operacional"));
   assertEquals(received?.max_completion_tokens, 8_000);
 });
 
