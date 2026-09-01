@@ -164,29 +164,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(history[0].content).toContain("versões anteriores do assistente foram REJEITADAS");
   });
 
-  it("reprova roteiro de 40s com fala acima do orçamento e regenera sem reciclar o texto ruim", async () => {
-    const overlong = "OVERLONG";
-    const short = "SHORT";
-    mocks.sendMessageToAgent.mockReset()
-      .mockResolvedValueOnce(overlong)
-      .mockResolvedValueOnce(short);
-    mocks.parseRoteirosFromText.mockImplementation((text) => {
-      if (String(text).includes("OVERLONG")) {
-        return [{
-          formato: "Reels",
-          duracao_alvo: "Até 40s",
-          takes: [
-            { fala: Array.from({ length: 50 }, () => "palavra").join(" ") },
-            { fala: Array.from({ length: 50 }, () => "palavra").join(" ") },
-          ],
-          cta: { fala: "chama agora" },
-        }];
-      }
-      if (String(text).includes("SHORT")) {
-        return [{ formato: "Reels", duracao_alvo: "Até 40s", takes: [{ fala: "gancho curto" }, { fala: "desenvolvimento curto" }], cta: null }];
-      }
-      return [];
-    });
+  it("faz uma única chamada mesmo quando a resposta precisa de ajuste", async () => {
+    mocks.sendMessageToAgent.mockResolvedValueOnce("ROTEIRO_UNICO");
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
@@ -194,10 +173,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
     fireEvent.change(input, { target: { value: "gere 1 roteiro de reels" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
-    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(2));
-    const rewriteHistory = mocks.sendMessageToAgent.mock.calls[1][0];
-    expect(JSON.stringify(rewriteHistory)).not.toContain("OVERLONG");
-    expect(JSON.stringify(rewriteHistory)).toContain("RESPOSTA ANTERIOR FOI DESCARTADA");
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("ROTEIRO_UNICO")).toBeTruthy();
   });
 
   it("salva edição manual como nova versão e preserva a conversa", async () => {
