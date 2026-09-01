@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Info, UserRound } from "lucide-react";
 import { humanMonthRef } from "@/lib/nextos";
+import { formatCycleOperationalIssues } from "@/services/producao/production-state";
 
 const KPI_TONES = {
   cyan: "border-next-cyan/20 bg-next-cyan/5 text-next-cyan",
@@ -151,8 +152,7 @@ export function CycleHealthList({ items }) {
               <Progress label="Entregáveis" value={pieceProgress} detail={`${item.pieces.completed}/${item.pieces.total}`} />
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-              <span className={item.overdue ? "text-red-400" : "text-muted-foreground"}>{item.overdue} atrasada(s)</span>
-              <span className={item.blocked ? "text-orange-400" : "text-muted-foreground"}>{item.blocked} bloqueada(s)</span>
+              <span className={item.overdue || item.blocked ? "text-red-400" : "text-muted-foreground"}>{formatCycleOperationalIssues(item)}</span>
               <span className="text-muted-foreground">Data limite: {formatDate(item.cycle.prazo_do_mes)}</span>
             </div>
           </Link>
