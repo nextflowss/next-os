@@ -1,5 +1,14 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
+export type MaintainOperationalDeadlinesDependencies = {
+  createClient: (request: Request) => any;
+  now?: () => Date;
+};
+
+const defaultDependencies: MaintainOperationalDeadlinesDependencies = {
+  createClient: createClientFromRequest,
+};
+
 const LIMIT = 500;
 const CLOSED_TASKS = new Set(["concluida", "cancelada"]);
 const CLOSED_PIECES = new Set(["publicado", "cancelado"]);
@@ -133,16 +142,27 @@ async function filterAll(entity: any, query: Record<string, unknown>, sort?: str
   return Array.isArray(rows) ? rows : [];
 }
 
-export default async function handler(request: Request) {
-  const base44 = createClientFromRequest(request);
+export async function handleRequest(
+  request: Request,
+  dependencies: MaintainOperationalDeadlinesDependencies = defaultDependencies,
+) {
+  const base44 = dependencies.createClient(request);
   try {
+    const user = await base44.auth.me().catch(() => null);
+    if (!user) {
+      return Response.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
+    }
+    if (String(user.role || "").toLowerCase() !== "admin") {
+      return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
     const body = await request.json().catch(() => ({}));
     if (body?.mode !== "scheduled_deadline_maintenance") {
       return Response.json({ error: "Invalid maintenance mode." }, { status: 400 });
     }
 
     const entities = base44.asServiceRole.entities;
-    const now = new Date();
+    const now = dependencies.now?.() || new Date();
     const [cycles, projects] = await Promise.all([
       filterAll(entities.CicloMensal, { arquivado: false }, "-updated_date"),
       filterAll(entities.Projeto, { arquivado: false }, "-updated_date"),
@@ -189,4 +209,8 @@ export default async function handler(request: Request) {
   } finally {
     base44.cleanup?.();
   }
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
 }
