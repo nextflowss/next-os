@@ -50,6 +50,7 @@ vi.mock("./pages/Produtos", () => ({ default: () => null }));
 vi.mock("./pages/Contato", () => ({ default: () => null }));
 vi.mock("./pages/Quiz", () => ({ default: () => null }));
 vi.mock("./pages/EntrarOS", () => ({ default: () => null }));
+vi.mock("./pages/OAuthConsent", () => ({ default: () => <div>OAUTH_CONSENT</div> }));
 vi.mock("./pages/os/OSDashboard", () => ({ default: () => <div>VISAO_GERAL</div> }));
 vi.mock("./pages/os/OSClientes", () => ({ default: () => <div>CLIENTES</div> }));
 vi.mock("./pages/os/OSCatalogo", () => ({ default: () => <div>CATALOGO</div> }));
@@ -87,6 +88,15 @@ async function expectDenied(path, modules) {
   expect(await screen.findByRole("heading", { name: /acesso negado/i })).toBeTruthy();
   cleanup();
 }
+
+describe("rota pública de OAuth", () => {
+  it("mantém o consentimento fora da proteção de módulos", async () => {
+    authState.accessResolutionStatus = "denied";
+    authState.accessProfile = null;
+    renderDirectUrl("/oauth/consent?ctx=test-handle", []);
+    expect(await screen.findByText("OAUTH_CONSENT")).toBeTruthy();
+  });
+});
 
 describe("protecoes de URL direta por papel", () => {
   it("PRODUCAO recebe Acesso negado em financeiro, configuracoes e todos os demais modulos fora do papel", async () => {
