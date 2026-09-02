@@ -57,10 +57,10 @@ export default function EntrarOS() {
 
               <div className="mt-7 hidden max-w-lg grid-cols-3 gap-2 lg:grid">
                 {[
-                  [Sparkles, "IA aplicada"],
-                  [ShieldCheck, "Acesso seguro"],
-                  [LockKeyhole, "Ambiente restrito"],
-                ].map(([Icon, label]) => (
+                  { Icon: Sparkles, label: "IA aplicada" },
+                  { Icon: ShieldCheck, label: "Acesso seguro" },
+                  { Icon: LockKeyhole, label: "Ambiente restrito" },
+                ].map(({ Icon, label }) => (
                   <div key={label} className="rounded-2xl border border-white/8 bg-white/[.02] p-3 text-left">
                     <Icon className="h-4 w-4 text-next-pink" />
                     <p className="mt-2 text-[11px] font-bold text-white/62">{label}</p>
