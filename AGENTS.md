@@ -12,8 +12,8 @@ Engenharia civil e Next Empreendimentos estão fora do escopo.
 - Mutações de negócio devem permanecer nos `services` e `commands` centralizados existentes; telas, hooks e integrações não devem criar novas escritas diretas sem análise de impacto.
 - `EventoSistema` é a trilha de auditoria append-only. O piloto atual cobre `Trabalho`; a cobertura não deve ser descrita como auditoria universal.
 - Arquivamento é preferível a exclusão física quando o schema oferece os campos `arquivado`, `arquivado_em`, `arquivado_por` e `motivo_arquivamento`. Purge físico exige command nominal, confirmação e análise de dependências.
-- O MCP em `mcp/next-os-mcp/` é somente leitura e atualmente usa fixtures. O agente em `mcp/next-os-agent/` é determinístico, somente leitura e não grava Base44.
-- O MCP e o agente não podem criar escritas, alterar entidades, executar comandos de negócio ou criar subagentes.
+- O MCP local em `mcp/next-os-mcp/` é somente leitura e atualmente usa fixtures. O agente em `mcp/next-os-agent/` é determinístico, somente leitura e não grava Base44.
+- O MCP remoto OAuth em `base44/mcp/config.json` pode executar escritas controladas somente pelo gateway `nextosMCPRead` → `nextosAuthorizedData`: perfil, módulos, empresa, responsabilidade, allowlist de campos, idempotência e auditoria permanecem obrigatórios. Finanças, contratos, publicação/aprovação e arquivamento/restauração exigem a ferramenta sensível e confirmação explícita. Exclusão permanente e purge são proibidos pelo MCP.
 
 ## Regras de alteração
 
@@ -22,7 +22,7 @@ Engenharia civil e Next Empreendimentos estão fora do escopo.
 3. Fazer alterações pequenas, testáveis e reversíveis; não remover funcionalidades nem fazer grandes refatorações sem autorização.
 4. Não alterar runtime, entidades Base44, telas, serviços ou comandos em tarefas de configuração/documentação.
 5. Não instalar dependências, adicionar Secrets, expor credenciais ou versionar arquivos de ambiente.
-6. Não criar MCP de escrita, agentes autônomos ou subagentes. Os agentes locais deste projeto são exclusivos do repositório e não criam outros subagentes.
+6. Não criar escrita MCP direta em entidades nem ampliar o gateway sem política nominal e testes. O MCP remoto só escreve pelo fluxo controlado descrito acima; agentes autônomos e subagentes continuam proibidos.
 7. Manter o escopo do Next OS separado de outros negócios da NEXT.
 8. Informar todos os arquivos modificados e as pendências que permanecerem.
 
