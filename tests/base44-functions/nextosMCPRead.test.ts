@@ -27,11 +27,12 @@ function delegate(resources: Record<string, unknown[]>) {
   };
 }
 
-Deno.test("MCP remoto anuncia OAuth e modo somente leitura", async () => {
+Deno.test("MCP remoto anuncia OAuth e escrita controlada", async () => {
   const response = await result(await handleRequest(request({ operation: "health" })));
   assertEquals(response.status, 200);
-  assertEquals(response.body.mode, "read_only");
+  assertEquals(response.body.mode, "controlled_read_write");
   assertEquals(response.body.access, "oauth_user");
+  assertEquals(response.body.permanent_delete, false);
 });
 
 Deno.test("resumo MCP distingue tarefa e entregável vencidos e ignora prazo vazio", async () => {
@@ -70,7 +71,112 @@ Deno.test("MCP encaminha erros de permissão do Tool Gateway", async () => {
   assertEquals(response.body.code, "FORBIDDEN");
 });
 
-Deno.test("MCP bloqueia qualquer operação fora da lista de leitura", async () => {
+Deno.test("MCP mantém compatibilidade com as views publicadas anteriormente", async () => {
+  const response = await result(await handleRequest(
+    request({ view: "clients" }),
+    { delegate: delegate({ Cliente: [{ id: "c1", nome: "Cliente 1" }] }) },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.total, 1);
+});
+
+Deno.test("MCP operacional encaminha escrita segura com origem e idempotência", async () => {
+  let delegatedBody: any = null;
+  const response = await result(await handleRequest(
+    request({
+      mode: "operational",
+      resource: "Tarefa",
+      action: "create",
+      data: { titulo: "Revisar briefing" },
+      command_id: "mcp-task-001",
+    }),
+    {
+      delegate: async (req) => {
+        delegatedBody = await req.json();
+        return Response.json({ record: { id: "t1", titulo: "Revisar briefing" }, auditRecorded: true });
+      },
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(delegatedBody.operation, "command");
+  assertEquals(delegatedBody.origin, "mcp");
+  assertEquals(delegatedBody.commandId, "mcp-task-001");
+  assertEquals(response.body.mcp.mode, "operational");
+});
+
+Deno.test("MCP operacional exige confirmação para finanças e publicação", async () => {
+  const finance = await result(await handleRequest(request({
+    mode: "operational",
+    resource: "Financeiro",
+    action: "create",
+    data: { descricao: "Receita" },
+    command_id: "mcp-finance-001",
+  })));
+  assertEquals(finance.status, 400);
+  assertEquals(finance.body.code, "MCP_RESOURCE_NOT_ALLOWED");
+
+  const publication = await result(await handleRequest(request({
+    mode: "operational",
+    resource: "PecaConteudo",
+    action: "update",
+    id: "p1",
+    data: { status_da_peca: "publicado" },
+    command_id: "mcp-publish-001",
+  })));
+  assertEquals(publication.status, 409);
+  assertEquals(publication.body.code, "MCP_CONFIRMATION_REQUIRED");
+});
+
+Deno.test("MCP sensível só encaminha ação confirmada", async () => {
+  const unconfirmed = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Financeiro",
+    action: "create",
+    data: { descricao: "Receita" },
+    command_id: "mcp-finance-002",
+    confirmed: false,
+  })));
+  assertEquals(unconfirmed.status, 409);
+  assertEquals(unconfirmed.body.code, "MCP_CONFIRMATION_REQUIRED");
+
+  let delegatedBody: any = null;
+  const confirmed = await result(await handleRequest(
+    request({
+      mode: "sensitive",
+      resource: "Financeiro",
+      action: "create",
+      data: { descricao: "Receita" },
+      command_id: "mcp-finance-003",
+      confirmed: true,
+    }),
+    {
+      delegate: async (req) => {
+        delegatedBody = await req.json();
+        return Response.json({ record: { id: "f1" }, auditRecorded: true });
+      },
+    },
+  ));
+  assertEquals(confirmed.status, 200);
+  assertEquals(delegatedBody.resource, "Financeiro");
+  assertEquals(confirmed.body.mcp.confirmed, true);
+});
+
+Deno.test("MCP bloqueia exclusão permanente inclusive no modo sensível", async () => {
+  const response = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Contrato",
+    action: "delete",
+    id: "ct1",
+    data: {},
+    command_id: "mcp-delete-001",
+    confirmed: true,
+  })));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "MCP_PERMANENT_DELETE_FORBIDDEN");
+});
+
+Deno.test("MCP bloqueia operações desconhecidas", async () => {
   const response = await result(await handleRequest(request({ operation: "create_task" })));
   assertEquals(response.status, 400);
   assertEquals(response.body.code, "MCP_OPERATION_NOT_ALLOWED");
