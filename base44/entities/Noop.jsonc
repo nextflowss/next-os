@@ -6,5 +6,11 @@
     }
   },
   "required": [],
-  "name": "Noop"
+  "name": "Noop",
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
