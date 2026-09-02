@@ -6,12 +6,21 @@ import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 export default function NextOSActivate() {
-  const sessionId = useMemo(() => new URLSearchParams(window.location.search).get("session_id") || "", []);
+  const activation = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      sessionId: params.get("session_id") || "",
+      activationToken: params.get("activation_token") || "",
+    };
+  }, []);
+  const { sessionId, activationToken } = activation;
   useEffect(() => { document.title = "Ativar Next OS"; }, []);
   const query = useQuery({
-    queryKey: ["next-os-checkout-status", sessionId],
-    enabled: Boolean(sessionId),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("getNextOSCheckoutStatus", { sessionId })),
+    queryKey: ["next-os-checkout-status", sessionId, activationToken],
+    enabled: Boolean(sessionId && activationToken),
+    queryFn: async () => unwrapBase44FunctionResponse(
+      await base44.functions.invoke("getNextOSCheckoutStatus", { sessionId, activationToken }),
+    ),
     refetchInterval: (state) => state.state.data?.provisionado ? false : 2000,
     retry: 2,
   });
@@ -23,7 +32,7 @@ export default function NextOSActivate() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#050505] p-5 text-white">
       <div className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/[.03] p-7 text-center shadow-2xl sm:p-10">
-        {!sessionId ? (
+        {!sessionId || !activationToken ? (
           <><ShieldCheck className="mx-auto h-10 w-10 text-amber-300" /><h1 className="mt-5 text-2xl font-black">Link de ativação inválido</h1><p className="mt-2 text-sm text-white/50">Não encontramos a sessão de pagamento.</p><Link to="/next-os" className="mt-6 inline-flex rounded-xl bg-white px-5 py-3 text-sm font-bold text-black">Voltar aos planos</Link></>
         ) : query.isLoading || (!ready && !query.error) ? (
           <><Loader2 className="mx-auto h-10 w-10 animate-spin text-next-cyan" /><h1 className="mt-5 text-2xl font-black">Confirmando seu pagamento</h1><p className="mt-2 text-sm leading-6 text-white/50">Estamos aguardando o Stripe confirmar a cobrança e preparando o workspace da sua empresa. Normalmente leva apenas alguns segundos.</p></>
