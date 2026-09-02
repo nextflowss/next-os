@@ -1,4 +1,12 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import {
+  createActivationToken,
+  enforceCheckoutRateLimit,
+  PublicCheckoutSecurityError,
+  requestFingerprint,
+  requireAllowedOrigin,
+  sha256,
+} from "../../shared/checkout-public-security.ts";
 
 const PLAN_CONFIG = {
   start: {
@@ -112,6 +120,9 @@ export async function handleRequest(req: Request) {
   const base44 = createClientFromRequest(req);
   let assinaturaId = "";
   try {
+    const publicOrigin = safeOrigin();
+    requireAllowedOrigin(req, publicOrigin);
+    const caller = await base44.auth.me().catch(() => null);
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body || Array.isArray(body)) throw new CheckoutError(400, "Dados do checkout inválidos.", "INVALID_CHECKOUT");
 
@@ -124,17 +135,27 @@ export async function handleRequest(req: Request) {
     if (adminNome.length < 2) throw new CheckoutError(400, "Informe o nome do responsável.", "ADMIN_NAME_REQUIRED");
 
     const entities = base44.asServiceRole.entities;
-    const existingProfiles = await entities.UsuarioAcesso.filter({ email_normalizado: adminEmail }, "-created_date", 50).catch(() => []);
+    const fingerprint = await requestFingerprint(req, String(caller?.id || caller?.email || ""));
+    const [existingProfiles, subscriptionRows, fingerprintAttempts] = await Promise.all([
+      entities.UsuarioAcesso.filter({ email_normalizado: adminEmail }, "-created_date", 50).catch(() => []),
+      entities.AssinaturaSaaS.filter({ admin_email: adminEmail }, "-criado_em", 50).catch(() => []),
+      entities.AssinaturaSaaS.filter({ request_fingerprint: fingerprint }, "-criado_em", 50).catch(() => []),
+    ]);
+    enforceCheckoutRateLimit({
+      fingerprintAttempts,
+      emailAttempts: subscriptionRows,
+    });
     if ((Array.isArray(existingProfiles) ? existingProfiles : []).some((item: any) => item?.arquivado !== true && item?.status !== "revogado")) {
       throw new CheckoutError(409, "Este e-mail já possui acesso a uma empresa no Next OS.", "EMAIL_ALREADY_HAS_WORKSPACE");
     }
-    const activeSubscriptions = await entities.AssinaturaSaaS.filter({ admin_email: adminEmail }, "-created_date", 50).catch(() => []);
-    if ((Array.isArray(activeSubscriptions) ? activeSubscriptions : []).some((item: any) => item?.arquivado !== true && ["ativa", "inadimplente"].includes(String(item?.status || "")))) {
+    if ((Array.isArray(subscriptionRows) ? subscriptionRows : []).some((item: any) => item?.arquivado !== true && ["ativa", "inadimplente"].includes(String(item?.status || "")))) {
       throw new CheckoutError(409, "Já existe uma assinatura do Next OS vinculada a este e-mail.", "SUBSCRIPTION_ALREADY_EXISTS");
     }
 
     const now = new Date().toISOString();
     const plan = PLAN_CONFIG[plano];
+    const activationToken = createActivationToken();
+    const activationTokenHash = await sha256(activationToken);
     const assinatura = await entities.AssinaturaSaaS.create({
       plano,
       status: "checkout_criado",
@@ -144,17 +165,19 @@ export async function handleRequest(req: Request) {
       valor_mensal_centavos: plan.mensal,
       valor_implantacao_centavos: plan.implantacao,
       moeda: "brl",
+      request_fingerprint: fingerprint,
+      activation_token_hash: activationTokenHash,
       criado_em: now,
       atualizado_em: now,
       arquivado: false,
     });
     assinaturaId = String(assinatura.id || "");
 
-    const origin = safeOrigin();
+    const origin = publicOrigin;
     const params = new URLSearchParams();
     params.append("mode", "subscription");
     params.append("customer_email", adminEmail);
-    params.append("success_url", `${origin}/next-os/ativar?session_id={CHECKOUT_SESSION_ID}`);
+    params.append("success_url", `${origin}/next-os/ativar?session_id={CHECKOUT_SESSION_ID}&activation_token=${encodeURIComponent(activationToken)}`);
     params.append("cancel_url", `${origin}/next-os?checkout=cancelado`);
     params.append("client_reference_id", String(assinatura.id));
     params.append("metadata[assinatura_saas_id]", String(assinatura.id));
@@ -187,7 +210,9 @@ export async function handleRequest(req: Request) {
     const technicalMessage = caught instanceof Error ? text(caught.message, 500) : "Erro interno sem mensagem.";
     const error = caught instanceof CheckoutError
       ? caught
-      : new CheckoutError(500, "Não foi possível iniciar o pagamento agora.", "CHECKOUT_FAILED");
+      : caught instanceof PublicCheckoutSecurityError
+        ? new CheckoutError(caught.status, caught.message, caught.code)
+        : new CheckoutError(500, "Não foi possível iniciar o pagamento agora.", "CHECKOUT_FAILED");
     if (assinaturaId) {
       await base44.asServiceRole.entities.AssinaturaSaaS.update(assinaturaId, {
         status: "incompleta",
