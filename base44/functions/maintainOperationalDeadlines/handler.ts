@@ -148,8 +148,10 @@ export async function handleRequest(
 ) {
   const base44 = dependencies.createClient(request);
   try {
-    const user = await base44.auth.me().catch(() => null);
-    if (!user) {
+    let user: any;
+    try {
+      user = await base44.auth.me();
+    } catch {
       return Response.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
     }
     if (String(user.role || "").toLowerCase() !== "admin") {
