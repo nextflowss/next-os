@@ -93,49 +93,6 @@ async function collectPages(fetchImpl: typeof fetch, firstUrl: string, token: st
   return rows;
 }
 
-async function resolveNextMetaAppContext(
-  fetchImpl: typeof fetch,
-  envGet: (name: string) => string | undefined,
-  desiredUsername = "nextflowss",
-): Promise<GraphContext | null> {
-  const token = String(envGet("NEXT_META_INSTAGRAM_TOKEN") || "").trim();
-  if (!token) return null;
-
-  let profile: any;
-  try {
-    profile = await graphJson(
-      fetchImpl,
-      "https://graph.instagram.com/me?fields=user_id,username",
-      token,
-    );
-  } catch (caught) {
-    throw new InstagramPortfolioError(
-      424,
-      "O token do Meta App da Next foi configurado, mas a Meta recusou sua validação.",
-      "NEXT_META_APP_TOKEN_INVALID",
-      { reason: caught instanceof Error ? caught.message : "Token inválido ou expirado." },
-    );
-  }
-
-  const profileData = Array.isArray(profile?.data) ? profile.data[0] : profile;
-  const username = String(profileData?.username || "").trim();
-  if (username && username.toLowerCase() !== desiredUsername.toLowerCase()) {
-    throw new InstagramPortfolioError(
-      409,
-      `O token configurado pertence a @${username}, não a @${desiredUsername}.`,
-      "NEXT_META_APP_ACCOUNT_MISMATCH",
-    );
-  }
-
-  return {
-    mode: "next_meta_app",
-    host: "https://graph.instagram.com",
-    token,
-    igUserId: String(profileData?.user_id || profileData?.id || "").trim() || undefined,
-    username: username || desiredUsername,
-  };
-}
-
 async function resolveFacebookPagesContext(
   base44: any,
   fetchImpl: typeof fetch,
@@ -346,8 +303,6 @@ export async function resolveGraphContext(
     );
   }
 
-  const ownedApp = await resolveNextMetaAppContext(fetchImpl, envGet);
-  if (ownedApp) return { context: ownedApp, fallbacks };
   try {
     const facebook = await resolveFacebookPagesContext(base44, fetchImpl);
     if (facebook) return { context: facebook, fallbacks };
