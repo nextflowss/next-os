@@ -343,10 +343,10 @@ export default function NextOSLanding() {
           <h2 className="mx-auto mt-4 max-w-4xl text-balance text-3xl font-black tracking-[-.04em] sm:text-5xl">Seu negócio cresceu. O jeito de organizar o trabalho ficou para trás.</h2>
           <div className="mx-auto mt-10 grid max-w-5xl gap-0 overflow-hidden rounded-[2rem] border border-white/10 md:grid-cols-3">
             {[
-              [MessageCircle, "WhatsApp vira sistema", "Briefings, aprovações, arquivos e decisões ficam espalhados em conversa."],
-              [FolderTree, "Drive vira labirinto", "Cada pessoa salva em um lugar e a equipe perde tempo procurando o que já existe."],
-              [CalendarDays, "Prazo vive na memória", "A operação depende de alguém lembrar quem faz o quê e quando precisa entregar."],
-            ].map(([Icon,title,text], index) => <div key={title} className={`p-6 text-left sm:p-8 ${index < 2 ? 'border-b border-white/8 md:border-b-0 md:border-r' : ''}`}><Icon className="h-5 w-5 text-next-pink" /><p className="mt-5 text-lg font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}
+              { Icon: MessageCircle, title: "WhatsApp vira sistema", text: "Briefings, aprovações, arquivos e decisões ficam espalhados em conversa." },
+              { Icon: FolderTree, title: "Drive vira labirinto", text: "Cada pessoa salva em um lugar e a equipe perde tempo procurando o que já existe." },
+              { Icon: CalendarDays, title: "Prazo vive na memória", text: "A operação depende de alguém lembrar quem faz o quê e quando precisa entregar." },
+            ].map(({ Icon, title, text }, index) => <div key={title} className={`p-6 text-left sm:p-8 ${index < 2 ? 'border-b border-white/8 md:border-b-0 md:border-r' : ''}`}><Icon className="h-5 w-5 text-next-pink" /><p className="mt-5 text-lg font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}
           </div>
         </div>
       </section>
@@ -362,8 +362,8 @@ export default function NextOSLanding() {
           <div className="mt-12 overflow-x-auto pb-3">
             <div className="flex min-w-[980px] items-stretch gap-2">
               {[
-                [Sparkles,'Proposta IA'],[UserRoundCog,'Cliente'],[FileText,'Contrato'],[WalletCards,'Financeiro'],[Workflow,'Projeto / ciclo'],[CalendarDays,'Tarefas'],[Video,'Roteiro'],[FileCheck2,'Entregáveis'],[Send,'Portal'],
-              ].map(([Icon,label], index) => <div key={label} className="relative flex min-w-[102px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-3 py-5 text-center"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 8 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/18" /> : null}</div>)}
+                { Icon: Sparkles, label: 'Proposta IA' }, { Icon: UserRoundCog, label: 'Cliente' }, { Icon: FileText, label: 'Contrato' }, { Icon: WalletCards, label: 'Financeiro' }, { Icon: Workflow, label: 'Projeto / ciclo' }, { Icon: CalendarDays, label: 'Tarefas' }, { Icon: Video, label: 'Roteiro' }, { Icon: FileCheck2, label: 'Entregáveis' }, { Icon: Send, label: 'Portal' },
+              ].map(({ Icon, label }, index) => <div key={label} className="relative flex min-w-[102px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-3 py-5 text-center"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 8 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/18" /> : null}</div>)}
             </div>
           </div>
 
@@ -444,10 +444,10 @@ export default function NextOSLanding() {
           </div>
           <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              [LayoutDashboard,'Gestão em um lugar','Clientes, contratos, ciclos, tarefas, entregas e financeiro com o mesmo contexto.'],
-              [Video,'Produção criativa','Roteiros, gravações, edição, aprovação e calendário editorial conectados.'],
-              [Bot,'IA útil','IA aplicada a proposta, roteiro, prioridade, risco e relatório. Sem virar enfeite.'],
-            ].map(([Icon,title,text]) => <div key={title} className="rounded-[1.75rem] border border-white/9 bg-white/[.022] p-6 sm:p-7"><Icon className="h-5 w-5 text-next-pink" /><p className="mt-5 text-lg font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}
+              { Icon: LayoutDashboard, title: 'Gestão em um lugar', text: 'Clientes, contratos, ciclos, tarefas, entregas e financeiro com o mesmo contexto.' },
+              { Icon: Video, title: 'Produção criativa', text: 'Roteiros, gravações, edição, aprovação e calendário editorial conectados.' },
+              { Icon: Bot, title: 'IA útil', text: 'IA aplicada a proposta, roteiro, prioridade, risco e relatório. Sem virar enfeite.' },
+            ].map(({ Icon, title, text }) => <div key={title} className="rounded-[1.75rem] border border-white/9 bg-white/[.022] p-6 sm:p-7"><Icon className="h-5 w-5 text-next-pink" /><p className="mt-5 text-lg font-black">{title}</p><p className="mt-2 text-sm leading-6 text-white/43">{text}</p></div>)}
           </div>
         </div>
       </section>
