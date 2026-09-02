@@ -51,6 +51,14 @@
       "type": "string",
       "title": "Stripe Checkout Session ID"
     },
+    "request_fingerprint": {
+      "type": "string",
+      "title": "Fingerprint criptogr\u00e1fico para limite de checkout"
+    },
+    "activation_token_hash": {
+      "type": "string",
+      "title": "Hash da credencial de consulta do checkout"
+    },
     "stripe_payment_intent_id": {
       "type": "string",
       "title": "Stripe Payment Intent ID"
