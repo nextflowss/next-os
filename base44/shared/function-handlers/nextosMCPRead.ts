@@ -1,6 +1,6 @@
 import { handleRequest as handleAuthorizedData } from "./nextosAuthorizedData.ts";
 
-const MCP_OPERATIONS = new Set([
+const READ_OPERATIONS = new Set([
   "health",
   "company_summary",
   "list_clients",
@@ -13,7 +13,61 @@ const MCP_OPERATIONS = new Set([
   "financial_summary",
 ]);
 
-type MCPReadDependencies = {
+const VIEW_OPERATIONS: Record<string, string> = {
+  dashboard: "company_summary",
+  clients: "list_clients",
+  cycles: "list_cycles",
+  tasks: "list_overdue_tasks",
+  deliverables: "list_pending_deliverables",
+  finance: "financial_summary",
+};
+
+const OPERATIONAL_RESOURCES = new Set([
+  "Cliente",
+  "Projeto",
+  "CicloMensal",
+  "Tarefa",
+  "Agenda",
+  "PecaConteudo",
+  "ConversaIA",
+  "MensagemIA",
+]);
+
+const SENSITIVE_RESOURCES = new Set([
+  ...OPERATIONAL_RESOURCES,
+  "Contrato",
+  "Financeiro",
+]);
+
+const OPERATIONAL_ACTIONS = new Set(["create", "update"]);
+const SENSITIVE_ACTIONS = new Set(["create", "update", "archive", "restore", "approve", "publish"]);
+const ARCHIVE_FIELDS = new Set(["arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento"]);
+const FINANCIAL_FIELDS = new Set([
+  "faturamento_mensal",
+  "valor_venda",
+  "custo_interno",
+  "orcamento",
+  "preco",
+  "total_previsto",
+  "valor_mensal",
+  "verba_anuncio",
+  "forma_pagamento",
+  "condicoes_pagamento",
+  "dia_vencimento",
+  "numero_parcelas",
+]);
+const PUBLICATION_FIELDS = new Set([
+  "publicado",
+  "data_publicacao_real",
+  "drive_pdf_file_id",
+  "drive_pdf_url",
+  "drive_pdf_saved_at",
+]);
+const TERMINAL_PROJECT_STATUSES = new Set(["concluido", "concluída", "concluida", "cancelado", "cancelada", "arquivado", "arquivada"]);
+const TERMINAL_CYCLE_STATUSES = new Set(["concluido", "concluído", "cancelado", "cancelada", "arquivado", "arquivada"]);
+const PUBLISHED_STATUSES = new Set(["aprovado", "aprovada", "publicado", "publicada", "enviado", "enviada", "aceito", "aceita", "finalizado", "finalizada"]);
+
+type MCPGatewayDependencies = {
   delegate?: (request: Request) => Promise<Response>;
   now?: () => Date;
 };
@@ -61,6 +115,10 @@ function queryText(value: unknown) {
   return String(value || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function normalized(value: unknown) {
+  return queryText(value).replace(/\s+/g, "_");
+}
+
 function amount(record: any) {
   const value = Number(record?.total_previsto ?? record?.valor_mensal ?? 0);
   return Number.isFinite(value) ? value : 0;
@@ -79,13 +137,122 @@ function isPastDue(value: unknown, today: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today;
 }
 
-export async function handleRequest(request: Request, dependencies: MCPReadDependencies = {}) {
+function commandIdFrom(body: any) {
+  return String(body?.command_id || body?.commandId || "").trim();
+}
+
+function safeData(body: any) {
+  if (body?.data === undefined) return {};
+  if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return null;
+  const data = { ...body.data };
+  return Object.keys(data).length <= 80 ? data : null;
+}
+
+function operationalPolicyError(resource: string, data: Record<string, unknown>) {
+  const fields = Object.keys(data);
+  if (fields.some((field) => ARCHIVE_FIELDS.has(field))) {
+    return responseError(409, "Arquivamento exige a ferramenta sensível e confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (fields.some((field) => FINANCIAL_FIELDS.has(field))) {
+    return responseError(409, "Campos financeiros exigem a ferramenta sensível e confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (fields.some((field) => PUBLICATION_FIELDS.has(field))) {
+    return responseError(409, "Publicação exige a ferramenta sensível e confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (resource === "PecaConteudo" && PUBLISHED_STATUSES.has(normalized(data.status_da_peca))) {
+    return responseError(409, "Aprovação ou publicação exige a ferramenta sensível e confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (resource === "ConversaIA" && PUBLISHED_STATUSES.has(normalized(data.status))) {
+    return responseError(409, "Envio ou aprovação de proposta exige a ferramenta sensível e confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (resource === "Projeto" && TERMINAL_PROJECT_STATUSES.has(normalized(data.status))) {
+    return responseError(409, "Concluir, cancelar ou arquivar projeto exige confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (resource === "CicloMensal" && TERMINAL_CYCLE_STATUSES.has(normalized(data.status_do_ciclo))) {
+    return responseError(409, "Concluir, cancelar ou arquivar ciclo exige confirmação explícita.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  return null;
+}
+
+async function handleCommand(
+  request: Request,
+  body: any,
+  delegate: (request: Request) => Promise<Response>,
+) {
+  const mode = String(body?.mode || "");
+  if (!["operational", "sensitive"].includes(mode)) {
+    return responseError(400, "Modo de escrita MCP inválido.", "MCP_WRITE_MODE_REQUIRED");
+  }
+
+  const resource = String(body?.resource || "");
+  const action = String(body?.action || "");
+  const allowedResources = mode === "operational" ? OPERATIONAL_RESOURCES : SENSITIVE_RESOURCES;
+  const allowedActions = mode === "operational" ? OPERATIONAL_ACTIONS : SENSITIVE_ACTIONS;
+
+  if (!allowedResources.has(resource)) {
+    return responseError(400, "Recurso não permitido neste modo MCP.", "MCP_RESOURCE_NOT_ALLOWED");
+  }
+  if (action === "delete" || action === "purge") {
+    return responseError(403, "Exclusão permanente não é permitida pelo MCP.", "MCP_PERMANENT_DELETE_FORBIDDEN");
+  }
+  if (!allowedActions.has(action)) {
+    return responseError(400, "Ação não permitida neste modo MCP.", "MCP_ACTION_NOT_ALLOWED");
+  }
+  if (mode === "sensitive" && body?.confirmed !== true) {
+    return responseError(409, "Confirmação explícita é obrigatória para esta ação sensível.", "MCP_CONFIRMATION_REQUIRED");
+  }
+  if (["approve", "publish"].includes(action) && resource !== "PecaConteudo") {
+    return responseError(400, "Aprovação e publicação MCP são exclusivas de entregáveis.", "MCP_ACTION_NOT_ALLOWED");
+  }
+
+  const commandId = commandIdFrom(body);
+  if (commandId.length < 8 || commandId.length > 120) {
+    return responseError(400, "command_id deve ter entre 8 e 120 caracteres.", "MCP_COMMAND_ID_INVALID");
+  }
+
+  const data = safeData(body);
+  if (data === null) {
+    return responseError(400, "Payload de dados inválido ou grande demais.", "MCP_DATA_INVALID");
+  }
+  if (mode === "operational") {
+    const policyError = operationalPolicyError(resource, data);
+    if (policyError) return policyError;
+  }
+
+  const result = await callAuthorized(request, {
+    operation: "command",
+    origin: "mcp",
+    resource,
+    action,
+    id: String(body?.id || "").trim(),
+    data,
+    reason: String(body?.reason || "").trim().slice(0, 500),
+    commandId,
+  }, delegate);
+  if (!result.ok) return result.response;
+
+  return Response.json({
+    ...result.data,
+    mcp: {
+      mode,
+      sensitive: mode === "sensitive",
+      confirmed: mode === "sensitive",
+      permanent_delete: false,
+    },
+  });
+}
+
+export async function handleRequest(request: Request, dependencies: MCPGatewayDependencies = {}) {
   const delegate = dependencies.delegate || handleAuthorizedData;
   const now = dependencies.now || (() => new Date());
   const body = await request.json().catch(() => null);
-  const operation = String(body?.operation || "");
 
-  if (!MCP_OPERATIONS.has(operation)) {
+  if (body?.mode === "operational" || body?.mode === "sensitive") {
+    return handleCommand(request, body, delegate);
+  }
+
+  const operation = String(body?.operation || VIEW_OPERATIONS[String(body?.view || "")] || "");
+  if (!READ_OPERATIONS.has(operation)) {
     return responseError(400, "Operação MCP não permitida.", "MCP_OPERATION_NOT_ALLOWED");
   }
   if (operation === "health") {
@@ -93,7 +260,8 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
       name: "Next OS MCP",
       transport: "remote",
       access: "oauth_user",
-      mode: "read_only",
+      mode: "controlled_read_write",
+      permanent_delete: false,
       status: "ready",
     });
   }
@@ -186,9 +354,7 @@ export async function handleRequest(request: Request, dependencies: MCPReadDepen
     const today = now().toISOString().slice(0, 10);
     rows = rows.filter(isPendingDeliverable);
     if (body?.overdue_only === true) {
-      rows = rows.filter((item) => {
-        return isPastDue(item?.prazo || item?.data_publicacao_prevista, today);
-      });
+      rows = rows.filter((item) => isPastDue(item?.prazo || item?.data_publicacao_prevista, today));
     }
     return Response.json({ pending_deliverables: limited(rows, body?.limit), total: rows.length, reference_date: today });
   }
