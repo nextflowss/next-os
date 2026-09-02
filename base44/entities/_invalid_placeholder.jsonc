@@ -2,5 +2,11 @@
   "type": "object",
   "properties": {},
   "required": [],
-  "name": "_invalid_placeholder"
+  "name": "_invalid_placeholder",
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
