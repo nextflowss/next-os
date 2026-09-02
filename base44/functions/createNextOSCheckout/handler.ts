@@ -41,12 +41,10 @@ function validEmail(value: unknown) {
   return email;
 }
 
-function safeOrigin(req: Request) {
+function safeOrigin() {
   const configured = text(Deno.env.get("NEXTOS_PUBLIC_BASE_URL"), 500).replace(/\/$/, "");
-  if (configured && /^https?:\/\//i.test(configured)) return configured;
-  const origin = text(req.headers.get("origin"), 500).replace(/\/$/, "");
-  if (origin && /^https?:\/\//i.test(origin)) return origin;
-  throw new CheckoutError(503, "A URL pública do Next OS ainda não foi configurada.", "PUBLIC_BASE_URL_REQUIRED");
+  if (configured && /^https:\/\//i.test(configured)) return configured;
+  throw new CheckoutError(503, "A URL pública HTTPS do Next OS ainda não foi configurada.", "PUBLIC_BASE_URL_REQUIRED");
 }
 
 function stripeSecret() {
@@ -152,7 +150,7 @@ export async function handleRequest(req: Request) {
     });
     assinaturaId = String(assinatura.id || "");
 
-    const origin = safeOrigin(req);
+    const origin = safeOrigin();
     const params = new URLSearchParams();
     params.append("mode", "subscription");
     params.append("customer_email", adminEmail);
