@@ -37,7 +37,7 @@ function formatCompactCurrency(value) {
   return `R$${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 }
 
-function BarValueLabel({ x, y, width, value, fill }) {
+function BarValueLabel({ x = 0, y = 0, width = 0, value = 0, fill = "currentColor" } = {}) {
   if (!(Number(value) > 0)) return null;
   return (
     <text
@@ -221,7 +221,7 @@ function CashCell({ label, value, className = "" }) {
   );
 }
 
-function CashTooltip({ active, payload, label }) {
+function CashTooltip({ active = false, payload = [], label = "" } = {}) {
   if (!active || !payload?.length) return null;
   return (
     <div className="min-w-48 rounded-xl border border-border bg-card p-3 text-xs shadow-2xl">
