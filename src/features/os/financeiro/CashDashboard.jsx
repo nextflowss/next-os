@@ -37,7 +37,9 @@ function formatCompactCurrency(value) {
   return `R$${amount.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 }
 
-function BarValueLabel({ x = 0, y = 0, width = 0, value = 0, fill = "currentColor" } = {}) {
+/** @param {any} props */
+function BarValueLabel(props) {
+  const { x = 0, y = 0, width = 0, value = 0, fill = "currentColor" } = props || {};
   if (!(Number(value) > 0)) return null;
   return (
     <text
