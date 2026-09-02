@@ -9,7 +9,7 @@
 5. Usar `nextos-qa` e executar `.codex/validate.ps1`.
 6. Usar `nextos-preparar-release` para conferir diff, documentação e pendências.
 
-Os agentes são locais, exclusivos deste repositório e não criam subagentes. MCP e agente operacional são somente leitura.
+Os agentes são locais, exclusivos deste repositório e não criam subagentes. O agente e o MCP local de diagnóstico são somente leitura. O MCP remoto OAuth admite escrita controlada exclusivamente pelo gateway autorizado, com confirmação para ações sensíveis e sem exclusão permanente.
 
 ## Validação única
 
@@ -21,4 +21,4 @@ O script reutiliza scripts já declarados em `package.json` dos três projetos. 
 
 ## Limites de operação
 
-Não adicionar Secrets ao repositório ou prompts. Não transformar o MCP em gateway de escrita. Não usar o agente para executar commands. Não afirmar auditoria universal enquanto `EventoSistema` estiver limitada ao piloto e sem garantia de atomicidade/outbox.
+Não adicionar Secrets ao repositório ou prompts. Não habilitar operações diretas de entidade no MCP. Escritas remotas devem passar por `nextosMCPRead` → `nextosAuthorizedData`, respeitando OAuth, perfil, módulos, empresa, responsabilidade, allowlist, idempotência e auditoria. Finanças, contratos, publicação/aprovação e arquivamento/restauração exigem confirmação; exclusão permanente e purge não são expostos. Não usar o agente local para executar commands. Não afirmar auditoria universal enquanto `EventoSistema` estiver limitada ao piloto e sem garantia de atomicidade/outbox.
