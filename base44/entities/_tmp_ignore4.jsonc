@@ -2,5 +2,11 @@
   "name": "_tmp_ignore4",
   "type": "object",
   "properties": {},
-  "required": []
+  "required": [],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
