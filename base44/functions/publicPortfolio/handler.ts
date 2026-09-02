@@ -207,9 +207,6 @@ async function resolvePublicGraphContext(
   const ownedFacebook = await resolveFacebookContext(fetchImpl, ownedFacebookToken);
   if (ownedFacebook) return ownedFacebook;
 
-  const instagramToken = String(envGet("NEXT_META_INSTAGRAM_TOKEN") || "").trim();
-  if (instagramToken) return { host: "https://graph.instagram.com", token: instagramToken };
-
   const facebookConnection = await base44.asServiceRole.connectors.getConnection("facebook_pages").catch(() => null);
   const facebook = await resolveFacebookContext(fetchImpl, String(facebookConnection?.accessToken || "").trim());
   if (facebook) return facebook;
