@@ -359,10 +359,12 @@ export default function NextOSLanding() {
             <p className="mt-5 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">O Next OS reaproveita contexto para que uma etapa alimente a próxima. Menos copiar, colar, procurar e cobrar.</p>
           </div>
 
-          <div className="mt-12 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid lg:grid-cols-9 lg:gap-2">
+          <div className="mt-12 overflow-x-auto pb-3">
+            <div className="flex min-w-[980px] items-stretch gap-2">
               {[
                 { Icon: Sparkles, label: 'Proposta IA' }, { Icon: UserRoundCog, label: 'Cliente' }, { Icon: FileText, label: 'Contrato' }, { Icon: WalletCards, label: 'Financeiro' }, { Icon: Workflow, label: 'Projeto / ciclo' }, { Icon: CalendarDays, label: 'Tarefas' }, { Icon: Video, label: 'Roteiro' }, { Icon: FileCheck2, label: 'Entregáveis' }, { Icon: Send, label: 'Portal' },
-              ].map(({ Icon, label }, index) => <div key={label} className="relative flex flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-2 py-4 text-center sm:px-3 sm:py-5"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 8 ? <ArrowRight className="absolute -right-2 top-1/2 z-10 hidden h-4 w-4 -translate-y-1/2 text-white/18 lg:block" /> : null}</div>)}
+              ].map(({ Icon, label }, index) => <div key={label} className="relative flex min-w-[102px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-3 py-5 text-center"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 8 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/18" /> : null}</div>)}
+            </div>
           </div>
 
           <div className="mt-6 rounded-2xl border border-next-cyan/15 bg-next-cyan/[.035] px-5 py-4 text-sm font-semibold text-white/65"><span className="text-next-cyan">A diferença:</span> você deixa de operar por lembrança e começa a operar por fluxo.</div>
