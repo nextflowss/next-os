@@ -2,5 +2,11 @@
   "name": "_dummy6",
   "type": "object",
   "properties": {},
-  "required": []
+  "required": [],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
