@@ -127,7 +127,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
                   <p className={`truncate text-xs font-semibold leading-tight ${isActive ? "text-next-pink" : "text-foreground"}`}>
                     {c.titulo || "Sem título"}
                   </p>
-                  <div className="flex flex-shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="flex flex-shrink-0 items-center gap-0.5 opacity-100 transition-opacity xl:opacity-0 xl:group-hover:opacity-100">
                     <button
                       type="button"
                       onClick={(e) => handleExport(e, c)}
