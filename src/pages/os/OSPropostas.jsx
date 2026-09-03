@@ -526,7 +526,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         </div>
       )}
       {lastProposalMessage && (
-        <div className="os-ai-current-version flex min-w-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
+        <div className="os-ai-current-version os-ai-current-version--proposal flex min-w-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
           <span className="mr-auto text-xs text-muted-foreground">Versão atual da proposta</span>
           <button type="button" onClick={() => openProposalEditor(lastProposalContent)}
             className="flex items-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2.5 py-1.5 text-xs font-semibold text-next-cyan hover:bg-next-cyan/15">
