@@ -24,7 +24,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
   };
 
   return (
-    <div className="os-modal-overlay fixed inset-0 z-50 flex items-start justify-center p-4 sm:p-6">
+    <div className="os-modal-overlay fixed inset-0 z-50 flex items-start justify-center p-2 sm:p-6">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -32,9 +32,9 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
       />
 
       {/* Panel */}
-      <div className="relative z-10 w-full max-w-6xl mt-4 rounded-2xl border border-border bg-background shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]">
+      <div className="relative z-10 mt-0 flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl sm:mt-4 sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-5 sm:py-4">
           <div>
             <h2 className="font-black text-foreground">🎬 Gerar Roteiro IA</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -51,7 +51,7 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
         </div>
 
         {/* Body */}
-        <div className="min-h-0 flex-1 overflow-hidden p-5">
+        <div className="min-h-0 flex-1 overflow-hidden p-2 sm:p-5">
           <RoteiroIAChat
             key={activeConversaId || peca?.id || "novo-roteiro"}
             clienteId={clienteId}
