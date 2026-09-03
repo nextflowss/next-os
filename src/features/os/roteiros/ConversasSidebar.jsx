@@ -68,7 +68,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   });
 
   return (
-    <div className="os-ai-sidebar flex h-full w-64 flex-shrink-0 flex-col rounded-2xl border border-border bg-card overflow-hidden">
+    <div className="os-ai-sidebar flex h-full w-[min(20rem,calc(100vw-2rem))] flex-shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card xl:w-64">
       {/* Header */}
       <div className="border-b border-border p-3">
         <button
