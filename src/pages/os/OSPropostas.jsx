@@ -684,7 +684,10 @@ export default function OSPropostas() {
   };
 
   const handleSelectConversa = (id) => {
-    if (id === activeConversaId) return;
+    if (id === activeConversaId) {
+      setMobileSidebarOpen(false);
+      return;
+    }
     setActiveConversaId(id);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
