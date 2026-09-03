@@ -107,7 +107,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
                 isReport: detectReport(content),
               };
             }));
-            setMsgOrder(msgs.length);
+            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
         } else {
           const conversa = await getOrCreateConversa(null, "central_ia");
@@ -122,7 +122,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
                 isReport: detectReport(content),
               };
             }));
-            setMsgOrder(msgs.length);
+            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
           onConversaChange?.(conversa.id);
         }
@@ -260,7 +260,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
 
   return (
     <div className="os-ai-chat flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
-      <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
+      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-4 p-3 sm:p-4">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
@@ -312,14 +312,14 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
             </button>
           </div>
         )}
-        <div className="flex items-end gap-2 sm:gap-3">
+        <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
             placeholder="Digite um comando... (Enter para enviar)"
             rows={2} disabled={loading}
-            className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
+            className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
           <AudioTranscriptionButton disabled={loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()} disabled={loading || !input.trim()}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
+            className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>
         </div>
@@ -338,7 +338,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
   const isError = msg.isError;
 
   return (
-    <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
+    <div className={`os-ai-message-row flex min-w-0 gap-3 ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
       {isUser
         ? <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-foreground/10"><User className="h-4 w-4 text-foreground/50" /></div>
         : <AIAssistantAvatar size="sm" />}
