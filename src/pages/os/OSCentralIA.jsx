@@ -428,6 +428,8 @@ export default function OSCentralIA() {
     if (id === null) {
       setActiveConversaId(null);
       setChatKey((k) => k + 1);
+    } else {
+      setActiveConversaId(id);
     }
   };
 
@@ -443,6 +445,7 @@ export default function OSCentralIA() {
     setActiveConversaId(nova.id);
     setChatKey((k) => k + 1);
     setSidebarRefresh((r) => r + 1);
+    setMobileSidebarOpen(false);
   };
 
   return (
