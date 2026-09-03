@@ -182,7 +182,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const msgs = await loadMessages(current.id);
         if (msgs.length > 0) {
           setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
-          setMsgOrder(msgs.length);
+          setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
         }
         onConversaChange?.(current.id, current);
       } catch (e) {
@@ -560,7 +560,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
 
   return (
-    <div className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
+    <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
       {/* Header */}
       {showHeader && (
         <div className="flex items-center justify-between">
@@ -650,7 +650,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       )}
 
       {!showHeader && hasTextRoteiros && (
-        <div className="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card px-3 py-2">
+        <div className="os-ai-current-version flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card px-3 py-2">
           <span className="mr-auto text-xs text-muted-foreground">Versão atual do roteiro</span>
           <button type="button" onClick={openRoteiroEditor}
             className="flex items-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2.5 py-1.5 text-xs font-semibold text-next-cyan">
@@ -670,7 +670,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       {/* Chat box */}
       <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 min-h-[360px] lg:min-h-0">
+        <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-4">
           {loadingHistory && (
             <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
@@ -697,7 +697,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           {error && (
             <p className="mb-2 text-xs text-red-400 px-1">{error}</p>
           )}
-          <div className="flex gap-2">
+          <div className="os-ai-composer-row flex min-w-0 gap-2">
             <textarea
               ref={textareaRef}
               value={input}
@@ -706,14 +706,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
               disabled={!hasApiKey || !conversaId || loading}
               rows={2}
-              className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
+              className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
             <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               onClick={handleSend}
               disabled={!input.trim() || !hasApiKey || !conversaId || loading}
-              className="flex-shrink-0 flex items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
+              className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
