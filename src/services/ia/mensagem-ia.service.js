@@ -19,7 +19,15 @@ export const mensagemIAService = {
 
   async listByConversa(conversaId, limit = 300) {
     const records = await authorizedDataService.listResource("MensagemIA", "ordem");
-    return records.filter((record) => record.conversa_id === conversaId).slice(0, Math.min(limit, 500));
+    return records
+      .filter((record) => record.conversa_id === conversaId)
+      .sort((left, right) => {
+        const leftCreated = left.created_date ? new Date(left.created_date).getTime() : 0;
+        const rightCreated = right.created_date ? new Date(right.created_date).getTime() : 0;
+        if (leftCreated && rightCreated && leftCreated !== rightCreated) return leftCreated - rightCreated;
+        return (Number(left.ordem) || 0) - (Number(right.ordem) || 0);
+      })
+      .slice(0, Math.min(limit, 500));
   },
 
   create(payload) {
