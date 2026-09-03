@@ -955,28 +955,79 @@
     margin-bottom: 0.45rem;
   }
 
-  .os-ai-action-strip,
-  .os-ai-current-version {
-    flex-wrap: nowrap !important;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
+  .os-ai-action-strip {
+    flex-wrap: wrap !important;
+    overflow: visible;
   }
 
-  .os-ai-action-strip > *,
-  .os-ai-current-version > button {
-    flex: 0 0 auto;
+  .os-ai-action-strip button {
+    min-height: 2.125rem;
+    border-radius: 0.65rem !important;
+    padding: 0 0.65rem !important;
+    font-size: 0.7rem !important;
+    line-height: 1 !important;
     white-space: nowrap;
   }
 
+  .os-ai-action-strip button svg {
+    width: 0.78rem !important;
+    height: 0.78rem !important;
+  }
+
   .os-ai-current-version {
-    padding: 0.5rem 0.6rem !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem !important;
+    overflow: visible;
+    padding: 0.55rem !important;
   }
 
   .os-ai-current-version > span {
-    flex: 0 0 auto;
-    margin-right: 0.25rem !important;
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0 !important;
+    padding: 0 0.1rem;
+    font-size: 0.7rem;
+    line-height: 1rem;
+    white-space: normal;
+  }
+
+  .os-ai-current-version > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.25rem;
+    justify-content: center;
+    gap: 0.35rem !important;
+    border-radius: 0.7rem !important;
+    padding: 0 0.45rem !important;
+    font-size: 0.68rem !important;
+    line-height: 1 !important;
     white-space: nowrap;
+  }
+
+  .os-ai-current-version > button svg {
+    width: 0.8rem !important;
+    height: 0.8rem !important;
+  }
+
+  .os-ai-message-actions {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: 100%;
+    gap: 0.4rem !important;
+  }
+
+  .os-ai-message-actions > button {
+    grid-column: span 2;
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .os-ai-message-actions > button:nth-child(n + 4) {
+    grid-column: span 3;
   }
 
   .os-ai-suggestions {
@@ -1017,14 +1068,40 @@
     min-height: 3rem;
     max-height: 7rem;
     padding: 0.65rem 0.75rem !important;
+    font-size: 16px !important;
     line-height: 1.3;
     overflow-y: auto;
+    -webkit-text-size-adjust: 100%;
   }
 
+  .os-ai-composer textarea,
+  .os-ai-composer input,
+  .os-ai-composer select {
+    font-size: 16px !important;
+  }
+
+  .os-ai-composer :is(button, textarea, input, select) {
+    touch-action: manipulation;
+  }
+
+  .os-ai-audio-control {
+    flex: 0 0 auto;
+  }
+
+  .os-ai-audio-button,
   .os-ai-send-button {
     width: 2.75rem !important;
     height: 2.75rem !important;
+    min-width: 2.75rem !important;
+    min-height: 2.75rem !important;
+    border-radius: 0.75rem !important;
     padding: 0 !important;
+  }
+
+  .os-ai-audio-button svg,
+  .os-ai-send-button svg {
+    width: 1rem !important;
+    height: 1rem !important;
   }
 
   .os-contract-table table {
