@@ -27,11 +27,11 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
   const isUser = msg.role === "user";
 
   return (
-    <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
+    <div className={`os-ai-message-row flex min-w-0 gap-2 items-end ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
       {isUser
         ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink"><User className="h-4 w-4 text-white" /></div>
         : <AIAssistantAvatar />}
-      <div className="flex flex-col gap-1" style={{ maxWidth: "92%" }}>
+      <div className="os-ai-message-stack flex min-w-0 flex-col gap-1" style={{ maxWidth: "92%" }}>
         <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser
             ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white"
