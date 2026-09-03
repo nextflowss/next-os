@@ -1010,6 +1010,10 @@
     height: 0.8rem !important;
   }
 
+  .os-ai-current-version--proposal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .os-ai-message-actions {
     display: grid !important;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1028,6 +1032,26 @@
 
   .os-ai-message-actions > button:nth-child(n + 4) {
     grid-column: span 3;
+  }
+
+  .os-ai-bubble-copy {
+    min-height: 2rem;
+    border-radius: 0.65rem !important;
+    padding: 0 0.65rem !important;
+    font-size: 0.68rem !important;
+    line-height: 1 !important;
+  }
+
+  .os-ai-bubble-copy svg {
+    width: 0.75rem !important;
+    height: 0.75rem !important;
+  }
+
+  .os-ai-page-header .os-mobile-compact-action {
+    height: 2.5rem;
+    min-height: 2.5rem !important;
+    padding-left: 0.8rem !important;
+    padding-right: 0.8rem !important;
   }
 
   .os-ai-suggestions {
