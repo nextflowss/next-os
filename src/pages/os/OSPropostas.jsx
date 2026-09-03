@@ -263,7 +263,7 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
             <AIMessageContent content={msg.content} />
           )}
         </div>
-        <div className="flex items-center gap-1.5 px-1">
+        <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1.5 px-1">
           {!isUser && (
             <button type="button" onClick={onCopy}
               className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
@@ -526,7 +526,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         </div>
       )}
       {lastProposalMessage && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
+        <div className="os-ai-current-version flex min-w-0 flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
           <span className="mr-auto text-xs text-muted-foreground">Versão atual da proposta</span>
           <button type="button" onClick={() => openProposalEditor(lastProposalContent)}
             className="flex items-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2.5 py-1.5 text-xs font-semibold text-next-cyan hover:bg-next-cyan/15">
@@ -539,7 +539,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         </div>
       )}
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto space-y-4 p-3 sm:p-4">
+      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-4 p-3 sm:p-4">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
@@ -607,7 +607,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             </button>
           </div>
         )}
-        <div className="flex items-end gap-2 sm:gap-3">
+        <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -615,12 +615,12 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
             placeholder="Digite o nome do cliente ou sua mensagem... (Enter para enviar)"
             rows={2}
             disabled={loading || interactionDisabled}
-            className="flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
+            className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
           />
           <AudioTranscriptionButton disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()}
             disabled={loading || interactionDisabled || !input.trim()}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
+            className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>
         </div>
