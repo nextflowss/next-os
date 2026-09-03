@@ -182,7 +182,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const msgs = await loadMessages(current.id);
         if (msgs.length > 0) {
           setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
-          setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
+          setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
         }
         onConversaChange?.(current.id, current);
       } catch (e) {
