@@ -42,7 +42,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
   const legendas = showPdfActions ? extractLegendas(normalizedContent) : [];
 
   return (
-    <div className="os-ai-action-strip mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+    <div className="os-ai-action-strip os-ai-message-actions mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
       {/* Copiar */}
       <button
         type="button"
