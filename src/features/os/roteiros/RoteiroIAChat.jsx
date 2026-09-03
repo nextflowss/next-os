@@ -563,8 +563,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
       {/* Header */}
       {showHeader && (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="os-ai-chat-header flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <AIAssistantAvatar />
             <div>
               <h2 className="font-black text-foreground">Assistente de Roteiros IA</h2>
@@ -573,7 +573,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="os-ai-chat-header-actions os-ai-action-strip flex min-w-0 items-center gap-2">
             {/* PDF export — formato texto (novo) */}
             {hasTextRoteiros && (
               <>
