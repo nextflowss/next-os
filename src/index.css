@@ -901,7 +901,20 @@
     gap: 0.55rem !important;
   }
 
+  .os-ai-chat-header {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 0.5rem !important;
+  }
+
+  .os-ai-chat-header-actions {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+  }
+
   .os-ai-chat {
+
     min-height: 0;
     border-radius: 0.9rem;
   }
