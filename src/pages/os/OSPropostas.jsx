@@ -334,7 +334,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
               id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
-            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
+            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
         } else {
           const conversa = await getOrCreateConversa(null, "proposta");
@@ -346,7 +346,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
               id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
-            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
+            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
           onConversaChange?.(conversa.id);
         }
