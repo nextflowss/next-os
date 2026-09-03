@@ -602,7 +602,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
         {messages.length > 1 && (
           <div className="mb-3 flex justify-end">
             <button type="button" onClick={handleDownloadConversation}
-              className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-80">
+              className="hidden items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-80 sm:flex">
               <Download className="h-3.5 w-3.5" /> Baixar histórico
             </button>
           </div>
