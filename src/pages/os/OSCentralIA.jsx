@@ -388,7 +388,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
         )}
 
         {!isUser && (
-          <div className="flex items-center gap-1.5 px-1">
+          <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1.5 px-1">
             <button type="button" onClick={onCopy}
               className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
               <Copy className="h-2.5 w-2.5" />
