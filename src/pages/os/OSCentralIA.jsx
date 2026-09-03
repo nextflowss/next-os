@@ -343,7 +343,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
         ? <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-foreground/10"><User className="h-4 w-4 text-foreground/50" /></div>
         : <AIAssistantAvatar size="sm" />}
 
-      <div className={`flex max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
+      <div className={`os-ai-message-stack flex min-w-0 max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
         <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
           isUser ? "os-ai-message--user bg-next-pink/10 text-foreground"
           : isError ? "border border-red-500/20 bg-red-500/5 text-red-400"
