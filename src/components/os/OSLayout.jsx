@@ -287,6 +287,8 @@ export default function OSLayout() {
     </div>
   );
 
+  const isAIWorkspace = ["/os/roteiros", "/os/central-ia", "/os/propostas"].some((path) => pathname.startsWith(path));
+
   return (
     <div className="os-app-shell flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
       <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-64"}`}>
@@ -313,7 +315,7 @@ export default function OSLayout() {
           <span className="text-xs text-foreground/40 hidden sm:inline">{user?.full_name}</span>
         </div>
 
-        <main className="os-main-content flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">
+        <main className={`os-main-content flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${isAIWorkspace ? "os-main-content--chat" : ""}`}>
           <Outlet />
         </main>
       </div>
