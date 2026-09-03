@@ -56,7 +56,7 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
           <button
             type="button"
             onClick={() => onCopy(msg.content, msgId, false)}
-            className="flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20"
+            className="os-ai-bubble-copy flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20"
           >
             <Copy className="h-2.5 w-2.5" />
             {copiedId === msgId ? "Copiada!" : "Copiar"}
