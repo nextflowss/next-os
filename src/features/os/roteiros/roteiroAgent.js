@@ -30,8 +30,57 @@ export function clearRoteiros(pecaId) {
 
 // ─── Chamada à API OpenAI (via função backend segura) ───────────────────────
 
+// A Function aceita no máximo 50 mensagens e 16 mil caracteres por mensagem.
+// Como uma resposta completa com vários vídeos pode ultrapassar esse tamanho,
+// quebramos mensagens longas em blocos antes de reenviar o histórico. Isso
+// preserva a versão anterior para pedidos como "atualize os vídeos 2, 3 e 4"
+// sem fazer a própria resposta da IA invalidar o próximo turno.
+export const ROTEIRO_API_MESSAGE_CHARS = 14_000;
+export const ROTEIRO_API_MAX_MESSAGES = 48;
+export const ROTEIRO_API_MAX_HISTORY_CHARS = 120_000;
+
+function splitRoteiroMessage(message) {
+  if (!message || !["user", "assistant"].includes(message.role)) return [];
+  const content = typeof message.content === "string" ? message.content : String(message.content ?? "");
+  if (!content) return [];
+  if (content.length <= ROTEIRO_API_MESSAGE_CHARS) return [{ role: message.role, content }];
+
+  const chunks = [];
+  let start = 0;
+  while (start < content.length) {
+    let end = Math.min(start + ROTEIRO_API_MESSAGE_CHARS, content.length);
+    if (end < content.length) {
+      const lineBreak = content.lastIndexOf("\n", end);
+      if (lineBreak > start + Math.floor(ROTEIRO_API_MESSAGE_CHARS * 0.6)) end = lineBreak + 1;
+    }
+    chunks.push({ role: message.role, content: content.slice(start, end) });
+    start = end;
+  }
+  return chunks;
+}
+
+export function prepareRoteiroMessages(messages = []) {
+  const expanded = (Array.isArray(messages) ? messages : []).flatMap(splitRoteiroMessage);
+  const selected = [];
+  let totalChars = 0;
+
+  // Mantém primeiro o contexto mais recente. O limite total evita conversas
+  // antigas demais estourarem o contexto do modelo, sem perder o turno atual.
+  for (let index = expanded.length - 1; index >= 0; index -= 1) {
+    const message = expanded[index];
+    if (selected.length >= ROTEIRO_API_MAX_MESSAGES) break;
+    if (selected.length > 0 && totalChars + message.content.length > ROTEIRO_API_MAX_HISTORY_CHARS) break;
+    selected.push(message);
+    totalChars += message.content.length;
+  }
+
+  return selected.reverse();
+}
+
 export async function sendMessageToAgent(messages) {
-  const content = await invokeNextosAI("roteiros", { messages });
+  const preparedMessages = prepareRoteiroMessages(messages);
+  if (!preparedMessages.length) throw new Error("Envie uma mensagem para continuar o roteiro.");
+  const content = await invokeNextosAI("roteiros", { messages: preparedMessages });
   if (!content) throw new Error('Resposta vazia da IA. Tente novamente.');
   return content;
 }
