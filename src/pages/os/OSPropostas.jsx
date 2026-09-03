@@ -251,11 +251,11 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
   const isProposal = !isUser && detectProposal(msg.content);
 
   return (
-    <div className={`flex gap-2 items-end ${isUser ? "flex-row-reverse" : ""}`}>
+    <div className={`os-ai-message-row flex min-w-0 gap-2 items-end ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
       {isUser
         ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/20"><User className="h-4 w-4 text-next-pink" /></div>
         : <AIAssistantAvatar />}
-      <div className={`flex flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
+      <div className={`os-ai-message-stack flex min-w-0 flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
         <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white" : "os-ai-message--assistant rounded-tl-sm bg-secondary text-foreground"}`}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -334,7 +334,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
               id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
-            setMsgOrder(msgs.length);
+            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
         } else {
           const conversa = await getOrCreateConversa(null, "proposta");
@@ -346,7 +346,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
               id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
               ts: m.created_date ? new Date(m.created_date) : null,
             })));
-            setMsgOrder(msgs.length);
+            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
           onConversaChange?.(conversa.id);
         }
