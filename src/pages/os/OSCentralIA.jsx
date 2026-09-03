@@ -107,7 +107,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
                 isReport: detectReport(content),
               };
             }));
-            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
+            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
         } else {
           const conversa = await getOrCreateConversa(null, "central_ia");
@@ -122,7 +122,7 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
                 isReport: detectReport(content),
               };
             }));
-            setMsgOrder(Math.max(0, ...msgs.map((message) => Number(message.ordem) || 0)));
+            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
           onConversaChange?.(conversa.id);
         }
