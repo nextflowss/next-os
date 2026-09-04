@@ -35,7 +35,9 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
 
     if (fileMatch && method === "GET") {
       const folder = folders.get(decodeURIComponent(fileMatch[1]));
-      return folder ? Response.json(folder) : Response.json({ error: "not found" }, { status: 404 });
+      return folder
+        ? Response.json({ ...folder, mimeType: "application/vnd.google-apps.folder", parents: [folder.parentId] })
+        : Response.json({ error: "not found" }, { status: 404 });
     }
     if (fileMatch && method === "PATCH") {
       const id = decodeURIComponent(fileMatch[1]);
@@ -276,6 +278,40 @@ Deno.test("é idempotente e a repetição não cria pastas duplicadas", async ()
   assertEquals(second.status, 200);
   assertEquals(second.body.alreadyExisted, true);
   assertEquals(state.drive.creates.length, createCount);
+});
+
+Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pastas", async () => {
+  const props = (role: string, cycleId = "") => ({
+    nextos_client_id: "cliente-1",
+    ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
+    nextos_folder_role: role,
+    nextos_structure_version: "2",
+  });
+  const drive = driveMock([
+    { id: "client-root", name: "Cliente Exato", parentId: "parent-root", appProperties: props("client_root") },
+    { id: "assets", name: "01_ATIVOS_FIXOS", parentId: "client-root", appProperties: props("client_assets") },
+    { id: "year", name: "2027", parentId: "client-root", appProperties: props("year:2027") },
+    { id: "month", name: "2027-03", parentId: "year", appProperties: props("month:2027-03", "ciclo-1") },
+    { id: "projects", name: "03_PROJETOS", parentId: "month", appProperties: props("cycle_projects", "ciclo-1") },
+  ]);
+  const state = setup({
+    drive,
+    cliente: { driveFolderId: "client-root", driveAtivosFixosFolderId: "assets" },
+    ciclo: {
+      driveYearFolderId: "year",
+      driveFolderId: "month",
+      driveProjetosFolderId: "projects",
+      driveEntregaveisFolderId: "projects",
+    },
+  });
+
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(state.ciclo.driveProjetosFolderId, "projects");
+  assert(state.ciclo.driveEntregaveisFolderId !== "projects");
+  assertEquals(drive.folders.get("projects")?.name, "03_PROJETOS");
+  assert(drive.creates.includes("04_ENTREGAVEIS"));
 });
 
 Deno.test("reutiliza e renomeia somente a raiz legada, preservando filhos legados", async () => {
