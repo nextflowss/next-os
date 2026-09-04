@@ -16,6 +16,12 @@ function folderIdentity(item = {}) {
   return "";
 }
 
+export function sameDriveFolder(a = {}, b = {}) {
+  const aIdentity = folderIdentity(a);
+  const bIdentity = folderIdentity(b);
+  return Boolean(aIdentity && bIdentity && aIdentity === bIdentity);
+}
+
 export function dedupeDriveFolders(items = []) {
   const seen = new Set();
   return items.filter((item) => {
