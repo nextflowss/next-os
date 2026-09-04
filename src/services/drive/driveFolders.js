@@ -10,6 +10,22 @@ function folder(folderId, label) {
   };
 }
 
+function folderIdentity(item = {}) {
+  if (item.folderId) return `id:${String(item.folderId)}`;
+  if (item.url) return `url:${String(item.url).replace(/\/$/, "")}`;
+  return "";
+}
+
+export function dedupeDriveFolders(items = []) {
+  const seen = new Set();
+  return items.filter((item) => {
+    const identity = folderIdentity(item);
+    if (!identity || seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+}
+
 function normalize(value) {
   return String(value || "")
     .normalize("NFD")
@@ -58,21 +74,16 @@ export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}) {
 
 export function resolveDriveFolderForPiece(piece = {}, cycle = {}) {
   const status = normalize(piece.status_da_peca);
-  const type = normalize(piece.tipo_de_peca);
   if (status === "roteiro") return folder(cycle.driveRoteirosFolderId, "01_ROTEIROS");
+  if (status === "producao") return getCycleSelectionFolder(cycle);
   if (["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(status)) {
     return getCycleDeliverablesFolder(cycle);
   }
-  if (status === "producao") return getCycleSelectionFolder(cycle);
-  if (["video_curto", "reels"].includes(type)) return getCycleRawVideoFolder(cycle);
-  if (["carrossel", "arte_estatica", "stories", "capa", "thumbnail"].includes(type)) {
-    return folder(cycle.driveFotosFolderId, "02_BRUTOS/FOTOS");
-  }
-  return {
-    folderId: cycle.driveFolderId || "",
-    url: cycle.pasta_drive || buildDriveFolderUrl(cycle.driveFolderId),
-    label: cycle.mes_referencia || "Pasta mensal",
-  };
+
+  // Briefing/cancelado não têm pasta operacional própria. Nesses estados o
+  // entregável permanece no contexto mensal; BRUTOS pertence às tarefas de
+  // captação e material fotográfico, não ao registro do entregável em si.
+  return getCycleDriveFolder(cycle);
 }
 
 export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece = {}) {
@@ -81,7 +92,8 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
   const shortcuts = [];
   const add = (key, item, label) => {
     if (!item?.folderId && !item?.url) return;
-    if (shortcuts.some((shortcut) => shortcut.key === key)) return;
+    const identity = folderIdentity(item);
+    if (shortcuts.some((shortcut) => shortcut.key === key || folderIdentity(shortcut) === identity)) return;
     shortcuts.push({ key, ...item, label: label || item.label });
   };
 
