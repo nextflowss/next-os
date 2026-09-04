@@ -9,6 +9,8 @@ type DriveFile = {
   id: string;
   name?: string;
   trashed?: boolean;
+  mimeType?: string;
+  parents?: string[];
   webViewLink?: string;
   appProperties?: Record<string, string>;
 };
@@ -76,7 +78,7 @@ async function getFolder(
   accessToken: string,
   fetchImpl: typeof fetch,
 ): Promise<DriveFile | null> {
-  const params = new URLSearchParams({ fields: "id,name,trashed,appProperties", supportsAllDrives: "true" });
+  const params = new URLSearchParams({ fields: "id,name,trashed,mimeType,parents,appProperties", supportsAllDrives: "true" });
   try {
     const folder = await driveJson(
       `${DRIVE_API}/files/${encodeURIComponent(folderId)}?${params}`,
@@ -210,13 +212,27 @@ export async function ensureFolder(options: {
   if (options.knownFolderId) {
     const known = await getFolder(options.knownFolderId, options.accessToken, fetchImpl);
     if (known) {
-      await tagFolder({
-        folderId: known.id,
-        appProperties: options.appProperties,
-        accessToken: options.accessToken,
-        fetchImpl,
-      });
-      return { folder: known, alreadyExisted: true };
+      const expectedRole = options.appProperties?.nextos_folder_role || "";
+      const knownRole = known.appProperties?.nextos_folder_role || "";
+      const parentMatches = !Array.isArray(known.parents) || known.parents.includes(options.parentId);
+      const typeMatches = !known.mimeType || known.mimeType === FOLDER_MIME;
+      const roleMatches = !knownRole || !expectedRole || knownRole === expectedRole;
+      const legacyNameMatches = Boolean(knownRole) || !known.name || known.name === options.name;
+
+      // IDs antigos podem apontar para a pasta errada (inclusive para a mesma
+      // pasta usada por outro papel). Só reutilizamos quando a identidade e a
+      // hierarquia são compatíveis; caso contrário procuramos/criamos a pasta
+      // canônica sem sobrescrever a referência incorreta.
+      if (parentMatches && typeMatches && roleMatches && legacyNameMatches) {
+        const canonical = await renameFolder({
+          folderId: known.id,
+          name: options.name,
+          appProperties: options.appProperties,
+          accessToken: options.accessToken,
+          fetchImpl,
+        });
+        return { folder: canonical, alreadyExisted: true };
+      }
     }
   }
 
