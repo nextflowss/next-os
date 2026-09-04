@@ -40,9 +40,22 @@ describe("resolução de pastas do Drive", () => {
     expect(getCycleDriveFolder(cycle).url).toBe("https://drive.test/month");
   });
 
+  it("entregável segue o status e não usa BRUTOS apenas por ser vídeo", () => {
+    expect(resolveDriveFolderForPiece({ status_da_peca: "briefing", tipo_de_peca: "reels" }, cycle).folderId).toBe("month");
+    expect(resolveDriveFolderForPiece({ status_da_peca: "roteiro", tipo_de_peca: "reels" }, cycle).folderId).toBe("scripts");
+    expect(resolveDriveFolderForPiece({ status_da_peca: "aguardando_aprovacao", tipo_de_peca: "reels" }, cycle).folderId).toBe("deliverables");
+  });
+
   it("videomaker vê brutos e seleção; editor vê seleção, ativos fixos e entregáveis", () => {
     const client = { driveAtivosFixosFolderId: "fixed" };
     expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Selecionar takes e separar material para edição" }, cycle, client).map((item) => item.key)).toEqual(["brutos", "selecao"]);
     expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Iniciar edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "fixos", "entregaveis"]);
+  });
+
+  it("não repete a mesma pasta quando referências de papéis diferentes coincidem", () => {
+    const client = { driveAtivosFixosFolderId: "fixed" };
+    const inconsistentCycle = { ...cycle, driveEntregaveisFolderId: "projects" };
+    const shortcuts = getTaskDriveShortcuts({ tipo: "edicao", titulo: "Iniciar edição" }, inconsistentCycle, client);
+    expect(shortcuts.map((item) => item.folderId)).toEqual(["projects", "fixed"]);
   });
 });
