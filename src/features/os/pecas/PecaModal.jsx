@@ -9,7 +9,7 @@ import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useN
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -72,6 +72,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const fixedAssetsFolder = getClientFixedAssetsFolder(effectiveCliente || {});
     const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
     const finalDeliverablesFolder = getCycleDeliverablesFolder(effectiveCycle || {});
+    const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
+    const productionDriveCards = [
+        { key: "selection", folder: selectionFolder, label: "Material selecionado para edição", description: "Takes escolhidos pelo videomaker na pasta física 03_PROJETOS." },
+        { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
+        { key: "final", folder: finalDeliverablesFolder, label: "Entregáveis finalizados", description: "Destino dos arquivos finais enviados pelo editor." },
+    ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
+    const currentDriveFolderAlreadyShown = productionDriveCards.some((item) => sameDriveFolder(item.folder, currentDriveFolder));
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
@@ -264,39 +271,33 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas para produção e edição</p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <DriveFolderLink
-                url={selectionFolder.url}
-                label="Material selecionado para edição"
-                description="Takes escolhidos pelo videomaker na pasta física 03_PROJETOS."
-                loading={ensureDrive.isPending}
-                onCreate={!selectionFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                createLabel="Criar estrutura"
-              />
-              <DriveFolderLink
-                url={fixedAssetsFolder.url}
-                label="Ativos fixos do cliente"
-                description="Logo, identidade visual e arquivos permanentes do cliente."
-                loading={ensureDrive.isPending}
-                onCreate={!fixedAssetsFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                createLabel="Criar estrutura"
-              />
-              <DriveFolderLink
-                url={finalDeliverablesFolder.url}
-                label="Entregáveis finalizados"
-                description="Destino dos arquivos finais enviados pelo editor."
-                loading={ensureDrive.isPending}
-                onCreate={!finalDeliverablesFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                createLabel="Criar estrutura"
-              />
-              <DriveFolderLink
-                url={destinationFolder.url || monthlyFolder.url}
-                label={`Destino atual · ${destinationFolder.label || monthlyFolder.label}`}
-                description="Destino sugerido conforme o status atual do entregável."
-                loading={ensureDrive.isPending}
-                onCreate={!destinationFolder.url && !monthlyFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
-              />
+              {productionDriveCards.map((item) => (
+                <DriveFolderLink
+                  key={item.key}
+                  url={item.folder.url}
+                  label={item.label}
+                  description={item.description}
+                  loading={ensureDrive.isPending}
+                  onCreate={!item.folder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                  createLabel="Criar estrutura"
+                />
+              ))}
+              {!currentDriveFolderAlreadyShown ? (
+                <DriveFolderLink
+                  url={currentDriveFolder.url}
+                  label={`Destino atual · ${currentDriveFolder.label || "Pasta mensal"}`}
+                  description="Destino calculado conforme o status atual do entregável."
+                  loading={ensureDrive.isPending}
+                  onCreate={!currentDriveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                  createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                />
+              ) : null}
             </div>
+            {currentDriveFolderAlreadyShown ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Destino atual: <span className="font-semibold text-foreground">{currentDriveFolder.label}</span>. O acesso já está exibido acima, sem repetir o mesmo link.
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-3">
