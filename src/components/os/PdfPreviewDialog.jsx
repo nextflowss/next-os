@@ -70,7 +70,18 @@ function DriveSaveControls({ blob, driveSave }) {
     try {
       const result = await driveSave.onSave(blob, selectedContext);
       setSavedUrl(result?.webViewLink || savedUrl);
-      setMessage(result?.updatedExisting ? "Arquivo atualizado no Drive." : "PDF salvo no Drive.");
+      const successParts = [result?.updatedExisting ? "Arquivo atualizado no Drive." : "PDF salvo no Drive."];
+      if (result?.titleSync?.updated > 0) {
+        successParts.push(`${result.titleSync.updated} ${result.titleSync.updated === 1 ? "tema foi preenchido" : "temas foram preenchidos"} automaticamente nos entregáveis.`);
+      }
+      if (result?.titleSync?.preserved > 0) {
+        successParts.push(`${result.titleSync.preserved} ${result.titleSync.preserved === 1 ? "tema já preenchido foi preservado" : "temas já preenchidos foram preservados"}.`);
+      }
+      if (result?.titleSync?.missing > 0) {
+        successParts.push(`${result.titleSync.missing} ${result.titleSync.missing === 1 ? "roteiro ficou sem entregável correspondente" : "roteiros ficaram sem entregável correspondente"}.`);
+      }
+      if (result?.titleSyncWarning) successParts.push(result.titleSyncWarning);
+      setMessage(successParts.join(" "));
       setSelectorOpen(false);
       return true;
     } catch (saveError) {
