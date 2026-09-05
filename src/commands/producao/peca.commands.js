@@ -2,6 +2,7 @@ import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-comm
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { ServiceError } from "@/services/core/service-error";
 import { pecaService } from "@/services/producao/peca.service";
+import { planRoteiroTitleSync } from "@/services/producao/roteiro-title-sync.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
@@ -111,6 +112,33 @@ export function confirmarPublicacaoPeca(id, auditOptions = {}) {
 
 export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
   return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions, { humanGate: true, reason: publicado ? "piece_publication_human_confirmed" : "piece_publication_reopened" });
+}
+
+export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, auditOptions = {}) {
+  if (!String(cicloId || "").trim()) {
+    return { totalTitles: 0, updated: 0, preserved: 0, unchanged: 0, missing: 0 };
+  }
+
+  const pieces = await pecaService.listByCycle(cicloId);
+  const plan = planRoteiroTitleSync(pieces, videos);
+
+  for (const update of plan.updates) {
+    await atualizarPecaAuditoria(
+      "SincronizarTemaTituloRoteiro",
+      update.pieceId,
+      { tema_titulo: update.title },
+      { ...auditOptions, deferProductionSync: true },
+      { reason: "script_title_synced" },
+    );
+  }
+
+  return {
+    totalTitles: plan.totalTitles,
+    updated: plan.updates.length,
+    preserved: plan.preserved.length,
+    unchanged: plan.unchanged.length,
+    missing: plan.missing.length,
+  };
 }
 
 export async function salvarRoteirosGeradosPeca(id, roteiros, conversaId = "", auditOptions = {}) {
