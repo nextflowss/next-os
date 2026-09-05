@@ -2,6 +2,7 @@ import { base44 } from "@/api/base44Client";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
+/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "assets" }} UploadDriveFileVariables */
 
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
@@ -54,5 +55,18 @@ export const driveService = {
       ...(fileName ? { fileName } : {}),
       ...(fileRole ? { fileRole } : {}),
     }, "Não foi possível salvar o PDF no Drive.");
+  },
+
+  async uploadFile(/** @type {UploadDriveFileVariables} */ options = {}) {
+    const { file, clienteId, cicloId, pecaId, tarefaId, target } = options;
+    if (!(file instanceof File) || !file.size) throw new Error("Selecione um arquivo para enviar.");
+    return invokeDriveFunction("uploadDriveFile", {
+      file,
+      clienteId,
+      cicloId,
+      target,
+      ...(pecaId ? { pecaId } : {}),
+      ...(tarefaId ? { tarefaId } : {}),
+    }, "Não foi possível enviar o arquivo ao Drive.");
   },
 };
