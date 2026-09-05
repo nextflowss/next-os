@@ -55,6 +55,18 @@ export function getCycleDeliverablesFolder(cycle = {}) {
   return folder(cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS · Finais");
 }
 
+export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
+  const id = String(folderId || "");
+  if (!id) return "";
+  if (id === String(cycle.driveRoteirosFolderId || "")) return "scripts";
+  if (id === String(cycle.driveVideoFolderId || "")) return "raw_video";
+  if (id === String(cycle.driveFotosFolderId || "")) return "raw_photos";
+  if (id === String(cycle.driveProjetosFolderId || "")) return "projects";
+  if (id === String(cycle.driveEntregaveisFolderId || "")) return "deliverables";
+  if (id === String(client.driveAtivosFixosFolderId || "")) return "assets";
+  return "";
+}
+
 export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}) {
   const type = normalize(task.tipo);
   const searchable = normalize([task.titulo, task.produto, piece.nome_peca, piece.tipo_de_peca].filter(Boolean).join(" "));
