@@ -8,8 +8,9 @@ import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/fea
 import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
+import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, sameDriveFolder } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -73,6 +74,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
     const finalDeliverablesFolder = getCycleDeliverablesFolder(effectiveCycle || {});
     const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
+    const currentUploadTarget = resolveDriveUploadTarget(currentDriveFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
     const productionDriveCards = [
         { key: "selection", folder: selectionFolder, label: "Material selecionado para edição", description: "Takes escolhidos pelo videomaker na pasta física 03_PROJETOS." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
@@ -297,6 +299,26 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <p className="mt-2 text-xs text-muted-foreground">
                 Destino atual: <span className="font-semibold text-foreground">{currentDriveFolder.label}</span>. O acesso já está exibido acima, sem repetir o mesmo link.
               </p>
+            ) : null}
+            {peca?.id && canSave && currentUploadTarget ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
+                <DriveUploadButton
+                  clienteId={selectedCliente?.id}
+                  cicloId={selectedCycle?.id}
+                  pecaId={peca.id}
+                  target={currentUploadTarget}
+                  label={`Enviar arquivo para ${currentDriveFolder.label || "o Drive"}`}
+                  onUploaded={(result) => {
+                    if (currentUploadTarget === "deliverables") {
+                      setValue("link_do_arquivo", result.webViewLink || "", { shouldDirty: false });
+                    }
+                    if (["raw_video", "raw_photos", "projects"].includes(currentUploadTarget)) {
+                      setValue("link_brutos", result.webViewLink || "", { shouldDirty: false });
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">O arquivo vai direto para a pasta física do Google Drive e fica vinculado ao entregável.</p>
+              </div>
             ) : null}
           </div>
 
