@@ -1,0 +1,223 @@
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+
+const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
+const MAX_FILE_BYTES = 250 * 1024 * 1024;
+
+const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "assets"]);
+
+type UploadDriveFileDependencies = {
+  createClient: (request: Request) => any;
+  fetch?: typeof fetch;
+  now?: () => Date;
+  log?: (event: Record<string, unknown>) => void;
+};
+
+const defaultDependencies: UploadDriveFileDependencies = { createClient: createClientFromRequest };
+
+class SafeFunctionError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, message: string, code: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function errorResponse(error: SafeFunctionError) {
+  return Response.json({ error: error.message, code: error.code }, { status: error.status });
+}
+
+function sanitizeFileName(value: unknown) {
+  return String(value || "arquivo")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 180) || "arquivo";
+}
+
+function multipartRelated(metadata: Record<string, unknown>, file: File) {
+  const boundary = `nextos_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
+  const contentType = file.type || "application/octet-stream";
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,
+    JSON.stringify(metadata),
+    `\r\n--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`,
+    file,
+    `\r\n--${boundary}--`,
+  ], { type: `multipart/related; boundary=${boundary}` });
+  return { body, contentType: body.type };
+}
+
+async function readJson(response: Response): Promise<any> {
+  const raw = await response.text().catch(() => "");
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function folderForTarget(target: string, cliente: any, ciclo: any) {
+  const map: Record<string, string> = {
+    scripts: String(ciclo?.driveRoteirosFolderId || ""),
+    raw_video: String(ciclo?.driveVideoFolderId || ""),
+    raw_photos: String(ciclo?.driveFotosFolderId || ""),
+    projects: String(ciclo?.driveProjetosFolderId || ""),
+    deliverables: String(ciclo?.driveEntregaveisFolderId || ""),
+    assets: String(cliente?.driveAtivosFixosFolderId || ""),
+  };
+  return map[target] || "";
+}
+
+function canUpload(user: any) {
+  const role = normalizeRole(user?.nextos_profile?.papel);
+  if (!["admin", "producao"].includes(role)) return false;
+  return canPerform(user?.nextos_profile, "update", "Tarefa") || canPerform(user?.nextos_profile, "update", "PecaConteudo");
+}
+
+async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date) {
+  const timestamp = now.toISOString();
+  await base44.asServiceRole.entities.EventoSistema.create({
+    empresa_id: empresaId,
+    entidade: entity,
+    registro_id: recordId,
+    acao: "update",
+    dados_anteriores: JSON.stringify({ id: recordId, drive_upload: false }),
+    dados_posteriores: JSON.stringify({ id: recordId, drive_upload: true, target, file_configured: Boolean(fileId) }),
+    usuario_id: String(user?.id || "usuario-autenticado"),
+    origem: "funcao_backend",
+    comando: "UploadArquivoNoDrive",
+    correlation_id: crypto.randomUUID?.() || `drive-upload-${Date.now()}`,
+    causation_id: "",
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: timestamp,
+  });
+}
+
+export async function handleRequest(request: Request, dependencies: UploadDriveFileDependencies = defaultDependencies): Promise<Response> {
+  const base44 = dependencies.createClient(request);
+  const fetchImpl = dependencies.fetch || fetch;
+  const now = dependencies.now || (() => new Date());
+
+  try {
+    const user = await base44.auth.me();
+    if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    user.nextos_profile = access.rawProfile;
+    const empresaId = String(access.rawProfile?.empresa_id || "").trim();
+    if (!access.allowed || !empresaId || !canUpload(user)) throw new SafeFunctionError(403, "Você não tem permissão para enviar arquivos ao Drive.", "FORBIDDEN");
+
+    let form: FormData;
+    try { form = await request.formData(); } catch {
+      throw new SafeFunctionError(400, "Envie o arquivo usando multipart/form-data.", "INVALID_MULTIPART");
+    }
+
+    const file = form.get("file");
+    const clienteId = String(form.get("clienteId") || "").trim();
+    const cicloId = String(form.get("cicloId") || "").trim();
+    const pecaId = String(form.get("pecaId") || "").trim();
+    const tarefaId = String(form.get("tarefaId") || "").trim();
+    const target = String(form.get("target") || "").trim();
+
+    if (!(file instanceof File) || file.size <= 0 || file.size > MAX_FILE_BYTES) {
+      throw new SafeFunctionError(400, "Selecione um arquivo válido de até 250 MB.", "INVALID_FILE");
+    }
+    if (!clienteId || !cicloId || !TARGETS.has(target)) {
+      throw new SafeFunctionError(400, "Cliente, ciclo e destino do Drive são obrigatórios.", "INVALID_CONTEXT");
+    }
+
+    const entities = base44.asServiceRole.entities;
+    const [cliente, ciclo, peca, tarefa] = await Promise.all([
+      entities.Cliente.get(clienteId).catch(() => null),
+      entities.CicloMensal.get(cicloId).catch(() => null),
+      pecaId ? entities.PecaConteudo.get(pecaId).catch(() => null) : Promise.resolve(null),
+      tarefaId ? entities.Tarefa.get(tarefaId).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (!cliente || !ciclo || (pecaId && !peca) || (tarefaId && !tarefa)) {
+      throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
+    }
+    if ([cliente, ciclo, ...(peca ? [peca] : []), ...(tarefa ? [tarefa] : [])].some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
+      throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
+    }
+    if (String(ciclo.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O ciclo não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+    if (peca && (String(peca.cliente_id || "") !== clienteId || String(peca.ciclo_mensal_id || "") !== cicloId)) {
+      throw new SafeFunctionError(400, "O entregável não pertence ao ciclo informado.", "INVALID_RELATIONSHIP");
+    }
+    if (tarefa && ((tarefa.cliente_id && String(tarefa.cliente_id) !== clienteId) || String(tarefa.ciclo_mensal_id || "") !== cicloId)) {
+      throw new SafeFunctionError(400, "A tarefa não pertence ao ciclo informado.", "INVALID_RELATIONSHIP");
+    }
+
+    const folderId = folderForTarget(target, cliente, ciclo);
+    if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
+
+    let connection;
+    try { connection = await base44.asServiceRole.connectors.getConnection("googledrive"); } catch {
+      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    }
+    const accessToken = String(connection?.accessToken || "");
+    if (!accessToken) throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+
+    const fileName = sanitizeFileName(file.name);
+    const metadata = {
+      name: fileName,
+      mimeType: file.type || "application/octet-stream",
+      parents: [folderId],
+      appProperties: {
+        nextos_client_id: clienteId,
+        nextos_cycle_id: cicloId,
+        nextos_target: target,
+        ...(pecaId ? { nextos_piece_id: pecaId } : {}),
+        ...(tarefaId ? { nextos_task_id: tarefaId } : {}),
+      },
+    };
+    const multipart = multipartRelated(metadata, file);
+    const params = new URLSearchParams({ uploadType: "multipart", fields: "id,name,mimeType,size,webViewLink,thumbnailLink", supportsAllDrives: "true" });
+    const response = await fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": multipart.contentType },
+      body: multipart.body,
+    });
+    const uploaded = await readJson(response);
+    if (!response.ok) throw new SafeFunctionError(503, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+
+    const fileId = String(uploaded?.id || "");
+    if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o arquivo salvo.", "INVALID_DRIVE_RESPONSE");
+    const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
+
+    if (peca) {
+      if (target === "deliverables") await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
+      if (["raw_video", "raw_photos", "projects"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
+      await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now()).catch(() => undefined);
+    }
+    if (tarefa) {
+      await entities.Tarefa.update(tarefa.id, { link_arquivo: webViewLink });
+      await appendAudit(base44, user, empresaId, "Tarefa", tarefa.id, target, fileId, now()).catch(() => undefined);
+    }
+
+    return Response.json({
+      ok: true,
+      fileId,
+      fileName: String(uploaded?.name || fileName),
+      mimeType: String(uploaded?.mimeType || file.type || "application/octet-stream"),
+      size: Number(uploaded?.size || file.size || 0),
+      webViewLink,
+      thumbnailLink: String(uploaded?.thumbnailLink || ""),
+      folderId,
+      target,
+    });
+  } catch (caught) {
+    const failure = caught instanceof SafeFunctionError
+      ? caught
+      : new SafeFunctionError(500, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+    dependencies.log?.({ function: "uploadDriveFile", status: failure.status, code: failure.code });
+    return errorResponse(failure);
+  } finally {
+    base44.cleanup?.();
+  }
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
+}
