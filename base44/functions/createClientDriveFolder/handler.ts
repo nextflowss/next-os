@@ -250,17 +250,120 @@ export async function ensureFolder(options: {
   return { folder, alreadyExisted: false };
 }
 
-async function shareFolder(folderId: string, email: string, accessToken: string, fetchImpl: typeof fetch) {
+type DrivePermission = {
+  id?: string;
+  type?: string;
+  role?: string;
+  emailAddress?: string;
+};
+
+async function listPermissions(folderId: string, accessToken: string, fetchImpl: typeof fetch): Promise<DrivePermission[]> {
+  const params = new URLSearchParams({
+    fields: "permissions(id,type,role,emailAddress)",
+    supportsAllDrives: "true",
+  });
+  const data = await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${params}`,
+    { method: "GET" },
+    accessToken,
+    fetchImpl,
+  );
+  return Array.isArray(data?.permissions) ? data.permissions : [];
+}
+
+async function ensureUserPermission(
+  folderId: string,
+  email: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+  role = "writer",
+) {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (!normalizedEmail) return;
+  const permissions = await listPermissions(folderId, accessToken, fetchImpl);
+  const existing = permissions.find((permission) => (
+    permission.type === "user"
+    && String(permission.emailAddress || "").trim().toLowerCase() === normalizedEmail
+  ));
+  if (existing?.role === "owner" || existing?.role === role || (role === "reader" && existing?.role === "writer")) return;
+
+  if (existing?.id) {
+    const params = new URLSearchParams({ supportsAllDrives: "true" });
+    await driveJson(
+      `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions/${encodeURIComponent(existing.id)}?${params}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role }),
+      },
+      accessToken,
+      fetchImpl,
+    );
+    return;
+  }
+
+  const params = new URLSearchParams({
+    supportsAllDrives: "true",
+    sendNotificationEmail: "false",
+  });
   await driveJson(
-    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?supportsAllDrives=true`,
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${params}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "user", role: "writer", emailAddress: email }),
+      body: JSON.stringify({ type: "user", role, emailAddress: normalizedEmail }),
     },
     accessToken,
     fetchImpl,
   );
+}
+
+async function ensureAnyoneReader(folderId: string, accessToken: string, fetchImpl: typeof fetch) {
+  const permissions = await listPermissions(folderId, accessToken, fetchImpl);
+  const existing = permissions.find((permission) => permission.type === "anyone");
+  if (existing && ["reader", "writer"].includes(String(existing.role || ""))) return;
+
+  if (existing?.id) {
+    const params = new URLSearchParams({ supportsAllDrives: "true" });
+    await driveJson(
+      `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions/${encodeURIComponent(existing.id)}?${params}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
+      },
+      accessToken,
+      fetchImpl,
+    );
+    return;
+  }
+
+  const params = new URLSearchParams({ supportsAllDrives: "true" });
+  await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${params}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
+    },
+    accessToken,
+    fetchImpl,
+  );
+}
+
+async function resolveTeamEmails(base44: any, empresaId: string, envGet: (name: string) => string | undefined) {
+  const configured = String(envGet("GOOGLE_DRIVE_TEAM_EMAILS") || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  const accessRows = await base44.asServiceRole.entities.UsuarioAcesso
+    .filter({ empresa_id: empresaId, status: "ativo" }, "nome", 500)
+    .catch(() => []);
+  const operational = (Array.isArray(accessRows) ? accessRows : [])
+    .filter((row: any) => row?.arquivado !== true && ["admin", "producao"].includes(String(row?.papel || "")))
+    .map((row: any) => String(row?.email_normalizado || "").trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set([...configured, ...operational])];
 }
 
 function canOperateClient(user: any, cliente: any) {
@@ -419,14 +522,12 @@ export async function ensureClientDriveStructure(
       driveStructureStatus: "syncing",
     });
 
-    if (createdRoot) {
-      const teamEmails = String(envGet("GOOGLE_DRIVE_TEAM_EMAILS") || "")
-        .split(",")
-        .map((email) => email.trim())
-        .filter(Boolean);
-      for (const email of teamEmails) {
-        await shareFolder(root.id, email, accessToken, fetchImpl).catch(() => undefined);
-      }
+    const teamEmails = await resolveTeamEmails(base44, empresaId, envGet);
+    // A equipe muda ao longo do tempo. Sincronizamos o acesso sempre, não apenas
+    // quando a pasta do cliente nasce, para evitar pastas antigas invisíveis a
+    // novos usuários de Produção/Admin.
+    for (const email of teamEmails) {
+      await ensureUserPermission(root.id, email, accessToken, fetchImpl).catch(() => undefined);
     }
 
     const ativos = await ensureFolder({
@@ -508,6 +609,26 @@ export async function ensureClientDriveStructure(
         fetchImpl,
       });
       if (ciclo) await cicloEntity.update(ciclo.id, { driveFotosFolderId: fotos.folder.id });
+
+      const operationalFolderIds = [
+        yearFolder.folder.id,
+        monthFolder.folder.id,
+        childIds.driveRoteirosFolderId,
+        childIds.driveBrutosFolderId,
+        childIds.driveProjetosFolderId,
+        childIds.driveEntregaveisFolderId,
+        video.folder.id,
+        fotos.folder.id,
+      ].filter(Boolean);
+      for (const folderId of operationalFolderIds) {
+        for (const email of teamEmails) {
+          await ensureUserPermission(folderId, email, accessToken, fetchImpl).catch(() => undefined);
+        }
+      }
+
+      // Somente a pasta de entregáveis finais recebe acesso público de leitura.
+      // Roteiros, brutos, projetos e ativos fixos continuam restritos à equipe.
+      await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
 
       const syncedAt = now().toISOString();
       const fullCycleUpdate = {
