@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { planRoteiroTitleSync } from "./roteiro-title-sync.service";
+
+function piece(id, number, title = "", extra = {}) {
+  return {
+    id,
+    nome_peca: `Vídeo ${String(number).padStart(2, "0")}`,
+    tipo_de_peca: "reels",
+    ordem_da_peca: number,
+    tema_titulo: title,
+    arquivado: false,
+    ...extra,
+  };
+}
+
+describe("planRoteiroTitleSync", () => {
+  it("mapeia Vídeo 1, 2 e 3 para os entregáveis numerados do ciclo", () => {
+    const result = planRoteiroTitleSync(
+      [piece("p1", 1), piece("p2", 2), piece("p3", 3), piece("p4", 4)],
+      [
+        { num: 1, titulo: "Toda evolução vale" },
+        { num: 2, titulo: "Dessa vez você não vai parar" },
+        { num: 3, titulo: "Como entrar no Projeto Verão" },
+      ],
+    );
+
+    expect(result.updates).toEqual([
+      expect.objectContaining({ pieceId: "p1", title: "Toda evolução vale" }),
+      expect.objectContaining({ pieceId: "p2", title: "Dessa vez você não vai parar" }),
+      expect.objectContaining({ pieceId: "p3", title: "Como entrar no Projeto Verão" }),
+    ]);
+    expect(result.preserved).toHaveLength(0);
+    expect(result.missing).toHaveLength(0);
+  });
+
+  it("preserva tema preenchido manualmente e só preenche campos vazios", () => {
+    const result = planRoteiroTitleSync(
+      [piece("p1", 1, "Título manual"), piece("p2", 2)],
+      [
+        { numero: 1, titulo: "Título novo da IA" },
+        { numero: 2, titulo: "Título automático" },
+      ],
+    );
+
+    expect(result.preserved).toEqual([
+      expect.objectContaining({ pieceId: "p1", currentTitle: "Título manual", title: "Título novo da IA" }),
+    ]);
+    expect(result.updates).toEqual([
+      expect.objectContaining({ pieceId: "p2", title: "Título automático" }),
+    ]);
+  });
+
+  it("ignora entregável arquivado e mantém correspondência pelo número do vídeo", () => {
+    const result = planRoteiroTitleSync(
+      [piece("old", 1, "", { arquivado: true }), piece("current", 1)],
+      [{ num: 1, titulo: "Título válido" }],
+    );
+
+    expect(result.updates).toEqual([
+      expect.objectContaining({ pieceId: "current", title: "Título válido" }),
+    ]);
+  });
+});
