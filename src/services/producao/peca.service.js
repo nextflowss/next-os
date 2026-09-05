@@ -14,6 +14,9 @@ async function executePecaWrite(operation, write) {
 
 export const pecaService = {
   getById(id) { return executePecaWrite("get", () => authorizedDataService.getRecord("PecaConteudo", id)); },
+  listByCycle(cycleId) {
+    return executePecaWrite("list", () => authorizedDataService.listRelatedRecords("PecaConteudo", "ciclo_mensal_id", cycleId, "ordem_da_peca"));
+  },
   create(payload) {
     return executePecaWrite("create", () => authorizedDataService.command("PecaConteudo", "create", { data: payload }));
   },
