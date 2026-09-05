@@ -4,7 +4,7 @@ import { Copy, Download, Send, Loader2, Trash2, Printer, User, Pencil, Save, X }
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
-import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
@@ -500,6 +500,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
 
   const hasApiKey = configured === true;
+  const getRoteiroVideosForTitleSync = () => {
+    if (hasTextRoteiros) return parseRoteirosFromText(normalizeAIContent(lastRoteiroText));
+    return (Array.isArray(roteiros) ? roteiros : []).map((video, index) => ({
+      num: Number(video?.num ?? video?.numero ?? index + 1),
+      titulo: video?.titulo ?? video?.tema_titulo ?? video?.tema ?? "",
+    }));
+  };
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
   const conversationPieceId = conversa?.peca_conteudo_id || "";
@@ -548,13 +555,27 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           fileName: selectedContext?.fileName || undefined,
           fileRole: selectedContext?.fileRole || undefined,
         });
+
+        let titleSync = null;
+        let titleSyncWarning = "";
+        try {
+          const scriptVideos = getRoteiroVideosForTitleSync();
+          if (scriptVideos.length > 0) {
+            titleSync = await sincronizarTitulosRoteiroDoCiclo(selectedCycleId, scriptVideos);
+            if (titleSync?.updated > 0) onRoteirosSalvos?.();
+          }
+        } catch (syncError) {
+          titleSyncWarning = "O PDF foi salvo, mas os títulos não puderam ser sincronizados com os entregáveis.";
+          console.error("Erro ao sincronizar títulos do roteiro", safeErrorLog(syncError, "Sincronização de títulos indisponível."));
+        }
+
         setConversa((value) => ({
           ...value,
           drive_pdf_file_id: result.fileId,
           drive_pdf_url: result.webViewLink,
           drive_pdf_saved_at: result.savedAt,
         }));
-        return result;
+        return { ...result, titleSync, titleSyncWarning };
       },
     } : undefined,
   };
