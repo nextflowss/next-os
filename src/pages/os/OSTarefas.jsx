@@ -11,8 +11,9 @@ import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
+import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getTaskDriveShortcuts, resolveDriveFolderForTask } from "@/services/drive/driveFolders";
+import { getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -572,6 +573,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
   const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
   const driveShortcuts = getTaskDriveShortcuts(form, selectedCycle || {}, selectedCliente || {}, selectedPiece || {});
+  const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, selectedCycle || {}, selectedCliente || {});
   const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id || tarefa?.template_tarefa_id));
   const structuralOriginLabel = tarefa?.peca_conteudo_id
     ? "entregável"
@@ -836,6 +838,19 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
                 />
               )}
             </div>
+            {form.id && canSave && driveUploadTarget ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
+                <DriveUploadButton
+                  clienteId={selectedCliente?.id}
+                  cicloId={selectedCycle?.id}
+                  tarefaId={form.id}
+                  target={driveUploadTarget}
+                  label={`Enviar arquivo para ${driveFolder.label || "o Drive"}`}
+                  onUploaded={(result) => setForm((current) => ({ ...current, link_arquivo: result.webViewLink || current.link_arquivo }))}
+                />
+                <p className="text-xs text-muted-foreground">O envio usa a pasta calculada para esta tarefa e salva o vínculo do arquivo automaticamente.</p>
+              </div>
+            ) : null}
           </div>
           <Field label="Checklist">
             <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${editableInputClass} resize-none`} />
