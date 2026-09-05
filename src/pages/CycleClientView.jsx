@@ -101,7 +101,7 @@ export default function CycleClientView() {
     );
   }
 
-  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, deliverables = [] } = query.data;
+  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, files = [], deliverables = [] } = query.data;
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
@@ -166,19 +166,38 @@ export default function CycleClientView() {
         </section>
 
         {cycle.deliverablesFolderUrl ? (
-          <section className="cycle-client-filebar mb-6 flex flex-col gap-4 rounded-2xl border border-border/70 bg-card/[0.65] p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink">
-                <FolderOpen className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="font-bold text-foreground">Arquivos do mês</p>
-                <p className="truncate text-xs text-muted-foreground">Acesse os materiais finais organizados no Drive.</p>
+          <section className="cycle-client-filebar mb-6 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.65] backdrop-blur">
+            <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink">
+                  <FolderOpen className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-bold text-foreground">Arquivos do mês</p>
+                  <p className="truncate text-xs text-muted-foreground">Materiais finais disponíveis para leitura no Google Drive.</p>
+                </div>
               </div>
+              <a href={cycle.deliverablesFolderUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-next-pink/90">
+                Abrir pasta <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
-            <a href={cycle.deliverablesFolderUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-next-pink/90">
-              Abrir entregáveis <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+            <div className="border-t border-border/70 px-4 py-3 sm:px-5">
+              {Array.isArray(files) && files.length > 0 ? (
+                <div className="grid gap-2 md:grid-cols-2">
+                  {files.map((file) => (
+                    <a key={file.id} href={file.url} target="_blank" rel="noreferrer" className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/35 px-3 py-2.5 transition hover:border-next-cyan/30 hover:bg-background/50">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FolderOpen className="h-4 w-4 shrink-0 text-next-cyan" />
+                        <span className="truncate text-sm font-semibold">{file.name}</span>
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Nenhum arquivo final foi enviado para a pasta de entregáveis deste ciclo.</p>
+              )}
+            </div>
           </section>
         ) : null}
 
