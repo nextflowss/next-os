@@ -42,6 +42,43 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
+async function listDeliverableFiles(base44: any, folderId: unknown) {
+  const id = safeText(folderId, 200);
+  if (!id) return [];
+  try {
+    const connection = await base44.asServiceRole.connectors.getConnection("googledrive");
+    const accessToken = String(connection?.accessToken || "");
+    if (!accessToken) return [];
+    const query = `'${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' in parents and trashed = false`;
+    const params = new URLSearchParams({
+      q: query,
+      fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime)",
+      orderBy: "folder,name_natural",
+      pageSize: "100",
+      spaces: "drive",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) return [];
+    const data = await response.json().catch(() => ({}));
+    return (Array.isArray(data?.files) ? data.files : []).map((item: any) => ({
+      id: safeText(item?.id, 200),
+      name: safeText(item?.name, 300),
+      mimeType: safeText(item?.mimeType, 200),
+      size: Number(item?.size || 0),
+      url: safeText(item?.webViewLink, 5000),
+      thumbnailUrl: safeText(item?.thumbnailLink, 5000),
+      modifiedTime: safeText(item?.modifiedTime, 80),
+      isFolder: String(item?.mimeType || "") === "application/vnd.google-apps.folder",
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function safeAmount(value: unknown) {
   const amount = Number(value);
   return Number.isFinite(amount) && amount > 0 ? amount : 0;
@@ -166,6 +203,7 @@ export async function handleRequest(request: Request) {
         }));
       const schedule = [...agendaItems, ...plannedPublications]
         .sort((left: any, right: any) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
+      const deliverableFiles = await listDeliverableFiles(base44, cycle.driveEntregaveisFolderId);
       const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
       const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
@@ -244,6 +282,7 @@ export async function handleRequest(request: Request) {
             status: financialStatus(item.status_pagamento),
           })),
         },
+        files: deliverableFiles,
         deliverables: activePieces.map((item: any) => ({
           id: safeText(item.id, 120),
           name: safeText(item.nome_peca, 240),
