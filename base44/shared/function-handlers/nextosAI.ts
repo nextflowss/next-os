@@ -378,6 +378,7 @@ export type NextosAIDependencies = {
   setTimeout?: (callback: () => void, milliseconds: number) => unknown;
   clearTimeout?: (timer: unknown) => void;
   log?: (event: Record<string, unknown>) => void;
+  onUsage?: (usage: { operation: string; provider: string; model: string; inputTokens: number; outputTokens: number; totalTokens: number }) => Promise<void> | void;
 };
 
 const defaultDependencies: NextosAIDependencies = {
@@ -422,12 +423,13 @@ async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) 
   const controller = new AbortController();
   const timer = (deps.setTimeout || setTimeout)(() => controller.abort(), TIMEOUT_MS);
   try {
+    const model = resolveModel(request.operation, envGet);
     const response = await (deps.fetch || fetch)("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       signal: controller.signal,
       body: JSON.stringify({
-        model: resolveModel(request.operation, envGet),
+        model,
         messages: request.messages,
         max_completion_tokens: config.maxCompletionTokens,
         ...(request.schema
@@ -457,6 +459,17 @@ async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) 
       const failure = new OpenAIRequestError(503, "A OpenAI recusou a solicitação.", "OPENAI_INVALID_RESPONSE");
       logOpenAIError(deps, failure);
       throw failure;
+    }
+    const usage = data && typeof data === "object" ? (data as any).usage : null;
+    if (deps.onUsage) {
+      await deps.onUsage({
+        operation: request.operation,
+        provider: "openai",
+        model: String((data as any)?.model || model),
+        inputTokens: Number(usage?.prompt_tokens || 0),
+        outputTokens: Number(usage?.completion_tokens || 0),
+        totalTokens: Number(usage?.total_tokens || 0),
+      }).catch?.(() => undefined);
     }
     return request.schema ? parseStructuredContent(content) : content;
   } catch (caught) {
@@ -492,6 +505,32 @@ export async function handleRequest(
     const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) return error(403, "Seu acesso ao Next OS não está liberado.", "NEXTOS_ACCESS_DENIED");
     const profile = access.rawProfile;
+    const gatewayDeps: NextosAIDependencies = {
+      ...deps,
+      onUsage: async (usage) => {
+        const empresaId = String(profile?.empresa_id || "").trim();
+        if (!empresaId) return;
+        const timestamp = new Date().toISOString();
+        const correlationId = crypto.randomUUID();
+        await base44.asServiceRole.entities.EventoSistema.create({
+          empresa_id: empresaId,
+          entidade: "AIUsage",
+          registro_id: correlationId,
+          acao: "create",
+          dados_anteriores: "{}",
+          dados_posteriores: JSON.stringify({ ...usage, plan: String(profile?.empresa_plano || ""), userId: String(user?.id || user?.email || "") }),
+          usuario_id: String(user?.id || user?.email || ""),
+          origem: "funcao_backend",
+          comando: "ai_usage_recorded",
+          correlation_id: correlationId,
+          causation_id: "",
+          status_processamento: "nao_aplicavel",
+          processado_pelo_agente: false,
+          erro_processamento: "",
+          data_evento: timestamp,
+        }).catch(() => undefined);
+      },
+    };
     if (operation === "health") {
       if (!canPerform(profile, "use_ai", "PecaConteudo")) return error(403, "Acesso negado.", "FORBIDDEN");
       const provider = resolveProvider(envGet);
@@ -500,6 +539,35 @@ export async function handleRequest(
         ai_configured: configured,
         ai_provider: provider,
         openai_configured: configured,
+      });
+    }
+    if (operation === "usage_summary") {
+      if (!canPerform(profile, "use_ai", "PecaConteudo") && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
+      const empresaId = String(profile?.empresa_id || "").trim();
+      const month = String(body?.month || new Date().toISOString().slice(0, 7));
+      const rows = await base44.asServiceRole.entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "AIUsage" }, "-data_evento", 500).catch(() => []);
+      const current = (Array.isArray(rows) ? rows : []).filter((item: any) => String(item?.data_evento || "").startsWith(month));
+      const parsed = current.map((item: any) => {
+        try { return JSON.parse(String(item?.dados_posteriores || "{}")); } catch { return {}; }
+      });
+      const byModel: Record<string, { calls: number; inputTokens: number; outputTokens: number; totalTokens: number }> = {};
+      for (const item of parsed) {
+        const model = String(item?.model || "desconhecido");
+        const bucket = byModel[model] || { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+        bucket.calls += 1;
+        bucket.inputTokens += Number(item?.inputTokens || 0);
+        bucket.outputTokens += Number(item?.outputTokens || 0);
+        bucket.totalTokens += Number(item?.totalTokens || 0);
+        byModel[model] = bucket;
+      }
+      return Response.json({
+        month,
+        calls: parsed.length,
+        inputTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.inputTokens || 0), 0),
+        outputTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.outputTokens || 0), 0),
+        totalTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.totalTokens || 0), 0),
+        byModel,
+        creditQuotaConfigured: false,
       });
     }
     if (!AI_OPS.has(operation)) return error(400, "Operação não permitida.");
@@ -516,7 +584,7 @@ export async function handleRequest(
         operation,
         messages: [{ role: "system", content: prompt }, ...messages],
         schema: CENTRAL_RESPONSE_SCHEMA,
-      }, deps);
+      }, gatewayDeps);
       return Response.json(result);
     }
     if (operation === "gerar_proposta" && !canPerform(profile, "use_ai", "PropostaIA")) return error(403, "Acesso negado.", "FORBIDDEN");
@@ -528,7 +596,7 @@ export async function handleRequest(
       const content = await runAIGateway({
         operation,
         messages: [{ role: "system", content: ROTEIRO_SYSTEM_PROMPT }, ...messages],
-      }, deps);
+      }, gatewayDeps);
       return Response.json({ content });
     }
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > MAX_PROMPT) return error(400, "Payload inválido para esta operação.");
@@ -537,7 +605,7 @@ export async function handleRequest(
       operation,
       messages: [{ role: "user", content: body.prompt }],
       ...(schema ? { schema } : {}),
-    }, deps);
+    }, gatewayDeps);
     return Response.json(schema ? { data: result } : { content: result });
   } catch (caught) {
     if ((caught as { code?: string })?.code === "MISSING_KEY") {

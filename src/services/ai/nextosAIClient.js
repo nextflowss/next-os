@@ -59,6 +59,14 @@ export async function getNextosAIHealth() {
   };
 }
 
+export async function getNextosAIUsageSummary(month = "") {
+  const result = await invokeFunction("nextosAI", { operation: "usage_summary", ...(month ? { month } : {}) });
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Base44FunctionError("Não foi possível consultar o uso de IA.", { code: "INVALID_AI_USAGE_RESPONSE" });
+  }
+  return result;
+}
+
 export async function transcribeAudioFile(file) {
   const result = await invokeFunction("transcribeAudio", { audio: file });
   const text = typeof result === "string" ? result : result?.text;
