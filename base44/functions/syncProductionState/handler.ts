@@ -240,7 +240,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
     // Peças abertas a partir do início da edição podem ser conduzidas diretamente
     // no board sem tarefas filhas. Nesse caso, o recálculo não deve regredir o
     // estado operacional já definido pela equipe.
-    status = current || "briefing";
+    status = current || "producao";
     reason = "no_linked_tasks_preserve_piece_state";
   } else {
     const productionTasks = activeTasks.filter((task) => PRODUCTION_TASK_TYPES.has(task.tipo));

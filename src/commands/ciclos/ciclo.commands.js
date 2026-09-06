@@ -8,6 +8,12 @@ import { attachProductionRecalculation } from "@/services/producao/production-st
 
 const CYCLE_STATUSES = new Set(["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado", "cancelado"]);
 
+function workflowCycleStatus(status) {
+  const value = String(status || "planejamento");
+  if (["revisao", "aprovacao", "atrasado"].includes(value)) return "em_andamento";
+  return value;
+}
+
 function executeCicloCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
   return executeAuditedEntityCommand({ command, entity: "CicloMensal", operation, recordId: id || "", auditContext }, execute, audit);
@@ -19,11 +25,8 @@ function cycleError(code, message) {
 
 async function normalizeCyclePatch(before, payload, auditOptions = {}, creating = false) {
   const patch = { ...payload };
-  const currentStatus = before?.status_do_ciclo || "planejamento";
-  const nextStatus = patch.status_do_ciclo ?? currentStatus;
-  if (nextStatus === "atrasado" && currentStatus !== "atrasado") {
-    throw cycleError("CYCLE_HEALTH_IS_NOT_STATUS", "Atraso e saude derivada do ciclo e nao pode ser definido como status.");
-  }
+  const currentStatus = workflowCycleStatus(before?.status_do_ciclo);
+  const nextStatus = workflowCycleStatus(patch.status_do_ciclo ?? currentStatus);
   if (!CYCLE_STATUSES.has(nextStatus)) throw cycleError("INVALID_CYCLE_STATUS", "Status de ciclo inválido.");
   if (auditOptions.origem === "central_ia" && nextStatus === "cancelado" && currentStatus !== "cancelado") {
     throw cycleError("HUMAN_CONFIRMATION_REQUIRED", "O cancelamento do ciclo exige confirmação humana explícita.");
