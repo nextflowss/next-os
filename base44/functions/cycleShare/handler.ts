@@ -5,14 +5,18 @@ function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
 
-function publicStatus(value: unknown) {
+function pieceWorkflowStatus(value: unknown) {
   const status = safeText(value, 80);
+  if (["briefing", "roteiro", "revisao_interna", "revisao"].includes(status)) return "producao";
+  if (status === "aprovacao") return "aguardando_aprovacao";
+  return status || "producao";
+}
+
+function publicStatus(value: unknown) {
+  const status = pieceWorkflowStatus(value);
   const labels: Record<string, string> = {
-    briefing: "Planejamento",
-    roteiro: "Roteiro",
-    producao: "Em produção",
-    revisao_interna: "Revisão interna",
-    aguardando_aprovacao: "Aguardando aprovação",
+    producao: "Produção",
+    aguardando_aprovacao: "Aguardando cliente",
     aprovado: "Aprovado",
     publicado: "Publicado",
     cancelado: "Cancelado",
@@ -20,13 +24,17 @@ function publicStatus(value: unknown) {
   return labels[status] || status.replaceAll("_", " ");
 }
 
-function cycleStatus(value: unknown) {
+function cycleWorkflowStatus(value: unknown) {
   const status = safeText(value, 80);
+  if (["revisao", "aprovacao", "atrasado"].includes(status)) return "em_andamento";
+  return status || "planejamento";
+}
+
+function cycleStatus(value: unknown) {
+  const status = cycleWorkflowStatus(value);
   const labels: Record<string, string> = {
     planejamento: "Planejamento",
     em_andamento: "Em andamento",
-    revisao: "Revisão",
-    aprovacao: "Aprovação",
     concluido: "Concluído",
     cancelado: "Cancelado",
   };
@@ -130,6 +138,122 @@ export async function handleRequest(request: Request) {
     const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
+
+    if (["client_approve", "client_request_changes"].includes(operation)) {
+      const token = safeText(body?.token, 200);
+      const pieceId = safeText(body?.pieceId, 120);
+      if (!token || !pieceId) return Response.json({ error: "Link ou entregável inválido." }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const empresaId = safeText(share.empresa_id, 120);
+      const cycleId = safeText(share.cycle_id, 120);
+      const [cycle, piece] = await Promise.all([
+        entities.CicloMensal.get(cycleId).catch(() => null),
+        entities.PecaConteudo.get(pieceId).catch(() => null),
+      ]);
+      if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
+        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      }
+      if (!piece || piece.arquivado === true || String(piece.empresa_id || "") !== empresaId || String(piece.ciclo_mensal_id || "") !== cycleId) {
+        return Response.json({ error: "Entregável não encontrado neste ciclo." }, { status: 404 });
+      }
+
+      const currentStatus = pieceWorkflowStatus(piece.status_da_peca);
+      const timestamp = new Date().toISOString();
+      if (operation === "client_approve") {
+        if (["aprovado", "publicado"].includes(currentStatus)) {
+          return Response.json({ ok: true, status: currentStatus, idempotent: true });
+        }
+        if (currentStatus !== "aguardando_aprovacao") {
+          return Response.json({ error: "Este entregável ainda não está aguardando sua aprovação." }, { status: 409 });
+        }
+        const updated = await entities.PecaConteudo.update(pieceId, {
+          status_da_peca: "aprovado",
+          publicado: false,
+          status_source: "manual",
+          status_override_ativo: false,
+          status_override_por: "",
+          status_override_em: "",
+        });
+        await entities.EventoSistema.create({
+          empresa_id: empresaId,
+          entidade: "PecaConteudo",
+          registro_id: pieceId,
+          acao: "update",
+          dados_anteriores: JSON.stringify({ status_da_peca: currentStatus }),
+          dados_posteriores: JSON.stringify({ status_da_peca: "aprovado", origem: "portal_cliente" }),
+          usuario_id: "portal_cliente",
+          origem: "portal_cliente",
+          comando: "client_portal_approve_deliverable",
+          correlation_id: crypto.randomUUID(),
+          causation_id: "",
+          status_processamento: "nao_aplicavel",
+          processado_pelo_agente: false,
+          erro_processamento: "",
+          data_evento: timestamp,
+        }).catch(() => undefined);
+        return Response.json({ ok: true, status: pieceWorkflowStatus(updated.status_da_peca) });
+      }
+
+      const comment = safeText(body?.comment, 2000);
+      if (comment.length < 3) return Response.json({ error: "Descreva o ajuste que precisa ser feito." }, { status: 400 });
+      if (currentStatus !== "aguardando_aprovacao") {
+        return Response.json({ error: "A solicitação de ajuste só está disponível enquanto o entregável aguarda aprovação." }, { status: 409 });
+      }
+      const previousComment = safeText(piece.comentario_cliente, 5000);
+      const combinedComment = [previousComment, `[${timestamp.slice(0, 16).replace("T", " ")}] ${comment}`].filter(Boolean).join("
+").slice(-5000);
+      const updated = await entities.PecaConteudo.update(pieceId, {
+        status_da_peca: "producao",
+        publicado: false,
+        comentario_cliente: combinedComment,
+        status_source: "manual",
+        status_override_ativo: true,
+        status_override_por: "portal_cliente",
+        status_override_em: timestamp,
+      });
+      const relatedTasks = await entities.Tarefa.filter({ peca_conteudo_id: pieceId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
+      const existingAdjustment = (Array.isArray(relatedTasks) ? relatedTasks : []).find((task: any) => task.arquivado !== true && task.tipo === "revisao" && !["concluida", "cancelada"].includes(String(task.status || "")));
+      let taskCreated = false;
+      if (!existingAdjustment && safeText(piece.responsavel_id, 120)) {
+        await entities.Tarefa.create({
+          empresa_id: empresaId,
+          titulo: `Ajustar ${safeText(piece.tema_titulo || piece.nome_peca || "entregável", 180)}`,
+          ciclo_mensal_id: cycleId,
+          cliente_id: safeText(piece.cliente_id || cycle.cliente_id, 120),
+          peca_conteudo_id: pieceId,
+          concluida: false,
+          prazo: safeText(piece.prazo || cycle.prazo_do_mes, 30),
+          prioridade: "normal",
+          responsavel_id: safeText(piece.responsavel_id, 120),
+          responsaveis_ids: [safeText(piece.responsavel_id, 120)],
+          status: "pendente",
+          tipo: "revisao",
+          descricao: `Ajuste solicitado pelo cliente no Portal: ${comment}`,
+          arquivado: false,
+        });
+        taskCreated = true;
+      }
+      await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: "PecaConteudo",
+        registro_id: pieceId,
+        acao: "update",
+        dados_anteriores: JSON.stringify({ status_da_peca: currentStatus }),
+        dados_posteriores: JSON.stringify({ status_da_peca: "producao", ajuste_solicitado: true }),
+        usuario_id: "portal_cliente",
+        origem: "portal_cliente",
+        comando: "client_portal_request_changes",
+        correlation_id: crypto.randomUUID(),
+        causation_id: "",
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: timestamp,
+      }).catch(() => undefined);
+      return Response.json({ ok: true, status: pieceWorkflowStatus(updated.status_da_peca), taskCreated });
+    }
 
     if (operation === "public_view") {
       const token = safeText(body?.token, 200);
@@ -290,9 +414,10 @@ export async function handleRequest(request: Request) {
           type: safeText(item.tipo_de_peca, 80),
           channel: safeText(item.canal, 80),
           status: publicStatus(item.status_da_peca),
-          statusKey: safeText(item.status_da_peca, 80),
+          statusKey: pieceWorkflowStatus(item.status_da_peca),
           publicationDate: safeText(item.data_publicacao_real || item.data_publicacao_prevista, 30),
-          finalUrl: ["aprovado", "publicado"].includes(String(item.status_da_peca || "")) ? safeText(item.link_do_arquivo, 5000) : "",
+          finalUrl: ["aguardando_aprovacao", "aprovado", "publicado"].includes(pieceWorkflowStatus(item.status_da_peca)) ? safeText(item.link_do_arquivo, 5000) : "",
+          clientComment: safeText(item.comentario_cliente, 5000),
         })),
       }, {
         headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },
