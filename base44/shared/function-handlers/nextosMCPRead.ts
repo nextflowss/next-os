@@ -247,6 +247,9 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   const now = dependencies.now || (() => new Date());
   const body = await request.json().catch(() => null);
 
+  const access = await callAuthorized(request, { operation: "get_mcp_access_context" }, delegate);
+  if (!access.ok) return access.response;
+
   if (body?.mode === "operational" || body?.mode === "sensitive") {
     return handleCommand(request, body, delegate);
   }

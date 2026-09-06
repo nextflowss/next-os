@@ -12,7 +12,7 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "get_proposal_company_identity", "get_company_branding",
-  "get_record", "command",
+  "get_mcp_access_context", "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
@@ -647,6 +647,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
+
+    if (operation === "get_mcp_access_context") {
+      const plan = String(profile?.empresa_plano || "business").trim().toLowerCase();
+      const mcpAllowed = ["business", "pro", "interno"].includes(plan);
+      if (!mcpAllowed) throw new SafeDataError(403, "O MCP está disponível a partir do plano Business.", "MCP_PLAN_REQUIRED");
+      return Response.json({ mcpAllowed: true, plan, empresaId });
+    }
 
     if (["get_proposal_company_identity", "get_company_branding"].includes(operation)) {
       if (operation === "get_proposal_company_identity" && !canPerform(profile, "use_ai", "PropostaIA")) {
