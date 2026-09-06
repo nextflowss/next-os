@@ -29,10 +29,10 @@ import { NEXT_OS_ICON, NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 const PLANS = {
   start: {
     name: "Start",
-    monthly: 197,
+    monthly: 127,
     setup: 690,
     kicker: "Para sair do improviso",
-    description: "Organize venda, produção e financeiro básico com IA para propostas e roteiros.",
+    description: "Organize venda, produção e financeiro básico com IA, calendário editorial e publicação social.",
     features: [
       "CRM de clientes",
       "Propostas personalizadas com IA",
@@ -41,41 +41,61 @@ const PLANS = {
       "Briefing direto pelo WhatsApp",
       "Entregáveis + calendário editorial",
       "Roteiros de gravação com IA",
+      "Publicação no Facebook e Instagram",
+      "Créditos de IA inclusos",
       "Drive automatizado por cliente",
-      "Usuários, perfis e responsáveis",
       "Contas a receber e pagar",
       "Até 5 usuários",
     ],
   },
   business: {
     name: "Business",
-    monthly: 397,
+    monthly: 297,
     setup: 1290,
     kicker: "Para comandar a operação",
     featured: true,
-    description: "Tudo do Start + Central IA, financeiro completo e Portal do Cliente.",
+    description: "Tudo do Start + Central IA, MCP, Portal do Cliente e financeiro completo.",
     features: [
       "Tudo do plano Start",
       "Central de Inteligência Artificial",
+      "Franquia ampliada de créditos de IA",
+      "MCP para conectar o Next OS ao ChatGPT",
       "Leitura de prioridades, atrasos e riscos",
       "Relatórios gerados em PDF",
-      "Caixa e fluxo de caixa",
-      "DRE e rentabilidade",
-      "Balanço e patrimônio",
-      "Portal do Cliente pelo WhatsApp",
+      "Caixa, DRE, rentabilidade e patrimônio",
+      "Portal do Cliente com aprovação e ajustes",
+      "Publicação no Facebook e Instagram",
       "Até 20 usuários",
+    ],
+  },
+  pro: {
+    name: "Pro",
+    monthly: null,
+    setup: null,
+    kicker: "Para operações em escala",
+    description: "Tudo do Business com usuários ilimitados e a maior franquia de IA do Next OS.",
+    contactOnly: true,
+    features: [
+      "Tudo do plano Business",
+      "Usuários ilimitados",
+      "Maior franquia de créditos de IA",
+      "MCP para conectar o Next OS ao ChatGPT",
+      "Publicação no Facebook e Instagram",
+      "Automações e integrações avançadas",
     ],
   },
 };
 
 const FAQS = [
   ["O Next OS é só para agências?", "Não. Ele atende negócios que vendem e entregam projetos ou produção criativa: agências, videomakers, filmmakers, designers, desenvolvedores, freelancers e equipes de conteúdo."],
-  ["O que a IA realmente faz?", "No Start, ajuda com propostas e roteiros. No Business, a Central IA também lê a operação, identifica prioridades, atrasos e riscos e gera relatórios em PDF."],
+  ["O que a IA realmente faz?", "A IA da própria Next OS atende propostas, roteiros e assistências operacionais. Cada plano terá uma franquia de créditos de IA; Business e Pro recebem franquias maiores."],
+  ["Posso conectar minha própria API de IA?", "Não é necessário. A IA do Next OS usa a infraestrutura da própria plataforma. A partir do Business, o MCP permite usar o seu ChatGPT conectado ao Next OS sem expor chaves de API no navegador."],
   ["Contrato, financeiro e projeto ficam conectados?", "Sim. O fluxo reaproveita os dados cadastrados e reduz etapas manuais entre venda, contrato, financeiro e execução."],
-  ["Posso usar o WhatsApp no processo?", "Sim. O sistema facilita briefing e compartilhamento. No Business, o Portal do Cliente também pode ser enviado diretamente pelo WhatsApp."],
+  ["O Next OS publica nas redes sociais?", "A publicação no Facebook e Instagram faz parte dos três planos. A implantação começa pela integração oficial com o ecossistema Meta."],
+  ["Posso usar o WhatsApp no processo?", "Sim. O fluxo está sendo preparado para notificações e envio do Portal do Cliente pelo WhatsApp, incluindo avisos de conteúdo aguardando aprovação."],
   ["Como funciona o Google Drive?", "Cada cliente pode ter uma estrutura organizada por ativos fixos e competência, com roteiros, material bruto, seleção para edição e entregáveis finais centralizados no Next OS."],
   ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você cria usuários, define responsáveis e mantém tarefas, arquivos e etapas vinculados ao mesmo cliente e ciclo."],
-  ["O cliente entra no meu sistema?", "Não. No Business, ele recebe um link próprio para acompanhar andamento, agenda, entregáveis, arquivos e informações financeiras sem acessar seu ambiente interno."],
+  ["O cliente entra no meu sistema?", "Não. O Portal do Cliente usa um link próprio para acompanhar o ciclo e, quando um material estiver aguardando aprovação, o cliente pode aprovar ou solicitar ajuste sem acessar o ambiente interno."],
   ["O pagamento é seguro?", "Sim. O checkout e o processamento do pagamento são realizados pelo Stripe."],
 ];
 
@@ -454,17 +474,17 @@ export default function NextOSLanding() {
 
       <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar o fluxo. Business para comandar operação, inteligência e financeiro completo.</p></div>
-          <div className="grid items-stretch gap-5 lg:grid-cols-2">
+          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar. Business para operar com IA, MCP e financeiro completo. Pro para escalar sem limite de usuários.</p></div>
+          <div className="grid items-stretch gap-5 lg:grid-cols-3">
             {Object.entries(PLANS).map(([key,plan]) => (
               <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.08),rgba(255,255,255,.015))] shadow-[0_28px_90px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
                 {plan.featured ? <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-next-pink to-transparent" /> : null}
                 <div className="flex items-start justify-between gap-4"><div><p className={`text-[10px] font-black uppercase tracking-[.18em] ${plan.featured ? 'text-next-pink' : 'text-next-cyan'}`}>{plan.kicker}</p><h3 className="mt-2 text-3xl font-black">{plan.name}</h3></div>{plan.featured ? <span className="rounded-full border border-next-pink/25 bg-next-pink/10 px-3 py-1 text-[9px] font-black uppercase tracking-wide text-next-pink">Mais completo</span> : <span className="rounded-full border border-white/10 bg-white/[.03] px-3 py-1 text-[9px] font-black uppercase tracking-wide text-white/45">Comece aqui</span>}</div>
                 <p className="mt-4 min-h-12 text-sm leading-6 text-white/50">{plan.description}</p>
-                <div className="mt-7 flex items-end gap-2"><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></div>
-                <p className="mt-2 text-xs text-white/28">Implantação: {money(plan.setup)}</p>
+                <div className="mt-7 flex min-h-14 items-end gap-2">{plan.contactOnly ? <span className="text-3xl font-black tracking-tight sm:text-4xl">Sob consulta</span> : <><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></>}</div>
+                <p className="mt-2 text-xs text-white/28">{plan.contactOnly ? "Preço e implantação serão definidos antes da liberação comercial." : `Implantação: ${money(plan.setup)}`}</p>
                 <div className="mt-7 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2.5 text-sm text-white/72"><span className={`mt-0.5 inline-flex rounded-full border p-0.5 ${plan.featured ? 'border-next-pink/25 text-next-pink' : 'border-next-cyan/25 text-next-cyan'}`}><Check className="h-3 w-3" /></span><span>{feature}</span></div>)}</div>
-                <button onClick={() => setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>Assinar {plan.name}</button>
+                <button disabled={plan.contactOnly} onClick={() => !plan.contactOnly && setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{plan.contactOnly ? "Pro · preço em definição" : `Assinar ${plan.name}`}</button>
               </article>
             ))}
           </div>

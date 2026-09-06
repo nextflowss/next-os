@@ -10,14 +10,14 @@ import {
 
 const PLAN_CONFIG = {
   start: {
-    mensal: 19700,
+    mensal: 12700,
     implantacao: 69000,
     label: "Next OS Start",
     stripeMonthlyLookupKey: "next_os_start_monthly",
     stripeSetupLookupKey: "next_os_start_setup",
   },
   business: {
-    mensal: 39700,
+    mensal: 29700,
     implantacao: 129000,
     label: "Next OS Business",
     stripeMonthlyLookupKey: "next_os_business_monthly",
