@@ -290,9 +290,12 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const companyProfiles = await filter(entities.UsuarioAcesso, { empresa_id: empresaId });
       const currentUsers = companyProfiles.filter((item: any) => item.arquivado !== true && item.status !== "revogado").length;
       const companyPlan = String(company?.plano || "business").trim().toLowerCase();
-      const planLimit = PLAN_USER_LIMITS[companyPlan] || PLAN_USER_LIMITS.business;
-      const limit = Math.max(1, Math.min(Number(company?.limite_usuarios || planLimit), planLimit));
-      if (currentUsers >= limit) throw new SafeAccessError(409, `O limite de ${limit} usuário(s) do plano foi atingido.`, "COMPANY_USER_LIMIT_REACHED");
+      const planLimit = PLAN_USER_LIMITS[companyPlan] ?? PLAN_USER_LIMITS.business;
+      const storedLimit = Number(company?.limite_usuarios);
+      const limit = planLimit === 0
+        ? 0
+        : Math.max(1, Math.min(Number.isFinite(storedLimit) && storedLimit > 0 ? storedLimit : planLimit, planLimit));
+      if (limit > 0 && currentUsers >= limit) throw new SafeAccessError(409, `O limite de ${limit} usuário(s) do plano foi atingido.`, "COMPANY_USER_LIMIT_REACHED");
       const role = normalizeRole(body?.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
       const timestamp = now().toISOString();
