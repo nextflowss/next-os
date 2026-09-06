@@ -276,7 +276,7 @@ export default function OSCiclos() {
       const message = buildClientPortalMessage(cliente, ciclo, url);
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
       try {
-        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token }));
+        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token, portalUrl: url }));
         whatsappWindow?.close();
         toast.success("Portal enviado ao cliente pelo WhatsApp.");
         return;

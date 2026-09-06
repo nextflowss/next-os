@@ -72,8 +72,16 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     const webhookSecret = text(envGet("NEXTOS_N8N_WEBHOOK_SECRET"), 1000);
     if (!webhookUrl) throw new WhatsAppRelayError(503, "A automação de WhatsApp ainda não foi configurada.", "WHATSAPP_AUTOMATION_NOT_CONFIGURED");
 
-    const origin = new URL(request.url).origin;
-    const portalUrl = `${origin}/acompanhar/${encodeURIComponent(token)}`;
+    const suppliedPortalUrl = text(body?.portalUrl, 1500);
+    let portalUrl = "";
+    try {
+      const parsed = new URL(suppliedPortalUrl);
+      const expectedPath = `/acompanhar/${token}`;
+      if (!["https:", "http:"].includes(parsed.protocol) || parsed.pathname !== expectedPath) throw new Error("invalid portal url");
+      portalUrl = parsed.toString();
+    } catch {
+      throw new WhatsAppRelayError(400, "URL do Portal do Cliente inválida.", "PORTAL_URL_INVALID");
+    }
     const payload = {
       event: "client_portal_share",
       empresa_id: empresaId,
