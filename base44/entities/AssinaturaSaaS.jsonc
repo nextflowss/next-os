@@ -11,7 +11,8 @@
       "title": "Plano",
       "enum": [
         "start",
-        "business"
+        "business",
+        "pro"
       ]
     },
     "status": {
