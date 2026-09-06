@@ -13,7 +13,7 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, RefreshCw, X } from "lucide-react";
-import { PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
+import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
 
@@ -67,7 +67,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
         <>
           <p className="mt-1 truncate text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
           <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
-            <span>{STATUS_LABELS[piece.status_da_peca] || piece.status_da_peca || "Briefing"}</span>
+            <span>{STATUS_LABELS[normalizePecaStatus(piece.status_da_peca)] || normalizePecaStatus(piece.status_da_peca)}</span>
             {piece.canal ? <span>· {piece.canal}</span> : null}
             <span>· {responsible.name}</span>
           </div>
