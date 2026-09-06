@@ -77,6 +77,7 @@ export default function CycleClientView() {
   const [feedbackText, setFeedbackText] = useState("");
   const [actionPieceId, setActionPieceId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [actionErrorPieceId, setActionErrorPieceId] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -93,6 +94,7 @@ export default function CycleClientView() {
   const runClientAction = async (operation, pieceId, comment = "") => {
     setActionPieceId(pieceId);
     setActionError("");
+    setActionErrorPieceId("");
     try {
       await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
         operation,
@@ -105,6 +107,7 @@ export default function CycleClientView() {
       await query.refetch();
     } catch (error) {
       setActionError(error?.message || "Não foi possível concluir esta ação agora.");
+      setActionErrorPieceId(pieceId);
     } finally {
       setActionPieceId("");
     }
@@ -393,7 +396,7 @@ export default function CycleClientView() {
                                 <button
                                   type="button"
                                   disabled={actionPieceId === item.id}
-                                  onClick={() => { setFeedbackPieceId(item.id); setFeedbackText(""); setActionError(""); }}
+                                  onClick={() => { setFeedbackPieceId(item.id); setFeedbackText(""); setActionError(""); setActionErrorPieceId(""); }}
                                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-bold text-foreground transition hover:border-next-pink/30 hover:text-next-pink disabled:opacity-60"
                                 >
                                   <MessageSquareText className="h-4 w-4" /> Solicitar ajuste
@@ -428,7 +431,7 @@ export default function CycleClientView() {
                                 </button>
                               </div>
                             ) : null}
-                            {actionError && (feedbackPieceId === item.id || actionPieceId === item.id) ? <p className="mt-2 text-xs text-red-300">{actionError}</p> : null}
+                            {actionError && actionErrorPieceId === item.id ? <p className="mt-2 text-xs text-red-300">{actionError}</p> : null}
                           </div>
                         ) : null}
                       </article>
