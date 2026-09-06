@@ -39,22 +39,21 @@ const SAUDE_COLORS = {
 const STATUS_COLORS = {
   planejamento: "bg-muted text-muted-foreground border-border",
   em_andamento: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
-  revisao: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
-  aprovacao: "bg-next-purple/10 text-next-purple border-next-purple/20",
   concluido: "bg-green-500/10 text-green-400 border-green-500/20",
-  atrasado: "bg-red-500/10 text-red-400 border-red-500/20",
   cancelado: "bg-red-500/10 text-red-400 border-red-500/20",
 };
 
 const STATUS_LABELS = {
   planejamento: "Planejamento",
   em_andamento: "Em andamento",
-  revisao: "Revisão",
-  aprovacao: "Aprovação",
   concluido: "Concluído",
-  atrasado: "Atrasado",
   cancelado: "Cancelado",
 };
+
+function cycleWorkflowStatus(status) {
+  if (["revisao", "aprovacao", "atrasado"].includes(status)) return "em_andamento";
+  return STATUS_LABELS[status] ? status : "planejamento";
+}
 
 const SAUDE_LABELS = {
   saudavel: "Saudável",
@@ -204,7 +203,7 @@ export default function OSCiclos() {
     const searchTerm = search.toLowerCase();
     const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(searchTerm) || cliente?.nome?.toLowerCase().includes(searchTerm) || responsibleNames.some((name) => String(name).toLowerCase().includes(searchTerm));
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
-    const matchStatus = statusFilter === "todos" || c.status_do_ciclo === statusFilter;
+    const matchStatus = statusFilter === "todos" || cycleWorkflowStatus(c.status_do_ciclo) === statusFilter;
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
     const matchResponsible = responsavelFilter === "todos" || responsibleIds.includes(responsavelFilter);
     return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
@@ -475,8 +474,8 @@ export default function OSCiclos() {
                 <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Info
                     label="Status"
-                    value={STATUS_LABELS[ciclo.status_do_ciclo] || ciclo.status_do_ciclo?.replaceAll("_", " ")}
-                    badgeClass={STATUS_COLORS[ciclo.status_do_ciclo]}
+                    value={STATUS_LABELS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
+                    badgeClass={STATUS_COLORS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
                   />
                   <Info
                     label="Tarefas"
@@ -747,7 +746,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
                 <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
               </Field>
               <Field label="Status">
-                <select value={form.status_do_ciclo || "planejamento"} onChange={(event) => setForm((current) => ({ ...current, status_do_ciclo: event.target.value }))} className={inputClass}>
+                <select value={cycleWorkflowStatus(form.status_do_ciclo || "planejamento")} onChange={(event) => setForm((current) => ({ ...current, status_do_ciclo: event.target.value }))} className={inputClass}>
                   {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Field>
