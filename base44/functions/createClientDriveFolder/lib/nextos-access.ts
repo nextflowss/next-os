@@ -37,12 +37,19 @@ export const PLAN_MAX_MODULES: Record<string, string[]> = {
     "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
     "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
+  pro: [
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
+    "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
+    "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
+  ],
 };
 
+// 0 representa plano sem limite de usuarios.
 export const PLAN_USER_LIMITS: Record<string, number> = {
   interno: 500,
   start: 5,
-  business: 15,
+  business: 20,
+  pro: 0,
 };
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
@@ -107,7 +114,7 @@ export function getEffectiveModules(profile: any) {
   const planMaximum = plan && PLAN_MAX_MODULES[plan] ? new Set(PLAN_MAX_MODULES[plan]) : null;
   const effectiveEnabled = new Set(enabled);
   if (role === "producao") effectiveEnabled.add("projetos");
-  if (effectiveEnabled.has("financeiro") && ["business", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
+  if (effectiveEnabled.has("financeiro") && ["business", "pro", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
   const modules = [...effectiveEnabled].filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
   return modules.filter((module) => module !== "trabalhos" || (role === "admin" && profile?.empresa_is_plataforma === true));
 }
@@ -270,7 +277,7 @@ export function policyMetadata(planValue?: unknown) {
     modules: [...NEXTOS_MODULES], actions: [...NEXTOS_ACTIONS], categories: [...RESPONSIBILITY_CATEGORIES],
     plan: plan || "interno",
     planMaxModules: [...planModules],
-    planUserLimit: PLAN_USER_LIMITS[plan] || PLAN_USER_LIMITS.interno,
+    planUserLimit: PLAN_USER_LIMITS[plan] ?? PLAN_USER_LIMITS.interno,
     roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, modules.filter((module) => planSet.has(module))])),
   };
 }
