@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ExternalLink, Eye, EyeOff, FolderOpen, MapPin, Video, WalletCards } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Eye, EyeOff, FolderOpen, Loader2, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -12,8 +12,8 @@ const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
   publicado: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan",
   aguardando_aprovacao: "border-amber-400/20 bg-amber-400/10 text-amber-300",
-  revisao_interna: "border-violet-400/20 bg-violet-400/10 text-violet-300",
   producao: "border-next-pink/20 bg-next-pink/10 text-next-pink",
+  cancelado: "border-border bg-secondary text-muted-foreground",
 };
 
 function humanMonth(value) {
@@ -73,6 +73,10 @@ function compactScheduleTitle(item, clientName = "") {
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
+  const [feedbackPieceId, setFeedbackPieceId] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [actionPieceId, setActionPieceId] = useState("");
+  const [actionError, setActionError] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -85,6 +89,26 @@ export default function CycleClientView() {
     staleTime: 15_000,
     retry: 1,
   });
+
+  const runClientAction = async (operation, pieceId, comment = "") => {
+    setActionPieceId(pieceId);
+    setActionError("");
+    try {
+      await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+        operation,
+        token,
+        pieceId,
+        ...(comment ? { comment } : {}),
+      }));
+      setFeedbackPieceId("");
+      setFeedbackText("");
+      await query.refetch();
+    } catch (error) {
+      setActionError(error?.message || "Não foi possível concluir esta ação agora.");
+    } finally {
+      setActionPieceId("");
+    }
+  };
 
   if (query.isLoading) {
     return <div className="flex min-h-screen items-center justify-center bg-background"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div>;
@@ -349,8 +373,63 @@ export default function CycleClientView() {
                         </div>
                         {item.finalUrl ? (
                           <a href={item.finalUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-next-cyan hover:underline">
-                            Ver arquivo final <ExternalLink className="h-3.5 w-3.5" />
+                            Ver conteúdo <ExternalLink className="h-3.5 w-3.5" />
                           </a>
+                        ) : null}
+
+                        {item.statusKey === "aguardando_aprovacao" ? (
+                          <div className="mt-4 border-t border-border/70 pt-4">
+                            {item.finalUrl ? (
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  disabled={actionPieceId === item.id}
+                                  onClick={() => void runClientAction("client_approve", item.id)}
+                                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500/90 disabled:opacity-60"
+                                >
+                                  {actionPieceId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                                  Aprovar
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={actionPieceId === item.id}
+                                  onClick={() => { setFeedbackPieceId(item.id); setFeedbackText(""); setActionError(""); }}
+                                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-bold text-foreground transition hover:border-next-pink/30 hover:text-next-pink disabled:opacity-60"
+                                >
+                                  <MessageSquareText className="h-4 w-4" /> Solicitar ajuste
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs leading-5 text-amber-200">O material ainda não tem um arquivo final disponível para conferência.</p>
+                            )}
+
+                            {feedbackPieceId === item.id ? (
+                              <div className="mt-3 rounded-xl border border-border bg-card p-3">
+                                <div className="mb-2 flex items-center justify-between gap-2">
+                                  <p className="text-xs font-bold">O que precisa ser ajustado?</p>
+                                  <button type="button" onClick={() => { setFeedbackPieceId(""); setFeedbackText(""); }} className="rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Cancelar solicitação"><X className="h-4 w-4" /></button>
+                                </div>
+                                <textarea
+                                  value={feedbackText}
+                                  onChange={(event) => setFeedbackText(event.target.value)}
+                                  rows={3}
+                                  maxLength={2000}
+                                  placeholder="Ex.: trocar a cena inicial e reduzir o texto da legenda."
+                                  className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/40"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={actionPieceId === item.id || feedbackText.trim().length < 3}
+                                  onClick={() => void runClientAction("client_request_changes", item.id, feedbackText.trim())}
+                                  className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                                >
+                                  {actionPieceId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4" />}
+                                  Enviar ajuste
+                                </button>
+                              </div>
+                            ) : null}
+                            {actionError && (feedbackPieceId === item.id || actionPieceId === item.id) ? <p className="mt-2 text-xs text-red-300">{actionError}</p> : null}
+                          </div>
                         ) : null}
                       </article>
                     ))}
