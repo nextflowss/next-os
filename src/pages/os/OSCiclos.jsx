@@ -275,6 +275,17 @@ export default function OSCiclos() {
       const url = `${window.location.origin}/acompanhar/${result.token}`;
       const message = buildClientPortalMessage(cliente, ciclo, url);
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
+      try {
+        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token }));
+        whatsappWindow?.close();
+        toast.success("Portal enviado ao cliente pelo WhatsApp.");
+        return;
+      } catch (automationError) {
+        const code = automationError?.code || automationError?.data?.code || "";
+        if (code && code !== "WHATSAPP_AUTOMATION_NOT_CONFIGURED") {
+          toast.warning("O envio automático não foi confirmado. Abrindo o WhatsApp para envio manual.");
+        }
+      }
 
       if (whatsappWindow) {
         whatsappWindow.location.replace(whatsappUrl);
