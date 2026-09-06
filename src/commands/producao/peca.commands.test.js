@@ -28,7 +28,13 @@ describe("status manual da peça", () => {
     };
   });
 
-  it("ativa override somente em mudança manual explícita", async () => {
+  it("normaliza legado sem criar override e ativa override em mudança manual real", async () => {
+    const migrated = await atualizarPeca("piece-1", { status_da_peca: "producao" });
+    expect(migrated.success).toBe(true);
+    expect(state.piece).toMatchObject({ status_da_peca: "producao", publicado: false });
+    expect(state.piece.status_override_ativo).not.toBe(true);
+
+    state.piece = { ...state.piece, status_da_peca: "aguardando_aprovacao", status_override_ativo: false };
     const result = await atualizarPeca("piece-1", { status_da_peca: "producao" });
     expect(result.success).toBe(true);
     expect(state.piece).toMatchObject({ status_da_peca: "producao", status_source: "manual", status_override_ativo: true, publicado: false });

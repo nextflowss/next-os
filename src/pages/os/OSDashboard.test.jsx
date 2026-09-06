@@ -55,7 +55,7 @@ describe("OSDashboard", () => {
     expect(screen.queryByText(/Financeiro/i)).toBeNull();
     expect(screen.queryByText(/R\$/)).toBeNull();
     expect(container.querySelector(".grid-cols-2.lg\\:grid-cols-4")).toBeTruthy();
-    expect(screen.getByText("Briefing").closest("div").className).toContain("grid-cols-2");
+    expect(screen.getByText("Produção").closest("div").className).toContain("grid-cols-2");
   });
 
   it("mantém status canônico separado da saúde derivada e expõe navegação existente", () => {

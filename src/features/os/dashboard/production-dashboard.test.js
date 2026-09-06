@@ -194,8 +194,8 @@ describe("selectors da Visão Geral", () => {
     const pecas = [piece("one", { status_da_peca: "briefing" }), piece("two", { status_da_peca: "publicado" }), piece("three", { status_da_peca: "cancelado" })];
     const result = buildProductionOverview({ clientes: [], ciclos: [], tarefas: [], pecas, today });
 
-    expect(result.pipeline.map((stage) => stage.value)).toEqual(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"]);
-    expect(result.pipeline.find((stage) => stage.value === "briefing").count).toBe(1);
+    expect(result.pipeline.map((stage) => stage.value)).toEqual(["producao", "aguardando_aprovacao", "aprovado", "publicado"]);
+    expect(result.pipeline.find((stage) => stage.value === "producao").count).toBe(1);
     expect(result.pipeline.find((stage) => stage.value === "publicado").count).toBe(1);
     expect(result.cancelledPieces).toBe(1);
   });
