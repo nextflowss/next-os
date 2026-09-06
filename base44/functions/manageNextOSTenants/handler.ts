@@ -89,8 +89,8 @@ export async function handleRequest(request: Request) {
       if (operation === "update_company_plan") {
         if (company.is_plataforma === true) throw new TenantError(409, "O workspace principal usa o plano interno da plataforma.", "PLATFORM_PLAN_PROTECTED");
         const nextPlan = text(body?.plano, 40);
-        if (!["start", "business"].includes(nextPlan)) throw new TenantError(400, "Plano inválido.", "INVALID_PLAN");
-        const nextLimit = PLAN_USER_LIMITS[nextPlan] || PLAN_USER_LIMITS.business;
+        if (!["start", "business", "pro"].includes(nextPlan)) throw new TenantError(400, "Plano inválido.", "INVALID_PLAN");
+        const nextLimit = PLAN_USER_LIMITS[nextPlan] ?? PLAN_USER_LIMITS.business;
         const updated = await entities.Empresa.update(companyId, { plano: nextPlan, limite_usuarios: nextLimit });
         const admins = await entities.UsuarioAcesso.filter({ empresa_id: companyId, papel: "admin" }, "-updated_date", 500).catch(() => []);
         for (const admin of Array.isArray(admins) ? admins : []) {
@@ -109,8 +109,8 @@ export async function handleRequest(request: Request) {
     if (nome.length < 2) throw new TenantError(400, "Informe o nome da empresa.", "COMPANY_NAME_REQUIRED");
     const adminEmail = validEmail(body?.adminEmail);
     const adminNome = text(body?.adminNome || adminEmail, 160);
-    const plano = ["start", "business"].includes(text(body?.plano, 40)) ? text(body?.plano, 40) : "business";
-    const limiteUsuarios = PLAN_USER_LIMITS[plano] || PLAN_USER_LIMITS.business;
+    const plano = ["start", "business", "pro"].includes(text(body?.plano, 40)) ? text(body?.plano, 40) : "business";
+    const limiteUsuarios = PLAN_USER_LIMITS[plano] ?? PLAN_USER_LIMITS.business;
     const slug = await uniqueSlug(entities, body?.slug || nome);
     const existingMembership = await entities.UsuarioAcesso.filter({ email_normalizado: adminEmail }, "-created_date", 500);
     const activeMemberships = (Array.isArray(existingMembership) ? existingMembership : [])
