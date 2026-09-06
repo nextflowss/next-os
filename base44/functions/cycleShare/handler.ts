@@ -202,8 +202,7 @@ export async function handleRequest(request: Request) {
         return Response.json({ error: "A solicitação de ajuste só está disponível enquanto o entregável aguarda aprovação." }, { status: 409 });
       }
       const previousComment = safeText(piece.comentario_cliente, 5000);
-      const combinedComment = [previousComment, `[${timestamp.slice(0, 16).replace("T", " ")}] ${comment}`].filter(Boolean).join("
-").slice(-5000);
+      const combinedComment = [previousComment, `[${timestamp.slice(0, 16).replace("T", " ")}] ${comment}`].filter(Boolean).join("\n").slice(-5000);
       const updated = await entities.PecaConteudo.update(pieceId, {
         status_da_peca: "producao",
         publicado: false,
