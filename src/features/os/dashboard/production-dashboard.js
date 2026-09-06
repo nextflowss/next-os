@@ -9,17 +9,21 @@ import { responsibleIdentity } from "@/lib/responsible-users";
 export const DASHBOARD_QUERY_LIMIT = 500;
 
 export const PIECE_PIPELINE_STAGES = [
-  { value: "briefing", label: "Briefing" },
-  { value: "roteiro", label: "Roteiro" },
-  { value: "producao", label: "Em edição" },
-  { value: "revisao_interna", label: "Aprovação interna" },
-  { value: "aguardando_aprovacao", label: "Aprovação do cliente" },
+  { value: "producao", label: "Produção" },
+  { value: "aguardando_aprovacao", label: "Aguardando cliente" },
   { value: "aprovado", label: "Aprovadas" },
   { value: "publicado", label: "Publicadas" },
 ];
 
 const CLOSED_TASK_STATUSES = new Set(["concluida", "cancelada"]);
 const CLOSED_PIECE_STATUSES = new Set(["publicado", "cancelado"]);
+
+function workflowPieceStatus(piece) {
+  const status = String(piece?.status_da_peca || "producao");
+  if (["briefing", "roteiro", "revisao_interna", "revisao"].includes(status)) return "producao";
+  if (status === "aprovacao") return "aguardando_aprovacao";
+  return status;
+}
 const ACTIVE_CYCLE_STATUSES = new Set(["planejamento", "em_andamento", "revisao", "aprovacao", "atrasado"]);
 const PRIORITY_WEIGHT = { urgente: 0, alta: 1, normal: 2, baixa: 3 };
 const HEALTH_WEIGHT = { bloqueado: 0, atrasado: 1, atencao: 2, saudavel: 3, concluido: 4 };
@@ -114,7 +118,7 @@ export function buildTodayOperations({ tarefas = [], pecas = [], today = localDa
   const decoratedTasks = tarefas.map((task) => decorateTask(task, tarefas, today));
   const queue = decoratedTasks.filter((item) => isRelevantTodayTask(item, today)).sort(compareTodayTasks);
   const approvals = pecas
-    .filter((piece) => piece.arquivado !== true && piece.status_da_peca === "aguardando_aprovacao")
+    .filter((piece) => piece.arquivado !== true && workflowPieceStatus(piece) === "aguardando_aprovacao")
     .sort((a, b) => String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
   const recordings = decoratedTasks
     .filter((item) => item.isOpen && item.task.tipo === "gravacao" && item.task.prazo === today)
@@ -239,7 +243,7 @@ function buildWorkload(tarefas, pecas, today, responsibleDirectory = []) {
 function buildPipeline(pecas) {
   return PIECE_PIPELINE_STAGES.map((stage) => ({
     ...stage,
-    count: pecas.filter((piece) => piece.arquivado !== true && piece.status_da_peca === stage.value).length,
+    count: pecas.filter((piece) => piece.arquivado !== true && workflowPieceStatus(piece) === stage.value).length,
   }));
 }
 
@@ -282,8 +286,8 @@ export function buildProductionOverview({ clientes = [], ciclos = [], tarefas = 
   const overduePieces = pecas.filter((piece) => isOpenPiece(piece) && piece.prazo && piece.prazo < today);
   const overdueCycles = cycleHealth.filter((item) => item.cycleOverdue).length;
   const blockedTasks = openTasks.filter((task) => isTaskBlocked(task, tarefas));
-  const piecesInProduction = pecas.filter((piece) => piece.arquivado !== true && ["producao", "revisao_interna"].includes(piece.status_da_peca));
-  const approvals = pecas.filter((piece) => piece.arquivado !== true && piece.status_da_peca === "aguardando_aprovacao");
+  const piecesInProduction = pecas.filter((piece) => piece.arquivado !== true && workflowPieceStatus(piece) === "producao");
+  const approvals = pecas.filter((piece) => piece.arquivado !== true && workflowPieceStatus(piece) === "aguardando_aprovacao");
   const stalledPieces = pecas.filter((piece) => isOpenPiece(piece) && daysSince(piece.updated_date, today) > 7);
   const uniqueBlockers = new Set(blockedTasks.flatMap((task) => getTaskBlockers(task, tarefas).map((blocker) => blocker.id)).filter(Boolean));
   const ownerlessTasks = openTasks.filter((task) => !recordOwnerKey(task)).length;
