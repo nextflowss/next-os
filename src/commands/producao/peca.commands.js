@@ -8,6 +8,12 @@ import { attachProductionRecalculation } from "@/services/producao/production-st
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
 const HUMAN_GATES = new Set(["aprovado", "publicado"]);
 
+function workflowPieceStatus(status) {
+  const value = String(status || "producao");
+  if (["briefing", "roteiro", "revisao_interna"].includes(value)) return "producao";
+  return value;
+}
+
 function executePecaCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
   return executeAuditedEntityCommand({ command, entity: "PecaConteudo", operation, recordId: id || "", auditContext }, execute, audit);
@@ -19,8 +25,8 @@ function pieceError(code, message) {
 
 async function normalizePiecePatch(before, payload, auditOptions = {}, { creating = false, humanGate = false } = {}) {
   const patch = { ...payload };
-  const currentStatus = before?.status_da_peca || "producao";
-  const nextStatus = patch.status_da_peca ?? currentStatus;
+  const currentStatus = workflowPieceStatus(before?.status_da_peca);
+  const nextStatus = workflowPieceStatus(patch.status_da_peca ?? currentStatus);
   if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de entregável inválido.");
   if (auditOptions.origem === "central_ia" && HUMAN_GATES.has(nextStatus) && nextStatus !== currentStatus) {
     throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "Aprovação e publicação exigem confirmação humana explícita.");
