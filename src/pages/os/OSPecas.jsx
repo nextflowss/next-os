@@ -222,7 +222,7 @@ export default function OSPecas() {
       <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Total de entregáveis", value: stats.total },
           { label: "Publicadas", value: stats.publicadas },
-          { label: "Aguardando aprovação", value: stats.aprovacao },
+          { label: "Aguardando cliente", value: stats.aprovacao },
           { label: "Em produção", value: stats.producao },
         ]} />
 

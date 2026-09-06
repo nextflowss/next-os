@@ -31,10 +31,10 @@ const HEALTH_LABEL = {
 const CYCLE_STATUS_LABEL = {
   planejamento: "Planejamento",
   em_andamento: "Em andamento",
-  revisao: "Revisão",
-  aprovacao: "Aprovação",
+  revisao: "Em andamento",
+  aprovacao: "Em andamento",
   concluido: "Concluído",
-  atrasado: "Atrasado (legado)",
+  atrasado: "Em andamento",
   cancelado: "Cancelado",
 };
 
