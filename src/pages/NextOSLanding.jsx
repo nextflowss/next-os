@@ -63,7 +63,7 @@ const PLANS = {
       "DRE e rentabilidade",
       "Balanço e patrimônio",
       "Portal do Cliente pelo WhatsApp",
-      "Até 15 usuários",
+      "Até 20 usuários",
     ],
   },
 };
