@@ -462,14 +462,14 @@ async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) 
     }
     const usage = data && typeof data === "object" ? (data as any).usage : null;
     if (deps.onUsage) {
-      await deps.onUsage({
+      await Promise.resolve(deps.onUsage({
         operation: request.operation,
         provider: "openai",
         model: String((data as any)?.model || model),
         inputTokens: Number(usage?.prompt_tokens || 0),
         outputTokens: Number(usage?.completion_tokens || 0),
         totalTokens: Number(usage?.total_tokens || 0),
-      }).catch?.(() => undefined);
+      })).catch(() => undefined);
     }
     return request.schema ? parseStructuredContent(content) : content;
   } catch (caught) {

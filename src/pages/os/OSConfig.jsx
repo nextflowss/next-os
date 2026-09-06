@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { resolveNextOSData } from "@/lib/nextos";
 import { CheckCircle2, Settings, TriangleAlert, Key } from "lucide-react";
-import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
+import { getNextosAIHealth, getNextosAIUsageSummary } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
@@ -13,6 +13,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
   const [diagnostics, setDiagnostics] = useState(null);
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
+  const [aiUsage, setAiUsage] = useState(null);
   const [healthError, setHealthError] = useState(false);
 
   useEffect(() => {
@@ -29,9 +30,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   useEffect(() => {
     async function checkOpenAI() {
       try {
-        const health = await getNextosAIHealth();
+        const [health, usage] = await Promise.all([
+          getNextosAIHealth(),
+          getNextosAIUsageSummary().catch(() => null),
+        ]);
         setHealthError(false);
         setOpenaiConfigured(health?.openai_configured === true);
+        setAiUsage(usage);
       } catch {
         setHealthError(true);
         setOpenaiConfigured(null);
@@ -126,10 +131,20 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           </div>
         </div>
 
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-border bg-background/40 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Uso de IA neste mês</p>
+            <p className="mt-1 text-2xl font-black text-foreground">{aiUsage ? Number(aiUsage.calls || 0).toLocaleString("pt-BR") : "—"}</p>
+            <p className="mt-1 text-xs text-muted-foreground">interações registradas</p>
+          </div>
+          <div className="rounded-xl border border-border bg-background/40 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Medição técnica</p>
+            <p className="mt-1 text-sm font-bold text-foreground">{aiUsage ? `${Number(aiUsage.totalTokens || 0).toLocaleString("pt-BR")} tokens` : "Aguardando dados"}</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">A franquia comercial de créditos será aplicada sobre esta medição quando os limites por plano forem definidos.</p>
+          </div>
+        </div>
         <div className="mt-3">
-          <p className="text-xs text-muted-foreground">
-            O status não confirma saldo, cota ou disponibilidade operacional da API.
-          </p>
+          <p className="text-xs text-muted-foreground">O status não confirma saldo, cota ou disponibilidade operacional da API.</p>
         </div>
       </div>
     </div>
