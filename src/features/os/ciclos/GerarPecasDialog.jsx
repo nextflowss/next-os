@@ -77,7 +77,7 @@ export function GerarPecasDialog({ ciclo, produto, cliente, onClose, onSuccess }
         unwrapCommandResult(await criarPeca({
           nome_peca: peca.nome_peca,
           tipo_de_peca: peca.tipo_de_peca,
-          status_da_peca: "briefing",
+          status_da_peca: "producao",
           ciclo_mensal_id: ciclo.id,
           cliente_id: ciclo.cliente_id,
           prazo: ciclo.prazo_do_mes || "",

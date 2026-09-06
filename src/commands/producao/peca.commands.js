@@ -19,7 +19,7 @@ function pieceError(code, message) {
 
 async function normalizePiecePatch(before, payload, auditOptions = {}, { creating = false, humanGate = false } = {}) {
   const patch = { ...payload };
-  const currentStatus = before?.status_da_peca || "briefing";
+  const currentStatus = before?.status_da_peca || "producao";
   const nextStatus = patch.status_da_peca ?? currentStatus;
   if (!PIECE_STATUSES.has(nextStatus)) throw pieceError("INVALID_PIECE_STATUS", "Status de entregável inválido.");
   if (auditOptions.origem === "central_ia" && HUMAN_GATES.has(nextStatus) && nextStatus !== currentStatus) {
@@ -30,7 +30,7 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
   patch.publicado = nextStatus === "publicado";
   if (nextStatus === "publicado" && currentStatus !== "publicado") patch.data_publicacao_real = new Date().toISOString().slice(0, 10);
 
-  const explicitStatusChange = nextStatus !== currentStatus && (!creating || nextStatus !== "briefing");
+  const explicitStatusChange = nextStatus !== currentStatus && (!creating || nextStatus !== "producao");
   if (explicitStatusChange) {
     const override = !humanGate && !HUMAN_GATES.has(nextStatus);
     patch.status_source = "manual";

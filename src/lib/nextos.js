@@ -422,7 +422,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
     produto: product?.nome_produto || "",
     publicado: false,
     responsavel_id: cycle.responsavel_id || "",
-    status_da_peca: "briefing",
+    status_da_peca: "producao",
     tema_titulo: "",
   };
 
