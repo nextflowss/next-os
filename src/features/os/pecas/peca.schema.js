@@ -1,12 +1,11 @@
 import { z } from "zod";
 
+// Fluxo visual simplificado. Os valores legados continuam aceitos pelo schema
+// para preservar registros antigos e permitir migração gradual sem quebra.
 export const PECA_STATUS_OPTIONS = [
-    { value: "briefing", label: "Pauta / Briefing" },
-    { value: "roteiro", label: "Roteiro" },
-    { value: "producao", label: "Edição" },
-    { value: "revisao_interna", label: "Aprovação interna" },
-    { value: "aguardando_aprovacao", label: "Aprovação do cliente" },
-    { value: "aprovado", label: "Aprovado pelo cliente" },
+    { value: "producao", label: "Produção" },
+    { value: "aguardando_aprovacao", label: "Aguardando cliente" },
+    { value: "aprovado", label: "Aprovado" },
     { value: "publicado", label: "Publicado" },
     { value: "cancelado", label: "Cancelado" },
 ];
@@ -20,26 +19,35 @@ export const PECA_STATUS_VALUES = /** @type {[
     "aprovado",
     "publicado",
     "cancelado",
-]} */ (PECA_STATUS_OPTIONS.map((option) => option.value));
+]} */ ([
+    "briefing",
+    "roteiro",
+    "producao",
+    "revisao_interna",
+    "aguardando_aprovacao",
+    "aprovado",
+    "publicado",
+    "cancelado",
+]);
 
 const LEGACY_PECA_STATUS_MAP = {
-    revisao: "revisao_interna",
+    briefing: "producao",
+    roteiro: "producao",
+    revisao: "producao",
+    revisao_interna: "producao",
     aprovacao: "aguardando_aprovacao",
     concluida: "aprovado",
 };
 
 export function normalizePecaStatus(status) {
-    if (!status)
-        return "briefing";
+    if (!status) return "producao";
     return LEGACY_PECA_STATUS_MAP[status] ?? status;
 }
 
 export function normalizePecaStatusRecord(peca) {
-    if (!peca)
-        return peca;
+    if (!peca) return peca;
     const status = normalizePecaStatus(peca.status_da_peca);
-    if (status === peca.status_da_peca)
-        return peca;
+    if (status === peca.status_da_peca) return peca;
     return { ...peca, status_da_peca: status };
 }
 
@@ -58,7 +66,7 @@ export const pecaFormSchema = z.object({
         .default("reels"),
     status_da_peca: z
         .enum(PECA_STATUS_VALUES)
-        .default("briefing"),
+        .default("producao"),
     prazo: z.string().trim().min(1, "Informe o prazo."),
     data_publicacao_prevista: z.string().trim().optional().default(""),
     ordem_da_peca: z.coerce.number().min(0, "Informe uma ordem válida.").default(0),
@@ -79,6 +87,7 @@ export const pecaFormSchema = z.object({
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ciclo_mensal_id"], message: "Selecione um ciclo ou projeto." });
     }
 });
+
 /** @returns {import("zod").input<typeof pecaFormSchema>} */
 export function getPecaDefaultValues(peca) {
     return {
