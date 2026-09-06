@@ -130,12 +130,15 @@ function taskStatus(task: any) {
 }
 
 function pieceStatus(piece: any) {
-  if (PIECE_STATUSES.has(piece?.status_da_peca)) return piece.status_da_peca;
-  return piece?.publicado === true ? "publicado" : "briefing";
+  const status = PIECE_STATUSES.has(piece?.status_da_peca) ? String(piece.status_da_peca) : (piece?.publicado === true ? "publicado" : "producao");
+  if (["briefing", "roteiro", "revisao_interna"].includes(status)) return "producao";
+  return status;
 }
 
 function cycleStatus(cycle: any) {
-  return CYCLE_STATUSES.has(cycle?.status_do_ciclo) ? cycle.status_do_ciclo : "planejamento";
+  const status = CYCLE_STATUSES.has(cycle?.status_do_ciclo) ? String(cycle.status_do_ciclo) : "planejamento";
+  if (["revisao", "aprovacao", "atrasado"].includes(status)) return "em_andamento";
+  return status;
 }
 
 function dependencyIds(task: any) {
@@ -221,7 +224,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   const current = pieceStatus(piece);
   const preserveHumanGate = piece.status_override_ativo !== true;
   const preservedGate = preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current) ? current : "";
-  let status = "briefing";
+  let status = "producao";
   let reason = "no_linked_tasks";
 
   if (confirmedGate === "publication") {
@@ -242,29 +245,20 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   } else {
     const productionTasks = activeTasks.filter((task) => PRODUCTION_TASK_TYPES.has(task.tipo));
     const operationalTasks = activeTasks.filter((task) => OPERATIONAL_TASK_TYPES.has(task.tipo));
-    const reviewTasks = activeTasks.filter((task) => task.tipo === "revisao");
-    const approvalTasks = activeTasks.filter((task) => task.tipo === "aprovacao");
     const allProductionCompleted = productionTasks.length > 0 && productionTasks.every((task) => taskStatus(task) === "concluida");
-    const allReviewCompleted = reviewTasks.length > 0 && reviewTasks.every((task) => taskStatus(task) === "concluida");
     const operationalStarted = operationalTasks.some((task) => ["em_andamento", "revisao", "concluida"].includes(taskStatus(task)));
     const roteiroStarted = activeTasks.some((task) => task.tipo === "roteiro" && ["em_andamento", "revisao", "concluida"].includes(taskStatus(task)));
     const anyStarted = activeTasks.some((task) => !["pendente", "bloqueada"].includes(taskStatus(task)));
 
-    if (allReviewCompleted && approvalTasks.length > 0) {
+    if (allProductionCompleted) {
       status = "aguardando_aprovacao";
-      reason = "review_completed_waiting_approval";
-    } else if (allProductionCompleted) {
-      status = "revisao_interna";
-      reason = "production_tasks_completed";
-    } else if (operationalStarted) {
+      reason = "production_completed_waiting_client";
+    } else if (operationalStarted || roteiroStarted || anyStarted) {
       status = "producao";
-      reason = "operational_task_started";
-    } else if (roteiroStarted || anyStarted) {
-      status = "roteiro";
-      reason = "planning_or_script_started";
+      reason = "work_in_progress";
     } else {
-      status = "briefing";
-      reason = "all_tasks_pending";
+      status = "producao";
+      reason = "work_pending";
     }
   }
 
