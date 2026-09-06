@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
+import { base44 } from "@/api/base44Client";
 import { criarTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -139,9 +140,19 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
         tarefa_id: linkedTask?.id || event?.tarefa_id || "",
         responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
-      if (event?.id) await authorizedDataService.command("Agenda", "update", { id: event.id, data });
-      else await authorizedDataService.command("Agenda", "create", { data });
-      toast.success(event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
+      const savedAgenda = event?.id
+        ? await authorizedDataService.command("Agenda", "update", { id: event.id, data })
+        : await authorizedDataService.command("Agenda", "create", { data });
+      let calendarSynced = false;
+      if (savedAgenda?.id) {
+        try {
+          await base44.functions.invoke("syncGoogleAgenda", { agendaId: savedAgenda.id });
+          calendarSynced = true;
+        } catch {
+          calendarSynced = false;
+        }
+      }
+      toast.success(`${event?.id ? "Agendamento atualizado" : isStandalone ? "Tarefa e agendamento criados" : "Nova data adicionada à agenda"}.${calendarSynced ? " Google Agenda sincronizado." : ""}`);
       await onSaved();
       onClose();
     } catch (error) {
