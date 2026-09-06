@@ -14,8 +14,8 @@ const OPERATIONS = new Set([
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "bloqueada", "revisao", "concluida", "cancelada"]);
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
 const CYCLE_STATUSES = new Set(["planejamento", "em_andamento", "revisao", "aprovacao", "concluido", "atrasado", "cancelado"]);
-const PRODUCTION_TASK_TYPES = new Set(["planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
-const OPERATIONAL_TASK_TYPES = new Set(["gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
+const PRODUCTION_TASK_TYPES = new Set(["planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "revisao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
+const OPERATIONAL_TASK_TYPES = new Set(["gravacao", "material_fotografico", "edicao", "revisao", "trafego_pago", "programacao", "estrategia_marketing", "producao"]);
 
 export type SyncProductionStateDependencies = {
   createClient: (request: Request) => any;
