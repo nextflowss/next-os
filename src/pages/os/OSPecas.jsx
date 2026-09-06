@@ -20,14 +20,13 @@ import { humanMonthRef } from "@/lib/nextos";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
-const BOARD_STATUS_ORDER = ["producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
+const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
   .filter(({ value }) => BOARD_STATUS_ORDER.includes(value))
   .map(({ value, label }) => ({ key: value, label }));
 
 function boardStatusForPiece(piece) {
   const normalized = normalizePecaStatus(piece?.status_da_peca);
-  if (["briefing", "roteiro"].includes(normalized)) return "producao";
   return BOARD_STATUS_ORDER.includes(normalized) ? normalized : "producao";
 }
 
@@ -39,9 +38,8 @@ function bundleBoardStatus(pieces = []) {
 }
 
 const BUNDLE_STATUS_META = {
-  producao: { label: "Edição", className: "border-next-pink/20 bg-next-pink/10 text-next-pink" },
-  revisao_interna: { label: "Aprovação interna", className: "border-violet-400/20 bg-violet-400/10 text-violet-300" },
-  aguardando_aprovacao: { label: "Aprovação cliente", className: "border-amber-400/20 bg-amber-400/10 text-amber-300" },
+  producao: { label: "Produção", className: "border-next-pink/20 bg-next-pink/10 text-next-pink" },
+  aguardando_aprovacao: { label: "Aguardando cliente", className: "border-amber-400/20 bg-amber-400/10 text-amber-300" },
   aprovado: { label: "Aprovados", className: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" },
   publicado: { label: "Publicados", className: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" },
   cancelado: { label: "Cancelados", className: "border-border bg-card text-muted-foreground" },
@@ -428,7 +426,7 @@ export default function OSPecas() {
                       <button type="button" onClick={() => { setSelectedBundleKey(""); handleEdit(peca); }} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 hover:text-next-pink">Editar</button>
                       <button type="button" onClick={() => recalculateStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">{isRecalculating ? "Recalculando..." : "Recalcular"}</button>
                       {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-1.5 text-xs font-semibold text-next-cyan disabled:opacity-50">{isResuming ? "Retomando..." : "Retomar automático"}</button> : null}
-                      {(["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-green-400 disabled:opacity-50">{isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}</button> : null}
+                      {(["aguardando_aprovacao", "aprovado", "publicado"].includes(peca.status_da_peca)) ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-green-400 disabled:opacity-50">{isToggling ? "Atualizando..." : peca.status_da_peca === "publicado" ? "Publicado" : "Marcar publicado"}</button> : null}
                       {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-1.5 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
                     </div>
                   </article>
