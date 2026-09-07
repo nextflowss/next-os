@@ -2,7 +2,7 @@ import { base44 } from "@/api/base44Client";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
-/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "assets" }} UploadDriveFileVariables */
+/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets" }} UploadDriveFileVariables */
 
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
