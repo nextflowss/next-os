@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
+import { base44 } from "@/api/base44Client";
 
 export default function GoogleOAuthCallback() {
   const [status, setStatus] = useState("loading");
@@ -26,6 +27,11 @@ export default function GoogleOAuthCallback() {
           setStatus("error");
           setMessage("O Google não retornou os dados necessários para concluir a conexão.");
         }
+        return;
+      }
+      if (!base44.auth.hasToken()) {
+        setMessage("Restaurando sua sessão do Next OS para concluir a conexão com o Google...");
+        base44.auth.redirectToLogin(window.location.href);
         return;
       }
       try {
