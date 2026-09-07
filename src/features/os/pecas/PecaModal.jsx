@@ -109,8 +109,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
     };
     useEffect(() => {
-        if (!open || !selectedCliente?.id || !selectedCycle?.id || fixedAssetsFolder.url || ensureDrive.isPending) return;
-        const syncKey = `${selectedCliente.id}:${selectedCycle.id}`;
+        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 3 && Number(effectiveCycle?.driveStructureVersion || 0) >= 3;
+        if (!open || !selectedCliente?.id || !selectedCycle?.id || (structureCurrent && fixedAssetsFolder.url) || ensureDrive.isPending) return;
+        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v3`;
         if (autoDriveSyncRef.current === syncKey) return;
         autoDriveSyncRef.current = syncKey;
         void handleEnsureDrive().catch(() => {
