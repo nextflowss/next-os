@@ -9,6 +9,7 @@ import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
 import EmpresasPanel from "@/features/os/empresas/EmpresasPanel";
 import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
 import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrationsPanel";
+import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
@@ -105,6 +106,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       </div>
 
       {isAdmin ? <CompanyLegalSettingsPanel /> : null}
+
+      <GoogleWorkspacePanel />
 
       <SocialIntegrationsPanel />
 
