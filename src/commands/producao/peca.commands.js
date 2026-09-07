@@ -122,28 +122,41 @@ export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
 
 export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, auditOptions = {}) {
   if (!String(cicloId || "").trim()) {
-    return { totalTitles: 0, updated: 0, preserved: 0, unchanged: 0, missing: 0 };
+    return { totalTitles: 0, totalCaptions: 0, updated: 0, preserved: 0, unchanged: 0, missing: 0, captionsUpdated: 0, captionsPreserved: 0, captionsUnchanged: 0, captionsMissing: 0 };
   }
 
   const pieces = await pecaService.listByCycle(cicloId);
   const plan = planRoteiroTitleSync(pieces, videos);
+  const patchesByPiece = new Map();
 
   for (const update of plan.updates) {
+    patchesByPiece.set(update.pieceId, { ...(patchesByPiece.get(update.pieceId) || {}), tema_titulo: update.title });
+  }
+  for (const update of plan.captionUpdates) {
+    patchesByPiece.set(update.pieceId, { ...(patchesByPiece.get(update.pieceId) || {}), legenda_pronta: update.caption });
+  }
+
+  for (const [pieceId, patch] of patchesByPiece.entries()) {
     await atualizarPecaAuditoria(
-      "SincronizarTemaTituloRoteiro",
-      update.pieceId,
-      { tema_titulo: update.title },
+      "SincronizarRoteiroEntregavel",
+      pieceId,
+      patch,
       { ...auditOptions, deferProductionSync: true },
-      { reason: "script_title_synced" },
+      { reason: "script_content_synced" },
     );
   }
 
   return {
     totalTitles: plan.totalTitles,
+    totalCaptions: plan.totalCaptions,
     updated: plan.updates.length,
     preserved: plan.preserved.length,
     unchanged: plan.unchanged.length,
     missing: plan.missing.length,
+    captionsUpdated: plan.captionUpdates.length,
+    captionsPreserved: plan.captionPreserved.length,
+    captionsUnchanged: plan.captionUnchanged.length,
+    captionsMissing: plan.captionMissing.length,
   };
 }
 
