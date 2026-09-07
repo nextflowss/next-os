@@ -1,10 +1,11 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const MAX_FILE_BYTES = 250 * 1024 * 1024;
 
-const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "assets"]);
+const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "deliverables_flyer", "deliverables_video", "assets"]);
 
 type UploadDriveFileDependencies = {
   createClient: (request: Request) => any;
@@ -64,6 +65,8 @@ function folderForTarget(target: string, cliente: any, ciclo: any) {
     raw_photos: String(ciclo?.driveFotosFolderId || ""),
     projects: String(ciclo?.driveProjetosFolderId || ""),
     deliverables: String(ciclo?.driveEntregaveisFolderId || ""),
+    deliverables_flyer: String(ciclo?.driveEntregaveisFlyerFolderId || ciclo?.driveEntregaveisFolderId || ""),
+    deliverables_video: String(ciclo?.driveEntregaveisVideoFolderId || ciclo?.driveEntregaveisFolderId || ""),
     assets: String(cliente?.driveAtivosFixosFolderId || ""),
   };
   return map[target] || "";
@@ -152,12 +155,14 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const folderId = folderForTarget(target, cliente, ciclo);
     if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
 
-    let connection;
-    try { connection = await base44.asServiceRole.connectors.getConnection("googledrive"); } catch {
-      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    let googleAccess;
+    try {
+      googleAccess = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
+    } catch (error) {
+      if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
+      throw error;
     }
-    const accessToken = String(connection?.accessToken || "");
-    if (!accessToken) throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    const accessToken = googleText(googleAccess.accessToken, 5000);
 
     const fileName = sanitizeFileName(file.name);
     const metadata = {
@@ -187,7 +192,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
 
     if (peca) {
-      if (target === "deliverables") await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
+      if (["deliverables", "deliverables_flyer", "deliverables_video"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
       if (["raw_video", "raw_photos", "projects"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
       await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now()).catch(() => undefined);
     }
