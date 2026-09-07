@@ -10,6 +10,8 @@ const cycle = {
   driveFotosFolderId: "photos",
   driveProjetosFolderId: "projects",
   driveEntregaveisFolderId: "deliverables",
+  driveEntregaveisFlyerFolderId: "deliverables-flyer",
+  driveEntregaveisVideoFolderId: "deliverables-video",
 };
 
 describe("resolução de pastas do Drive", () => {
@@ -43,7 +45,8 @@ describe("resolução de pastas do Drive", () => {
   it("entregável segue o status e não usa BRUTOS apenas por ser vídeo", () => {
     expect(resolveDriveFolderForPiece({ status_da_peca: "briefing", tipo_de_peca: "reels" }, cycle).folderId).toBe("month");
     expect(resolveDriveFolderForPiece({ status_da_peca: "roteiro", tipo_de_peca: "reels" }, cycle).folderId).toBe("scripts");
-    expect(resolveDriveFolderForPiece({ status_da_peca: "aguardando_aprovacao", tipo_de_peca: "reels" }, cycle).folderId).toBe("deliverables");
+    expect(resolveDriveFolderForPiece({ status_da_peca: "aguardando_aprovacao", tipo_de_peca: "reels" }, cycle).folderId).toBe("deliverables-video");
+    expect(resolveDriveFolderForPiece({ status_da_peca: "aprovado", tipo_de_peca: "arte_estatica" }, cycle).folderId).toBe("deliverables-flyer");
   });
 
   it("videomaker vê brutos e seleção; editor vê seleção, ativos fixos e entregáveis", () => {
