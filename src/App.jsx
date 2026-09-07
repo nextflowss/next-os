@@ -21,6 +21,7 @@ import NextOSLanding from "./pages/NextOSLanding";
 import NextOSActivate from "./pages/NextOSActivate";
 import EntrarOS from "./pages/EntrarOS";
 import OAuthConsent from "./pages/OAuthConsent";
+import MetaOAuthCallback from "./pages/MetaOAuthCallback";
 import OSDashboard from "./pages/os/OSDashboard";
 import OSClientes from "./pages/os/OSClientes";
 import OSCatalogo from "./pages/os/OSCatalogo";
@@ -99,6 +100,7 @@ const AuthenticatedApp = () => {
       </Route>
 
       <Route path="/oauth/consent" element={<OSLoginThemeProvider><OAuthConsent /></OSLoginThemeProvider>} />
+      <Route path="/oauth/meta/callback" element={<OSLoginThemeProvider><MetaOAuthCallback /></OSLoginThemeProvider>} />
       <Route path="/next-os" element={<OSLoginThemeProvider><NextOSLanding /></OSLoginThemeProvider>} />
       <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate /></OSLoginThemeProvider>} />
       <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
