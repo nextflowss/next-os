@@ -30,8 +30,9 @@ export function normalizeRoteiroVideosForTitleSync(videos = []) {
     .map((video, index) => ({
       num: scriptVideoNumber(video, index),
       titulo: cleanText(video?.titulo ?? video?.tema_titulo ?? video?.tema),
+      legenda: cleanText(video?.legenda ?? video?.legenda_pronta ?? video?.caption),
     }))
-    .filter((video) => video.titulo);
+    .filter((video) => video.titulo || video.legenda);
 }
 
 export function planRoteiroTitleSync(pieces = [], videos = []) {
@@ -54,6 +55,10 @@ export function planRoteiroTitleSync(pieces = [], videos = []) {
   const preserved = [];
   const unchanged = [];
   const missing = [];
+  const captionUpdates = [];
+  const captionPreserved = [];
+  const captionUnchanged = [];
+  const captionMissing = [];
 
   for (const video of normalizedVideos) {
     let piece = byNumber.get(video.num);
@@ -69,33 +74,53 @@ export function planRoteiroTitleSync(pieces = [], videos = []) {
     }
 
     if (!piece?.id) {
-      missing.push(video);
+      if (video.titulo) missing.push(video);
+      if (video.legenda) captionMissing.push(video);
       continue;
     }
 
     usedPieceIds.add(piece.id);
-    const currentTitle = cleanText(piece.tema_titulo);
-    const entry = {
+    const baseEntry = {
       pieceId: piece.id,
       pieceName: cleanText(piece.nome_peca),
       videoNumber: video.num,
-      title: video.titulo,
     };
 
-    if (!currentTitle) {
-      updates.push(entry);
-    } else if (currentTitle === video.titulo) {
-      unchanged.push({ ...entry, currentTitle });
-    } else {
-      preserved.push({ ...entry, currentTitle });
+    if (video.titulo) {
+      const currentTitle = cleanText(piece.tema_titulo);
+      const entry = { ...baseEntry, title: video.titulo };
+      if (!currentTitle) {
+        updates.push(entry);
+      } else if (currentTitle === video.titulo) {
+        unchanged.push({ ...entry, currentTitle });
+      } else {
+        preserved.push({ ...entry, currentTitle });
+      }
+    }
+
+    if (video.legenda) {
+      const currentCaption = cleanText(piece.legenda_pronta);
+      const entry = { ...baseEntry, caption: video.legenda };
+      if (!currentCaption) {
+        captionUpdates.push(entry);
+      } else if (currentCaption === video.legenda) {
+        captionUnchanged.push({ ...entry, currentCaption });
+      } else {
+        captionPreserved.push({ ...entry, currentCaption });
+      }
     }
   }
 
   return {
-    totalTitles: normalizedVideos.length,
+    totalTitles: normalizedVideos.filter((video) => video.titulo).length,
+    totalCaptions: normalizedVideos.filter((video) => video.legenda).length,
     updates,
     preserved,
     unchanged,
     missing,
+    captionUpdates,
+    captionPreserved,
+    captionUnchanged,
+    captionMissing,
   };
 }
