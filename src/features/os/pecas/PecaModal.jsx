@@ -14,6 +14,7 @@ import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFo
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
+import { SocialPublishPanel } from "@/features/os/pecas/SocialPublishPanel";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -326,8 +327,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             <FormField label="Legenda pronta" error={errors.legenda_pronta?.message}>
               <textarea rows={4} {...register("legenda_pronta")} className={`${editableControlClassName} resize-none`}/>
             </FormField>
-
           </div>
+
+          {peca?.id ? <SocialPublishPanel piece={{ ...peca, legenda_pronta: watch("legenda_pronta"), data_publicacao_prevista: watch("data_publicacao_prevista"), status_da_peca: watch("status_da_peca") }} clientId={peca?.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || ""} /> : null}
 
           <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
