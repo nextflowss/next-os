@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { socialPublishingService } from "@/services/social/social-publishing.service";
+import { base44 } from "@/api/base44Client";
 
 export default function MetaOAuthCallback() {
   const [status, setStatus] = useState("loading");
@@ -26,6 +27,11 @@ export default function MetaOAuthCallback() {
           setStatus("error");
           setMessage("A Meta não retornou os dados necessários para concluir a conexão.");
         }
+        return;
+      }
+      if (!base44.auth.hasToken()) {
+        setMessage("Restaurando sua sessão do Next OS para concluir a conexão com a Meta...");
+        base44.auth.redirectToLogin(window.location.href);
         return;
       }
       try {
