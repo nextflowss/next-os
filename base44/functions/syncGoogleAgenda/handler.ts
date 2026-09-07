@@ -58,7 +58,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     }
     const empresaId = text(access.rawProfile.empresa_id, 120);
     const agenda = await entities.Agenda.get(agendaId).catch(() => null);
-    if (!agenda || agenda.arquivado === true || text(agenda.empresa_id, 120) !== empresaId) {
+    if (!agenda || text(agenda.empresa_id, 120) !== empresaId) {
       throw new CalendarSyncError(404, "Agendamento não encontrado.", "AGENDA_NOT_FOUND");
     }
 
