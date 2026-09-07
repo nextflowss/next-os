@@ -79,7 +79,7 @@ export function SocialPublishPanel({ piece, clientId }) {
     setUploading(true);
     try {
       const result = await base44.integrations.Core.UploadFile({ file });
-      const url = result?.file_url || result?.url || "";
+      const url = result?.file_url || "";
       if (!url) throw new Error("O upload não retornou uma URL pública.");
       setMediaUrl(url);
       setMediaType(type);
