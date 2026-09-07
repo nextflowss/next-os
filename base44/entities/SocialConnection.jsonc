@@ -1,0 +1,22 @@
+{
+  "name": "SocialConnection",
+  "type": "object",
+  "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "provider": { "type": "string", "title": "Provedor", "enum": ["meta"], "default": "meta" },
+    "status": { "type": "string", "title": "Status", "enum": ["pending", "active", "expired", "revoked", "error"], "default": "pending" },
+    "provider_user_id": { "type": "string", "title": "ID do usuario no provedor" },
+    "provider_user_name": { "type": "string", "title": "Nome da conta conectada" },
+    "scopes": { "type": "array", "title": "Escopos concedidos", "items": { "type": "string" }, "default": [] },
+    "token_ciphertext": { "type": "string", "title": "Token criptografado" },
+    "token_iv": { "type": "string", "title": "IV do token" },
+    "token_expires_at": { "type": "string", "format": "date-time", "title": "Expiracao do token" },
+    "connected_by_user_id": { "type": "string", "title": "Conectado por" },
+    "connected_at": { "type": "string", "format": "date-time", "title": "Conectado em" },
+    "last_checked_at": { "type": "string", "format": "date-time", "title": "Ultima verificacao" },
+    "error_message": { "type": "string", "title": "Erro sanitizado" },
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false }
+  },
+  "required": ["empresa_id", "provider", "status"],
+  "rls": { "create": false, "read": false, "update": false, "delete": false }
+}
