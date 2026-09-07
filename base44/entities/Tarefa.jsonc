@@ -8,7 +8,7 @@
     },
     "titulo": {
       "type": "string",
-      "title": "Título"
+      "title": "T\u00edtulo"
     },
     "ciclo_mensal_id": {
       "type": "string",
@@ -24,7 +24,7 @@
     },
     "peca_conteudo_id": {
       "type": "string",
-      "title": "Peça de Conteúdo ID"
+      "title": "Pe\u00e7a de Conte\u00fado ID"
     },
     "template_tarefa_id": {
       "type": "string",
@@ -32,7 +32,7 @@
     },
     "concluida": {
       "type": "boolean",
-      "title": "Concluída",
+      "title": "Conclu\u00edda",
       "default": false
     },
     "link_arquivo": {
@@ -65,15 +65,15 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Responsável (legado)"
+      "title": "Respons\u00e1vel (legado)"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Responsável principal ID"
+      "title": "Respons\u00e1vel principal ID"
     },
     "responsaveis_ids": {
       "type": "array",
-      "title": "Responsáveis IDs",
+      "title": "Respons\u00e1veis IDs",
       "items": {
         "type": "string"
       },
@@ -114,16 +114,16 @@
     "data_conclusao": {
       "type": "string",
       "format": "date",
-      "title": "Data de Conclusão Real"
+      "title": "Data de Conclus\u00e3o Real"
     },
     "data_inicio": {
       "type": "string",
       "format": "date-time",
-      "title": "Data de Início"
+      "title": "Data de In\u00edcio"
     },
     "dependencias": {
       "type": "array",
-      "title": "Dependências",
+      "title": "Depend\u00eancias",
       "items": {
         "type": "string"
       },
@@ -131,7 +131,7 @@
     },
     "comentario_ia": {
       "type": "string",
-      "title": "Comentário da IA"
+      "title": "Coment\u00e1rio da IA"
     },
     "estimativa_horas": {
       "type": "number",
@@ -139,15 +139,28 @@
     },
     "descricao": {
       "type": "string",
-      "title": "Descrição"
+      "title": "Descri\u00e7\u00e3o"
     },
     "orcamento": {
       "type": "number",
-      "title": "Orçamento interno"
+      "title": "Or\u00e7amento interno"
     },
     "responsavel_nome_snapshot": {
       "type": "string",
-      "title": "Nome do responsável"
+      "title": "Nome do respons\u00e1vel"
+    },
+    "google_task_id": {
+      "type": "string",
+      "title": "Google Tasks \u00b7 Task ID"
+    },
+    "google_task_list_id": {
+      "type": "string",
+      "title": "Google Tasks \u00b7 Lista ID"
+    },
+    "google_task_synced_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Google Tasks \u00b7 Sincronizado em"
     },
     "arquivado": {
       "type": "boolean",
