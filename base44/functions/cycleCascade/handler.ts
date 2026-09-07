@@ -14,6 +14,8 @@ const DRIVE_REFERENCE_FIELDS = [
   "driveFotosFolderId",
   "driveProjetosFolderId",
   "driveEntregaveisFolderId",
+  "driveEntregaveisFlyerFolderId",
+  "driveEntregaveisVideoFolderId",
   "roteiro_drive_file_id",
   "roteiro_drive_url",
   "drive_pdf_file_id",
