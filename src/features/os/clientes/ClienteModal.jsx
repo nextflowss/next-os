@@ -9,6 +9,7 @@ import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/client
 import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
+import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform } = useAuth();
@@ -228,6 +229,8 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                 </select>
               </FormField>
             </div>
+
+            {cliente?.id ? <ClientSocialChannelsPanel clientId={cliente.id} /> : null}
 
             {cliente?.id ? (
               <div className="space-y-2">
