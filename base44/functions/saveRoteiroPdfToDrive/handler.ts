@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_API = "https://www.googleapis.com/drive/v3/files";
@@ -280,16 +281,14 @@ export async function handleRequest(
       throw new SafeFunctionError(409, "Crie a estrutura do Drive para este ciclo antes de salvar.", "DRIVE_STRUCTURE_REQUIRED");
     }
 
-    let connection;
+    let googleAccess;
     try {
-      connection = await base44.asServiceRole.connectors.getConnection("googledrive");
-    } catch {
-      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+      googleAccess = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
+    } catch (error) {
+      if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
+      throw error;
     }
-    const accessToken = String(connection?.accessToken || "");
-    if (!accessToken) {
-      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
-    }
+    const accessToken = googleText(googleAccess.accessToken, 5000);
 
     const savedAt = now().toISOString();
     const fileName = sanitizeFileName(form.get("fileName") || defaultFileName(cliente, conversa, peca, now()));
