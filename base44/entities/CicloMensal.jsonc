@@ -24,12 +24,12 @@
     },
     "mes_referencia": {
       "type": "string",
-      "title": "Mês de Referência"
+      "title": "M\u00eas de Refer\u00eancia"
     },
     "prazo_do_mes": {
       "type": "string",
       "format": "date",
-      "title": "Prazo do Mês"
+      "title": "Prazo do M\u00eas"
     },
     "status_do_ciclo": {
       "type": "string",
@@ -46,7 +46,7 @@
     },
     "saude_do_ciclo": {
       "type": "string",
-      "title": "Saúde",
+      "title": "Sa\u00fade",
       "enum": [
         "otimo",
         "bom",
@@ -57,7 +57,7 @@
     },
     "percentual_do_ciclo": {
       "type": "number",
-      "title": "% Concluído",
+      "title": "% Conclu\u00eddo",
       "default": 0
     },
     "total_tarefas": {
@@ -67,7 +67,7 @@
     },
     "tarefas_concluidas": {
       "type": "number",
-      "title": "Tarefas Concluídas",
+      "title": "Tarefas Conclu\u00eddas",
       "default": 0
     },
     "pasta_drive": {
@@ -76,23 +76,23 @@
     },
     "observacoes_pendencias": {
       "type": "string",
-      "title": "Observações / Pendências"
+      "title": "Observa\u00e7\u00f5es / Pend\u00eancias"
     },
     "descricao": {
       "type": "string",
-      "title": "Descrição do Ciclo"
+      "title": "Descri\u00e7\u00e3o do Ciclo"
     },
     "orcamento": {
       "type": "number",
-      "title": "Orçamento do Ciclo (R$)"
+      "title": "Or\u00e7amento do Ciclo (R$)"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Responsável principal ID (usuário)"
+      "title": "Respons\u00e1vel principal ID (usu\u00e1rio)"
     },
     "responsaveis_ids": {
       "type": "array",
-      "title": "Responsáveis operacionais",
+      "title": "Respons\u00e1veis operacionais",
       "items": {
         "type": "string"
       },
@@ -101,48 +101,56 @@
     },
     "link_aprovacao": {
       "type": "string",
-      "title": "Link de Aprovação"
+      "title": "Link de Aprova\u00e7\u00e3o"
     },
     "driveFolderId": {
       "type": "string",
-      "title": "Drive · Pasta mensal ID"
+      "title": "Drive \u00b7 Pasta mensal ID"
     },
     "driveYearFolderId": {
       "type": "string",
-      "title": "Drive · Pasta do ano ID"
+      "title": "Drive \u00b7 Pasta do ano ID"
     },
     "driveRoteirosFolderId": {
       "type": "string",
-      "title": "Drive · Roteiros ID"
+      "title": "Drive \u00b7 Roteiros ID"
     },
     "driveBrutosFolderId": {
       "type": "string",
-      "title": "Drive · Brutos ID"
+      "title": "Drive \u00b7 Brutos ID"
     },
     "driveVideoFolderId": {
       "type": "string",
-      "title": "Drive · Brutos Vídeo ID"
+      "title": "Drive \u00b7 Brutos V\u00eddeo ID"
     },
     "driveFotosFolderId": {
       "type": "string",
-      "title": "Drive · Brutos Fotos ID"
+      "title": "Drive \u00b7 Brutos Fotos ID"
     },
     "driveProjetosFolderId": {
       "type": "string",
-      "title": "Drive · Projetos ID"
+      "title": "Drive \u00b7 Projetos ID"
     },
     "driveEntregaveisFolderId": {
       "type": "string",
-      "title": "Drive · Entregáveis ID"
+      "title": "Drive \u00b7 Entreg\u00e1veis ID"
+    },
+    "driveEntregaveisFlyerFolderId": {
+      "type": "string",
+      "title": "Drive \u00b7 Entreg\u00e1veis Flyer ID"
+    },
+    "driveEntregaveisVideoFolderId": {
+      "type": "string",
+      "title": "Drive \u00b7 Entreg\u00e1veis V\u00eddeo ID"
     },
     "driveStructureVersion": {
       "type": "number",
-      "title": "Drive · Versão da estrutura",
+      "title": "Drive \u00b7 Vers\u00e3o da estrutura",
       "default": 0
     },
     "driveStructureStatus": {
       "type": "string",
-      "title": "Drive · Status da estrutura",
+      "title": "Drive \u00b7 Status da estrutura",
       "enum": [
         "syncing",
         "ready",
@@ -151,7 +159,7 @@
     },
     "driveStructureSyncedAt": {
       "type": "string",
-      "title": "Drive · Sincronizado em"
+      "title": "Drive \u00b7 Sincronizado em"
     },
     "status_source": {
       "type": "string",
@@ -177,7 +185,7 @@
     },
     "status_automatico_calculado": {
       "type": "string",
-      "title": "Status automático calculado"
+      "title": "Status autom\u00e1tico calculado"
     },
     "status_recalculado_em": {
       "type": "string",
@@ -186,15 +194,15 @@
     },
     "status_recalculo_motivo": {
       "type": "string",
-      "title": "Motivo do recálculo"
+      "title": "Motivo do rec\u00e1lculo"
     },
     "status_recalculo_hash": {
       "type": "string",
-      "title": "Hash do recálculo"
+      "title": "Hash do rec\u00e1lculo"
     },
     "responsavel_nome_snapshot": {
       "type": "string",
-      "title": "Nome do responsável"
+      "title": "Nome do respons\u00e1vel"
     },
     "arquivado": {
       "type": "boolean",
@@ -220,12 +228,12 @@
     },
     "cascade_sequence": {
       "type": "number",
-      "title": "Sequência da cascata",
+      "title": "Sequ\u00eancia da cascata",
       "default": 0
     },
     "cascade_operation": {
       "type": "string",
-      "title": "Operação da cascata"
+      "title": "Opera\u00e7\u00e3o da cascata"
     },
     "cascade_status": {
       "type": "string",
@@ -246,53 +254,53 @@
     },
     "cascade_preview_token": {
       "type": "string",
-      "title": "Token da prévia"
+      "title": "Token da pr\u00e9via"
     },
     "cascade_preview_at": {
       "type": "string",
       "format": "date-time",
-      "title": "Prévia em"
+      "title": "Pr\u00e9via em"
     },
     "cascade_preview_tarefas": {
       "type": "number",
-      "title": "Tarefas na prévia"
+      "title": "Tarefas na pr\u00e9via"
     },
     "cascade_preview_pecas": {
       "type": "number",
-      "title": "Peças na prévia"
+      "title": "Pe\u00e7as na pr\u00e9via"
     },
     "cascade_preview_preservados": {
       "type": "number",
-      "title": "Registros preservados na prévia"
+      "title": "Registros preservados na pr\u00e9via"
     },
     "historico_tarefas_total": {
       "type": "number",
-      "title": "Histórico · Tarefas totais",
+      "title": "Hist\u00f3rico \u00b7 Tarefas totais",
       "default": 0
     },
     "historico_tarefas_concluidas": {
       "type": "number",
-      "title": "Histórico · Tarefas concluídas",
+      "title": "Hist\u00f3rico \u00b7 Tarefas conclu\u00eddas",
       "default": 0
     },
     "historico_pecas_total": {
       "type": "number",
-      "title": "Histórico · Entregáveis totais",
+      "title": "Hist\u00f3rico \u00b7 Entreg\u00e1veis totais",
       "default": 0
     },
     "historico_pecas_concluidas": {
       "type": "number",
-      "title": "Histórico · Entregáveis concluídos",
+      "title": "Hist\u00f3rico \u00b7 Entreg\u00e1veis conclu\u00eddos",
       "default": 0
     },
     "historico_financeiro_total": {
       "type": "number",
-      "title": "Histórico · Financeiro gerado",
+      "title": "Hist\u00f3rico \u00b7 Financeiro gerado",
       "default": 0
     },
     "historico_financeiro_itens": {
       "type": "number",
-      "title": "Histórico · Lançamentos financeiros",
+      "title": "Hist\u00f3rico \u00b7 Lan\u00e7amentos financeiros",
       "default": 0
     }
   },
