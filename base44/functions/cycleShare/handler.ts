@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
+import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -50,29 +51,41 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
-async function listDeliverableFiles(base44: any, folderId: unknown) {
+async function listDeliverableFiles(base44: any, empresaId: string, folderId: unknown) {
   const id = safeText(folderId, 200);
-  if (!id) return [];
+  if (!id || !empresaId) return [];
   try {
-    const connection = await base44.asServiceRole.connectors.getConnection("googledrive");
-    const accessToken = String(connection?.accessToken || "");
-    if (!accessToken) return [];
-    const query = `'${id.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' in parents and trashed = false`;
-    const params = new URLSearchParams({
-      q: query,
-      fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime)",
-      orderBy: "folder,name_natural",
-      pageSize: "100",
-      spaces: "drive",
-      supportsAllDrives: "true",
-      includeItemsFromAllDrives: "true",
-    });
-    const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
-      headers: { authorization: `Bearer ${accessToken}` },
-    });
-    if (!response.ok) return [];
-    const data = await response.json().catch(() => ({}));
-    return (Array.isArray(data?.files) ? data.files : []).map((item: any) => ({
+    const { accessToken } = await getCompanyGoogleAccess({ entities: base44.asServiceRole.entities, empresaId, requireService: "drive" });
+    const listChildren = async (parentId: string) => {
+      const escaped = parentId.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const params = new URLSearchParams({
+        q: `'${escaped}' in parents and trashed = false`,
+        fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime)",
+        orderBy: "folder,name_natural",
+        pageSize: "100",
+        spaces: "drive",
+        supportsAllDrives: "true",
+        includeItemsFromAllDrives: "true",
+      });
+      const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { authorization: `Bearer ${accessToken}` } });
+      if (!response.ok) return [];
+      const data = await response.json().catch(() => ({}));
+      return Array.isArray(data?.files) ? data.files : [];
+    };
+    const rootItems = await listChildren(id);
+    const files: any[] = [];
+    for (const item of rootItems) {
+      const isFolder = String(item?.mimeType || "") === "application/vnd.google-apps.folder";
+      if (!isFolder) {
+        files.push({ ...item, category: "" });
+        continue;
+      }
+      const category = googleText(item?.name, 80).toUpperCase();
+      for (const child of await listChildren(googleText(item?.id, 200))) {
+        if (String(child?.mimeType || "") !== "application/vnd.google-apps.folder") files.push({ ...child, category });
+      }
+    }
+    return files.map((item: any) => ({
       id: safeText(item?.id, 200),
       name: safeText(item?.name, 300),
       mimeType: safeText(item?.mimeType, 200),
@@ -80,7 +93,8 @@ async function listDeliverableFiles(base44: any, folderId: unknown) {
       url: safeText(item?.webViewLink, 5000),
       thumbnailUrl: safeText(item?.thumbnailLink, 5000),
       modifiedTime: safeText(item?.modifiedTime, 80),
-      isFolder: String(item?.mimeType || "") === "application/vnd.google-apps.folder",
+      category: safeText(item?.category, 80),
+      isFolder: false,
     }));
   } catch {
     return [];
@@ -326,7 +340,7 @@ export async function handleRequest(request: Request) {
         }));
       const schedule = [...agendaItems, ...plannedPublications]
         .sort((left: any, right: any) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
-      const deliverableFiles = await listDeliverableFiles(base44, cycle.driveEntregaveisFolderId);
+      const deliverableFiles = await listDeliverableFiles(base44, empresaId, cycle.driveEntregaveisFolderId);
       const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
       const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
