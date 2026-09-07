@@ -1,9 +1,10 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "./lib/nextos-access.ts";
+import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 2;
+const STRUCTURE_VERSION = 3;
 
 type DriveFile = {
   id: string;
@@ -454,38 +455,26 @@ export async function ensureClientDriveStructure(
     const nomeCliente = clientName(cliente);
     if (!nomeCliente) throw new SafeFunctionError(400, "O cliente não possui nome válido.", "INVALID_CLIENT_NAME");
 
-    let connection;
+    let googleAccess;
     try {
-      connection = await base44.asServiceRole.connectors.getConnection("googledrive");
-    } catch {
-      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+      googleAccess = await getCompanyGoogleAccess({ entities: base44.asServiceRole.entities, empresaId, envGet, fetchImpl, requireService: "drive" });
+    } catch (error) {
+      if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
+      throw error;
     }
-    const accessToken = String(connection?.accessToken || "");
-    if (!accessToken) {
-      throw new SafeFunctionError(503, "O conector do Google Drive não está disponível.", "DRIVE_CONNECTOR_UNAVAILABLE");
+    const accessToken = googleText(googleAccess.accessToken, 5000);
+    const parentFolderId = googleText(googleAccess.connection?.drive_parent_folder_id, 300);
+    if (!accessToken || !parentFolderId) {
+      throw new SafeFunctionError(503, "Conecte o Google Workspace desta empresa e configure o Drive.", "DRIVE_PARENT_NOT_CONFIGURED");
     }
-
-    const parentFolderId = envGet("GOOGLE_DRIVE_PARENT_FOLDER_ID") || "";
-    if (!parentFolderId) {
-      throw new SafeFunctionError(503, "A pasta raiz do Google Drive não está configurada.", "DRIVE_PARENT_NOT_CONFIGURED");
-    }
-    let companyRoot = empresa.drive_root_folder_id
-      ? await getFolder(String(empresa.drive_root_folder_id), accessToken, fetchImpl)
-      : null;
+    let companyRoot = await getFolder(parentFolderId, accessToken, fetchImpl);
     if (!companyRoot) {
-      const ensuredCompanyRoot = await ensureFolder({
-        name: String(empresa.nome_fantasia || empresa.nome || "Empresa").trim() || "Empresa",
-        parentId: parentFolderId,
-        appProperties: companyFolderProperties(empresaId),
-        accessToken,
-        fetchImpl,
-      });
-      companyRoot = ensuredCompanyRoot.folder;
-      await base44.asServiceRole.entities.Empresa.update(empresaId, {
-        drive_root_folder_id: companyRoot.id,
-        drive_root_folder_url: buildDriveFolderUrl(companyRoot.id),
-      });
+      throw new SafeFunctionError(409, "A pasta raiz do Next OS não está mais disponível nesta conta Google. Reconecte o Google Workspace.", "DRIVE_PARENT_NOT_FOUND");
     }
+    await base44.asServiceRole.entities.Empresa.update(empresaId, {
+      drive_root_folder_id: companyRoot.id,
+      drive_root_folder_url: buildDriveFolderUrl(companyRoot.id),
+    });
 
     let root = cliente.driveFolderId
       ? await getFolder(cliente.driveFolderId, accessToken, fetchImpl)
@@ -610,6 +599,27 @@ export async function ensureClientDriveStructure(
       });
       if (ciclo) await cicloEntity.update(ciclo.id, { driveFotosFolderId: fotos.folder.id });
 
+      const entregaveisVideo = await ensureFolder({
+        name: "VIDEO",
+        parentId: childIds.driveEntregaveisFolderId,
+        knownFolderId: ciclo?.driveEntregaveisVideoFolderId,
+        appProperties: folderProperties(clienteId, "cycle_deliverables_video", ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      const entregaveisFlyer = await ensureFolder({
+        name: "FLYER",
+        parentId: childIds.driveEntregaveisFolderId,
+        knownFolderId: ciclo?.driveEntregaveisFlyerFolderId,
+        appProperties: folderProperties(clienteId, "cycle_deliverables_flyer", ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      if (ciclo) await cicloEntity.update(ciclo.id, {
+        driveEntregaveisVideoFolderId: entregaveisVideo.folder.id,
+        driveEntregaveisFlyerFolderId: entregaveisFlyer.folder.id,
+      });
+
       const operationalFolderIds = [
         yearFolder.folder.id,
         monthFolder.folder.id,
@@ -617,6 +627,8 @@ export async function ensureClientDriveStructure(
         childIds.driveBrutosFolderId,
         childIds.driveProjetosFolderId,
         childIds.driveEntregaveisFolderId,
+        entregaveisVideo.folder.id,
+        entregaveisFlyer.folder.id,
         video.folder.id,
         fotos.folder.id,
       ].filter(Boolean);
@@ -638,6 +650,8 @@ export async function ensureClientDriveStructure(
         ...childIds,
         driveVideoFolderId: video.folder.id,
         driveFotosFolderId: fotos.folder.id,
+        driveEntregaveisVideoFolderId: entregaveisVideo.folder.id,
+        driveEntregaveisFlyerFolderId: entregaveisFlyer.folder.id,
         driveStructureVersion: STRUCTURE_VERSION,
         driveStructureStatus: "ready",
         driveStructureSyncedAt: syncedAt,
