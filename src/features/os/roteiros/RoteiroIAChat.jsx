@@ -306,8 +306,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           saveRoteiros(pecaId, data);
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
+            if (cicloId && Array.isArray(data.ideias) && data.ideias.length > 0) {
+              await sincronizarTitulosRoteiroDoCiclo(cicloId, data.ideias);
+            }
           } catch (e) {
-            console.error("Erro ao salvar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
+            console.error("Erro ao salvar/sincronizar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
           }
           onRoteirosSalvos?.(data);
         }
@@ -326,6 +329,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           onConversaChange?.(conversaId, updated);
         }
       } else {
+        const parsedTextVideos = parseRoteirosFromText(responseText);
+        if (cicloId && parsedTextVideos.length > 0) {
+          try {
+            await sincronizarTitulosRoteiroDoCiclo(cicloId, parsedTextVideos);
+            onRoteirosSalvos?.();
+          } catch (syncError) {
+            console.error("Erro ao sincronizar roteiro textual com entregáveis", safeErrorLog(syncError, "Sincronizacao de roteiro indisponivel."));
+          }
+        }
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
@@ -393,8 +405,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           saveRoteiros(pecaId, updatedData);
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData, conversaId));
+            if (cicloId && updatedData.ideias.length > 0) {
+              await sincronizarTitulosRoteiroDoCiclo(cicloId, updatedData.ideias);
+            }
           } catch (e) {
-            console.error("Erro ao atualizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
+            console.error("Erro ao atualizar/sincronizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
           }
         }
         setMessages((prev) => [
@@ -482,6 +497,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     try {
       const aiOrder = msgOrder + 1;
       await saveMessage(conversaId, "assistant", revised, aiOrder);
+      const syncCycleId = conversa?.ciclo_mensal_id || cicloId;
+      if (syncCycleId && parsed.length > 0) {
+        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed);
+      }
       const updated = await updateConversa(conversaId, revised, {
         possui_roteiros: true,
         quantidade_roteiros: parsed.length,
@@ -505,6 +524,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return (Array.isArray(roteiros) ? roteiros : []).map((video, index) => ({
       num: Number(video?.num ?? video?.numero ?? index + 1),
       titulo: video?.titulo ?? video?.tema_titulo ?? video?.tema ?? "",
+      legenda: video?.legenda ?? video?.legenda_pronta ?? video?.caption ?? "",
     }));
   };
   const conversationClientId = conversa?.cliente_id || "";
