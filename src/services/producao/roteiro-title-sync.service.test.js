@@ -8,6 +8,7 @@ function piece(id, number, title = "", extra = {}) {
     tipo_de_peca: "reels",
     ordem_da_peca: number,
     tema_titulo: title,
+    legenda_pronta: "",
     arquivado: false,
     ...extra,
   };
@@ -58,6 +59,30 @@ describe("planRoteiroTitleSync", () => {
 
     expect(result.updates).toEqual([
       expect.objectContaining({ pieceId: "current", title: "Título válido" }),
+    ]);
+  });
+
+  it("sincroniza a legenda do roteiro quando legenda_pronta está vazia", () => {
+    const result = planRoteiroTitleSync(
+      [piece("p1", 1)],
+      [{ num: 1, titulo: "Título", legenda: "Legenda pronta para publicar ✨" }],
+    );
+
+    expect(result.captionUpdates).toEqual([
+      expect.objectContaining({ pieceId: "p1", caption: "Legenda pronta para publicar ✨" }),
+    ]);
+    expect(result.captionPreserved).toHaveLength(0);
+  });
+
+  it("preserva legenda revisada manualmente", () => {
+    const result = planRoteiroTitleSync(
+      [piece("p1", 1, "", { legenda_pronta: "Legenda revisada pela equipe" })],
+      [{ num: 1, legenda: "Nova legenda da IA" }],
+    );
+
+    expect(result.captionUpdates).toHaveLength(0);
+    expect(result.captionPreserved).toEqual([
+      expect.objectContaining({ pieceId: "p1", currentCaption: "Legenda revisada pela equipe", caption: "Nova legenda da IA" }),
     ]);
   });
 });
