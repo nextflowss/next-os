@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import UsuariosAcessosPanel from "@/features/os/usuarios/UsuariosAcessosPanel";
 import EmpresasPanel from "@/features/os/empresas/EmpresasPanel";
 import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
+import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrationsPanel";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
@@ -104,6 +105,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       </div>
 
       {isAdmin ? <CompanyLegalSettingsPanel /> : null}
+
+      <SocialIntegrationsPanel />
 
       {/* Status sanitizado da configuração OpenAI no backend. */}
       <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
