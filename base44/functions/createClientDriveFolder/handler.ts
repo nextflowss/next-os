@@ -385,14 +385,6 @@ function folderProperties(clientId: string, role: string, cycleId?: string) {
   };
 }
 
-function companyFolderProperties(companyId: string) {
-  return {
-    nextos_company_id: companyId,
-    nextos_folder_role: "company_root",
-    nextos_structure_version: String(STRUCTURE_VERSION),
-  };
-}
-
 function validMonthReference(value: unknown): value is string {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ""));
 }
