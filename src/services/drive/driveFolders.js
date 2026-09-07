@@ -55,6 +55,22 @@ export function getCycleDeliverablesFolder(cycle = {}) {
   return folder(cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS · Finais");
 }
 
+export function getCycleDeliverablesFlyerFolder(cycle = {}) {
+  return folder(cycle.driveEntregaveisFlyerFolderId || cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS/FLYER");
+}
+
+export function getCycleDeliverablesVideoFolder(cycle = {}) {
+  return folder(cycle.driveEntregaveisVideoFolderId || cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS/VIDEO");
+}
+
+export function isFlyerDeliverable(piece = {}) {
+  return new Set(["arte_estatica", "carrossel", "capa", "thumbnail", "foto"]).has(normalize(piece.tipo_de_peca));
+}
+
+export function getCycleDeliverableDestinationFolder(piece = {}, cycle = {}) {
+  return isFlyerDeliverable(piece) ? getCycleDeliverablesFlyerFolder(cycle) : getCycleDeliverablesVideoFolder(cycle);
+}
+
 export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
   const id = String(folderId || "");
   if (!id) return "";
@@ -62,6 +78,8 @@ export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
   if (id === String(cycle.driveVideoFolderId || "")) return "raw_video";
   if (id === String(cycle.driveFotosFolderId || "")) return "raw_photos";
   if (id === String(cycle.driveProjetosFolderId || "")) return "projects";
+  if (id === String(cycle.driveEntregaveisFlyerFolderId || "")) return "deliverables_flyer";
+  if (id === String(cycle.driveEntregaveisVideoFolderId || "")) return "deliverables_video";
   if (id === String(cycle.driveEntregaveisFolderId || "")) return "deliverables";
   if (id === String(client.driveAtivosFixosFolderId || "")) return "assets";
   return "";
@@ -95,7 +113,7 @@ export function resolveDriveFolderForPiece(piece = {}, cycle = {}) {
   if (status === "roteiro") return folder(cycle.driveRoteirosFolderId, "01_ROTEIROS");
   if (status === "producao") return getCycleSelectionFolder(cycle);
   if (["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(status)) {
-    return getCycleDeliverablesFolder(cycle);
+    return getCycleDeliverableDestinationFolder(piece, cycle);
   }
 
   // Briefing/cancelado não têm pasta operacional própria. Nesses estados o
