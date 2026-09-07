@@ -1,8 +1,10 @@
 import { base44 } from "@/api/base44Client";
+import { appParams } from "@/lib/app-params";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
-/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets" }} UploadDriveFileVariables */
+/** @typedef {{ phase: "uploading" | "processing" | "done", percent: number, loaded?: number, total?: number }} DriveUploadProgress */
+/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
 
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
@@ -11,6 +13,75 @@ function functionResult(response, fallbackMessage) {
     throw error;
   }
   return data;
+}
+
+function currentAccessToken() {
+  if (typeof window === "undefined") return appParams.token || "";
+  return appParams.token
+    || window.localStorage?.getItem("base44_access_token")
+    || window.localStorage?.getItem("token")
+    || "";
+}
+
+function uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaId, target, onProgress }) {
+  if (typeof XMLHttpRequest === "undefined") {
+    return invokeDriveFunction("uploadDriveFile", {
+      file, clienteId, cicloId, target,
+      ...(pecaId ? { pecaId } : {}),
+      ...(tarefaId ? { tarefaId } : {}),
+    }, "Não foi possível enviar o arquivo ao Drive.");
+  }
+
+  const token = currentAccessToken();
+  if (!token) return Promise.reject(new Error("Sua sessão expirou. Entre novamente."));
+
+  const form = new FormData();
+  form.append("file", file, file.name);
+  form.append("clienteId", clienteId || "");
+  form.append("cicloId", cicloId || "");
+  form.append("target", target || "");
+  if (pecaId) form.append("pecaId", pecaId);
+  if (tarefaId) form.append("tarefaId", tarefaId);
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const appId = String(appParams.appId || "");
+    xhr.open("POST", `/api/apps/${encodeURIComponent(appId)}/functions/uploadDriveFile`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("X-App-Id", appId);
+    if (appParams.functionsVersion) xhr.setRequestHeader("Base44-Functions-Version", String(appParams.functionsVersion));
+
+    onProgress?.({ phase: "uploading", percent: 0, loaded: 0, total: file.size });
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) return;
+      const percent = Math.min(99, Math.max(1, Math.round((event.loaded / event.total) * 100)));
+      onProgress?.({ phase: "uploading", percent, loaded: event.loaded, total: event.total });
+    };
+    xhr.upload.onload = () => {
+      onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
+    };
+    xhr.onerror = () => reject(new Error("A conexão foi interrompida durante o envio do arquivo."));
+    xhr.onabort = () => reject(new Error("O envio do arquivo foi cancelado."));
+    xhr.onload = () => {
+      let payload = null;
+      try { payload = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { payload = null; }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(Object.assign(new Error(payload?.error || payload?.message || "Não foi possível enviar o arquivo ao Drive."), {
+          code: payload?.code,
+          status: xhr.status,
+        }));
+        return;
+      }
+      try {
+        const result = functionResult(payload, "Não foi possível enviar o arquivo ao Drive.");
+        onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+        resolve(result);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    xhr.send(form);
+  });
 }
 
 async function invokeDriveFunction(functionName, payload, fallbackMessage) {
@@ -58,15 +129,8 @@ export const driveService = {
   },
 
   async uploadFile(/** @type {UploadDriveFileVariables} */ options = {}) {
-    const { file, clienteId, cicloId, pecaId, tarefaId, target } = options;
+    const { file, clienteId, cicloId, pecaId, tarefaId, target, onProgress } = options;
     if (!(file instanceof File) || !file.size) throw new Error("Selecione um arquivo para enviar.");
-    return invokeDriveFunction("uploadDriveFile", {
-      file,
-      clienteId,
-      cicloId,
-      target,
-      ...(pecaId ? { pecaId } : {}),
-      ...(tarefaId ? { tarefaId } : {}),
-    }, "Não foi possível enviar o arquivo ao Drive.");
+    return uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaId, target, onProgress });
   },
 };
