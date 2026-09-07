@@ -10,7 +10,7 @@ import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getClientFixedAssetsFolder, getCycleDeliverablesFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -73,7 +73,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {});
     const fixedAssetsFolder = getClientFixedAssetsFolder(effectiveCliente || {});
     const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
-    const finalDeliverablesFolder = getCycleDeliverablesFolder(effectiveCycle || {});
+    const finalDeliverablesFolder = getCycleDeliverableDestinationFolder(pieceDriveContext, effectiveCycle || {});
     const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
     const currentUploadTarget = resolveDriveUploadTarget(currentDriveFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
     const productionDriveCards = [
@@ -310,7 +310,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   target={currentUploadTarget}
                   label={`Enviar arquivo para ${currentDriveFolder.label || "o Drive"}`}
                   onUploaded={(result) => {
-                    if (currentUploadTarget === "deliverables") {
+                    if (["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget)) {
                       setValue("link_do_arquivo", result.webViewLink || "", { shouldDirty: false });
                     }
                     if (["raw_video", "raw_photos", "projects"].includes(currentUploadTarget)) {
