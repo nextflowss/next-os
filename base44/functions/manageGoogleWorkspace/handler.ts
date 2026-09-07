@@ -162,7 +162,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
       const accessEncrypted = await encryptGoogleSecret(token.accessToken, encryptionSecret);
       let refreshEncrypted = token.refreshToken ? await encryptGoogleSecret(token.refreshToken, encryptionSecret) : null;
-      if (!refreshEncrypted && existing?.refresh_token_ciphertext && existing?.refresh_token_iv) {
+      if (!refreshEncrypted && existing?.refresh_token_ciphertext && existing?.refresh_token_iv && googleText(existing?.google_user_id, 240) === profileInfo.id) {
         refreshEncrypted = { ciphertext: existing.refresh_token_ciphertext, iv: existing.refresh_token_iv };
       }
       if (!refreshEncrypted) throw new GoogleWorkspaceError(424, "O Google não forneceu acesso offline. Reconecte e aceite todas as permissões.", "GOOGLE_REFRESH_TOKEN_MISSING");
