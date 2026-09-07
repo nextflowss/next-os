@@ -15,7 +15,7 @@ export function DriveUploadButton({
 }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState({ phase: "idle", percent: 0 });
+  const [progress, setProgress] = useState(/** @type {{ phase: string, percent: number, loaded?: number, total?: number }} */ ({ phase: "idle", percent: 0 }));
   const [uploadedFile, setUploadedFile] = useState(null);
 
   const handleFile = async (file) => {
