@@ -914,7 +914,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
     }
-    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId });
+    const googleSync = action === "delete"
+      ? null
+      : await syncGoogleAfterAuthorizedWrite(base44, resource, record, deps.log);
+    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId, ...(googleSync ? { googleSync } : {}) });
   } catch (caught) {
     const error = caught instanceof SafeDataError
       ? caught
