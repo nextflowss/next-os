@@ -459,7 +459,7 @@ export async function ensureClientDriveStructure(
     if (!accessToken || !parentFolderId) {
       throw new SafeFunctionError(503, "Conecte o Google Workspace desta empresa e configure o Drive.", "DRIVE_PARENT_NOT_CONFIGURED");
     }
-    let companyRoot = await getFolder(parentFolderId, accessToken, fetchImpl);
+    const companyRoot = await getFolder(parentFolderId, accessToken, fetchImpl);
     if (!companyRoot) {
       throw new SafeFunctionError(409, "A pasta raiz do Next OS não está mais disponível nesta conta Google. Reconecte o Google Workspace.", "DRIVE_PARENT_NOT_FOUND");
     }
