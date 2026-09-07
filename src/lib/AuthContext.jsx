@@ -125,7 +125,7 @@ export const AuthProvider = ({ children }) => {
     setAccessResolutionStatus("idle");
     setAccessResolutionError(null);
     setAuthError(null);
-    base44.auth.logout(shouldRedirect ? "/next-os/entrar" : undefined);
+    base44.auth.logout(shouldRedirect ? "/entrar" : undefined);
   }, []);
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
