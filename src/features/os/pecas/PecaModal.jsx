@@ -308,6 +308,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   clienteId={selectedCliente?.id}
                   cicloId={selectedCycle?.id}
                   pecaId={peca.id}
+                  tarefaId=""
                   target={currentUploadTarget}
                   label={`Enviar arquivo para ${currentDriveFolder.label || "o Drive"}`}
                   onUploaded={(result) => {
