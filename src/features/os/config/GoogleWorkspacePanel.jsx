@@ -99,10 +99,10 @@ export function GoogleWorkspacePanel() {
 
               <div className="mt-5 grid gap-3 sm:grid-cols-3">
                 {[
-                  ["driveEnabled", "Drive", Cloud],
-                  ["calendarEnabled", "Agenda", CalendarDays],
-                  ["tasksEnabled", "Tasks", ListTodo],
-                ].map(([key, label, Icon]) => (
+                  { key: "driveEnabled", label: "Drive", Icon: Cloud },
+                  { key: "calendarEnabled", label: "Agenda", Icon: CalendarDays },
+                  { key: "tasksEnabled", label: "Tasks", Icon: ListTodo },
+                ].map(({ key, label, Icon }) => (
                   <button key={key} type="button" disabled={!isAdmin || Boolean(busy)} onClick={() => void saveSetting({ [key]: !connection[key] })} className={`flex items-center justify-between rounded-xl border p-3 text-left ${connection[key] ? "border-green-500/20 bg-green-500/10" : "border-border bg-secondary/40"} disabled:opacity-50`}>
                     <span className="flex items-center gap-2 text-sm font-semibold text-foreground"><Icon className="h-4 w-4" />{label}</span>
                     <span className={`text-xs font-semibold ${connection[key] ? "text-green-400" : "text-muted-foreground"}`}>{connection[key] ? "Ativo" : "Desativado"}</span>
