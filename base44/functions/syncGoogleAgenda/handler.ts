@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 class CalendarSyncError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
@@ -61,19 +62,25 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       throw new CalendarSyncError(404, "Agendamento não encontrado.", "AGENDA_NOT_FOUND");
     }
 
-    const connection = await base44.asServiceRole.connectors.getConnection("googlecalendar").catch(() => null);
-    const token = text(connection?.accessToken, 4000);
-    if (!token) throw new CalendarSyncError(503, "Conecte o Google Agenda da Next para ativar a sincronização.", "GOOGLE_CALENDAR_NOT_CONNECTED");
-
     const fetchImpl = deps.fetchImpl || fetch;
+    let googleAccess;
+    try {
+      googleAccess = await getCompanyGoogleAccess({ entities, empresaId, fetchImpl, requireService: "calendar" });
+    } catch (error) {
+      if (error instanceof GoogleWorkspaceError) throw new CalendarSyncError(error.status, error.message, error.code);
+      throw error;
+    }
+    const token = googleText(googleAccess.accessToken, 5000);
+    const calendarId = googleText(googleAccess.connection?.calendar_id || "primary", 500) || "primary";
+    const calendarPath = encodeURIComponent(calendarId);
     const extended = encodeURIComponent(`nextos_agenda_id=${agendaId}`);
-    const listUrl = `https://www.googleapis.com/calendar/v3/calendars/primary/events?privateExtendedProperty=${extended}&maxResults=10&showDeleted=true`;
+    const listUrl = `https://www.googleapis.com/calendar/v3/calendars/${calendarPath}/events?privateExtendedProperty=${extended}&maxResults=10&showDeleted=true`;
     const existingPayload = await googleJson(fetchImpl, listUrl, token);
     const existing = Array.isArray(existingPayload?.items) ? existingPayload.items.find((item: any) => item?.status !== "cancelled") : null;
 
     if (agenda.status === "cancelado" || agenda.arquivado === true) {
       if (existing?.id) {
-        const deleteUrl = `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(existing.id)}`;
+        const deleteUrl = `https://www.googleapis.com/calendar/v3/calendars/${calendarPath}/events/${encodeURIComponent(existing.id)}`;
         await googleJson(fetchImpl, deleteUrl, token, { method: "DELETE" });
       }
       return Response.json({ ok: true, action: existing?.id ? "deleted" : "noop", agendaId });
@@ -99,8 +106,8 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
 
     const action = existing?.id ? "updated" : "created";
     const url = existing?.id
-      ? `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(existing.id)}`
-      : "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+      ? `https://www.googleapis.com/calendar/v3/calendars/${calendarPath}/events/${encodeURIComponent(existing.id)}`
+      : `https://www.googleapis.com/calendar/v3/calendars/${calendarPath}/events`;
     const synced = await googleJson(fetchImpl, url, token, { method: existing?.id ? "PATCH" : "POST", body: JSON.stringify(event) });
     return Response.json({ ok: true, action, agendaId, googleEventId: text(synced?.id, 200), htmlLink: text(synced?.htmlLink, 1000) });
   } catch (caught) {
