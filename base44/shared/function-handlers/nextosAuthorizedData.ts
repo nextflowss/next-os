@@ -74,6 +74,40 @@ function errorResponse(error: SafeDataError) {
   return Response.json({ error: error.message, code: error.code }, { status: error.status });
 }
 
+const GOOGLE_SYNC_OPTIONAL_CODES = new Set([
+  "GOOGLE_NOT_CONNECTED",
+  "GOOGLE_SERVICE_DISABLED",
+  "GOOGLE_APP_NOT_CONFIGURED",
+  "GOOGLE_ENCRYPTION_NOT_CONFIGURED",
+  "GOOGLE_CREDENTIAL_MISSING",
+]);
+
+function googleSyncErrorCode(error: any) {
+  return String(error?.response?.data?.code || error?.data?.code || error?.code || "GOOGLE_SYNC_FAILED").trim().slice(0, 120);
+}
+
+function googleSyncErrorMessage(error: any) {
+  return String(error?.response?.data?.error || error?.data?.error || error?.message || "Falha ao sincronizar com o Google.").trim().slice(0, 500);
+}
+
+async function syncGoogleAfterAuthorizedWrite(base44: any, resource: ResourceName, record: any, log?: (event: Record<string, unknown>) => void) {
+  const id = String(record?.id || "").trim();
+  if (!id || !["Tarefa", "Agenda"].includes(resource)) return null;
+  const functionName = resource === "Tarefa" ? "syncGoogleTask" : "syncGoogleAgenda";
+  const payload = resource === "Tarefa" ? { taskId: id } : { agendaId: id };
+  try {
+    await base44.functions.invoke(functionName, payload);
+    return { attempted: true, synced: true, functionName };
+  } catch (error) {
+    const code = googleSyncErrorCode(error);
+    const message = googleSyncErrorMessage(error);
+    if (!GOOGLE_SYNC_OPTIONAL_CODES.has(code)) {
+      log?.({ function: "nextosAuthorizedData", status: 200, code: "GOOGLE_POST_WRITE_SYNC_FAILED", resource, recordId: id, googleCode: code });
+    }
+    return { attempted: true, synced: false, functionName, code, message, optional: GOOGLE_SYNC_OPTIONAL_CODES.has(code) };
+  }
+}
+
 function pick(record: any, fields: string[]) {
   return Object.fromEntries(fields.filter((field) => record?.[field] !== undefined).map((field) => [field, record[field]]));
 }
