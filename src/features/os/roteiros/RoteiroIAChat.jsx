@@ -570,9 +570,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       if (syncCycleId && parsed.length > 0) {
         await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed);
       }
+      let nextGenerationHistory = generationHistory;
+      if (generationHistory.length > 0) {
+        const revisedGeneration = await registerLatestRoteiroRevision(conversaId);
+        nextGenerationHistory = revisedGeneration.generations;
+        setGenerationHistory(nextGenerationHistory);
+      }
+      const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
+        || Number(conversa?.quantidade_roteiros || 0)
+        || Number(parsed.length || 0);
       const updated = await updateConversa(conversaId, revised, {
         possui_roteiros: true,
-        quantidade_roteiros: parsed.length,
+        quantidade_roteiros: cumulativeTotal,
       });
       setMsgOrder(aiOrder);
       setMessages((prev) => [...prev, { role: "assistant", content: revised }]);
