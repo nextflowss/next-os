@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
@@ -22,7 +23,9 @@ function rememberActiveConversaId(id) {
 }
 
 export default function OSRoteiros() {
-  const [activeConversaId, setActiveConversaId] = useState(() => getStoredActiveConversaId());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedConversaId = searchParams.get("conversa") || "";
+  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || getStoredActiveConversaId());
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -35,6 +38,15 @@ export default function OSRoteiros() {
 
   const selectedCliente = clientes.find((item) => item.id === activeContext.clienteId);
   const selectedCiclo = ciclos.find((item) => item.id === activeContext.cicloId);
+
+  useEffect(() => {
+    if (!requestedConversaId || requestedConversaId === activeConversaId) return;
+    void handleSelectConversa(requestedConversaId).then(() => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("conversa");
+      setSearchParams(next, { replace: true });
+    });
+  }, [requestedConversaId]);
 
   const contextFromConversation = (conversa) => ({
     clienteId: conversa?.cliente_id || "",
