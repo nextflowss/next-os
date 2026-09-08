@@ -83,27 +83,29 @@ async function trashPreviousManagedPieceFile(options: {
   cicloId: string;
 }) {
   const previousFileId = driveFileIdFromUrl(options.previousUrl);
-  if (!previousFileId || previousFileId === options.newFileId) return { trashed: false, skipped: true };
+  if (!previousFileId) return { trashed: false, skipped: true, reason: "invalid_or_external_link" };
+  if (previousFileId === options.newFileId) return { trashed: false, skipped: true, reason: "same_file" };
 
   const metadataResponse = await options.fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousFileId)}?fields=id,trashed,appProperties&supportsAllDrives=true`, {
     headers: { authorization: `Bearer ${options.accessToken}` },
   });
   const metadata = await readJson(metadataResponse);
-  if (!metadataResponse.ok || !metadata?.id || metadata?.trashed === true) return { trashed: false, skipped: true };
+  if (!metadataResponse.ok || !metadata?.id) return { trashed: false, skipped: true, reason: "unavailable" };
+  if (metadata?.trashed === true) return { trashed: false, skipped: true, reason: "already_trashed" };
 
   const props = metadata.appProperties || {};
   const managedByNextOS = String(props.nextos_piece_id || "") === options.pecaId
     && String(props.nextos_client_id || "") === options.clienteId
     && String(props.nextos_cycle_id || "") === options.cicloId;
-  if (!managedByNextOS) return { trashed: false, skipped: true };
+  if (!managedByNextOS) return { trashed: false, skipped: true, reason: "not_managed_by_nextos" };
 
   const trashResponse = await options.fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousFileId)}?supportsAllDrives=true`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
     body: JSON.stringify({ trashed: true }),
   });
-  if (!trashResponse.ok) return { trashed: false, skipped: false };
-  return { trashed: true, skipped: false };
+  if (!trashResponse.ok) return { trashed: false, skipped: false, reason: "trash_failed" };
+  return { trashed: true, skipped: false, reason: "trashed" };
 }
 
 function folderForTarget(target: string, cliente: any, ciclo: any) {
@@ -261,6 +263,8 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
           previousFileTrashed = replacement.trashed;
           if (!replacement.trashed && !replacement.skipped) {
             replacementWarning = "O novo arquivo foi vinculado, mas o arquivo anterior não pôde ser movido para a lixeira do Drive.";
+          } else if (!replacement.trashed && ["unavailable", "not_managed_by_nextos"].includes(String(replacement.reason || ""))) {
+            replacementWarning = "O novo arquivo foi vinculado. O anterior foi preservado porque não foi possível confirmar que ele foi criado e gerenciado pelo Next OS.";
           }
         } catch {
           replacementWarning = "O novo arquivo foi vinculado, mas não foi possível verificar a remoção do arquivo anterior no Drive.";
