@@ -145,16 +145,22 @@ function DriveSaveControls({ blob, driveSave }) {
           </button>
         </div>
       ) : (
-        <div className="space-y-3" data-pdf-drive-context-selector>
-          <p className="text-xs font-semibold text-foreground">Contexto para salvar em 01_ROTEIROS</p>
-          <div className="grid gap-2 sm:grid-cols-3">
+        <>
+          <button type="button" aria-label="Fechar seleção do Drive" onClick={() => setSelectorOpen(false)} className="fixed inset-0 z-[145] hidden bg-black/65 max-sm:block" />
+          <div className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[150] max-h-[72dvh] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-4 shadow-2xl sm:static sm:max-h-none sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none" data-pdf-drive-context-selector>
+          <div className="flex items-start justify-between gap-3 sm:block">
+            <div><p className="text-sm font-bold text-foreground sm:text-xs sm:font-semibold">Salvar roteiro no Drive</p><p className="mt-1 text-xs text-muted-foreground sm:hidden">Escolha cliente e ciclo. O PDF será salvo em 01_ROTEIROS.</p></div>
+            <button type="button" onClick={() => setSelectorOpen(false)} disabled={saving || ensuring} className="rounded-lg border border-border bg-secondary p-2 text-muted-foreground sm:hidden" aria-label="Fechar seleção"><X className="h-4 w-4" /></button>
+          </div>
+          <p className="hidden text-xs font-semibold text-foreground sm:block">Contexto para salvar em 01_ROTEIROS</p>
+          <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-[11px] font-semibold text-muted-foreground">
               Cliente *
               <select
                 value={selectedClientId}
                 onChange={(event) => { setSelectedClientId(event.target.value); setSelectedCycleId(""); setSelectedPieceId(""); setMessage(""); setError(""); }}
                 disabled={Boolean(driveSave.clienteId) || saving || ensuring}
-                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border bg-secondary px-3 py-2 text-base text-foreground disabled:opacity-60 sm:min-h-0 sm:rounded-lg sm:bg-card sm:text-xs"
               >
                 <option value="">Selecionar cliente...</option>
                 {clients.map((client) => <option key={client.id} value={client.id}>{client.nome || client.nome_fantasia || client.razao_social}</option>)}
@@ -166,7 +172,7 @@ function DriveSaveControls({ blob, driveSave }) {
                 value={selectedCycleId}
                 onChange={(event) => { setSelectedCycleId(event.target.value); setSelectedPieceId(""); setMessage(""); setError(""); }}
                 disabled={!selectedClientId || Boolean(driveSave.cycleId) || saving || ensuring}
-                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border bg-secondary px-3 py-2 text-base text-foreground disabled:opacity-60 sm:min-h-0 sm:rounded-lg sm:bg-card sm:text-xs"
               >
                 <option value="">Selecionar ciclo...</option>
                 {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.nome_ciclo || cycle.mes_referencia}</option>)}
@@ -178,7 +184,7 @@ function DriveSaveControls({ blob, driveSave }) {
                 value={selectedPieceId}
                 onChange={(event) => { setSelectedPieceId(event.target.value); setMessage(""); setError(""); }}
                 disabled={!selectedCycleId || Boolean(driveSave.pieceId) || saving || ensuring}
-                className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="mt-1 min-h-11 w-full rounded-xl border border-border bg-secondary px-3 py-2 text-base text-foreground disabled:opacity-60 sm:min-h-0 sm:rounded-lg sm:bg-card sm:text-xs"
               >
                 <option value="">Sem entregável</option>
                 {pieces.map((piece) => <option key={piece.id} value={piece.id}>{piece.nome_peca}</option>)}
@@ -186,13 +192,14 @@ function DriveSaveControls({ blob, driveSave }) {
             </label>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setSelectorOpen(false)} disabled={saving || ensuring} className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">Cancelar</button>
-            <button type="button" onClick={() => void saveToDrive()} disabled={!hasContext || saving || ensuring} className="inline-flex items-center justify-center gap-2 rounded-xl bg-next-cyan px-3 py-2 text-xs font-semibold text-black disabled:opacity-50">
+            <button type="button" onClick={() => setSelectorOpen(false)} disabled={saving || ensuring} className="min-h-11 rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50 sm:min-h-0 sm:bg-card sm:text-xs">Cancelar</button>
+            <button type="button" onClick={() => void saveToDrive()} disabled={!hasContext || saving || ensuring} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-next-cyan px-3 py-2 text-sm font-semibold text-black disabled:opacity-50 sm:min-h-0 sm:text-xs">
               {saving || ensuring ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : structureReady ? <Save className="h-3.5 w-3.5" /> : <FolderPlus className="h-3.5 w-3.5" />}
               {saving ? "Salvando..." : ensuring ? "Preparando..." : structureReady ? "Salvar no Drive" : "Criar 01_ROTEIROS e salvar"}
             </button>
           </div>
         </div>
+        </>
       )}
 
       {message ? <p className="mt-2 flex items-center gap-1.5 text-xs text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> {message}</p> : null}
