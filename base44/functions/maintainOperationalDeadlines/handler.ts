@@ -14,6 +14,57 @@ const CLOSED_TASKS = new Set(["concluida", "cancelada"]);
 const CLOSED_PIECES = new Set(["publicado", "cancelado"]);
 const CLOSED_CYCLES = new Set(["concluido", "cancelado"]);
 const CLOSED_PROJECTS = new Set(["concluido", "cancelado"]);
+const RECURRING_PRODUCT_TYPES = new Set(["recorrencia", "assinatura"]);
+
+function brazilMonthInfo(now: Date) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now).map(({ type, value }) => [type, value]));
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const monthText = String(month).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    monthRef: `${year}-${monthText}`,
+    firstDate: `${year}-${monthText}-01`,
+    lastDate: `${year}-${monthText}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
+function humanMonthRef(monthRef: string) {
+  const [year, month] = String(monthRef || "").split("-").map(Number);
+  if (!year || !month) return monthRef;
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function isRecurringContract(contract: any, product: any) {
+  return product?.categoria_produto === "recorrente"
+    || RECURRING_PRODUCT_TYPES.has(String(product?.tipo_contrato || ""))
+    || String(contract?.tipo_valor || "") === "mensal";
+}
+
+function contractCoversMonth(contract: any, firstDate: string, lastDate: string) {
+  const start = String(contract?.data_inicio || "").slice(0, 10);
+  if (start && start > lastDate) return false;
+  const end = String(contract?.data_fim || "").slice(0, 10);
+  const automaticRenewal = contract?.renovacao === true || String(contract?.regra_renovacao || "") === "automatica";
+  if (end && end < firstDate && !automaticRenewal) return false;
+  return true;
+}
+
+function responsibleIdsFromCycle(cycle: any) {
+  const ids = Array.isArray(cycle?.responsaveis_ids) && cycle.responsaveis_ids.length
+    ? cycle.responsaveis_ids
+    : [cycle?.responsavel_id].filter(Boolean);
+  return [...new Set(ids.map((id: unknown) => String(id || "").trim()).filter(Boolean))];
+}
 
 function dueDate(value: unknown) {
   if (!value) return null;
@@ -115,6 +166,33 @@ function changed(record: any, patch: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(patch).filter(([key, value]) => record?.[key] !== value));
 }
 
+async function appendAutomaticCycleCreatedEvent(entities: any, cycle: any, now: Date) {
+  const timestamp = now.toISOString();
+  await entities.EventoSistema?.create?.({
+    empresa_id: String(cycle.empresa_id || ""),
+    entidade: "CicloMensal",
+    registro_id: String(cycle.id),
+    acao: "create",
+    dados_anteriores: JSON.stringify(null),
+    dados_posteriores: JSON.stringify({
+      id: cycle.id,
+      contrato_id: cycle.contrato_id,
+      cliente_id: cycle.cliente_id,
+      mes_referencia: cycle.mes_referencia,
+      origem: "renovacao_mensal_automatica",
+    }),
+    usuario_id: "automacao:ciclos",
+    origem: "automacao",
+    comando: "create_monthly_cycle_from_active_contract",
+    correlation_id: `monthly-cycle:${cycle.mes_referencia}:${cycle.contrato_id}`,
+    causation_id: "scheduled_deadline_maintenance",
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: timestamp,
+  }).catch(() => undefined);
+}
+
 async function appendEvent(entities: any, record: any, entity: string, command: string, beforeStatus: string, newStatus: string, now: Date) {
   const timestamp = now.toISOString();
   const correlation = `deadline-maintenance:${now.toISOString().slice(0, 10)}:${entity}:${record.id}`;
@@ -142,6 +220,123 @@ async function filterAll(entity: any, query: Record<string, unknown>, sort?: str
   return Array.isArray(rows) ? rows : [];
 }
 
+async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles: any[], now: Date) {
+  const { monthRef, firstDate, lastDate } = brazilMonthInfo(now);
+  const [contracts, clients, catalog] = await Promise.all([
+    filterAll(entities.Contrato, { status_contrato: "ativo" }, "-updated_date"),
+    filterAll(entities.Cliente, {}, "-updated_date"),
+    filterAll(entities.Catalogo, {}, "-updated_date"),
+  ]);
+  const clientById = new Map(clients.map((item: any) => [String(item.id), item]));
+  const productById = new Map(catalog.map((item: any) => [String(item.id), item]));
+  let created = 0;
+  let alreadyExists = 0;
+  let skippedNotRecurring = 0;
+  let skippedOutsideTerm = 0;
+  let manualResponsibleRequired = 0;
+  let failed = 0;
+  let drivePrepared = 0;
+  let driveWarnings = 0;
+  const driveQueue: Array<() => Promise<void>> = [];
+
+  for (const contract of contracts) {
+    if (contract?.arquivado === true || String(contract?.status_contrato || "") !== "ativo") continue;
+    const product = productById.get(String(contract.produto_catalogo_id || ""));
+    if (!isRecurringContract(contract, product)) {
+      skippedNotRecurring += 1;
+      continue;
+    }
+    if (!contractCoversMonth(contract, firstDate, lastDate)) {
+      skippedOutsideTerm += 1;
+      continue;
+    }
+    const matchingCycle = allCycles.find((cycle) => String(cycle.contrato_id || "") === String(contract.id) && String(cycle.mes_referencia || "") === monthRef);
+    if (matchingCycle) {
+      alreadyExists += 1;
+      continue;
+    }
+    const previousCycle = allCycles
+      .filter((cycle) => String(cycle.contrato_id || "") === String(contract.id) && String(cycle.mes_referencia || "") < monthRef)
+      .sort((a, b) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")))[0];
+    const responsibleIds = responsibleIdsFromCycle(previousCycle);
+    if (!responsibleIds.length) {
+      manualResponsibleRequired += 1;
+      continue;
+    }
+    const client = clientById.get(String(contract.cliente_id || ""));
+    if (!client) {
+      failed += 1;
+      continue;
+    }
+
+    try {
+      const raceCheck = await filterAll(entities.CicloMensal, { contrato_id: contract.id, mes_referencia: monthRef }, "-created_date");
+      if (raceCheck.length) {
+        alreadyExists += 1;
+        continue;
+      }
+      const cycle = await entities.CicloMensal.create({
+        empresa_id: String(contract.empresa_id || client.empresa_id || ""),
+        nome_ciclo: `Ciclo ${humanMonthRef(monthRef)} - ${String(client.nome || contract.nome_contrato || "Cliente")}`,
+        cliente_id: String(contract.cliente_id || ""),
+        contrato_id: String(contract.id || ""),
+        produto_id: String(contract.produto_catalogo_id || ""),
+        mes_referencia: monthRef,
+        prazo_do_mes: lastDate,
+        status_do_ciclo: "planejamento",
+        saude_do_ciclo: "bom",
+        percentual_do_ciclo: 0,
+        total_tarefas: 0,
+        tarefas_concluidas: 0,
+        observacoes_pendencias: String(contract.observacoes || ""),
+        responsavel_id: responsibleIds[0],
+        responsaveis_ids: responsibleIds,
+        responsavel_nome_snapshot: String(previousCycle?.responsavel_nome_snapshot || ""),
+        status_source: "automatico",
+        status_override_ativo: false,
+        arquivado: false,
+      });
+      created += 1;
+      allCycles.push(cycle);
+      await appendAutomaticCycleCreatedEvent(entities, cycle, now);
+      if (base44.functions?.invoke) {
+        driveQueue.push(async () => {
+          try {
+            await base44.functions.invoke("createClientDriveFolder", {
+              empresaId: String(cycle.empresa_id || ""),
+              clienteId: String(cycle.cliente_id || ""),
+              cicloId: String(cycle.id || ""),
+              mesReferencia: monthRef,
+            });
+            drivePrepared += 1;
+          } catch {
+            driveWarnings += 1;
+          }
+        });
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+
+  for (let index = 0; index < driveQueue.length; index += 3) {
+    await Promise.allSettled(driveQueue.slice(index, index + 3).map((task) => task()));
+  }
+
+  return {
+    monthRef,
+    checkedContracts: contracts.length,
+    created,
+    alreadyExists,
+    skippedNotRecurring,
+    skippedOutsideTerm,
+    manualResponsibleRequired,
+    failed,
+    drivePrepared,
+    driveWarnings,
+  };
+}
+
 export async function handleRequest(
   request: Request,
   dependencies: MaintainOperationalDeadlinesDependencies = defaultDependencies,
@@ -165,10 +360,12 @@ export async function handleRequest(
 
     const entities = base44.asServiceRole.entities;
     const now = dependencies.now?.() || new Date();
-    const [cycles, projects] = await Promise.all([
-      filterAll(entities.CicloMensal, { arquivado: false }, "-updated_date"),
+    const [allCycles, projects] = await Promise.all([
+      filterAll(entities.CicloMensal, {}, "-updated_date"),
       filterAll(entities.Projeto, { arquivado: false }, "-updated_date"),
     ]);
+    const automaticCycles = await ensureMonthlyContractCycles(base44, entities, allCycles, now);
+    const cycles = allCycles.filter((cycle) => cycle.arquivado !== true);
     let cycleUpdates = 0;
     let projectUpdates = 0;
 
@@ -204,7 +401,7 @@ export async function handleRequest(
       await appendEvent(entities, project, "Projeto", "project_status_advanced_by_evidence", String(project.status || "planejamento"), nextStatus, now);
     }
 
-    return Response.json({ ok: true, cycleUpdates, projectUpdates, checkedCycles: cycles.length, checkedProjects: projects.length, at: now.toISOString() });
+    return Response.json({ ok: true, cycleUpdates, projectUpdates, checkedCycles: cycles.length, checkedProjects: projects.length, automaticCycles, at: now.toISOString() });
   } catch (error) {
     console.error("[maintainOperationalDeadlines]", { code: String((error as any)?.code || "MAINTENANCE_FAILED") });
     return Response.json({ error: "Operational deadline maintenance failed." }, { status: 500 });
