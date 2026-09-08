@@ -98,14 +98,19 @@ export async function associateRoteiroGenerationContext(conversaId, context = {}
   return next.sort((a, b) => Number(a.numero_geracao || 0) - Number(b.numero_geracao || 0));
 }
 
-export async function linkLatestRoteiroGenerationPdf(conversaId, result, auditOptions = {}) {
+export async function linkLatestRoteiroGenerationPdf(conversaId, result, fileRole = "cliente", auditOptions = {}) {
   const generations = await listRoteiroGenerationsByConversation(conversaId);
   const latest = generations.at(-1);
   if (!latest || !result?.webViewLink) return { generation: null, generations };
+  const role = fileRole === "producao" ? "producao" : "cliente";
+  const savedAt = result.savedAt || new Date().toISOString();
   const generation = unwrapCommandResult(await atualizarRoteiroGeracao(latest.id, {
     drive_pdf_file_id: result.fileId || "",
     drive_pdf_url: result.webViewLink || "",
-    drive_pdf_saved_at: result.savedAt || new Date().toISOString(),
+    drive_pdf_saved_at: savedAt,
+    [`drive_${role}_pdf_file_id`]: result.fileId || "",
+    [`drive_${role}_pdf_url`]: result.webViewLink || "",
+    [`drive_${role}_pdf_saved_at`]: savedAt,
   }, auditOptions));
   return {
     generation,
