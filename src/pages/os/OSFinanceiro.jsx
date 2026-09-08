@@ -631,7 +631,7 @@ export default function OSFinanceiro() {
 
       {selectedCashSession ? (
         <div className="os-modal-overlay fixed inset-0 z-[70] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-5" onClick={() => setSelectedCashSession(null)}>
-          <div className="mx-auto my-2 w-full max-w-7xl overflow-hidden rounded-3xl border border-border bg-background shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div className="os-modal-panel mx-auto my-2 w-full max-w-7xl overflow-hidden rounded-3xl border border-border bg-background shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border bg-card px-5 py-4 sm:px-6">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
