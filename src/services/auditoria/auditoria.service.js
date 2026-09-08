@@ -38,6 +38,7 @@ const SNAPSHOT_POLICIES = {
   Financeiro: { version: "financeiro-v1", fields: ["id", "ciclo_mensal_id", "cliente_id", "contrato_id", "data_pagamento", "data_vencimento", "dias_para_vencer", "renovacao", "saude_financeira", "status_pagamento", "metodo_pagamento"], redacted: ["registro_financeiro", "observacoes", "plano", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "comprovante_url"] },
   ConversaIA: { version: "conversa-ia-v2", fields: ["id", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio"], redacted: ["titulo", "ultima_mensagem", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"] },
   MensagemIA: { version: "mensagem-ia-v1", fields: ["id", "conversa_id", "role", "tipo_conteudo", "ordem"], redacted: ["conteudo"] },
+  RoteiroGeracao: { version: "roteiro-geracao-v1", fields: ["id", "conversa_id", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "numero_geracao", "quantidade_roteiros", "mensagem_usuario_id", "mensagem_assistente_id", "gerado_em", "revisoes", "ultima_revisao_em", "drive_pdf_saved_at"], redacted: ["titulos", "drive_pdf_file_id", "drive_pdf_url"] },
 };
 
 function createCorrelationId() {
