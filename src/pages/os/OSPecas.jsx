@@ -442,13 +442,14 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
-                    <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-                      <button type="button" onClick={() => { setSelectedBundleKey(""); handleEdit(peca); }} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 hover:text-next-pink">Editar</button>
-                      {(papel === "admin" || peca.status_override_ativo) ? <button type="button" onClick={() => recalculateStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">{isRecalculating ? "Atualizando..." : "Atualizar status"}</button> : null}
-                      {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isRecalculating || isResuming} className="rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-1.5 text-xs font-semibold text-next-cyan disabled:opacity-50">{isResuming ? "Retomando..." : "Retomar automático"}</button> : null}
-                      {(["aprovado", "publicado"].includes(pieceStatus)) ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling || pieceStatus === "publicado"} className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-70 ${pieceStatus === "aprovado" ? "bg-emerald-500 text-white hover:bg-emerald-500/90" : "border border-emerald-500/20 bg-emerald-500/10 text-emerald-300"}`}>{isToggling ? "Atualizando..." : pieceStatus === "publicado" ? "Publicado" : "Marcar publicado"}</button> : null}
-                      {pieceStatus === "aguardando_aprovacao" ? <span className="inline-flex items-center rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-300">Aguardando cliente no Portal</span> : null}
-                      {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-1.5 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
+                    <div className="mt-4 border-t border-border pt-3">
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                        <button type="button" onClick={() => handleEdit(peca)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground transition hover:border-next-pink/30 hover:text-next-pink">Editar</button>
+                        {pieceStatus === "aprovado" ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500/90 disabled:opacity-70">{isToggling ? "Publicando..." : "Marcar publicado"}</button> : null}
+                        {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isResuming} className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50 sm:col-auto" title="Remove a alteração manual de status e devolve o entregável ao cálculo automático pelas tarefas.">{isResuming ? "Retomando..." : "Retomar status automático"}</button> : null}
+                        {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
+                      </div>
+                      {pieceStatus === "aguardando_aprovacao" ? <p className="mt-2 text-[11px] font-semibold text-amber-300">Aguardando aprovação do cliente no Portal</p> : null}
                     </div>
                   </article>
                       );
