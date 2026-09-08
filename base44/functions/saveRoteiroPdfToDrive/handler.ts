@@ -100,6 +100,7 @@ async function uploadPdf(options: {
   existingFileId?: string;
   conversaId: string;
   clienteId: string;
+  generationId?: string;
   accessToken: string;
   fetchImpl: typeof fetch;
 }) {
@@ -111,6 +112,7 @@ async function uploadPdf(options: {
     appProperties: {
       nextos_client_id: options.clienteId,
       nextos_conversation_id: options.conversaId,
+      ...(options.generationId ? { nextos_generation_id: options.generationId } : {}),
       nextos_file_role: `roteiro_${options.fileRole}_pdf`,
     },
   };
@@ -144,6 +146,7 @@ async function findExistingPdf(options: {
   conversaId: string;
   clienteId: string;
   fileRole: "cliente" | "producao";
+  generationId?: string;
   accessToken: string;
   fetchImpl: typeof fetch;
 }) {
@@ -153,6 +156,7 @@ async function findExistingPdf(options: {
     `'${escapeDriveQuery(options.folderId)}' in parents`,
     `appProperties has { key='nextos_client_id' and value='${escapeDriveQuery(options.clienteId)}' }`,
     `appProperties has { key='nextos_conversation_id' and value='${escapeDriveQuery(options.conversaId)}' }`,
+    ...(options.generationId ? [`appProperties has { key='nextos_generation_id' and value='${escapeDriveQuery(options.generationId)}' }`] : []),
     `appProperties has { key='nextos_file_role' and value='roteiro_${options.fileRole}_pdf' }`,
   ].join(" and ");
   const params = new URLSearchParams({
