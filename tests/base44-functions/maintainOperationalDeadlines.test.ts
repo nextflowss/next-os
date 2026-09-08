@@ -23,6 +23,9 @@ function dependencies(user: Record<string, unknown> | null) {
         entities: {
           CicloMensal: { filter: async () => { cycleReads += 1; return []; } },
           Projeto: { filter: async () => { projectReads += 1; return []; } },
+          Contrato: { filter: async () => [] },
+          Cliente: { filter: async () => [] },
+          Catalogo: { filter: async () => [] },
         },
       },
       cleanup: () => undefined,
@@ -64,5 +67,56 @@ Deno.test("automacao criada por administrador continua executando manutencao", a
   assertEquals(response.body.ok, true);
   assertEquals(response.body.checkedCycles, 0);
   assertEquals(response.body.checkedProjects, 0);
+  assertEquals(response.body.automaticCycles.created, 0);
   assertEquals(state.reads(), { cycleReads: 1, projectReads: 1 });
+});
+
+Deno.test("automacao cria ciclo cumulativo do mes para contrato recorrente usando responsaveis anteriores", async () => {
+  const createdCycles: any[] = [];
+  const previousCycle = {
+    id: "cycle-sep",
+    empresa_id: "empresa-1",
+    contrato_id: "contract-1",
+    cliente_id: "client-1",
+    mes_referencia: "2026-09",
+    responsavel_id: "owner-1",
+    responsaveis_ids: ["owner-1", "owner-2"],
+    responsavel_nome_snapshot: "Equipe anterior",
+    arquivado: true,
+  };
+  const entities: Record<string, any> = {
+    CicloMensal: {
+      filter: async (query: Record<string, unknown>) => query.contrato_id ? [] : [previousCycle],
+      create: async (data: Record<string, unknown>) => {
+        const created = { id: "cycle-oct", ...data };
+        createdCycles.push(created);
+        return created;
+      },
+    },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [{ id: "contract-1", empresa_id: "empresa-1", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", tipo_valor: "mensal", data_inicio: "2026-01-01", arquivado: false }] },
+    Cliente: { filter: async () => [{ id: "client-1", empresa_id: "empresa-1", nome: "Cliente Teste" }] },
+    Catalogo: { filter: async () => [{ id: "product-1", categoria_produto: "recorrente", tipo_contrato: "recorrencia" }] },
+    Tarefa: { filter: async () => [] },
+    PecaConteudo: { filter: async () => [] },
+    EventoSistema: { create: async () => ({ id: "event-1" }) },
+  };
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({
+        auth: { me: async () => ({ id: "admin-1", role: "admin" }) },
+        asServiceRole: { entities },
+        functions: { invoke: async () => ({ ok: true }) },
+        cleanup: () => undefined,
+      }),
+      now: () => new Date("2026-10-02T12:00:00Z"),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.automaticCycles.created, 1);
+  assertEquals(createdCycles.length, 1);
+  assertEquals(createdCycles[0].mes_referencia, "2026-10");
+  assertEquals(createdCycles[0].prazo_do_mes, "2026-10-31");
+  assertEquals(createdCycles[0].responsaveis_ids, ["owner-1", "owner-2"]);
 });
