@@ -21,7 +21,7 @@ import { useAuth } from "@/lib/AuthContext";
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
-/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string> }} OpenContractCycleMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string>, prepareDrive?: boolean }} OpenContractCycleMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
 
@@ -155,7 +155,7 @@ export function useOpenContractCycleMutation() {
     return useMutation({
         mutationFn: async (
             /** @type {OpenContractCycleMutationVariables} */
-            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, }
+            { contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = false, }
         ) => createCycleFlowFromContract({
             contractId,
             monthRef,
@@ -164,9 +164,10 @@ export function useOpenContractCycleMutation() {
             responsavelId,
             responsaveisIds,
             taskAssignments,
+            prepareDrive,
         }),
-        onSuccess: async (result) => {
-            await invalidate(queryClient, [
+        onSuccess: (result) => {
+            void invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
                 nextOsKeys.tarefas(),
@@ -174,7 +175,7 @@ export function useOpenContractCycleMutation() {
                 nextOsKeys.pecas(),
                 nextOsKeys.clientes(),
             ]);
-            toast.success("Fluxo do mês atualizado com sucesso.");
+            toast.success(result?.existed ? "Ciclo do mês atualizado." : "Ciclo do mês criado.");
             if (result?.driveWarning) toast.warning(result.driveWarning.message);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
