@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +28,13 @@ vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({
   ),
 }));
 vi.mock("@/components/os/MobileChatDrawer", () => ({ MobileChatDrawer: () => null }));
+vi.mock("react-router-dom", async () => {
+  const actual = await vi.importActual("react-router-dom");
+  return {
+    ...actual,
+    useSearchParams: () => [new URLSearchParams(window.location.search), vi.fn()],
+  };
+});
 
 import OSRoteiros from "./OSRoteiros";
 
@@ -66,6 +73,20 @@ describe("OSRoteiros", () => {
     expect(mocks.getConversaById).toHaveBeenCalledWith("conversa-avulsa");
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-avulsa|vazio|vazio|vazio");
+  });
+
+  it("abre diretamente a conversa informada na URL do ciclo", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?conversa=conversa-ciclo");
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+    });
+
+    render(<OSRoteiros />);
+
+    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|vazio|vazio|vazio");
   });
 
   it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
