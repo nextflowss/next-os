@@ -5,7 +5,7 @@
     {
       "type": "scheduled",
       "name": "daily_operational_deadline_maintenance",
-      "description": "Recalcula diariamente a saúde de ciclos e avança projetos apenas quando existe evidência operacional.",
+      "description": "Garante ciclos mensais de contratos recorrentes ativos, recalcula a saúde operacional e avança projetos somente com evidência.",
       "function_args": { "mode": "scheduled_deadline_maintenance" },
       "is_active": true,
       "schedule_mode": "recurring",
