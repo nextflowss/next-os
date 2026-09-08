@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,7 +7,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
-import { useDeletePecaMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
+import { useDeletePecaMutation, useResponsibleDirectory, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
@@ -17,6 +18,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
 import { SocialPublishPanel } from "@/features/os/pecas/SocialPublishPanel";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
