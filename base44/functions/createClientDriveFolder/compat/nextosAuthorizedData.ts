@@ -16,7 +16,7 @@ const OPERATIONS = new Set([
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
-  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA",
+  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA", "RoteiroGeracao",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
@@ -30,7 +30,11 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
   Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
+  RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
 };
+
+const OWNED_READ_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA"]);
+const OWNED_MUTATION_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA", "RoteiroGeracao"]);
 
 const WRITE_FIELDS: Record<string, string[]> = {
   Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "representante_legal_nome", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
@@ -47,6 +51,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "codigo_proposta", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
+  RoteiroGeracao: ["conversa_id", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "numero_geracao", "quantidade_roteiros", "titulos", "mensagem_usuario_id", "mensagem_assistente_id", "gerado_em", "revisoes", "ultima_revisao_em", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
 };
 
 const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "driveFolderId", "driveFolderUrl", "driveAtivosFixosFolderId", "driveStructureVersion", "driveStructureStatus", "driveStructureSyncedAt", "created_date", "updated_date"]; 
@@ -660,7 +665,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const productionScope = null;
       const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
-        const rows = ["ConversaIA", "MensagemIA"].includes(resource)
+        const rows = OWNED_READ_RESOURCES.has(resource)
           ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
           : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
         const scopedRows = resource === "Financeiro"
@@ -706,7 +711,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const record = await entities[resource].get(id).catch(() => null);
       requireTenantRecord(profile, record);
       if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
-      if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, record)) {
+      if (OWNED_READ_RESOURCES.has(resource) && !ownsRecord(user, record)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       return Response.json({ record: projectRecord(resource, record, profile) });
@@ -757,7 +762,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       data = await normalizeResponsible(entities, resource, action, data, null);
       await requireProductionManageScope(entities, profile, resource, data);
-      if (["ConversaIA", "MensagemIA"].includes(resource)) {
+      if (OWNED_MUTATION_RESOURCES.has(resource)) {
         data = {
           ...data,
           nextos_owner_user_id: actorIdentifier(user),
@@ -775,7 +780,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireCashLedgerImmutable(resource, current, action);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
-      if (["ConversaIA", "MensagemIA"].includes(resource) && !ownsRecord(user, current)) {
+      if (OWNED_MUTATION_RESOURCES.has(resource) && !ownsRecord(user, current)) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const responsiblePatch = ["approve", "publish"].includes(action)
