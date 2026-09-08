@@ -45,9 +45,11 @@ function humanMonthRef(monthRef: string) {
 }
 
 function isRecurringContract(contract: any, product: any) {
-  return product?.categoria_produto === "recorrente"
-    || RECURRING_PRODUCT_TYPES.has(String(product?.tipo_contrato || ""))
-    || String(contract?.tipo_valor || "") === "mensal";
+  if (product) {
+    return product?.categoria_produto === "recorrente"
+      || RECURRING_PRODUCT_TYPES.has(String(product?.tipo_contrato || ""));
+  }
+  return String(contract?.tipo_valor || "") === "mensal";
 }
 
 function contractCoversMonth(contract: any, firstDate: string, lastDate: string) {
@@ -168,29 +170,33 @@ function changed(record: any, patch: Record<string, unknown>) {
 
 async function appendAutomaticCycleCreatedEvent(entities: any, cycle: any, now: Date) {
   const timestamp = now.toISOString();
-  await entities.EventoSistema?.create?.({
-    empresa_id: String(cycle.empresa_id || ""),
-    entidade: "CicloMensal",
-    registro_id: String(cycle.id),
-    acao: "create",
-    dados_anteriores: JSON.stringify(null),
-    dados_posteriores: JSON.stringify({
-      id: cycle.id,
-      contrato_id: cycle.contrato_id,
-      cliente_id: cycle.cliente_id,
-      mes_referencia: cycle.mes_referencia,
-      origem: "renovacao_mensal_automatica",
-    }),
-    usuario_id: "automacao:ciclos",
-    origem: "automacao",
-    comando: "create_monthly_cycle_from_active_contract",
-    correlation_id: `monthly-cycle:${cycle.mes_referencia}:${cycle.contrato_id}`,
-    causation_id: "scheduled_deadline_maintenance",
-    status_processamento: "nao_aplicavel",
-    processado_pelo_agente: false,
-    erro_processamento: "",
-    data_evento: timestamp,
-  }).catch(() => undefined);
+  try {
+    await entities.EventoSistema?.create?.({
+      empresa_id: String(cycle.empresa_id || ""),
+      entidade: "CicloMensal",
+      registro_id: String(cycle.id),
+      acao: "create",
+      dados_anteriores: JSON.stringify(null),
+      dados_posteriores: JSON.stringify({
+        id: cycle.id,
+        contrato_id: cycle.contrato_id,
+        cliente_id: cycle.cliente_id,
+        mes_referencia: cycle.mes_referencia,
+        origem: "renovacao_mensal_automatica",
+      }),
+      usuario_id: "automacao:ciclos",
+      origem: "automacao",
+      comando: "create_monthly_cycle_from_active_contract",
+      correlation_id: `monthly-cycle:${cycle.mes_referencia}:${cycle.contrato_id}`,
+      causation_id: "scheduled_deadline_maintenance",
+      status_processamento: "nao_aplicavel",
+      processado_pelo_agente: false,
+      erro_processamento: "",
+      data_evento: timestamp,
+    });
+  } catch {
+    // O ciclo já foi criado; falha de auditoria não repete a mutação.
+  }
 }
 
 async function appendEvent(entities: any, record: any, entity: string, command: string, beforeStatus: string, newStatus: string, now: Date) {
