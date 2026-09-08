@@ -661,13 +661,18 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           operationalOnly: papel !== "admin",
           responsavelId: form.responsaveisIds?.[0] || form.responsavelId,
           responsaveisIds: form.responsaveisIds || [],
+          prepareDrive: false,
         });
         cycleForDrive = result.cycle;
         setCreatedCycle(result.cycle);
-        if (result.driveWarning) {
-          setDriveWarning(result.driveWarning.message);
-          await onSave();
-          return;
+        if (cycleForDrive?.id && cycleForDrive?.cliente_id) {
+          void driveService.ensureClientStructure({
+            clienteId: cycleForDrive.cliente_id,
+            cicloId: cycleForDrive.id,
+            mesReferencia: cycleForDrive.mes_referencia,
+          }).catch((error) => {
+            toast.warning(error?.message || "Ciclo criado. A estrutura do Drive ainda não ficou pronta.");
+          });
         }
       }
       if (cycleForDrive && modal.mode === "edit") {
