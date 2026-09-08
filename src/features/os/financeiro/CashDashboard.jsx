@@ -100,7 +100,7 @@ export function CashDashboard({ items = [], onOpenSession }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <SummaryCard label="Caixa de hoje" value={current?.status === "aberto" ? "Aberto" : "Não aberto"} accent={current?.status === "aberto" ? "text-green-400" : "text-muted-foreground"} />
         <SummaryCard label="Entradas de hoje" value={formatCurrencyBRL(current?.entradas || 0)} accent="text-green-400" />
         <SummaryCard label="Saídas de hoje" value={formatCurrencyBRL(current?.saidas || 0)} accent="text-red-400" />
