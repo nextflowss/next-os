@@ -10,6 +10,15 @@ import { formatDateBR } from "@/lib/date-format";
 
 const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50";
 
+function taskResponsibleNames(task, directory = []) {
+  const ids = Array.isArray(task?.responsaveis_ids) && task.responsaveis_ids.length
+    ? task.responsaveis_ids
+    : [task?.responsavel_id].filter(Boolean);
+  const names = ids.map((id) => directory.find((profile) => profile.id === id)?.nome || String(id)).filter(Boolean);
+  if (names.length) return [...new Set(names)];
+  return task?.responsavel ? [String(task.responsavel)] : [];
+}
+
 function isoDate(date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -25,7 +34,7 @@ function mondayOf(date = new Date()) {
   return d;
 }
 
-export function WeeklyTaskAgenda({ agenda = [], clientes = [], ciclos = [], projetos = [], onEdit, onCreate }) {
+export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], ciclos = [], projetos = [], responsibleDirectory = [], onEdit, onCreate }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const days = useMemo(() => {
     const start = mondayOf();
@@ -68,12 +77,19 @@ export function WeeklyTaskAgenda({ agenda = [], clientes = [], ciclos = [], proj
                   const cliente = clientes.find((item) => item.id === event.cliente_id);
                   const ciclo = ciclos.find((item) => item.id === event.ciclo_mensal_id);
                   const projeto = projetos.find((item) => item.id === event.projeto_id);
+                  const linkedTask = tarefas.find((item) => item.id === event.tarefa_id) || null;
+                  const responsibleNames = linkedTask
+                    ? taskResponsibleNames(linkedTask, responsibleDirectory)
+                    : event.responsavel_id
+                      ? [responsibleDirectory.find((profile) => profile.id === event.responsavel_id)?.nome || event.responsavel_id]
+                      : [];
                   return (
                     <button key={event.id} type="button" onClick={() => onEdit(event)} className="w-full rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-2.5 text-left hover:border-next-cyan/40">
                       <p className="text-xs font-bold text-foreground">{event.hora_inicio}{event.hora_fim ? `–${event.hora_fim}` : ""}</p>
                       <p className="mt-1 text-xs font-semibold text-next-cyan">{event.titulo}</p>
                       {cliente?.nome ? <p className="mt-1 text-[10px] text-muted-foreground">{cliente.nome}</p> : null}
                       {ciclo?.nome_ciclo || projeto?.nome_projeto ? <p className="mt-0.5 text-[10px] text-muted-foreground/80">{ciclo?.nome_ciclo || projeto?.nome_projeto}</p> : null}
+                      {responsibleNames.length ? <p className="mt-1 text-[10px] font-semibold text-foreground/80">Responsável: {responsibleNames.join(", ")}</p> : null}
                       {event.local ? <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{event.local}</p> : null}
                     </button>
                   );
@@ -87,7 +103,7 @@ export function WeeklyTaskAgenda({ agenda = [], clientes = [], ciclos = [], proj
   );
 }
 
-export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], open, onClose, onSaved }) {
+export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
     titulo: event?.titulo || task?.titulo || `Gravação · ${cliente?.nome || "Cliente"}`,
@@ -110,6 +126,11 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   const selectedCycle = form.contexto_tipo === "ciclo" ? ciclos.find((item) => item.id === form.contexto_id) : null;
   const selectedProject = form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
   const contextClient = clientes.find((item) => item.id === (selectedCycle?.cliente_id || selectedProject?.cliente_id)) || cliente;
+  const linkedResponsibleNames = task
+    ? taskResponsibleNames(task, responsibleDirectory)
+    : event?.responsavel_id
+      ? [responsibleDirectory.find((profile) => profile.id === event.responsavel_id)?.nome || event.responsavel_id]
+      : [];
   const save = async () => {
     if (!form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
     setSaving(true);
@@ -173,7 +194,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           </div> : null}
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">Título<input value={form.titulo} onChange={(e) => set("titulo", e.target.value)} className={`${inputClass} mt-1`} /></label>
           {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-xs uppercase tracking-wider text-muted-foreground">Tipo<select value={form.tipo} onChange={(e) => set("tipo", e.target.value)} className={`${inputClass} mt-1`}><option value="gravacao">Gravação</option><option value="reuniao">Reunião</option><option value="visita">Visita</option><option value="outro">Outro</option></select></label><label className="block text-xs uppercase tracking-wider text-muted-foreground">Prioridade<select value={form.prioridade} onChange={(e) => set("prioridade", e.target.value)} className={`${inputClass} mt-1`}><option value="baixa">Baixa</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></label></div> : null}
-          {isStandalone ? <div><p className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Responsável *</p><ResponsibleUserSelect resource="Tarefa" value={form.responsavel_id} onChange={(value) => set("responsavel_id", value)} required /></div> : null}
+          {isStandalone ? <div><p className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Responsável *</p><ResponsibleUserSelect resource="Tarefa" value={form.responsavel_id} onChange={(value) => set("responsavel_id", value)} required /></div> : linkedResponsibleNames.length ? <div className="rounded-xl border border-border bg-secondary px-4 py-3"><p className="text-xs uppercase tracking-wider text-muted-foreground">Responsável da tarefa</p><p className="mt-1 text-sm font-semibold text-foreground">{linkedResponsibleNames.join(", ")}</p><p className="mt-1 text-xs text-muted-foreground">Altere o responsável na tarefa vinculada para manter Agenda, Google Tasks e operação consistentes.</p></div> : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Data<input type="date" value={form.data} onChange={(e) => set("data", e.target.value)} className={`${inputClass} mt-1`} /></label>
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Início<input type="time" value={form.hora_inicio} onChange={(e) => set("hora_inicio", e.target.value)} className={`${inputClass} mt-1`} /></label>
