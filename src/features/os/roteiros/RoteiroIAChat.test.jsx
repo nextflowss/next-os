@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   sendMessageToAgent: vi.fn(),
   parseAgentResponse: vi.fn(),
   parseRoteirosFromText: vi.fn(),
+  listRoteiroGenerationsByConversation: vi.fn(),
+  registerRoteiroGeneration: vi.fn(),
+  registerLatestRoteiroRevision: vi.fn(),
+  associateRoteiroGenerationContext: vi.fn(),
+  linkLatestRoteiroGenerationPdf: vi.fn(),
 }));
 
 vi.mock("./roteiroAgent", () => ({
@@ -52,6 +57,14 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/services/drive/drive.service", () => ({ driveService: { saveRoteiroPdf: vi.fn() } }));
+vi.mock("./roteiroGenerationHistory", () => ({
+  listRoteiroGenerationsByConversation: mocks.listRoteiroGenerationsByConversation,
+  registerRoteiroGeneration: mocks.registerRoteiroGeneration,
+  registerLatestRoteiroRevision: mocks.registerLatestRoteiroRevision,
+  associateRoteiroGenerationContext: mocks.associateRoteiroGenerationContext,
+  linkLatestRoteiroGenerationPdf: mocks.linkLatestRoteiroGenerationPdf,
+  totalRoteirosFromGenerations: (rows = []) => rows.reduce((sum, row) => sum + Number(row?.quantidade_roteiros || 0), 0),
+}));
 
 import { RoteiroIAChat } from "./RoteiroIAChat";
 
@@ -77,6 +90,14 @@ describe("RoteiroIAChat com contexto opcional", () => {
       ciclo_mensal_id: context.cicloId,
       peca_conteudo_id: context.pecaId,
     }));
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValue([]);
+    mocks.registerRoteiroGeneration.mockImplementation(async ({ quantidade, videos = [] }) => {
+      const generation = { id: "geracao-nova", numero_geracao: 1, quantidade_roteiros: quantidade, titulos: videos.map((video) => video?.titulo || "").filter(Boolean) };
+      return { generation, generations: [generation], total: quantidade, created: true };
+    });
+    mocks.registerLatestRoteiroRevision.mockResolvedValue({ generation: null, generations: [] });
+    mocks.associateRoteiroGenerationContext.mockResolvedValue([]);
+    mocks.linkLatestRoteiroGenerationPdf.mockResolvedValue({ generation: null, generations: [] });
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
