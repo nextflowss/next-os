@@ -35,9 +35,10 @@ export function DriveUploadButton({
         file, clienteId, cicloId, pecaId, tarefaId, target,
         onProgress: (next) => setProgress(next),
       });
-      setUploadedFile({ name: result?.fileName || file.name, url: result?.webViewLink || "" });
+      setUploadedFile({ name: result?.fileName || file.name, url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed) });
       setProgress({ phase: "done", percent: 100, loaded: file.size, total: file.size });
-      toast.success("Arquivo enviado ao Google Drive.");
+      if (result?.replacementWarning) toast.warning(result.replacementWarning);
+      else toast.success(result?.previousFileTrashed ? "Arquivo substituído no Google Drive." : "Arquivo enviado ao Google Drive.");
       onUploaded?.(result);
     } catch (error) {
       setProgress({ phase: "error", percent: 0 });
@@ -105,7 +106,7 @@ export function DriveUploadButton({
           <div className="flex min-w-0 items-start gap-2 text-emerald-400">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold">{uploadedFile ? "Arquivo enviado" : "Arquivo vinculado"}</p>
+              <p className="text-xs font-semibold">{uploadedFile?.replaced ? "Arquivo substituído" : uploadedFile ? "Arquivo enviado" : "Arquivo vinculado"}</p>
               <div className="mt-1 flex min-w-0 items-center gap-2 text-xs">
                 <span className="min-w-0 truncate text-foreground/80">{visibleFile.name}</span>
                 {visibleFile.url ? <a href={visibleFile.url} target="_blank" rel="noreferrer" className="shrink-0 font-semibold text-emerald-400 underline underline-offset-2">Abrir no Drive</a> : null}
@@ -119,7 +120,7 @@ export function DriveUploadButton({
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/70 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
           >
             <UploadCloud className="h-4 w-4" />
-            {uploadedFile ? "Enviar outro arquivo" : "Substituir arquivo"}
+            Substituir arquivo
           </button>
         </div>
       ) : null}
