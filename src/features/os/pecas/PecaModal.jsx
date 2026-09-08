@@ -260,19 +260,18 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
             </FormField>
 
-            <FormField label="Responsável operacional" required error={errors.responsavel_id?.message}>
+            <div>
               <Controller
                 control={control}
                 name="responsavel_id"
                 render={({ field }) => (
-                  <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável principal" />
+                  <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável pelo entregável" />
                 )}
               />
-            </FormField>
+              {errors.responsavel_id?.message ? <p className="mt-1 text-xs text-red-400">{errors.responsavel_id.message}</p> : null}
+            </div>
 
-            <FormField label="Arquivo final" error={errors.link_do_arquivo?.message} className="md:col-span-2">
-              <input {...register("link_do_arquivo")} placeholder="Link direto do arquivo final ou da pasta deste criativo" className={editableControlClassName} />
-            </FormField>
+            <input type="hidden" {...register("link_do_arquivo")} />
           </div>
 
           <div>
