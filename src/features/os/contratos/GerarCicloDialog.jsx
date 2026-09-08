@@ -31,22 +31,62 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       dueDate,
       responsavelId,
       responsaveisIds,
+      prepareDrive: false,
     });
-    setResultado(result);
+    setResultado({ ...result, drivePreparing: true });
+    if (!result?.cycle?.id || !result?.cycle?.cliente_id) {
+      setResultado(result);
+      return;
+    }
+    void ensureDriveStructure.mutateAsync({
+      clienteId: result.cycle.cliente_id,
+      cicloId: result.cycle.id,
+      mesReferencia: result.cycle.mes_referencia,
+    }).then((driveResult) => {
+      setResultado((current) => current ? ({
+        ...current,
+        drivePreparing: false,
+        driveWarning: null,
+        driveResult,
+        cycle: { ...current.cycle, ...(driveResult?.ciclo || {}) },
+      }) : current);
+    }).catch((error) => {
+      setResultado((current) => current ? ({
+        ...current,
+        drivePreparing: false,
+        driveWarning: {
+          code: error?.code || "DRIVE_STRUCTURE_FAILED",
+          message: error?.message || "O ciclo foi criado, mas a estrutura do Drive ainda não ficou pronta.",
+        },
+      }) : current);
+    });
   };
   const handleRetryDrive = async () => {
     if (!resultado?.cycle?.id) return;
-    const driveResult = await ensureDriveStructure.mutateAsync({
-      clienteId: resultado.cycle.cliente_id,
-      cicloId: resultado.cycle.id,
-      mesReferencia: resultado.cycle.mes_referencia,
-    });
-    setResultado((current) => ({
-      ...current,
-      driveWarning: null,
-      driveResult,
-      cycle: { ...current.cycle, ...(driveResult?.ciclo || {}) },
-    }));
+    setResultado((current) => current ? ({ ...current, drivePreparing: true, driveWarning: null }) : current);
+    try {
+      const driveResult = await ensureDriveStructure.mutateAsync({
+        clienteId: resultado.cycle.cliente_id,
+        cicloId: resultado.cycle.id,
+        mesReferencia: resultado.cycle.mes_referencia,
+      });
+      setResultado((current) => current ? ({
+        ...current,
+        drivePreparing: false,
+        driveWarning: null,
+        driveResult,
+        cycle: { ...current.cycle, ...(driveResult?.ciclo || {}) },
+      }) : current);
+    } catch (error) {
+      setResultado((current) => current ? ({
+        ...current,
+        drivePreparing: false,
+        driveWarning: {
+          code: error?.code || "DRIVE_STRUCTURE_FAILED",
+          message: error?.message || "A estrutura do Drive ainda não ficou pronta.",
+        },
+      }) : current);
+    }
   };
 
   const jaExisteCicloParaMes = cicloExistente?.mes_referencia === monthRef;
@@ -80,6 +120,19 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <p><span className="font-medium text-foreground">Mês:</span> {humanMonthRef(resultado.cycle?.mes_referencia)}</p>
               <p><span className="font-medium text-foreground">Data limite do ciclo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
             </div>
+            {resultado.drivePreparing ? (
+              <div className="flex items-center gap-3 rounded-xl border border-next-cyan/20 bg-next-cyan/10 p-4 text-left text-sm text-next-cyan">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                <div>
+                  <p className="font-semibold">Preparando Google Drive...</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">O ciclo já está criado. Esta etapa continua em segundo plano.</p>
+                </div>
+              </div>
+            ) : resultado.driveResult ? (
+              <div className="rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-left text-sm text-green-300">
+                Google Drive pronto para este ciclo.
+              </div>
+            ) : null}
             {resultado.driveWarning ? (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-left text-sm text-yellow-300">
                 <p>{resultado.driveWarning.message}</p>
