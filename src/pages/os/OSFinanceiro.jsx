@@ -1166,7 +1166,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
 }
 
 function Metric({ label, value }) {
-  return <div className="os-finance-metric rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-black">{value}</p></div>;
+  return <div className="os-finance-metric min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-lg font-black sm:text-xl">{value}</p></div>;
 }
 
 function Loading() {
