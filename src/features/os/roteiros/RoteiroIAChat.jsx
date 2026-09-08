@@ -518,6 +518,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setMsgOrder(0);
       setRoteiros(null);
       setBriefing("");
+      setGenerationHistory([]);
       onConversaChange?.(next.id);
     } catch (clearError) {
       setError(clearError.message || "Não foi possível iniciar uma nova conversa.");
