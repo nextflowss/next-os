@@ -627,8 +627,8 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       </div>
 
       {proposalEditorOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-x-hidden bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setProposalEditorOpen(false)}>
-          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="os-modal-overlay fixed inset-0 z-[90] flex items-center justify-center overflow-x-hidden bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setProposalEditorOpen(false)}>
+          <div className="os-modal-panel flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
               <div>
                 <h3 className="font-black text-foreground">Editar proposta</h3>
