@@ -476,7 +476,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {} }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
@@ -540,21 +540,23 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
 
   let driveResult = null;
   let driveWarning = null;
-  try {
-    driveResult = await driveService.ensureClientStructure({
-      clienteId: cycle.cliente_id,
-      cicloId: cycle.id,
-      mesReferencia: cycle.mes_referencia,
-    });
-    if (driveResult?.ciclo) cycle = { ...cycle, ...driveResult.ciclo };
-  } catch (error) {
-    driveWarning = {
-      code: error?.code || "DRIVE_STRUCTURE_FAILED",
-      message: error?.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.",
-    };
+  if (prepareDrive) {
+    try {
+      driveResult = await driveService.ensureClientStructure({
+        clienteId: cycle.cliente_id,
+        cicloId: cycle.id,
+        mesReferencia: cycle.mes_referencia,
+      });
+      if (driveResult?.ciclo) cycle = { ...cycle, ...driveResult.ciclo };
+    } catch (error) {
+      driveWarning = {
+        code: error?.code || "DRIVE_STRUCTURE_FAILED",
+        message: error?.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.",
+      };
+    }
   }
 
-  return { cycle, contract: effectiveContract, client, product, existed: Boolean(existing), driveResult, driveWarning };
+  return { cycle, contract: effectiveContract, client, product, existed: Boolean(existing), driveResult, driveWarning, driveDeferred: !prepareDrive };
 }
 
 export async function seedCatalogDefaults() {
