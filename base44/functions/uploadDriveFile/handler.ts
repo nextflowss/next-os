@@ -3,6 +3,7 @@ import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/ne
 import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
+const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const MAX_FILE_BYTES = 250 * 1024 * 1024;
 
 const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "deliverables_flyer", "deliverables_video", "assets"]);
@@ -58,6 +59,53 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
+function driveFileIdFromUrl(value: unknown) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (!url.hostname.endsWith("drive.google.com")) return "";
+    const pathMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
+    if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
+    return String(url.searchParams.get("id") || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+async function trashPreviousManagedPieceFile(options: {
+  fetchImpl: typeof fetch;
+  accessToken: string;
+  previousUrl: string;
+  newFileId: string;
+  pecaId: string;
+  clienteId: string;
+  cicloId: string;
+}) {
+  const previousFileId = driveFileIdFromUrl(options.previousUrl);
+  if (!previousFileId || previousFileId === options.newFileId) return { trashed: false, skipped: true };
+
+  const metadataResponse = await options.fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousFileId)}?fields=id,trashed,appProperties&supportsAllDrives=true`, {
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const metadata = await readJson(metadataResponse);
+  if (!metadataResponse.ok || !metadata?.id || metadata?.trashed === true) return { trashed: false, skipped: true };
+
+  const props = metadata.appProperties || {};
+  const managedByNextOS = String(props.nextos_piece_id || "") === options.pecaId
+    && String(props.nextos_client_id || "") === options.clienteId
+    && String(props.nextos_cycle_id || "") === options.cicloId;
+  if (!managedByNextOS) return { trashed: false, skipped: true };
+
+  const trashResponse = await options.fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousFileId)}?supportsAllDrives=true`, {
+    method: "PATCH",
+    headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
+  });
+  if (!trashResponse.ok) return { trashed: false, skipped: false };
+  return { trashed: true, skipped: false };
+}
+
 function folderForTarget(target: string, cliente: any, ciclo: any) {
   const map: Record<string, string> = {
     scripts: String(ciclo?.driveRoteirosFolderId || ""),
@@ -78,7 +126,7 @@ function canUpload(user: any) {
   return canPerform(user?.nextos_profile, "update", "Tarefa") || canPerform(user?.nextos_profile, "update", "PecaConteudo");
 }
 
-async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date) {
+async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date, previousFileTrashed = false) {
   const timestamp = now.toISOString();
   await base44.asServiceRole.entities.EventoSistema.create({
     empresa_id: empresaId,
@@ -86,7 +134,7 @@ async function appendAudit(base44: any, user: any, empresaId: string, entity: st
     registro_id: recordId,
     acao: "update",
     dados_anteriores: JSON.stringify({ id: recordId, drive_upload: false }),
-    dados_posteriores: JSON.stringify({ id: recordId, drive_upload: true, target, file_configured: Boolean(fileId) }),
+    dados_posteriores: JSON.stringify({ id: recordId, drive_upload: true, target, file_configured: Boolean(fileId), previous_file_trashed: previousFileTrashed }),
     usuario_id: String(user?.id || "usuario-autenticado"),
     origem: "funcao_backend",
     comando: "UploadArquivoNoDrive",
@@ -190,11 +238,35 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const fileId = String(uploaded?.id || "");
     if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o arquivo salvo.", "INVALID_DRIVE_RESPONSE");
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
+    let previousFileTrashed = false;
+    let replacementWarning = "";
 
     if (peca) {
-      if (["deliverables", "deliverables_flyer", "deliverables_video"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
+      const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(target);
+      const previousFinalUrl = String(peca.link_do_arquivo || "").trim();
+      if (finalTarget) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
       if (["raw_video", "raw_photos", "projects"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
-      await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now()).catch(() => undefined);
+
+      if (finalTarget && previousFinalUrl && previousFinalUrl !== webViewLink) {
+        try {
+          const replacement = await trashPreviousManagedPieceFile({
+            fetchImpl,
+            accessToken,
+            previousUrl: previousFinalUrl,
+            newFileId: fileId,
+            pecaId: String(peca.id),
+            clienteId,
+            cicloId,
+          });
+          previousFileTrashed = replacement.trashed;
+          if (!replacement.trashed && !replacement.skipped) {
+            replacementWarning = "O novo arquivo foi vinculado, mas o arquivo anterior não pôde ser movido para a lixeira do Drive.";
+          }
+        } catch {
+          replacementWarning = "O novo arquivo foi vinculado, mas não foi possível verificar a remoção do arquivo anterior no Drive.";
+        }
+      }
+      await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now(), previousFileTrashed).catch(() => undefined);
     }
     if (tarefa) {
       await entities.Tarefa.update(tarefa.id, { link_arquivo: webViewLink });
@@ -211,6 +283,8 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       thumbnailLink: String(uploaded?.thumbnailLink || ""),
       folderId,
       target,
+      previousFileTrashed,
+      replacementWarning,
     });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
