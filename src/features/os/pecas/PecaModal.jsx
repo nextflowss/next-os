@@ -178,7 +178,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             produto: peca?.produto ?? values.produto,
         } : {};
         const completed = ["aprovado", "publicado"].includes(values.status_da_peca);
-        const { link_do_arquivo: _managedFileLink, ...editableValues } = values;
+        const editableValues = { ...values };
+        delete editableValues.link_do_arquivo;
         const payload = {
             ...editableValues,
             ...structuralValues,
