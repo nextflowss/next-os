@@ -17,6 +17,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
+import { linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -103,6 +104,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [roteiroDraft, setRoteiroDraft] = useState("");
   const [roteiroEditorError, setRoteiroEditorError] = useState("");
   const [savingRevision, setSavingRevision] = useState(false);
+  const [generationHistory, setGenerationHistory] = useState([]);
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
   const pecas = usePecas().data || [];
@@ -124,6 +126,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       .catch(() => { if (active) setCompanyBranding({}); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!conversaId) {
+      setGenerationHistory([]);
+      return () => { active = false; };
+    }
+    listRoteiroGenerationsByConversation(conversaId)
+      .then((rows) => { if (active) setGenerationHistory(rows); })
+      .catch(() => { if (active) setGenerationHistory([]); });
+    return () => { active = false; };
+  }, [conversaId]);
 
   // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
   useEffect(() => {
