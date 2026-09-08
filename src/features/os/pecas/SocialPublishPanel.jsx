@@ -18,7 +18,7 @@ function initialDate(piece) {
   return piece?.data_publicacao_prevista || new Date().toISOString().slice(0, 10);
 }
 
-export function SocialPublishPanel({ piece, clientId }) {
+export function SocialPublishPanel({ piece, clientId, publicationResponsibles = [] }) {
   const { canPerform } = useAuth();
   const canPublish = canPerform("publish", "PecaConteudo");
   const [channels, setChannels] = useState([]);
@@ -135,7 +135,11 @@ export function SocialPublishPanel({ piece, clientId }) {
     <section className="rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><CalendarClock className="h-4 w-4" /></div>
-        <div><p className="text-sm font-bold text-foreground">Publicação social</p><p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem das redes vinculadas ao cliente. A equipe só confirma rede, data, hora e arquivo.</p></div>
+        <div>
+          <p className="text-sm font-bold text-foreground">Publicação social</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem das redes vinculadas ao cliente. A equipe só confirma rede, data, hora e arquivo.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Responsável pela publicação: <span className="font-semibold text-foreground">{publicationResponsibles.length ? publicationResponsibles.join(", ") : "não definido na tarefa de publicação"}</span>.</p>
+        </div>
       </div>
 
       {activePublication ? (
