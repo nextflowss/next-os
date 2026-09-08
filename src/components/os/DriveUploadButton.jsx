@@ -26,7 +26,8 @@ export function DriveUploadButton({
     }
     setUploading(true);
     setUploadedFile(null);
-    setProgress({ phase: "uploading", percent: 0 });
+    setProgress({ phase: "preparing", percent: 0 });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     try {
       const result = await driveService.uploadFile({
         file, clienteId, cicloId, pecaId, tarefaId, target,
@@ -47,12 +48,12 @@ export function DriveUploadButton({
 
   const unavailable = disabled || uploading || !clienteId || !cicloId || !target;
 
-  const showProgress = uploading || progress.phase === "done";
-  const statusLabel = progress.phase === "processing"
-    ? "Finalizando no Google Drive..."
-    : progress.phase === "done"
-      ? "Arquivo enviado"
-      : `Enviando ${progress.percent || 0}%`;
+  const statusLabel = progress.phase === "preparing"
+    ? "Preparando arquivo..."
+    : progress.phase === "processing"
+      ? "Finalizando no Google Drive..."
+      : "Enviando arquivo";
+  const showPercent = progress.phase === "uploading";
 
   return (
     <div className="min-w-0 flex-1">
@@ -62,35 +63,60 @@ export function DriveUploadButton({
         className="hidden"
         onChange={(event) => void handleFile(event.target.files?.[0])}
       />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={unavailable}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-3.5 py-2.5 text-xs font-semibold text-next-cyan transition hover:bg-next-cyan/15 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-      >
-        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : uploadedFile ? <CheckCircle2 className="h-4 w-4" /> : <UploadCloud className="h-4 w-4" />}
-        {uploading ? "Enviando para o Drive..." : label}
-      </button>
 
-      {showProgress ? (
-        <div className="mt-3 space-y-2" aria-live="polite">
+      {!uploading && !uploadedFile ? (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={unavailable}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-3.5 py-2.5 text-xs font-semibold text-next-cyan transition hover:bg-next-cyan/15 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+        >
+          <UploadCloud className="h-4 w-4" />
+          {label}
+        </button>
+      ) : null}
+
+      {uploading ? (
+        <div className="space-y-2 rounded-xl border border-next-cyan/20 bg-next-cyan/[0.05] p-3" aria-live="polite">
           <div className="flex items-center justify-between gap-3 text-xs">
-            <span className={progress.phase === "done" ? "font-semibold text-emerald-400" : "font-medium text-next-cyan"}>{statusLabel}</span>
-            <span className="tabular-nums text-muted-foreground">{progress.percent || 0}%</span>
+            <span className="flex min-w-0 items-center gap-2 font-medium text-next-cyan">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              <span className="truncate">{statusLabel}</span>
+            </span>
+            {showPercent ? <span className="shrink-0 tabular-nums text-muted-foreground">{progress.percent || 0}%</span> : null}
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-next-cyan transition-[width] duration-200 ease-out"
-              style={{ width: `${Math.max(0, Math.min(100, progress.percent || 0))}%` }}
-            />
-          </div>
-          {uploadedFile ? (
-            <div className="flex min-w-0 items-center gap-2 text-xs text-emerald-400">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span className="min-w-0 truncate">{uploadedFile.name}</span>
-              {uploadedFile.url ? <a href={uploadedFile.url} target="_blank" rel="noreferrer" className="shrink-0 font-semibold underline underline-offset-2">Abrir</a> : null}
+          {showPercent ? (
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-next-cyan transition-[width] duration-200 ease-out"
+                style={{ width: `${Math.max(0, Math.min(100, progress.percent || 0))}%` }}
+              />
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {!uploading && uploadedFile ? (
+        <div className="space-y-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3" aria-live="polite">
+          <div className="flex min-w-0 items-start gap-2 text-emerald-400">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold">Arquivo enviado</p>
+              <div className="mt-1 flex min-w-0 items-center gap-2 text-xs">
+                <span className="min-w-0 truncate text-foreground/80">{uploadedFile.name}</span>
+                {uploadedFile.url ? <a href={uploadedFile.url} target="_blank" rel="noreferrer" className="shrink-0 font-semibold text-emerald-400 underline underline-offset-2">Abrir no Drive</a> : null}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={disabled || !clienteId || !cicloId || !target}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/70 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+          >
+            <UploadCloud className="h-4 w-4" />
+            Enviar outro arquivo
+          </button>
         </div>
       ) : null}
     </div>
