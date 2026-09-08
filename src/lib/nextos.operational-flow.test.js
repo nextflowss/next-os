@@ -129,4 +129,16 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.atualizarContrato).toHaveBeenCalledWith("contract-1", { status_contrato: "ativo" });
   });
+
+  it("permite concluir a criação do ciclo sem aguardar a estrutura do Drive", async () => {
+    await expect(createCycleFlowFromContract({
+      contractId: "contract-1",
+      monthRef: "2027-01",
+      operationalOnly: true,
+      responsavelId: "access-1",
+      prepareDrive: false,
+    })).resolves.toMatchObject({ cycle: { id: "cycle-1" }, driveDeferred: true });
+
+    expect(mocks.ensureClientStructure).not.toHaveBeenCalled();
+  });
 });
