@@ -168,8 +168,8 @@ export default function OSContratos() {
           { label: "Encerrados", value: contratos.filter((item) => item.status_contrato === "encerrado").length },
         ]} />
 
-      <div className="os-filter-bar">
-        <div className="os-filter-search relative">
+      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
+        <div className="relative min-w-0">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
           <input
             type="text"
@@ -179,17 +179,14 @@ export default function OSContratos() {
             className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
           />
         </div>
-      </div>
-
-      <div className="os-segment-strip mb-4 flex gap-1.5 overflow-x-auto pb-1">
-        {VIEW_OPTIONS.map((item) => (
-          <button key={item.id} type="button" onClick={() => setView(item.id)}
-            className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${
-              view === item.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"
-            }`}>
-            {item.label}
-          </button>
-        ))}
+        <select
+          value={view}
+          onChange={(event) => setView(event.target.value)}
+          aria-label="Filtrar contratos por status"
+          className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground focus:border-next-pink/50 focus:outline-none"
+        >
+          {VIEW_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
       </div>
 
       {isLoading ? <LoadingBlock /> : error ? (
