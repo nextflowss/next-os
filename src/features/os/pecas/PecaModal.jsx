@@ -440,6 +440,17 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         </form>
       </BaseModal>
 
+      {tasksDialogOpen && peca?.id && peca?.ciclo_mensal_id ? <GerarTarefasPecaDialog
+        peca={peca}
+        ciclo={selectedCycle}
+        cliente={selectedCliente}
+        tarefas={tarefas}
+        onClose={() => setTasksDialogOpen(false)}
+        onSuccess={() => {
+          void queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
+        }}
+      /> : null}
+
       <GerarConteudoIAModal
         open={iaModalOpen}
         onClose={() => setIaModalOpen(false)}
