@@ -195,8 +195,103 @@ export default function OSContratos() {
       {isLoading ? <LoadingBlock /> : error ? (
         <ErrorBlock message="Não foi possível carregar os contratos." onRetry={() => void refetchAll()} />
       ) : filteredContracts.length === 0 ? <EmptyBlock message="Nenhum contrato encontrado." /> : (
-        <div className="os-contract-table overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="overflow-x-auto">
+        <>
+          <div className="space-y-3 md:hidden">
+            {filteredContracts.map((contrato) => {
+              const cliente = getClienteById(contrato.cliente_id);
+              const produto = getProdutoById(contrato.produto_catalogo_id);
+              const currentCycle = getCurrentCycleByContractId(contrato.id);
+              const financeiroResumo = getFinanceiroByContratoId(contrato.id);
+              const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
+              return (
+                <article
+                  key={contrato.id}
+                  className="rounded-2xl border border-border bg-card p-4"
+                  onClick={() => { if (canUpdateContract || canReadDocuments) handleEditContract(contrato); }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-base font-black leading-tight text-foreground">{contrato.nome_contrato}</p>
+                      <p className="mt-1 break-all text-xs text-muted-foreground">{contrato.codigo_contrato || "—"}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`rounded-full border px-2 py-1 text-[11px] capitalize ${contrato.arquivado === true ? "border-border bg-secondary text-muted-foreground" : (STATUS_CLASSES[contrato.status_contrato ?? "proposta"] || "border-border text-muted-foreground")}`}>
+                        {contrato.arquivado === true ? "arquivado" : (contrato.status_contrato ?? "proposta")}
+                      </span>
+                      {canReadDocuments ? <input
+                        type="checkbox"
+                        checked={selectedContractIds.includes(contrato.id)}
+                        disabled={Boolean(selectedClientId && selectedClientId !== contrato.cliente_id)}
+                        onChange={() => toggleContractSelection(contrato)}
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={`Selecionar contrato ${contrato.nome_contrato}`}
+                        className="h-4 w-4 rounded border-border accent-pink-500 disabled:opacity-30"
+                      /> : null}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Cliente</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{cliente?.nome || "Cliente não encontrado"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor</p>
+                      <p className="mt-1 font-semibold text-foreground">{formatCurrencyBRL(contrato.valor_mensal ?? 0)}</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Financeiro</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{financeiroResumo?.status_pagamento || "Sem registro"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Ciclo atual</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{currentCycle ? humanMonthRef(currentMonthRef) : "Não aberto"}</p>
+                    </div>
+                  </div>
+
+                  {produto?.nome_produto ? <p className="mt-3 text-xs text-muted-foreground">{produto.nome_produto}</p> : null}
+
+                  <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3">
+                    {cliente ? <Link to="/os/clientes" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-next-cyan">
+                      <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
+                    </Link> : null}
+                    {canCreateFinance ? <button
+                      type="button"
+                      onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
+                      disabled={contrato.status_contrato === "encerrado" || cobrancasGeradas}
+                      className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${cobrancasGeradas ? "border border-green-500/20 bg-green-500/5 text-green-400/70" : "bg-green-500/15 text-green-400 disabled:opacity-50"}`}
+                    >
+                      {cobrancasGeradas ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
+                      {cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
+                    </button> : null}
+                    {canCreateCycle ? <button
+                      type="button"
+                      onClick={(event) => handleAbrirCicloDialog(event, contrato)}
+                      disabled={contrato.status_contrato === "encerrado" || Boolean(currentCycle)}
+                      className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${currentCycle ? "border border-next-cyan/20 bg-next-cyan/5 text-next-cyan/70" : "bg-next-cyan/15 text-next-cyan disabled:opacity-50"}`}
+                    >
+                      {currentCycle ? <CheckCircle2 className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      {currentCycle ? "Ciclo gerado" : "Gerar ciclo"}
+                    </button> : null}
+                    {canUpdateContract && contrato.status_contrato !== "encerrado" ? <button
+                      type="button"
+                      onClick={(event) => { event.stopPropagation(); setTerminationDialog({ contrato, produto, cliente }); }}
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-400"
+                    >Encerrar</button> : null}
+                    {canUpdateContract && contrato.status_contrato === "encerrado" ? <button
+                      type="button"
+                      onClick={(event) => void handleUndoTermination(event, contrato)}
+                      disabled={undoingContractId === contrato.id}
+                      className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-next-cyan/30 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50"
+                    ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="os-contract-table hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+            <div className="overflow-x-auto">
             <table className="w-full min-w-[520px]">
               <thead>
                 <tr className="border-b border-border">
@@ -315,8 +410,9 @@ export default function OSContratos() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       <ContratoModal open={modalOpen} onOpenChange={handleModalChange} contrato={selectedContrato} clientes={clientes} catalogo={catalogo} />
