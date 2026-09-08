@@ -45,7 +45,8 @@ async function completePublicationTask(base44: any, entities: any, publication: 
   if (!task) return null;
   const realDate = now.toISOString().slice(0, 10);
   if (task.status !== "concluida" || task.concluida !== true || String(task.data_conclusao || "") !== realDate) {
-    await entities.Tarefa.update(task.id, { status: "concluida", concluida: true, data_conclusao: realDate }).catch(() => undefined);
+    const completedTask = await entities.Tarefa.update(task.id, { status: "concluida", concluida: true, data_conclusao: realDate }).catch(() => null);
+    if (!completedTask) return null;
     await entities.EventoSistema.create({
       empresa_id: safeText(publication.empresa_id, 120),
       entidade: "Tarefa",
