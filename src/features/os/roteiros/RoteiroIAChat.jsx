@@ -297,6 +297,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
       const isNewGeneration = hasStrongNewGenerationIntent(text);
+      const isRevisionRequest = isRejectedRevisionRequest(text);
+      const shouldCreateGeneration = isNewGeneration || (!isRevisionRequest && generationHistory.length === 0);
 
       // Para nova leva de roteiros, não envia histórico antigo. Isso evita contaminação e Vídeo 5/6/7/8.
       const historyForAPI = isNewGeneration
@@ -336,10 +338,34 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
-          await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
+          const savedAssistantMessage = await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
+          let nextGenerationHistory = generationHistory;
+          if (shouldCreateGeneration && Array.isArray(data.ideias) && data.ideias.length > 0) {
+            const registered = await registerRoteiroGeneration({
+              conversa: {
+                id: conversaId,
+                cliente_id: conversa?.cliente_id || clienteId || "",
+                ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
+                peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
+              },
+              quantidade: data.ideias.length,
+              videos: data.ideias,
+              userMessageId: persistedUserMessageId,
+              assistantMessageId: savedAssistantMessage?.id || "",
+            });
+            nextGenerationHistory = registered.generations;
+            setGenerationHistory(nextGenerationHistory);
+          } else if (isRevisionRequest && generationHistory.length > 0) {
+            const revised = await registerLatestRoteiroRevision(conversaId);
+            nextGenerationHistory = revised.generations;
+            setGenerationHistory(nextGenerationHistory);
+          }
+          const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
+            || Number(conversa?.quantidade_roteiros || 0)
+            || Number(data.ideias?.length || 0);
           const updated = await updateConversa(conversaId, assistantContent, {
             possui_roteiros: true,
-            quantidade_roteiros: data.ideias?.length || 0,
+            quantidade_roteiros: cumulativeTotal,
           });
           setConversa((current) => ({ ...current, ...updated }));
           onConversaChange?.(conversaId, updated);
