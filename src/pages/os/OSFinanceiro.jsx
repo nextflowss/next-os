@@ -665,7 +665,7 @@ export default function OSFinanceiro() {
               </div>
             </div>
 
-            <div className="grid gap-3 border-b border-border bg-card/50 p-4 sm:grid-cols-3 sm:p-5">
+            <div className="grid grid-cols-2 gap-3 border-b border-border bg-card/50 p-4 sm:grid-cols-3 sm:p-5">
               <Metric label="Entradas" value={formatCurrencyBRL(selectedCashSession.entradas)} />
               <Metric label="Saídas" value={formatCurrencyBRL(selectedCashSession.saidas)} />
               <Metric label="Saldo" value={formatCurrencyBRL(selectedCashSession.saldo)} />
@@ -814,7 +814,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                 </div>
               </div>
 
-              {view !== "caixa" && (item.natureza || renderActions) ? (
+              {view !== "caixa" ? (
                 <div className="mt-3 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
                   {item.natureza ? <p className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">{item.natureza.replaceAll("_", " ")}</p> : null}
                   {renderActions(item, entrada, true)}
@@ -975,7 +975,7 @@ function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, ha
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Metric label="Receita líquida" value={formatCurrencyBRL(dre.receita_liquida)} />
           <Metric label="Lucro bruto" value={formatCurrencyBRL(dre.lucro_bruto)} />
           <Metric label="Lucro / prejuízo" value={formatCurrencyBRL(dre.resultado_final)} />
