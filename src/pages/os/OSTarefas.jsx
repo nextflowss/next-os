@@ -501,7 +501,7 @@ export default function OSTarefas() {
         </div>
       )}
 
-      </> : <WeeklyTaskAgenda agenda={agenda} clientes={clientes} ciclos={ciclos} projetos={projetos} onCreate={() => setAgendaModal({ task: null, event: null })} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
+      </> : <WeeklyTaskAgenda agenda={agenda} tarefas={tarefas} clientes={clientes} ciclos={ciclos} projetos={projetos} responsibleDirectory={responsibleDirectory} onCreate={() => setAgendaModal({ task: null, event: null })} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
 
       {agendaModal ? <AgendaTaskModal
         open
@@ -511,6 +511,7 @@ export default function OSTarefas() {
         clientes={clientes}
         ciclos={ciclos}
         projetos={projetos}
+        responsibleDirectory={responsibleDirectory}
         onClose={() => setAgendaModal(null)}
         onSaved={load}
       /> : null}
