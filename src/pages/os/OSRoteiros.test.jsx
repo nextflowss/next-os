@@ -41,6 +41,8 @@ import OSRoteiros from "./OSRoteiros";
 describe("OSRoteiros", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, "", "/os/roteiros");
+    window.localStorage.clear();
     mocks.createNewConversa.mockResolvedValue({
       id: "conversa-nova",
       cliente_id: "",
