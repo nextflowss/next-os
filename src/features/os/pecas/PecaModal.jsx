@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
@@ -15,6 +16,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
 import { SocialPublishPanel } from "@/features/os/pecas/SocialPublishPanel";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -36,6 +38,7 @@ const TYPE_LABELS = {
 
 export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [] }) {
     const { canPerform } = useAuth();
+    const queryClient = useQueryClient();
     const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
     const canArchive = canPerform("archive", "PecaConteudo");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -311,13 +314,20 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   tarefaId=""
                   target={currentUploadTarget}
                   label={`Enviar arquivo para ${currentDriveFolder.label || "o Drive"}`}
+                  existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
+                  existingLabel="Arquivo do entregável"
                   onUploaded={(result) => {
-                    if (["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget)) {
-                      setValue("link_do_arquivo", result.webViewLink || "", { shouldDirty: false });
-                    }
-                    if (["raw_video", "raw_photos", "projects"].includes(currentUploadTarget)) {
-                      setValue("link_brutos", result.webViewLink || "", { shouldDirty: false });
-                    }
+                    const webViewLink = result.webViewLink || "";
+                    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget);
+                    const rawTarget = ["raw_video", "raw_photos", "projects"].includes(currentUploadTarget);
+                    if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
+                    if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
+                    queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
+                      ? current.map((item) => item.id === peca.id
+                        ? { ...item, ...(finalTarget ? { link_do_arquivo: webViewLink } : {}), ...(rawTarget ? { link_brutos: webViewLink } : {}) }
+                        : item)
+                      : current);
+                    void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                 />
                 <p className="text-xs text-muted-foreground">O arquivo vai direto para a pasta física do Google Drive e fica vinculado ao entregável.</p>
