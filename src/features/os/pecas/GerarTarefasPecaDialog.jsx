@@ -8,6 +8,22 @@ import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { isSelectableResponsible, recommendedCategoryForTaskType } from "@/lib/responsible-users";
 
 const EMPTY_DIRECTORY = [];
+const TYPE_LABELS = {
+  briefing: "Briefing",
+  planejamento: "Planejamento",
+  roteiro: "Roteiro",
+  gravacao: "Gravação",
+  material_fotografico: "Material fotográfico",
+  edicao: "Edição",
+  producao: "Produção",
+  revisao: "Revisão",
+  aprovacao: "Aprovação",
+  publicacao: "Publicação",
+  trafego_pago: "Tráfego pago",
+  programacao: "Programação",
+  estrategia_marketing: "Estratégia de marketing",
+  outro: "Outra etapa",
+};
 
 export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onClose, onSuccess }) {
   const [step, setStep] = useState("preview");
@@ -99,7 +115,10 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
             </div>
 
             <div className="mt-4 space-y-4">
-              <p className="text-sm font-semibold text-foreground">Responsáveis por tipo</p>
+              <div>
+                <p className="text-sm font-semibold text-foreground">Responsáveis por etapa</p>
+                <p className="mt-1 text-xs text-muted-foreground">Você pode escolher pessoas diferentes para gravação, edição, revisão e publicação.</p>
+              </div>
               {types.map((type) => (
                 <ResponsibleUserSelect
                   key={type}
@@ -109,7 +128,7 @@ export function GerarTarefasPecaDialog({ peca, ciclo, cliente, tarefas = [], onC
                   recommendedCategory={recommendedCategoryForTaskType(type)}
                   required
                   disabled={step === "saving"}
-                  label={type.replaceAll("_", " ")}
+                  label={TYPE_LABELS[type] || type.replaceAll("_", " ")}
                 />
               ))}
             </div>
