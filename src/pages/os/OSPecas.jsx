@@ -76,6 +76,7 @@ export default function OSPecas() {
   const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
+  const autoOpenCycleBundle = shouldAutoOpenCycleBundle(searchParams);
   const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
@@ -146,6 +147,22 @@ export default function OSPecas() {
   }, [bundles]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
+
+  useEffect(() => {
+    if (!autoOpenCycleBundle || !cycleFilter) return;
+    const key = cycleBundleKey(cycleFilter);
+    if (!key || selectedBundleKey === key || !bundles.some((bundle) => bundle.key === key)) return;
+    setViewMode("board");
+    setSelectedBundleKey(key);
+  }, [autoOpenCycleBundle, bundles, cycleFilter, selectedBundleKey]);
+
+  const closeSelectedBundle = () => {
+    setSelectedBundleKey("");
+    setViewMode("board");
+    if (autoOpenCycleBundle || cycleFilter) {
+      setSearchParams(clearCycleBundleDeepLink(searchParams), { replace: true });
+    }
+  };
   const selectedBundleGroups = useMemo(() => {
     if (!selectedBundle) return [];
     const labels = {
