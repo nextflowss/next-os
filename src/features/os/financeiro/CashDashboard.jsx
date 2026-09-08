@@ -239,5 +239,5 @@ function CashTooltip({ active = false, payload = [], label = "" } = {}) {
 }
 
 function SummaryCard({ label, value, accent = "text-foreground" }) {
-  return <div className="rounded-2xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 whitespace-nowrap text-xl font-black tabular-nums ${accent}`}>{value}</p></div>;
+  return <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 break-words text-lg font-black tabular-nums sm:text-xl ${accent}`}>{value}</p></div>;
 }
