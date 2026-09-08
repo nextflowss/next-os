@@ -1,0 +1,96 @@
+import { criarRoteiroGeracao, atualizarRoteiroGeracao } from "@/commands/ia/roteiro-geracao.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
+import { roteiroGeracaoService } from "@/services/ia/roteiro-geracao.service";
+
+function normalizedQuantity(value) {
+  const quantity = Math.floor(Number(value) || 0);
+  return quantity > 0 ? quantity : 0;
+}
+
+export function roteiroGenerationTitles(videos = []) {
+  return (Array.isArray(videos) ? videos : [])
+    .map((video) => String(video?.titulo ?? video?.tema_titulo ?? video?.tema ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 100);
+}
+
+export function totalRoteirosFromGenerations(generations = []) {
+  return (Array.isArray(generations) ? generations : []).reduce(
+    (total, generation) => total + normalizedQuantity(generation?.quantidade_roteiros),
+    0,
+  );
+}
+
+export async function listRoteiroGenerationsByConversation(conversaId) {
+  if (!conversaId) return [];
+  const rows = await roteiroGeracaoService.listByConversation(conversaId);
+  return [...rows].sort((a, b) => Number(a.numero_geracao || 0) - Number(b.numero_geracao || 0));
+}
+
+export async function registerRoteiroGeneration({
+  conversa,
+  quantidade,
+  videos = [],
+  userMessageId = "",
+  assistantMessageId = "",
+  auditOptions = {},
+}) {
+  const conversaId = String(conversa?.id || "").trim();
+  const quantity = normalizedQuantity(quantidade);
+  if (!conversaId || !quantity) return { generation: null, generations: [], total: 0, created: false };
+
+  const existing = await listRoteiroGenerationsByConversation(conversaId);
+  if (assistantMessageId) {
+    const duplicate = existing.find((item) => item.mensagem_assistente_id === assistantMessageId);
+    if (duplicate) {
+      return { generation: duplicate, generations: existing, total: totalRoteirosFromGenerations(existing), created: false };
+    }
+  }
+
+  const nextNumber = existing.reduce((max, item) => Math.max(max, Number(item.numero_geracao || 0)), 0) + 1;
+  const generation = unwrapCommandResult(await criarRoteiroGeracao({
+    conversa_id: conversaId,
+    cliente_id: conversa?.cliente_id || "",
+    ciclo_mensal_id: conversa?.ciclo_mensal_id || "",
+    peca_conteudo_id: conversa?.peca_conteudo_id || "",
+    numero_geracao: nextNumber,
+    quantidade_roteiros: quantity,
+    titulos: roteiroGenerationTitles(videos),
+    mensagem_usuario_id: userMessageId || "",
+    mensagem_assistente_id: assistantMessageId || "",
+    gerado_em: new Date().toISOString(),
+    revisoes: 0,
+  }, auditOptions));
+
+  const generations = [...existing, generation].sort((a, b) => Number(a.numero_geracao || 0) - Number(b.numero_geracao || 0));
+  return { generation, generations, total: totalRoteirosFromGenerations(generations), created: true };
+}
+
+export async function registerLatestRoteiroRevision(conversaId, auditOptions = {}) {
+  const generations = await listRoteiroGenerationsByConversation(conversaId);
+  const latest = generations.at(-1);
+  if (!latest) return { generation: null, generations };
+  const generation = unwrapCommandResult(await atualizarRoteiroGeracao(latest.id, {
+    revisoes: Number(latest.revisoes || 0) + 1,
+    ultima_revisao_em: new Date().toISOString(),
+  }, auditOptions));
+  return {
+    generation,
+    generations: generations.map((item) => item.id === latest.id ? { ...item, ...generation } : item),
+  };
+}
+
+export async function linkLatestRoteiroGenerationPdf(conversaId, result, auditOptions = {}) {
+  const generations = await listRoteiroGenerationsByConversation(conversaId);
+  const latest = generations.at(-1);
+  if (!latest || !result?.webViewLink) return { generation: null, generations };
+  const generation = unwrapCommandResult(await atualizarRoteiroGeracao(latest.id, {
+    drive_pdf_file_id: result.fileId || "",
+    drive_pdf_url: result.webViewLink || "",
+    drive_pdf_saved_at: result.savedAt || new Date().toISOString(),
+  }, auditOptions));
+  return {
+    generation,
+    generations: generations.map((item) => item.id === latest.id ? { ...item, ...generation } : item),
+  };
+}
