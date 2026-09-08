@@ -147,7 +147,7 @@ export function CycleHealthList({ items }) {
                 {HEALTH_LABEL[item.health] || item.health}
               </span>
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-2 gap-3">
               <Progress label="Tarefas" value={taskProgress} detail={`${item.tasks.completed}/${item.tasks.total}`} />
               <Progress label="Entregáveis" value={pieceProgress} detail={`${item.pieces.completed}/${item.pieces.total}`} />
             </div>
@@ -246,7 +246,7 @@ export function OperationalAlerts({ data }) {
   ];
   if (!alerts.some((item) => item.value > 0)) return <CompactEmpty message="Nenhum gargalo relevante no conjunto carregado." success />;
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-2 xl:grid-cols-3 2xl:grid-cols-6">
       {alerts.map((item) => (
         <Link key={item.label} to={item.to} className={`rounded-xl border p-3 transition hover:brightness-110 ${item.danger ? "border-red-500/20 bg-red-500/5" : "border-border bg-secondary/40"}`}>
           <div className="flex items-center justify-between"><p className="text-xs font-semibold text-foreground">{item.label}</p>{item.danger ? <CircleAlert className="h-4 w-4 text-red-400" /> : null}</div>
