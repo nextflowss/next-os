@@ -22,6 +22,7 @@ import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFi
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
+import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigation";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
@@ -504,7 +505,7 @@ export default function OSCiclos() {
                     label="Entregáveis"
                     value={`${summary.pieces.completed}/${summary.pieces.total}`}
                     icon={<Layers className="h-4 w-4 text-next-purple" />}
-                    to={!isArchived ? `/os/pecas?ciclo=${encodeURIComponent(ciclo.id)}` : ""}
+                    to={!isArchived ? cycleDeliverablesHref(ciclo.id) : ""}
                     title="Abrir entregáveis deste ciclo"
                   />
                 </div>
