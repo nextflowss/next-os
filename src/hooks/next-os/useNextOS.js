@@ -479,11 +479,13 @@ export function usePecasPageData() {
     const ciclosQuery = useCiclosMensais();
     const projetosQuery = useProjetos();
     const clientesQuery = useClientes();
+    const tarefasQuery = useTarefas();
     const conversasQuery = useConversasIA("roteiro");
     const pecas = pecasQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const projetos = projetosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
+    const tarefas = tarefasQuery.data ?? [];
     const conversas = conversasQuery.data ?? [];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
@@ -511,9 +513,10 @@ export function usePecasPageData() {
         ciclos,
         projetos,
         clientes,
+        tarefas,
         conversas,
         stats,
-        ...getCommonState([pecasQuery, ciclosQuery, projetosQuery, clientesQuery, conversasQuery]),
+        ...getCommonState([pecasQuery, ciclosQuery, projetosQuery, clientesQuery, tarefasQuery, conversasQuery]),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
         getProjetoById: (id) => (id ? projetosById.get(id) ?? null : null),
