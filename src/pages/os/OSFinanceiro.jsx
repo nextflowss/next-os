@@ -570,7 +570,7 @@ export default function OSFinanceiro() {
               </button>
             ) : null}
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-              <option value="abertos">Em aberto (vencidos e pendentes)</option>
+              <option value="abertos">Em aberto</option>
               <option value="vencidos">Vencidos</option>
               <option value="pendente">Pendentes</option>
               <option value="pago">Baixados</option>
