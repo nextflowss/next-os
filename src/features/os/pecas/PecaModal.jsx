@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,6 +25,22 @@ import { getPieceTaskGenerationState } from "@/services/producao/peca-task.servi
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
 const editableControlClassName = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+
+function PrettyDateInput({ value, registration, ariaLabel }) {
+    const displayValue = value ? formatDateBR(value) : "Selecionar";
+    return (
+      <div className="relative flex h-11 w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-white/20 bg-[#0a0a0a] px-3 text-foreground transition-colors hover:border-white/30 focus-within:border-next-pink/50 focus-within:ring-1 focus-within:ring-next-pink/20">
+        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className={`min-w-0 flex-1 truncate text-center text-[13px] font-medium sm:text-sm ${value ? "text-foreground" : "text-muted-foreground"}`}>{displayValue}</span>
+        <input
+          type="date"
+          {...registration}
+          aria-label={ariaLabel}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+      </div>
+    );
+}
 const TASK_TYPE_LABELS = {
     briefing: "Briefing",
     planejamento: "Planejamento",
@@ -296,13 +313,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 </select>
               </FormField>
 
-              <FormField label="Prazo operacional" error={errors.prazo?.message} className="min-w-0 overflow-hidden [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
-                <input type="date" {...register("prazo")} className={`${editableControlClassName} block w-full min-w-0 max-w-full overflow-hidden px-2 text-[11px] sm:px-3 sm:text-sm`} style={{ minInlineSize: 0, maxInlineSize: "100%" }}/>
+              <FormField label="Prazo operacional" error={errors.prazo?.message} className="min-w-0 [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
+                <PrettyDateInput value={watch("prazo")} registration={register("prazo")} ariaLabel="Prazo operacional" />
                 <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data limite para ficar pronto.</p>
               </FormField>
 
-              <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message} className="min-w-0 overflow-hidden [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
-                <input type="date" {...register("data_publicacao_prevista")} className={`${editableControlClassName} block w-full min-w-0 max-w-full overflow-hidden px-2 text-[11px] sm:px-3 sm:text-sm`} style={{ minInlineSize: 0, maxInlineSize: "100%" }}/>
+              <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message} className="min-w-0 [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
+                <PrettyDateInput value={watch("data_publicacao_prevista")} registration={register("data_publicacao_prevista")} ariaLabel="Publicação prevista" />
                 <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data editorial planejada.</p>
                 {peca?.data_publicacao_real ? <p className="mt-1 text-[10px] leading-4 text-green-400 sm:text-xs">Real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
               </FormField>
