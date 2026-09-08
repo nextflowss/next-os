@@ -650,13 +650,26 @@
 }
 
 @media (max-width: 639px) {
-  .os-app-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  .os-app-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+  .os-modal-panel :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+  .os-modal-overlay :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
     font-size: 16px !important;
     -webkit-text-size-adjust: 100%;
   }
 
-  .os-app-shell :is(input, select, textarea, button) {
+  .os-app-shell :is(input, select, textarea, button),
+  .os-modal-panel :is(input, select, textarea, button),
+  .os-modal-overlay :is(input, select, textarea, button) {
     touch-action: manipulation;
+  }
+
+  .os-modal-overlay > :not(.absolute) {
+    width: calc(100vw - 1rem) !important;
+    max-width: calc(100vw - 1rem) !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    overflow-x: hidden !important;
   }
 
   .os-filter-fields.grid {
