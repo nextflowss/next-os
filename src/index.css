@@ -164,7 +164,7 @@
 
 .dark .os-desktop-sidebar { box-shadow: 18px 0 70px rgba(0, 0, 0, 0.22); }
 .os-main-content { scroll-behavior: smooth; }
-.os-page { position: relative; isolation: isolate; }
+.os-page { position: relative; isolation: isolate; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
 
 .os-page-header {
   position: relative;
@@ -489,6 +489,24 @@
   scrollbar-width: none;
 }
 
+@media (max-width: 639px) {
+  .os-segment-strip {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem !important;
+    overflow: visible !important;
+  }
+
+  .os-segment-strip > button,
+  .os-segment-strip > a {
+    width: 100%;
+    min-width: 0 !important;
+    min-height: 2.5rem;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
 .os-segment-strip::-webkit-scrollbar {
   display: none;
 }
@@ -522,7 +540,11 @@
 }
 
 .os-modal-overlay {
+  width: 100vw;
+  max-width: 100vw;
+  overflow-x: hidden !important;
   overscroll-behavior: none;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -628,21 +650,42 @@
 }
 
 @media (max-width: 639px) {
+  .os-app-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: 16px !important;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .os-app-shell :is(input, select, textarea, button) {
+    touch-action: manipulation;
+  }
+
   .os-finance-toolbar {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
     justify-content: stretch;
+    gap: 0.5rem;
   }
 
   .os-finance-toolbar > :is(button, select, span) {
+    width: 100%;
+    min-width: 0;
     min-height: 2.6rem;
   }
 
-  .os-finance-toolbar > select {
-    width: 100%;
+  .os-finance-toolbar > :only-child {
+    grid-column: 1 / -1;
   }
 
   .os-modal-panel {
+    width: calc(100vw - 1rem) !important;
+    max-width: calc(100vw - 1rem) !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
     border-radius: 1rem;
     padding: 1rem;
+    overflow-x: hidden !important;
   }
 
   .os-modal-footer {
