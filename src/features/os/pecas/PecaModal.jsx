@@ -23,6 +23,38 @@ import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDial
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
 const editableControlClassName = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+const TASK_TYPE_LABELS = {
+    briefing: "Briefing",
+    planejamento: "Planejamento",
+    roteiro: "Roteiro",
+    gravacao: "Gravação",
+    material_fotografico: "Material fotográfico",
+    edicao: "Edição",
+    producao: "Produção",
+    revisao: "Revisão",
+    aprovacao: "Aprovação",
+    publicacao: "Publicação",
+    trafego_pago: "Tráfego pago",
+    programacao: "Programação",
+    estrategia_marketing: "Estratégia de marketing",
+    outro: "Outra etapa",
+};
+const TASK_STATUS_LABELS = {
+    pendente: "Pendente",
+    em_andamento: "Em andamento",
+    concluida: "Concluída",
+    cancelada: "Cancelada",
+};
+
+function taskResponsibleNames(task, directory = []) {
+    const ids = Array.isArray(task?.responsaveis_ids) && task.responsaveis_ids.length
+        ? task.responsaveis_ids
+        : [task?.responsavel_id].filter(Boolean);
+    const names = ids.map((id) => directory.find((profile) => profile.id === id)?.nome || String(id)).filter(Boolean);
+    if (names.length) return [...new Set(names)];
+    return task?.responsavel ? [String(task.responsavel)] : [];
+}
+
 const TYPE_LABELS = {
     video_curto: "Vídeo",
     reels: "Reels",
