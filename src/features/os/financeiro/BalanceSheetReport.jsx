@@ -53,7 +53,7 @@ export function BalanceSheetReport({ items = [], patrimonios = [], hasCashAccess
         ) : null}
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MiniMetric label="Bens ativos" value={String(activeAssets.length)} />
         <MiniMetric label="Custo de aquisição" value={formatCurrencyBRL(totalAcquisition)} />
         <MiniMetric label="Depreciação informada" value={formatCurrencyBRL(totalDepreciation)} />
