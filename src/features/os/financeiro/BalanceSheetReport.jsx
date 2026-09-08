@@ -141,7 +141,7 @@ function AssetModal({ item, onClose, onSaved }) {
 
   return (
     <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
+      <div className="os-modal-panel mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between gap-3"><div><h3 className="text-xl font-black">{item?.id ? "Editar bem patrimonial" : "Cadastrar bem patrimonial"}</h3><p className="mt-1 text-xs text-muted-foreground">Esses dados alimentam o imobilizado do Balanço Patrimonial Gerencial.</p></div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Bem / ativo *"><input value={form.nome} onChange={(e) => set("nome", e.target.value)} placeholder="Ex.: MacBook Pro M3" className={inputClass} /></Field>
@@ -167,7 +167,7 @@ function AssetModal({ item, onClose, onSaved }) {
 }
 
 function MiniMetric({ label, value }) {
-  return <div className="rounded-xl border border-border bg-secondary/30 p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 whitespace-nowrap text-lg font-black">{value}</p></div>;
+  return <div className="min-w-0 rounded-xl border border-border bg-secondary/30 p-3 sm:p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-base font-black sm:text-lg">{value}</p></div>;
 }
 
 function BalanceBlock({ title, total, rows }) {
