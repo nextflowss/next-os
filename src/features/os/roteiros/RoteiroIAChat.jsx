@@ -891,8 +891,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       </div>
 
       {roteiroEditorOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setRoteiroEditorOpen(false)}>
-          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="os-modal-overlay fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={() => !savingRevision && setRoteiroEditorOpen(false)}>
+          <div className="os-modal-panel flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
               <div>
                 <h3 className="font-black text-foreground">Editar versão do roteiro</h3>
