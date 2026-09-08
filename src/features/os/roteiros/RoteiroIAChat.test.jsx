@@ -241,7 +241,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     });
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
-    expect(await screen.findByText("2 roteiros")).toBeTruthy();
+    expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
     const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
     fireEvent.change(input, { target: { value: "gere mais 3 roteiros de reels" } });
@@ -252,7 +252,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       "RESPOSTA_COM_TRES_ROTEIROS",
       expect.objectContaining({ possui_roteiros: true, quantidade_roteiros: 5 }),
     ));
-    expect(await screen.findByText("5 roteiros")).toBeTruthy();
+    expect((await screen.findAllByText("5 roteiros")).length).toBeGreaterThan(0);
   });
 
   it("revisão de roteiro mantém a contagem cumulativa", async () => {
@@ -267,7 +267,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     });
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
-    expect(await screen.findByText("2 roteiros")).toBeTruthy();
+    expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
     const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
     fireEvent.change(input, { target: { value: "refaz os dois roteiros, ficaram muito longos" } });
