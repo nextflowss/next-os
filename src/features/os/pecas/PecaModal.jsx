@@ -70,17 +70,19 @@ const TYPE_LABELS = {
     outro: "Outro",
 };
 
-export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [] }) {
+export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [], tarefas = [] }) {
     const { canPerform } = useAuth();
     const queryClient = useQueryClient();
     const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
     const canArchive = canPerform("archive", "PecaConteudo");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
+    const [tasksDialogOpen, setTasksDialogOpen] = useState(false);
     const [syncedCycle, setSyncedCycle] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
     const autoDriveSyncRef = useRef("");
     const savePeca = useSavePecaMutation();
+    const taskResponsibleDirectory = useResponsibleDirectory("Tarefa").data || [];
     const deletePeca = useDeletePecaMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
     const { control, register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
