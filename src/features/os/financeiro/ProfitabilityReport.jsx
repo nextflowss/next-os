@@ -56,5 +56,5 @@ export function ProfitabilityReport({ items = [], clientes = [], projetos = [], 
 }
 
 function Metric({ label, value, accent = "text-foreground" }) {
-  return <div className="rounded-xl border border-border bg-secondary/30 p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 text-lg font-black ${accent}`}>{value}</p></div>;
+  return <div className="min-w-0 rounded-xl border border-border bg-secondary/30 p-3 sm:p-4"><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-1 break-words text-base font-black sm:text-lg ${accent}`}>{value}</p></div>;
 }
