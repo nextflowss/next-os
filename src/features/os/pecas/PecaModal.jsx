@@ -305,14 +305,52 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 control={control}
                 name="responsavel_id"
                 render={({ field }) => (
-                  <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável pelo entregável" />
+                  <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável de referência" />
                 )}
               />
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Referência geral do entregável. Quem grava, edita, revisa e publica é definido nas tarefas de cada etapa.</p>
               {errors.responsavel_id?.message ? <p className="mt-1 text-xs text-red-400">{errors.responsavel_id.message}</p> : null}
             </div>
 
             <input type="hidden" {...register("link_do_arquivo")} />
           </div>
+
+          {peca?.id ? (
+            <section className="rounded-2xl border border-border bg-secondary/40 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-black text-foreground">Equipe por etapa</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">A responsabilidade real fica nas tarefas vinculadas ao entregável. Uma pessoa pode gravar, outra editar e outra publicar sem perder o histórico operacional.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link to={`/os/tarefas?peca=${encodeURIComponent(peca.id)}`} className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-next-cyan/30 hover:text-next-cyan">Abrir tarefas</Link>
+                  {peca.ciclo_mensal_id ? <button type="button" onClick={() => setTasksDialogOpen(true)} className="rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/15">Configurar etapas</button> : null}
+                </div>
+              </div>
+
+              {stageTasks.length ? (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {stageTasks.map((task) => {
+                    const owners = taskResponsibleNames(task, taskResponsibleDirectory);
+                    return (
+                      <div key={task.id} className="rounded-xl border border-border bg-card/70 px-3 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-next-cyan">{TASK_TYPE_LABELS[task.tipo] || task.tipo || "Etapa"}</p>
+                            <p className="mt-1 truncate text-xs font-semibold text-foreground">{task.titulo || "Tarefa da etapa"}</p>
+                          </div>
+                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">{TASK_STATUS_LABELS[task.status] || task.status || "Pendente"}</span>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">{owners.length ? owners.join(", ") : "Sem responsável"}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">Ainda não há tarefas vinculadas a este entregável. Use “Configurar etapas” para registrar quem faz cada fase.</div>
+              )}
+            </section>
+          ) : null}
 
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas para produção e edição</p>
