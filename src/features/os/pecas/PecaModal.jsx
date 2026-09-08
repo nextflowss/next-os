@@ -19,6 +19,7 @@ import { formatDateBR } from "@/lib/date-format";
 import { SocialPublishPanel } from "@/features/os/pecas/SocialPublishPanel";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
+import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -125,6 +126,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const stageTasks = useMemo(() => tarefas
         .filter((task) => task.arquivado !== true && task.peca_conteudo_id === peca?.id)
         .sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt-BR")), [tarefas, peca?.id]);
+    const taskGeneration = useMemo(() => getPieceTaskGenerationState(peca || {}, tarefas), [peca, tarefas]);
     const publicationTaskOwners = useMemo(() => [...new Set(stageTasks
         .filter((task) => task.tipo === "publicacao")
         .flatMap((task) => taskResponsibleNames(task, taskResponsibleDirectory)))], [stageTasks, taskResponsibleDirectory]);
@@ -327,7 +329,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Link to={`/os/tarefas?peca=${encodeURIComponent(peca.id)}`} className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-next-cyan/30 hover:text-next-cyan">Abrir tarefas</Link>
-                  {peca.ciclo_mensal_id ? <button type="button" onClick={() => setTasksDialogOpen(true)} className="rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/15">Configurar etapas</button> : null}
+                  {peca.ciclo_mensal_id && taskGeneration.missingTemplates.length ? <button type="button" onClick={() => setTasksDialogOpen(true)} className="rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/15">Gerar tarefas faltantes ({taskGeneration.missingTemplates.length})</button> : null}
                 </div>
               </div>
 
@@ -350,7 +352,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   })}
                 </div>
               ) : (
-                <div className="mt-4 rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">Ainda não há tarefas vinculadas a este entregável. Use “Configurar etapas” para registrar quem faz cada fase.</div>
+                <div className="mt-4 rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">Ainda não há tarefas vinculadas a este entregável. Gere as tarefas faltantes para registrar quem faz cada fase.</div>
               )}
             </section>
           ) : null}
