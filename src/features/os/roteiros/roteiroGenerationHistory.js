@@ -80,6 +80,24 @@ export async function registerLatestRoteiroRevision(conversaId, auditOptions = {
   };
 }
 
+export async function associateRoteiroGenerationContext(conversaId, context = {}, auditOptions = {}) {
+  const generations = await listRoteiroGenerationsByConversation(conversaId);
+  const next = [];
+  for (const generation of generations) {
+    const patch = {};
+    if (!generation.cliente_id && context.clienteId) patch.cliente_id = context.clienteId;
+    if (!generation.ciclo_mensal_id && context.cicloId) patch.ciclo_mensal_id = context.cicloId;
+    if (!generation.peca_conteudo_id && context.pecaId) patch.peca_conteudo_id = context.pecaId;
+    if (Object.keys(patch).length === 0) {
+      next.push(generation);
+      continue;
+    }
+    const updated = unwrapCommandResult(await atualizarRoteiroGeracao(generation.id, patch, auditOptions));
+    next.push({ ...generation, ...updated });
+  }
+  return next.sort((a, b) => Number(a.numero_geracao || 0) - Number(b.numero_geracao || 0));
+}
+
 export async function linkLatestRoteiroGenerationPdf(conversaId, result, auditOptions = {}) {
   const generations = await listRoteiroGenerationsByConversation(conversaId);
   const latest = generations.at(-1);
