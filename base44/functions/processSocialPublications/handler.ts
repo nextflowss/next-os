@@ -32,7 +32,43 @@ async function appendPublishedEvent(entities: any, publication: any, now: Date) 
   }).catch(() => undefined);
 }
 
-async function processOne(entities: any, publication: any, fetchImpl: typeof fetch, secret: string, now: Date) {
+async function publicationTaskForPiece(entities: any, publication: any) {
+  const empresaId = safeText(publication?.empresa_id, 120);
+  const pieceId = safeText(publication?.peca_conteudo_id, 120);
+  if (!empresaId || !pieceId) return null;
+  const rows = await entities.Tarefa.filter({ empresa_id: empresaId, peca_conteudo_id: pieceId, tipo: "publicacao" }, "ordem", 50).catch(() => []);
+  return (Array.isArray(rows) ? rows : []).find((row: any) => row.arquivado !== true && row.status !== "cancelada") || null;
+}
+
+async function completePublicationTask(base44: any, entities: any, publication: any, now: Date) {
+  const task = await publicationTaskForPiece(entities, publication);
+  if (!task) return null;
+  const realDate = now.toISOString().slice(0, 10);
+  if (task.status !== "concluida" || task.concluida !== true || String(task.data_conclusao || "") !== realDate) {
+    await entities.Tarefa.update(task.id, { status: "concluida", concluida: true, data_conclusao: realDate }).catch(() => undefined);
+    await entities.EventoSistema.create({
+      empresa_id: safeText(publication.empresa_id, 120),
+      entidade: "Tarefa",
+      registro_id: safeText(task.id, 120),
+      acao: "update",
+      dados_anteriores: JSON.stringify({ status: task.status, concluida: task.concluida === true, data_conclusao: task.data_conclusao || "" }),
+      dados_posteriores: JSON.stringify({ status: "concluida", concluida: true, data_conclusao: realDate, origem: "publicacao_social" }),
+      usuario_id: "automacao:publicacao-social",
+      origem: "automacao",
+      comando: "social_publication_completed_task",
+      correlation_id: crypto.randomUUID(),
+      causation_id: safeText(publication.id, 120),
+      status_processamento: "processado",
+      processado_pelo_agente: false,
+      erro_processamento: "",
+      data_evento: now.toISOString(),
+    }).catch(() => undefined);
+  }
+  await base44.functions.invoke("syncGoogleTask", { taskId: task.id }).catch(() => undefined);
+  return task;
+}
+
+async function processOne(base44: any, entities: any, publication: any, fetchImpl: typeof fetch, secret: string, now: Date) {
   const empresaId = safeText(publication.empresa_id, 120);
   const channel = await entities.SocialChannel.get(safeText(publication.social_channel_id, 120)).catch(() => null);
   if (!channel || channel.arquivado === true || channel.status !== "active" || safeText(channel.empresa_id, 120) !== empresaId) {
@@ -114,7 +150,15 @@ async function processOne(entities: any, publication: any, fetchImpl: typeof fet
       status_source: "automatico",
       status_override_ativo: false,
     }).catch(() => undefined);
-    if (publication.agenda_id) await entities.Agenda.update(publication.agenda_id, { status: "realizado" }).catch(() => undefined);
+    const publicationTask = await completePublicationTask(base44, entities, publication, now);
+    if (publication.agenda_id) {
+      await entities.Agenda.update(publication.agenda_id, {
+        status: "realizado",
+        ...(publicationTask?.id ? { tarefa_id: safeText(publicationTask.id, 120) } : {}),
+        ...(publicationTask?.responsavel_id ? { responsavel_id: safeText(publicationTask.responsavel_id, 120) } : {}),
+      }).catch(() => undefined);
+      await base44.functions.invoke("syncGoogleAgenda", { agendaId: publication.agenda_id }).catch(() => undefined);
+    }
     await appendPublishedEvent(entities, publication, now);
     return { id: publication.id, status: "published" };
   }
@@ -179,7 +223,7 @@ export async function handleRequest(
     const results = [];
     for (const publication of due) {
       try {
-        results.push(await processOne(entities, publication, deps.fetchImpl || fetch, secret, now));
+        results.push(await processOne(base44, entities, publication, deps.fetchImpl || fetch, secret, now));
       } catch (error) {
         const message = sanitizeError(error);
         await entities.SocialPublication.update(publication.id, {
