@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
@@ -7,7 +7,7 @@ import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { RoteiroIAModal } from "@/features/os/roteiros/RoteiroIAModal";
 import { getSavedRoteiros, saveRoteiros } from "@/features/os/roteiros/roteiroAgent";
-import { usePecasPageData, useRecalculatePieceStatusMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation } from "@/hooks/next-os/useNextOS";
+import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useTogglePublishedPecaMutation } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { hasExistingRoteiro } from "@/features/os/roteiros/roteiroState";
 import { useAuth } from "@/lib/AuthContext";
@@ -20,6 +20,7 @@ import { formatDateBR } from "@/lib/date-format";
 import { humanMonthRef } from "@/lib/nextos";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -72,7 +73,7 @@ function compactBundleContext(bundle) {
 }
 
 export default function OSPecas() {
-  const { canPerform, papel } = useAuth();
+  const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
   const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
@@ -91,7 +92,6 @@ export default function OSPecas() {
     getClienteById, getCicloById, getProjetoById, getConversaById, getConversaByPecaId,
   } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
-  const recalculateStatus = useRecalculatePieceStatusMutation();
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const today = new Date().toISOString().slice(0, 10);
