@@ -27,7 +27,7 @@ export function ProfitabilityReport({ items = [], clientes = [], projetos = [], 
         </label>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Metric label="Receitas" value={formatCurrencyBRL(totals.receita)} />
         <Metric label="Custos / saídas" value={formatCurrencyBRL(totals.custos)} />
         <Metric label="Resultado" value={formatCurrencyBRL(totals.resultado)} accent={totals.resultado < 0 ? "text-red-400" : "text-green-400"} />
