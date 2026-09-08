@@ -1,12 +1,19 @@
 import { useMemo, useState } from "react";
 import { BarChart, Bar, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CalendarClock, ChevronRight, CircleDollarSign, LockKeyhole } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, CircleDollarSign, LockKeyhole } from "lucide-react";
 import { formatCurrencyBRL } from "@/lib/nextos";
 import { buildCashChartData, buildDailyCashSessions, cashHistoryDays, todayKey } from "./cashDashboard";
 
 function formatDate(date) {
   const [year, month, day] = String(date || "").split("-");
   return year && month && day ? `${day}/${month}/${year}` : date;
+}
+
+function formatMonthYear(monthKey) {
+  const [year, month] = String(monthKey || "").split("-").map(Number);
+  if (!year || !month) return monthKey;
+  const label = new Date(year, month - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function formatDateTime(value) {
@@ -61,9 +68,29 @@ export function CashDashboard({ items = [], onOpenSession }) {
   const [rangeMode, setRangeMode] = useState("7");
   const [customStart, setCustomStart] = useState(() => shiftDateKey(today, -6));
   const [customEnd, setCustomEnd] = useState(today);
+  const [openMonth, setOpenMonth] = useState("");
 
   const sessions = useMemo(() => buildDailyCashSessions(items, { days: cashHistoryDays(items) }), [items]);
   const current = sessions[0]?.movements.length ? sessions[0] : null;
+  const monthlySessions = useMemo(() => {
+    const groups = [];
+    const byMonth = new Map();
+    sessions.forEach((session) => {
+      const key = session.date.slice(0, 7);
+      if (!byMonth.has(key)) {
+        const group = { key, sessions: [], entradas: 0, saidas: 0, movements: 0, activeDays: 0 };
+        byMonth.set(key, group);
+        groups.push(group);
+      }
+      const group = byMonth.get(key);
+      group.sessions.push(session);
+      group.entradas += Number(session.entradas || 0);
+      group.saidas += Number(session.saidas || 0);
+      group.movements += session.movements.length;
+      if (session.movements.length > 0) group.activeDays += 1;
+    });
+    return groups;
+  }, [sessions]);
 
   const chartPeriod = useMemo(() => {
     if (rangeMode !== "custom") {
@@ -167,45 +194,73 @@ export function CashDashboard({ items = [], onOpenSession }) {
 
       <section>
         <div className="mb-3">
-          <h2 className="text-lg font-black">Caixas diários</h2>
-          <p className="text-xs text-muted-foreground">O caixa abre no primeiro lançamento do dia e fecha às 23:59.</p>
+          <h2 className="text-lg font-black">Histórico do caixa</h2>
+          <p className="text-xs text-muted-foreground">Abra um mês para consultar os dias. O caixa abre no primeiro lançamento do dia e fecha às 23:59.</p>
         </div>
         <div className="space-y-3">
-          {sessions.map((session) => {
-            const hasMovements = session.movements.length > 0;
+          {monthlySessions.map((month) => {
+            const isOpen = openMonth === month.key;
             return (
-              <button
-                key={session.date}
-                type="button"
-                onClick={() => onOpenSession?.(session)}
-                className={`grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 overflow-hidden rounded-2xl border bg-card px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 md:grid-cols-[minmax(0,1fr)_7.75rem_7.75rem_7.75rem_1.25rem] ${hasMovements ? "border-border hover:border-next-cyan/30 hover:bg-foreground/[0.025]" : "border-border/70 hover:border-border"}`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className={`shrink-0 rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : hasMovements ? "border-border bg-secondary text-muted-foreground" : "border-border/70 bg-secondary/40 text-muted-foreground/70"}`}>
-                    {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
-                  </div>
+              <div key={month.key} className="overflow-hidden rounded-2xl border border-border bg-card">
+                <button
+                  type="button"
+                  onClick={() => setOpenMonth((current) => current === month.key ? "" : month.key)}
+                  aria-expanded={isOpen}
+                  className="grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 px-4 py-4 text-left transition hover:bg-foreground/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 md:grid-cols-[minmax(0,1fr)_7.75rem_7.75rem_1.25rem]"
+                >
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold">{hasMovements ? "Caixa " : "Dia "}{formatDate(session.date)}</h3>
-                      {hasMovements ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span> : null}
-                    </div>
-                    {hasMovements ? (
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                        <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
-                        <span>Fechamento {formatDateTime(session.closedAt)}</span>
-                        <span>{session.movements.length} lançamento(s)</span>
-                      </div>
-                    ) : (
-                      <p className="mt-1 text-[11px] text-muted-foreground">Não houve movimentação neste dia.</p>
-                    )}
+                    <h3 className="text-base font-black text-foreground">{formatMonthYear(month.key)}</h3>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {month.activeDays} dia(s) com movimento · {month.movements} lançamento(s)
+                    </p>
                   </div>
-                </div>
+                  <CashCell label="Entradas" value={month.entradas} className="hidden text-green-400 md:block" />
+                  <CashCell label="Saídas" value={month.saidas} className="hidden text-red-400 md:block" />
+                  {isOpen ? <ChevronDown className="h-5 w-5 text-muted-foreground" /> : <ChevronRight className="h-5 w-5 text-muted-foreground" />}
+                </button>
 
-                <CashCell label="Entradas" value={session.entradas} className="hidden text-green-400 md:block" />
-                <CashCell label="Saídas" value={session.saidas} className="hidden text-red-400 md:block" />
-                <CashCell label="Saldo" value={session.saldo} className="hidden text-foreground md:block" />
-                <ChevronRight className="h-5 w-5 text-muted-foreground" />
-              </button>
+                {isOpen ? (
+                  <div className="space-y-2 border-t border-border bg-background/25 p-3">
+                    {month.sessions.map((session) => {
+                      const hasMovements = session.movements.length > 0;
+                      return (
+                        <button
+                          key={session.date}
+                          type="button"
+                          onClick={() => onOpenSession?.(session)}
+                          className={`grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-3 overflow-hidden rounded-xl border bg-card px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40 md:grid-cols-[minmax(0,1fr)_7.75rem_7.75rem_7.75rem_1.25rem] ${hasMovements ? "border-border hover:border-next-cyan/30 hover:bg-foreground/[0.025]" : "border-border/70 hover:border-border"}`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className={`shrink-0 rounded-xl border p-2 ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : hasMovements ? "border-border bg-secondary text-muted-foreground" : "border-border/70 bg-secondary/40 text-muted-foreground/70"}`}>
+                              {session.status === "aberto" ? <CircleDollarSign className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="font-bold">{hasMovements ? "Caixa " : "Dia "}{formatDate(session.date)}</h4>
+                                {hasMovements ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${session.status === "aberto" ? "border-green-500/20 bg-green-500/10 text-green-400" : "border-border bg-muted text-muted-foreground"}`}>{session.status}</span> : null}
+                              </div>
+                              {hasMovements ? (
+                                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                                  <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Abertura {formatDateTime(session.openedAt)}</span>
+                                  <span>Fechamento {formatDateTime(session.closedAt)}</span>
+                                  <span>{session.movements.length} lançamento(s)</span>
+                                </div>
+                              ) : (
+                                <p className="mt-1 text-[11px] text-muted-foreground">Não houve movimentação neste dia.</p>
+                              )}
+                            </div>
+                          </div>
+
+                          <CashCell label="Entradas" value={session.entradas} className="hidden text-green-400 md:block" />
+                          <CashCell label="Saídas" value={session.saidas} className="hidden text-red-400 md:block" />
+                          <CashCell label="Saldo" value={session.saldo} className="hidden text-foreground md:block" />
+                          <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
             );
           })}
         </div>
