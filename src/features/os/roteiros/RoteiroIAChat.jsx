@@ -655,12 +655,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           pecaId: selectedPieceId,
         });
         if (contextualizedGenerations.length > 0) setGenerationHistory(contextualizedGenerations);
+        const latestGenerationId = generationHistory.at(-1)?.id || contextualizedGenerations.at(-1)?.id || "";
         const result = await driveService.saveRoteiroPdf({
           blob,
           clienteId: selectedClientId,
           cicloId: selectedCycleId,
           conversaId,
           pecaId: selectedPieceId || undefined,
+          generationId: latestGenerationId || undefined,
           fileName: selectedContext?.fileName || undefined,
           fileRole: selectedContext?.fileRole || undefined,
         });
@@ -684,7 +686,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           drive_pdf_url: result.webViewLink,
           drive_pdf_saved_at: result.savedAt,
         }));
-        const linkedPdf = await linkLatestRoteiroGenerationPdf(conversaId, result);
+        const linkedPdf = await linkLatestRoteiroGenerationPdf(conversaId, result, selectedContext?.fileRole || "cliente");
         if (linkedPdf.generations.length > 0) setGenerationHistory(linkedPdf.generations);
         return { ...result, titleSync, titleSyncWarning };
       },
