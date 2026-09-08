@@ -277,7 +277,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <input {...register("tema_titulo")} className={editableControlClassName}/>
             </FormField>
 
-            <div className="col-span-full grid grid-cols-2 gap-3">
+            <div className="col-span-full grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:gap-3">
               <FormField label="Canal" error={errors.canal?.message} className="min-w-0">
                 <select {...register("canal")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}>
                   {["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"].map((item) => (<option key={item} value={item}>
@@ -296,15 +296,15 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 </select>
               </FormField>
 
-              <FormField label="Prazo operacional" error={errors.prazo?.message} className="min-w-0">
-                <input type="date" {...register("prazo")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}/>
-                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data limite para o entregável ficar pronto.</p>
+              <FormField label="Prazo operacional" error={errors.prazo?.message} className="min-w-0 overflow-hidden [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
+                <input type="date" {...register("prazo")} className={`${editableControlClassName} block w-full min-w-0 max-w-full overflow-hidden px-2 text-[11px] sm:px-3 sm:text-sm`} style={{ minInlineSize: 0, maxInlineSize: "100%" }}/>
+                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data limite para ficar pronto.</p>
               </FormField>
 
-              <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message} className="min-w-0">
-                <input type="date" {...register("data_publicacao_prevista")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}/>
-                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
-                {peca?.data_publicacao_real ? <p className="mt-1 text-[10px] leading-4 text-green-400 sm:text-xs">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
+              <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message} className="min-w-0 overflow-hidden [&>span]:text-[10px] [&>span]:tracking-[0.12em] sm:[&>span]:text-xs sm:[&>span]:tracking-widest">
+                <input type="date" {...register("data_publicacao_prevista")} className={`${editableControlClassName} block w-full min-w-0 max-w-full overflow-hidden px-2 text-[11px] sm:px-3 sm:text-sm`} style={{ minInlineSize: 0, maxInlineSize: "100%" }}/>
+                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data editorial planejada.</p>
+                {peca?.data_publicacao_real ? <p className="mt-1 text-[10px] leading-4 text-green-400 sm:text-xs">Real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
               </FormField>
             </div>
 
