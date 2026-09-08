@@ -225,6 +225,63 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.saveMessage).toHaveBeenCalledWith("conversa-avulsa", "assistant", "RESPOSTA_COM_DOIS_ROTEIROS", 2);
   });
 
+  it("soma uma nova geração ao total já existente no mesmo chat", async () => {
+    const existing = { id: "g1", numero_geracao: 1, quantidade_roteiros: 2, titulos: ["Antigo 1", "Antigo 2"] };
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValueOnce([existing]);
+    mocks.registerRoteiroGeneration.mockResolvedValueOnce({
+      generation: { id: "g2", numero_geracao: 2, quantidade_roteiros: 3, titulos: ["Novo 1", "Novo 2", "Novo 3"] },
+      generations: [existing, { id: "g2", numero_geracao: 2, quantidade_roteiros: 3, titulos: ["Novo 1", "Novo 2", "Novo 3"] }],
+      total: 5,
+      created: true,
+    });
+    mocks.sendMessageToAgent.mockResolvedValueOnce("RESPOSTA_COM_TRES_ROTEIROS");
+    mocks.parseAgentResponse.mockReturnValueOnce({
+      type: "roteiros",
+      data: { ideias: [{ titulo: "Novo 1" }, { titulo: "Novo 2" }, { titulo: "Novo 3" }] },
+    });
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    expect(await screen.findByText("2 roteiros")).toBeTruthy();
+
+    const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    fireEvent.change(input, { target: { value: "gere mais 3 roteiros de reels" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => expect(mocks.updateConversa).toHaveBeenCalledWith(
+      "conversa-avulsa",
+      "RESPOSTA_COM_TRES_ROTEIROS",
+      expect.objectContaining({ possui_roteiros: true, quantidade_roteiros: 5 }),
+    ));
+    expect(await screen.findByText("5 roteiros")).toBeTruthy();
+  });
+
+  it("revisão de roteiro mantém a contagem cumulativa", async () => {
+    const existing = { id: "g1", numero_geracao: 1, quantidade_roteiros: 2, revisoes: 0, titulos: ["Roteiro 1", "Roteiro 2"] };
+    const revised = { ...existing, revisoes: 1 };
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValueOnce([existing]);
+    mocks.registerLatestRoteiroRevision.mockResolvedValueOnce({ generation: revised, generations: [revised] });
+    mocks.sendMessageToAgent.mockResolvedValueOnce("RESPOSTA_REVISADA");
+    mocks.parseAgentResponse.mockReturnValueOnce({
+      type: "roteiros",
+      data: { ideias: [{ titulo: "Roteiro 1 revisado" }, { titulo: "Roteiro 2 revisado" }] },
+    });
+
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    expect(await screen.findByText("2 roteiros")).toBeTruthy();
+
+    const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    fireEvent.change(input, { target: { value: "refaz os dois roteiros, ficaram muito longos" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => expect(mocks.registerLatestRoteiroRevision).toHaveBeenCalledWith("conversa-avulsa"));
+    expect(mocks.registerRoteiroGeneration).not.toHaveBeenCalled();
+    expect(mocks.updateConversa).toHaveBeenCalledWith(
+      "conversa-avulsa",
+      "RESPOSTA_REVISADA",
+      expect.objectContaining({ possui_roteiros: true, quantidade_roteiros: 2 }),
+    );
+  });
+
   it("salva edição manual como nova versão e preserva a conversa", async () => {
     const original = "**Vídeo 1**\n**Título do vídeo:** Original\n**Take 1:**\n- Fala/narração: Fala: versão original\n**CTA final:** N/A";
     const revised = "**Vídeo 1**\n**Título do vídeo:** Revisado\n**Take 1:**\n- Fala/narração: Fala: versão revisada\n**CTA final:** N/A";
