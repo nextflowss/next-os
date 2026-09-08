@@ -66,6 +66,11 @@ async function completePublicationTask(base44: any, entities: any, publication: 
     }).catch(() => undefined);
   }
   await base44.functions.invoke("syncGoogleTask", { taskId: task.id }).catch(() => undefined);
+  await base44.functions.invoke("syncProductionState", {
+    operation: "recalculate_from_task",
+    taskId: task.id,
+    reason: "social_publication_completed",
+  }).catch(() => undefined);
   return task;
 }
 
