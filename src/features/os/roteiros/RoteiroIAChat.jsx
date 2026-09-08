@@ -805,9 +805,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                     <span className="text-[11px] text-foreground">{quantity} {quantity === 1 ? "roteiro" : "roteiros"}</span>
                   </div>
                   {firstTitle ? <p className="mt-1 truncate text-[11px] text-muted-foreground" title={firstTitle}>{firstTitle}</p> : null}
-                  <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
                     {Number(generation.revisoes || 0) > 0 ? <span>{generation.revisoes} rev.</span> : <span>Original</span>}
-                    {generation.drive_pdf_url ? <a href={generation.drive_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF no Drive</a> : null}
+                    {generation.drive_cliente_pdf_url ? <a href={generation.drive_cliente_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF Cliente</a> : null}
+                    {generation.drive_producao_pdf_url ? <a href={generation.drive_producao_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-cyan hover:underline">PDF Produção</a> : null}
+                    {!generation.drive_cliente_pdf_url && !generation.drive_producao_pdf_url && generation.drive_pdf_url ? <a href={generation.drive_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF no Drive</a> : null}
                   </div>
                 </div>
               );
