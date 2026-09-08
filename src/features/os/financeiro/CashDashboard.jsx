@@ -115,13 +115,13 @@ export function CashDashboard({ items = [], onOpenSession }) {
             <p className="mt-1 text-xs text-muted-foreground">Entradas e saídas efetivamente registradas no Caixa.</p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="grid w-full grid-cols-2 items-end gap-2 sm:w-auto sm:flex sm:flex-wrap">
+            <label className="col-span-2 min-w-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:col-auto">
               Período
               <select
                 value={rangeMode}
                 onChange={(event) => setRangeMode(event.target.value)}
-                className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold normal-case text-foreground outline-none focus:border-next-cyan/50"
+                className="mt-1 block w-full min-w-0 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold normal-case text-foreground outline-none focus:border-next-cyan/50"
               >
                 <option value="7">Últimos 7 dias</option>
                 <option value="15">Últimos 15 dias</option>
@@ -131,13 +131,13 @@ export function CashDashboard({ items = [], onOpenSession }) {
             </label>
             {rangeMode === "custom" ? (
               <>
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                   De
-                  <input type="date" value={customStart} max={customEnd || undefined} onChange={(event) => setCustomStart(event.target.value)} className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
+                  <input type="date" value={customStart} max={customEnd || undefined} onChange={(event) => setCustomStart(event.target.value)} className="mt-1 block w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-secondary px-2 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
                 </label>
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <label className="min-w-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                   Até
-                  <input type="date" value={customEnd} min={customStart || undefined} onChange={(event) => setCustomEnd(event.target.value)} className="mt-1 block rounded-xl border border-border bg-secondary px-3 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
+                  <input type="date" value={customEnd} min={customStart || undefined} onChange={(event) => setCustomEnd(event.target.value)} className="mt-1 block w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-secondary px-2 py-2 text-xs normal-case text-foreground outline-none focus:border-next-cyan/50" />
                 </label>
               </>
             ) : null}
