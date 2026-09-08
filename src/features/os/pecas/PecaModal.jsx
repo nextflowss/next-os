@@ -125,6 +125,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const stageTasks = useMemo(() => tarefas
         .filter((task) => task.arquivado !== true && task.peca_conteudo_id === peca?.id)
         .sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt-BR")), [tarefas, peca?.id]);
+    const publicationTaskOwners = useMemo(() => [...new Set(stageTasks
+        .filter((task) => task.tipo === "publicacao")
+        .flatMap((task) => taskResponsibleNames(task, taskResponsibleDirectory)))], [stageTasks, taskResponsibleDirectory]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
         const contextClientId = selectedCycle?.cliente_id || selectedProject?.cliente_id;
@@ -418,7 +421,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </FormField>
           </div>
 
-          {peca?.id ? <SocialPublishPanel piece={{ ...peca, legenda_pronta: watch("legenda_pronta"), data_publicacao_prevista: watch("data_publicacao_prevista"), status_da_peca: watch("status_da_peca") }} clientId={peca?.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || ""} /> : null}
+          {peca?.id ? <SocialPublishPanel piece={{ ...peca, legenda_pronta: watch("legenda_pronta"), data_publicacao_prevista: watch("data_publicacao_prevista"), status_da_peca: watch("status_da_peca") }} clientId={peca?.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || ""} publicationResponsibles={publicationTaskOwners} /> : null}
 
           <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
