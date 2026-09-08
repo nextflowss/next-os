@@ -10,7 +10,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, Layers, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, FileText, Layers, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -126,6 +126,7 @@ export default function OSCiclos() {
   const [catalogo, setCatalogo] = useState([]);
   const [tarefas, setTarefas] = useState([]);
   const [pecas, setPecas] = useState([]);
+  const [conversasRoteiro, setConversasRoteiro] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [driveSyncingId, setDriveSyncingId] = useState("");
@@ -142,7 +143,12 @@ export default function OSCiclos() {
     setLoading(true);
     try {
       const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo"];
-      const data = await authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" });
+      const [data, conversasData] = await Promise.all([
+        authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" }),
+        canPerform("read", "ConversaIA")
+          ? authorizedDataService.listResource("ConversaIA", "-data_ultima_interacao").catch(() => [])
+          : Promise.resolve([]),
+      ]);
       const ciclosData = data.CicloMensal || [];
       const clientesData = data.Cliente || [];
       const contratosData = data.Contrato || [];
@@ -155,6 +161,7 @@ export default function OSCiclos() {
       setCatalogo(catalogoData);
       setTarefas(tarefasData);
       setPecas(pecasData);
+      setConversasRoteiro((conversasData || []).filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
     } finally {
       setLoading(false);
     }
@@ -166,6 +173,27 @@ export default function OSCiclos() {
   const getContrato = (id) => contratos.find((item) => item.id === id);
   const getProduto = (id) => catalogo.find((item) => item.id === id);
   const activeCycles = useMemo(() => ciclos.filter((item) => item.arquivado !== true), [ciclos]);
+  const roteiroSummaryByCycle = useMemo(() => {
+    const summaries = new Map();
+    for (const cycle of ciclos) {
+      const conversations = conversasRoteiro
+        .filter((item) => item.ciclo_mensal_id === cycle.id && item.possui_roteiros === true)
+        .sort((a, b) => String(b.data_ultima_interacao || b.updated_date || "").localeCompare(String(a.data_ultima_interacao || a.updated_date || "")));
+      const count = conversations.reduce((total, item) => {
+        const quantity = Number(item.quantidade_roteiros || 0);
+        return total + (quantity > 0 ? quantity : 1);
+      }, 0);
+      const hasPieceScript = pecas.some((piece) => piece.ciclo_mensal_id === cycle.id && (
+        piece.status_roteiro === "gerado" || piece.roteiro_conversa_id || piece.roteiros_ia
+      ));
+      summaries.set(cycle.id, {
+        count,
+        label: count > 0 ? `${count} ${count === 1 ? "roteiro" : "roteiros"}` : hasPieceScript ? "Gerado" : "Não gerado",
+        conversaId: conversations[0]?.id || "",
+      });
+    }
+    return summaries;
+  }, [ciclos, conversasRoteiro, pecas]);
   const getSummary = useCallback((cycle) => buildCycleOperationalSummary(cycle, tarefas, pecas), [tarefas, pecas]);
   const stats = useMemo(() => ({
     ativos: activeCycles.filter((item) => item.status_do_ciclo !== "concluido").length,
@@ -380,6 +408,7 @@ export default function OSCiclos() {
             const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
             const cardTitle = cycleCardTitle(ciclo, cliente);
             const showClientMeta = Boolean(cliente?.nome && cardTitle !== cliente.nome);
+            const roteiroSummary = roteiroSummaryByCycle.get(ciclo.id) || { count: 0, label: "Não gerado", conversaId: "" };
             return (
               <div
                 key={ciclo.id}
@@ -443,11 +472,18 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Info grid */}
-                <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2">
                   <Info
                     label="Status"
                     value={STATUS_LABELS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
                     badgeClass={STATUS_COLORS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
+                  />
+                  <Info
+                    label="Roteiros"
+                    value={roteiroSummary.label}
+                    icon={<FileText className="h-4 w-4 text-next-pink" />}
+                    to={!isArchived && roteiroSummary.conversaId ? `/os/roteiros?conversa=${encodeURIComponent(roteiroSummary.conversaId)}` : ""}
+                    title={roteiroSummary.conversaId ? "Abrir conversa de Roteiros deste ciclo" : "Nenhuma conversa de roteiro acessível vinculada a este ciclo"}
                   />
                   <Info
                     label="Tarefas"
