@@ -122,6 +122,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
     const currentDriveFolderAlreadyShown = productionDriveCards.some((item) => sameDriveFolder(item.folder, currentDriveFolder));
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
+    const stageTasks = useMemo(() => tarefas
+        .filter((task) => task.arquivado !== true && task.peca_conteudo_id === peca?.id)
+        .sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.titulo || "").localeCompare(String(b.titulo || ""), "pt-BR")), [tarefas, peca?.id]);
     const selectedProduto = useMemo(() => catalogo.find((item) => item.id === selectedContrato?.produto_catalogo_id)?.nome_produto ?? null, [catalogo, selectedContrato]);
     useEffect(() => {
         const contextClientId = selectedCycle?.cliente_id || selectedProject?.cliente_id;
@@ -170,8 +173,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             produto: peca?.produto ?? values.produto,
         } : {};
         const completed = ["aprovado", "publicado"].includes(values.status_da_peca);
+        const { link_do_arquivo: _managedFileLink, ...editableValues } = values;
         const payload = {
-            ...values,
+            ...editableValues,
             ...structuralValues,
             cliente_id: structuralContextLocked
                 ? structuralValues.cliente_id
