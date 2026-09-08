@@ -443,7 +443,7 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Info grid */}
-                <div className="os-cycle-info-grid mt-4 grid grid-cols-3 gap-2">
+                <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <Info
                     label="Status"
                     value={STATUS_LABELS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
@@ -788,9 +788,9 @@ function Field({ label, children }) {
   );
 }
 
-function Info({ label, value, icon, badgeClass, highlight }) {
-  return (
-    <div className={`rounded-xl border p-3 ${highlight ? "border-yellow-500/20 bg-yellow-500/5" : "border-border bg-secondary"}`}>
+function Info({ label, value, icon, badgeClass, highlight, to = "", title = "" }) {
+  const content = (
+    <>
       <p className="mb-1 text-xs text-muted-foreground">{label}</p>
       <div className="flex items-center gap-2">
         {icon}
@@ -800,8 +800,17 @@ function Info({ label, value, icon, badgeClass, highlight }) {
           <p className={`text-xs font-medium ${highlight ? "text-yellow-400" : "text-foreground"}`}>{value}</p>
         )}
       </div>
-    </div>
+    </>
   );
+  const className = `rounded-xl border p-3 ${highlight ? "border-yellow-500/20 bg-yellow-500/5" : "border-border bg-secondary"}`;
+  if (to) {
+    return (
+      <Link to={to} title={title} className={`${className} transition hover:border-next-cyan/30 hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/40`}>
+        {content}
+      </Link>
+    );
+  }
+  return <div className={className}>{content}</div>;
 }
 
 const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none placeholder:text-muted-foreground";
