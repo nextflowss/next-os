@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
@@ -72,6 +73,8 @@ function compactBundleContext(bundle) {
 
 export default function OSPecas() {
   const { canPerform, papel } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const cycleFilter = searchParams.get("ciclo") || "";
   const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
@@ -110,8 +113,9 @@ export default function OSPecas() {
     const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
     const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
-    return matchSearch && matchCliente && matchResponsavel;
-  }), [pecas, search, clienteFilter, responsavelFilter, getCicloById]);
+    const matchCycle = !cycleFilter || p.ciclo_mensal_id === cycleFilter;
+    return matchSearch && matchCliente && matchResponsavel && matchCycle;
+  }), [pecas, search, clienteFilter, responsavelFilter, cycleFilter, getCicloById]);
 
   const bundles = useMemo(() => {
     const map = new Map();
@@ -241,8 +245,8 @@ export default function OSPecas() {
           <option value="">Sem responsável</option>
           {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
-        {(search || clienteFilter !== "todos" || responsavelFilter !== "todos") && (
-          <button type="button" onClick={() => { setSearch(""); setClienteFilter("todos"); setResponsavelFilter("todos"); }} className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/60 hover:text-foreground">
+        {(search || clienteFilter !== "todos" || responsavelFilter !== "todos" || cycleFilter) && (
+          <button type="button" onClick={() => { setSearch(""); setClienteFilter("todos"); setResponsavelFilter("todos"); if (cycleFilter) { const next = new URLSearchParams(searchParams); next.delete("ciclo"); setSearchParams(next, { replace: true }); } }} className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/60 hover:text-foreground">
             Limpar filtros
           </button>
         )}
