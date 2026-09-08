@@ -384,9 +384,36 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
         if (conversaId) {
-          const isRoteiro = responseText.includes("**Vídeo") || responseText.includes("**Take");
-          await saveMessage(conversaId, "assistant", responseText, aiOrder);
-          const updated = await updateConversa(conversaId, responseText, isRoteiro ? { possui_roteiros: true } : {});
+          const isRoteiro = parsedTextVideos.length > 0 || responseText.includes("**Vídeo") || responseText.includes("**Take");
+          const savedAssistantMessage = await saveMessage(conversaId, "assistant", responseText, aiOrder);
+          let nextGenerationHistory = generationHistory;
+          if (shouldCreateGeneration && parsedTextVideos.length > 0) {
+            const registered = await registerRoteiroGeneration({
+              conversa: {
+                id: conversaId,
+                cliente_id: conversa?.cliente_id || clienteId || "",
+                ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
+                peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
+              },
+              quantidade: parsedTextVideos.length,
+              videos: parsedTextVideos,
+              userMessageId: persistedUserMessageId,
+              assistantMessageId: savedAssistantMessage?.id || "",
+            });
+            nextGenerationHistory = registered.generations;
+            setGenerationHistory(nextGenerationHistory);
+          } else if (isRoteiro && isRevisionRequest && generationHistory.length > 0) {
+            const revised = await registerLatestRoteiroRevision(conversaId);
+            nextGenerationHistory = revised.generations;
+            setGenerationHistory(nextGenerationHistory);
+          }
+          const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
+            || Number(conversa?.quantidade_roteiros || 0)
+            || Number(parsedTextVideos.length || 0);
+          const updated = await updateConversa(conversaId, responseText, isRoteiro ? {
+            possui_roteiros: true,
+            quantidade_roteiros: cumulativeTotal,
+          } : {});
           setConversa((current) => ({ ...current, ...updated }));
           onConversaChange?.(conversaId, updated);
         }
