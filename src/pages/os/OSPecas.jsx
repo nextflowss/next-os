@@ -237,7 +237,7 @@ export default function OSPecas() {
           {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
         <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
-          <option value="todos">Todos os responsáveis</option>
+          <option value="todos">Todos os responsáveis de referência</option>
           <option value="">Sem responsável</option>
           {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
         </select>
@@ -392,7 +392,7 @@ export default function OSPecas() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
-                        <div className="mt-1 text-[11px]"><ResponsibleStatus identity={responsible} compact /></div>
+                        <div className="mt-1 text-[11px] text-muted-foreground"><span className="mr-1">Referência:</span><ResponsibleStatus identity={responsible} compact /></div>
                       </div>
                       <span className="shrink-0 rounded-full border border-border bg-card px-2 py-1 text-[10px] font-semibold text-muted-foreground">{pieceStatusLabel}</span>
                     </div>
