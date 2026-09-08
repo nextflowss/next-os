@@ -718,94 +718,166 @@ export default function OSFinanceiro() {
 }
 
 function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
-  return (
-    <div className="os-finance-table overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px]">
-          <thead>
-            <tr className="border-b border-border text-left text-[10px] uppercase tracking-widest text-muted-foreground">
-              {selectionMode && view !== "caixa" ? <th className="w-10 px-4 py-3"><input type="checkbox" aria-label="Selecionar todos os lançamentos visíveis" checked={items.length > 0 && items.every((item) => selectedIds.includes(item.id))} onChange={onToggleAll} /></th> : null}
-              <th className="px-4 py-3">Movimento</th>
-              <th className="px-4 py-3">Lançamento</th>
-              <th className="px-4 py-3">Origem</th>
-              <th className="px-4 py-3">Valor</th>
-              <th className="whitespace-nowrap px-4 py-3">{view === "caixa" ? "Data / hora" : "Vencimento"}</th>
-              {view !== "caixa" ? <th className="px-4 py-3">Status</th> : null}
-              {view !== "caixa" ? <th className="px-4 py-3" /> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const entrada = item.tipo_movimento === "entrada";
-              const projeto = projetos.find((p) => p.id === item.projeto_id);
-              const contrato = contratos.find((c) => c.id === item.contrato_id);
-              const cliente = clientes.find((c) => c.id === item.cliente_id);
-              const lancamento = splitFinancialLabel(item.registro_financeiro);
-              return (
-                <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
-                  {selectionMode && view !== "caixa" ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} /></td> : null}
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
-                      {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
-                      {entrada ? "Entrada" : "Saída"}
-                    </span>
-                    {view !== "caixa" ? <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p> : null}
-                  </td>
-                  <td className="px-4 py-3">
-                    <p className="text-sm font-semibold whitespace-nowrap">{lancamento.code}</p>
-                    {lancamento.detail ? <p className="mt-0.5 text-sm font-medium leading-snug">{lancamento.detail}</p> : null}
-                    <p className="mt-0.5 text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">
-                    <p>{item.origem_lancamento?.replaceAll("_", " ")}</p>
-                    <p>{projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—"}</p>
-                  </td>
-                  <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</td>
-                  {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td> : null}
-                  {view !== "caixa" ? <td className="px-4 py-3">
-                    <div className="flex gap-2">
-                      {view !== "caixa" && !["pago", "cancelado"].includes(item.status_pagamento) ? (
-                        <button
-                          onClick={(event) => void onMarkPaid(event, item)}
-                          disabled={settlingId === item.id}
-                          className="inline-flex items-center gap-1 text-xs text-green-400 disabled:cursor-not-allowed disabled:opacity-40"
-                          title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}
-                        >
-                          <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Baixando..." : "Baixar"}
-                        </button>
-                      ) : null}
-                      {["receber", "pagar"].includes(view) && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
-                        <button
-                          onClick={(event) => void onReverse(event, item)}
-                          disabled={reversingId === item.id}
-                          className="inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-                          title="Registrar estorno, reabrir a conta e preservar entrada/saída no caixa"
-                        >
-                          <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
-                          Estornar
-                        </button>
-                      ) : null}
-                      {["receber", "pagar"].includes(view) && item.status_pagamento === "cancelado" ? (
-                        <button
-                          onClick={(event) => void onReopen(event, item)}
-                          disabled={reopeningId === item.id}
-                          className="inline-flex items-center gap-1 text-xs text-next-cyan disabled:cursor-not-allowed disabled:opacity-40"
-                          title="Reabrir a mesma conta, sem criar outro lançamento"
-                        >
-                          <RotateCcw className={`h-4 w-4 ${reopeningId === item.id ? "animate-spin" : ""}`} />
-                          {reopeningId === item.id ? "Reabrindo..." : "Reabrir"}
-                        </button>
-                      ) : null}
-                    </div>
-                  </td> : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+  const renderActions = (item, entrada, compact = false) => (
+    <div className={compact ? "grid grid-cols-2 gap-2" : "flex gap-2"}>
+      {view !== "caixa" && !["pago", "cancelado"].includes(item.status_pagamento) ? (
+        <button
+          onClick={(event) => void onMarkPaid(event, item)}
+          disabled={settlingId === item.id}
+          className={compact ? "inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-green-400 disabled:cursor-not-allowed disabled:opacity-40"}
+          title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}
+        >
+          <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Baixando..." : "Baixar"}
+        </button>
+      ) : null}
+      {["receber", "pagar"].includes(view) && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
+        <button
+          onClick={(event) => void onReverse(event, item)}
+          disabled={reversingId === item.id}
+          className={compact ? "inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-400 disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"}
+          title="Registrar estorno, reabrir a conta e preservar entrada/saída no caixa"
+        >
+          <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
+          Estornar
+        </button>
+      ) : null}
+      {["receber", "pagar"].includes(view) && item.status_pagamento === "cancelado" ? (
+        <button
+          onClick={(event) => void onReopen(event, item)}
+          disabled={reopeningId === item.id}
+          className={compact ? "col-span-2 inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-next-cyan disabled:cursor-not-allowed disabled:opacity-40"}
+          title="Reabrir a mesma conta, sem criar outro lançamento"
+        >
+          <RotateCcw className={`h-4 w-4 ${reopeningId === item.id ? "animate-spin" : ""}`} />
+          {reopeningId === item.id ? "Reabrindo..." : "Reabrir"}
+        </button>
+      ) : null}
     </div>
+  );
+
+  return (
+    <>
+      <div className="space-y-3 md:hidden">
+        {selectionMode && view !== "caixa" ? (
+          <button type="button" onClick={onToggleAll} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground">
+            {items.length > 0 && items.every((item) => selectedIds.includes(item.id)) ? "Desmarcar todos os lançamentos" : "Selecionar todos os lançamentos"}
+          </button>
+        ) : null}
+        {items.map((item) => {
+          const entrada = item.tipo_movimento === "entrada";
+          const projeto = projetos.find((p) => p.id === item.projeto_id);
+          const contrato = contratos.find((c) => c.id === item.contrato_id);
+          const cliente = clientes.find((c) => c.id === item.cliente_id);
+          const lancamento = splitFinancialLabel(item.registro_financeiro);
+          const originLabel = projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—";
+          return (
+            <article
+              key={item.id}
+              onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)}
+              className={`rounded-2xl border bg-card p-4 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
+                    {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                    {entrada ? "Entrada" : "Saída"}
+                  </span>
+                  <p className="mt-2 break-words text-sm font-black leading-snug text-foreground">{lancamento.code || "Lançamento"}</p>
+                  {lancamento.detail ? <p className="mt-1 break-words text-sm font-medium leading-snug text-foreground/90">{lancamento.detail}</p> : null}
+                  <p className="mt-1 truncate text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {selectionMode && view !== "caixa" ? <input
+                    type="checkbox"
+                    aria-label={`Selecionar ${item.registro_financeiro || item.id}`}
+                    checked={selectedIds.includes(item.id)}
+                    onChange={() => onToggleSelected(item.id)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="mb-2 h-4 w-4 accent-pink-500"
+                  /> : null}
+                  {view !== "caixa" ? <span className={`block rounded-full border px-2 py-1 text-[11px] ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span> : null}
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor</p>
+                  <p className="mt-1 font-black text-foreground">{formatCurrencyBRL(item.total_previsto)}</p>
+                </div>
+                <div className="rounded-xl border border-border bg-secondary/35 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{view === "caixa" ? "Data / hora" : "Vencimento"}</p>
+                  <p className="mt-1 font-semibold text-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</p>
+                </div>
+                <div className="col-span-2 rounded-xl border border-border bg-secondary/35 p-3">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Origem</p>
+                  <p className="mt-1 break-words font-semibold text-foreground">{item.origem_lancamento?.replaceAll("_", " ") || "manual"} · {originLabel}</p>
+                </div>
+              </div>
+
+              {view !== "caixa" && (item.natureza || renderActions) ? (
+                <div className="mt-3 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
+                  {item.natureza ? <p className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">{item.natureza.replaceAll("_", " ")}</p> : null}
+                  {renderActions(item, entrada, true)}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="os-finance-table hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px]">
+            <thead>
+              <tr className="border-b border-border text-left text-[10px] uppercase tracking-widest text-muted-foreground">
+                {selectionMode && view !== "caixa" ? <th className="w-10 px-4 py-3"><input type="checkbox" aria-label="Selecionar todos os lançamentos visíveis" checked={items.length > 0 && items.every((item) => selectedIds.includes(item.id))} onChange={onToggleAll} /></th> : null}
+                <th className="px-4 py-3">Movimento</th>
+                <th className="px-4 py-3">Lançamento</th>
+                <th className="px-4 py-3">Origem</th>
+                <th className="px-4 py-3">Valor</th>
+                <th className="whitespace-nowrap px-4 py-3">{view === "caixa" ? "Data / hora" : "Vencimento"}</th>
+                {view !== "caixa" ? <th className="px-4 py-3">Status</th> : null}
+                {view !== "caixa" ? <th className="px-4 py-3" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => {
+                const entrada = item.tipo_movimento === "entrada";
+                const projeto = projetos.find((p) => p.id === item.projeto_id);
+                const contrato = contratos.find((c) => c.id === item.contrato_id);
+                const cliente = clientes.find((c) => c.id === item.cliente_id);
+                const lancamento = splitFinancialLabel(item.registro_financeiro);
+                return (
+                  <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
+                    {selectionMode && view !== "caixa" ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} /></td> : null}
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
+                        {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                        {entrada ? "Entrada" : "Saída"}
+                      </span>
+                      {view !== "caixa" ? <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p> : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="whitespace-nowrap text-sm font-semibold">{lancamento.code}</p>
+                      {lancamento.detail ? <p className="mt-0.5 text-sm font-medium leading-snug">{lancamento.detail}</p> : null}
+                      <p className="mt-0.5 text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                      <p>{item.origem_lancamento?.replaceAll("_", " ")}</p>
+                      <p>{projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—"}</p>
+                    </td>
+                    <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</td>
+                    {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td> : null}
+                    {view !== "caixa" ? <td className="px-4 py-3">{renderActions(item, entrada)}</td> : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
   );
 }
 
