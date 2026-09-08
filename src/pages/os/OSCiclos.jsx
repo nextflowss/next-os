@@ -127,6 +127,7 @@ export default function OSCiclos() {
   const [tarefas, setTarefas] = useState([]);
   const [pecas, setPecas] = useState([]);
   const [conversasRoteiro, setConversasRoteiro] = useState([]);
+  const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [driveSyncingId, setDriveSyncingId] = useState("");
@@ -142,7 +143,7 @@ export default function OSCiclos() {
   const load = async () => {
     setLoading(true);
     try {
-      const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo"];
+      const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
       const [data, conversasData] = await Promise.all([
         authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" }),
         canPerform("read", "ConversaIA")
@@ -155,12 +156,14 @@ export default function OSCiclos() {
       const catalogoData = data.Catalogo || [];
       const tarefasData = data.Tarefa || [];
       const pecasData = data.PecaConteudo || [];
+      const roteiroGeracoesData = data.RoteiroGeracao || [];
       setCiclos(ciclosData);
       setClientes(clientesData);
       setContratos(contratosData);
       setCatalogo(catalogoData);
       setTarefas(tarefasData);
       setPecas(pecasData);
+      setRoteiroGeracoes(roteiroGeracoesData);
       setConversasRoteiro((conversasData || []).filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
     } finally {
       setLoading(false);
@@ -179,10 +182,15 @@ export default function OSCiclos() {
       const conversations = conversasRoteiro
         .filter((item) => item.ciclo_mensal_id === cycle.id && item.possui_roteiros === true)
         .sort((a, b) => String(b.data_ultima_interacao || b.updated_date || "").localeCompare(String(a.data_ultima_interacao || a.updated_date || "")));
-      const count = conversations.reduce((total, item) => {
+      const generations = roteiroGeracoes
+        .filter((item) => item.ciclo_mensal_id === cycle.id)
+        .sort((a, b) => String(b.gerado_em || b.created_date || "").localeCompare(String(a.gerado_em || a.created_date || "")));
+      const historyCount = generations.reduce((total, item) => total + Math.max(0, Number(item.quantidade_roteiros || 0)), 0);
+      const legacyCount = historyCount > 0 ? 0 : conversations.reduce((total, item) => {
         const quantity = Number(item.quantidade_roteiros || 0);
         return total + (quantity > 0 ? quantity : 1);
       }, 0);
+      const count = historyCount || legacyCount;
       const hasPieceScript = pecas.some((piece) => piece.ciclo_mensal_id === cycle.id && (
         piece.status_roteiro === "gerado" || piece.roteiro_conversa_id || piece.roteiros_ia
       ));
@@ -193,7 +201,7 @@ export default function OSCiclos() {
       });
     }
     return summaries;
-  }, [ciclos, conversasRoteiro, pecas]);
+  }, [ciclos, conversasRoteiro, roteiroGeracoes, pecas]);
   const getSummary = useCallback((cycle) => buildCycleOperationalSummary(cycle, tarefas, pecas), [tarefas, pecas]);
   const stats = useMemo(() => ({
     ativos: activeCycles.filter((item) => item.status_do_ciclo !== "concluido").length,
