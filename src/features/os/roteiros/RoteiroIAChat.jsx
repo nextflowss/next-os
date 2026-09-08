@@ -282,12 +282,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     const userOrder = msgOrder + 1;
     setMsgOrder(userOrder);
     setLoading(true);
+    let persistedUserMessageId = "";
 
     try {
       // Persistência confirmada: não inicia a geração antes de garantir que o pedido
       // já está salvo. Isso evita perder histórico em F5/saída durante a chamada da IA.
       if (conversaId) {
-        await saveMessage(conversaId, "user", text, userOrder);
+        const savedUserMessage = await saveMessage(conversaId, "user", text, userOrder);
+        persistedUserMessageId = savedUserMessage?.id || "";
         const updated = await updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
         setConversa((current) => ({ ...current, ...updated }));
         onConversaChange?.(conversaId, updated);
