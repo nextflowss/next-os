@@ -648,6 +648,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const current = { ...conversa, ...associated };
         setConversa(current);
         onConversaChange?.(current.id, current);
+        const contextualizedGenerations = await associateRoteiroGenerationContext(conversaId, {
+          clienteId: selectedClientId,
+          cicloId: selectedCycleId,
+          pecaId: selectedPieceId,
+        });
+        if (contextualizedGenerations.length > 0) setGenerationHistory(contextualizedGenerations);
         const result = await driveService.saveRoteiroPdf({
           blob,
           clienteId: selectedClientId,
@@ -677,6 +683,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           drive_pdf_url: result.webViewLink,
           drive_pdf_saved_at: result.savedAt,
         }));
+        const linkedPdf = await linkLatestRoteiroGenerationPdf(conversaId, result);
+        if (linkedPdf.generations.length > 0) setGenerationHistory(linkedPdf.generations);
         return { ...result, titleSync, titleSyncWarning };
       },
     } : undefined,
