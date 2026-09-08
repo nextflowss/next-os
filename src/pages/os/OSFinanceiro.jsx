@@ -808,10 +808,12 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{view === "caixa" ? "Data / hora" : "Vencimento"}</p>
                   <p className="mt-1 font-semibold text-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</p>
                 </div>
-                <div className="col-span-2 rounded-xl border border-border bg-secondary/35 p-3">
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Origem</p>
-                  <p className="mt-1 break-words font-semibold text-foreground">{item.origem_lancamento?.replaceAll("_", " ") || "manual"} · {originLabel}</p>
-                </div>
+                {view !== "receber" ? (
+                  <div className="col-span-2 rounded-xl border border-border bg-secondary/35 p-3">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Origem</p>
+                    <p className="mt-1 break-words font-semibold text-foreground">{item.origem_lancamento?.replaceAll("_", " ") || "manual"} · {originLabel}</p>
+                  </div>
+                ) : null}
               </div>
 
               {view !== "caixa" ? (
