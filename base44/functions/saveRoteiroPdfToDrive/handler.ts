@@ -238,6 +238,7 @@ export async function handleRequest(
     const cicloId = String(form.get("cicloId") || "").trim();
     const conversaId = String(form.get("conversaId") || "").trim();
     const pecaId = String(form.get("pecaId") || "").trim();
+    const requestedGenerationId = String(form.get("generationId") || "").trim();
     const fileRoleRaw = String(form.get("fileRole") || "cliente").trim().toLowerCase();
     if (!['cliente', 'producao'].includes(fileRoleRaw)) {
       throw new SafeFunctionError(400, "A versão do PDF deve ser cliente ou produção.", "INVALID_FILE_ROLE");
@@ -285,6 +286,27 @@ export async function handleRequest(
       throw new SafeFunctionError(409, "Crie a estrutura do Drive para este ciclo antes de salvar.", "DRIVE_STRUCTURE_REQUIRED");
     }
 
+    const generationRows = typeof entities.RoteiroGeracao?.filter === "function"
+      ? await entities.RoteiroGeracao.filter({ conversa_id: conversaId, empresa_id: empresaId }, "numero_geracao", 500).catch(() => [])
+      : [];
+    const generations = Array.isArray(generationRows) ? generationRows : [];
+    let generation = requestedGenerationId
+      ? generations.find((item: any) => String(item?.id || "") === requestedGenerationId) || null
+      : generations.at(-1) || null;
+    if (requestedGenerationId && !generation) {
+      throw new SafeFunctionError(400, "A geração informada não pertence a esta conversa.", "INVALID_GENERATION");
+    }
+    for (const item of generations) {
+      const patch: Record<string, string> = {};
+      if (!item.cliente_id) patch.cliente_id = clienteId;
+      if (!item.ciclo_mensal_id) patch.ciclo_mensal_id = cicloId;
+      if (!item.peca_conteudo_id && pecaId) patch.peca_conteudo_id = pecaId;
+      if (Object.keys(patch).length > 0) {
+        await entities.RoteiroGeracao.update(item.id, patch).catch(() => undefined);
+        if (generation?.id === item.id) generation = { ...generation, ...patch };
+      }
+    }
+
     let googleAccess;
     try {
       googleAccess = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
@@ -301,6 +323,7 @@ export async function handleRequest(
       conversaId,
       clienteId,
       fileRole,
+      generationId: generation?.id || "",
       accessToken,
       fetchImpl,
     });
@@ -316,6 +339,7 @@ export async function handleRequest(
         existingFileId,
         conversaId,
         clienteId,
+        generationId: generation?.id || "",
         accessToken,
         fetchImpl,
       });
@@ -329,6 +353,7 @@ export async function handleRequest(
         folderId: ciclo.driveRoteirosFolderId,
         conversaId,
         clienteId,
+        generationId: generation?.id || "",
         accessToken,
         fetchImpl,
       });
@@ -350,12 +375,26 @@ export async function handleRequest(
         roteiro_drive_saved_at: savedAt,
       });
     }
+    if (generation) {
+      const rolePrefix = fileRole === "producao" ? "drive_producao_pdf" : "drive_cliente_pdf";
+      await entities.RoteiroGeracao.update(generation.id, {
+        cliente_id: generation.cliente_id || clienteId,
+        ciclo_mensal_id: generation.ciclo_mensal_id || cicloId,
+        peca_conteudo_id: generation.peca_conteudo_id || pecaId || "",
+        drive_pdf_file_id: fileId,
+        drive_pdf_url: webViewLink,
+        drive_pdf_saved_at: savedAt,
+        [`${rolePrefix}_file_id`]: fileId,
+        [`${rolePrefix}_url`]: webViewLink,
+        [`${rolePrefix}_saved_at`]: savedAt,
+      });
+    }
 
     await appendSanitizedAudit(base44, user, empresaId, conversaId, fileId, savedAt).catch(() => {
       safeLog(dependencies, { function: "saveRoteiroPdfToDrive", code: "AUDIT_APPEND_FAILED", status: 500 });
     });
 
-    return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting });
+    return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting, generationId: generation?.id || "", fileRole });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
       ? caught
