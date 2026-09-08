@@ -366,7 +366,7 @@ export default function OSPecas() {
       )}
 
       {selectedBundle ? (
-        <div className="os-modal-overlay fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={() => setSelectedBundleKey("")}>
+        <div className="os-modal-overlay fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={closeSelectedBundle}>
           <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-card p-5 sm:p-6" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
               <div className="min-w-0">
@@ -377,7 +377,7 @@ export default function OSPecas() {
                 <p className="mt-1 text-sm text-muted-foreground">{compactBundleContext(selectedBundle)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
               </div>
-              <button type="button" onClick={() => setSelectedBundleKey("")} className="rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label="Fechar grupo de entregáveis">
+              <button type="button" onClick={closeSelectedBundle} className="rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label="Fechar grupo de entregáveis">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -406,7 +406,6 @@ export default function OSPecas() {
                 const pieceStatus = boardStatusForPiece(peca);
                 const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
                 const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
-                const isRecalculating = recalculateStatus.isPending && recalculateStatus.variables === peca.id;
                 const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                 return (
                   <article key={peca.id} className="rounded-xl border border-border bg-secondary p-4">
