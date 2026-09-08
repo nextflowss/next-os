@@ -84,6 +84,11 @@ async function activeConnection(entities: any, empresaId: string) {
   return (Array.isArray(rows) ? rows : []).find((row: any) => row.status === "active") || (Array.isArray(rows) ? rows[0] : null) || null;
 }
 
+async function publicationTaskForPiece(entities: any, empresaId: string, pieceId: string) {
+  const rows = await entities.Tarefa.filter({ empresa_id: empresaId, peca_conteudo_id: pieceId, tipo: "publicacao" }, "ordem", 50).catch(() => []);
+  return (Array.isArray(rows) ? rows : []).find((row: any) => row.arquivado !== true && row.status !== "cancelada") || null;
+}
+
 async function syncChannels(entities: any, connection: any, assets: any[], empresaId: string, secret: string, now: Date) {
   const existingRows = await entities.SocialChannel.filter({ empresa_id: empresaId, provider: "meta", arquivado: false }, "-updated_date", 500).catch(() => []);
   const existing = Array.isArray(existingRows) ? existingRows : [];
@@ -382,6 +387,7 @@ export async function handleRequest(
       if (duplicate) throw new SocialPublishingError(409, "Este entregável já possui uma publicação ativa. Cancele ou aguarde a atual.", "SOCIAL_PUBLICATION_ALREADY_ACTIVE");
 
       const caption = safeText(body?.caption ?? piece.legenda_pronta, 10000);
+      const publicationTask = await publicationTaskForPiece(entities, empresaId, pieceId);
       const publication = await entities.SocialPublication.create({
         empresa_id: empresaId,
         client_id: clientId,
@@ -411,6 +417,8 @@ export async function handleRequest(
         ciclo_mensal_id: safeText(piece.ciclo_mensal_id, 120),
         projeto_id: safeText(piece.projeto_id, 120),
         peca_conteudo_id: pieceId,
+        tarefa_id: safeText(publicationTask?.id, 120),
+        responsavel_id: safeText(publicationTask?.responsavel_id, 120),
         data: local.date,
         hora_inicio: local.time,
         hora_fim: local.time,
@@ -419,7 +427,10 @@ export async function handleRequest(
         status: "agendado",
         arquivado: false,
       }).catch(() => null);
-      if (agenda?.id) await entities.SocialPublication.update(publication.id, { agenda_id: agenda.id });
+      if (agenda?.id) {
+        await entities.SocialPublication.update(publication.id, { agenda_id: agenda.id });
+        await base44.functions.invoke("syncGoogleAgenda", { agendaId: agenda.id }).catch(() => undefined);
+      }
       await entities.PecaConteudo.update(pieceId, { data_publicacao_prevista: local.date }).catch(() => undefined);
       await entities.EventoSistema.create({
         empresa_id: empresaId,
@@ -427,7 +438,7 @@ export async function handleRequest(
         registro_id: safeText(publication.id, 120),
         acao: "create",
         dados_anteriores: "{}",
-        dados_posteriores: JSON.stringify({ pieceId, channelId, networks, scheduledAt: scheduledAt.toISOString() }),
+        dados_posteriores: JSON.stringify({ pieceId, channelId, networks, scheduledAt: scheduledAt.toISOString(), taskId: safeText(publicationTask?.id, 120), responsibleId: safeText(publicationTask?.responsavel_id, 120) }),
         usuario_id: safeText(user.id || user.email, 180),
         origem: "usuario",
         comando: "schedule_social_publication",
@@ -449,7 +460,10 @@ export async function handleRequest(
         throw new SocialPublishingError(409, "Esta publicação não pode mais ser cancelada.", "SOCIAL_PUBLICATION_NOT_CANCELLABLE");
       }
       const updated = await entities.SocialPublication.update(publication.id, { status: "cancelled", cancelled_at: now.toISOString(), last_error: "" });
-      if (publication.agenda_id) await entities.Agenda.update(publication.agenda_id, { status: "cancelado" }).catch(() => undefined);
+      if (publication.agenda_id) {
+        await entities.Agenda.update(publication.agenda_id, { status: "cancelado" }).catch(() => undefined);
+        await base44.functions.invoke("syncGoogleAgenda", { agendaId: publication.agenda_id }).catch(() => undefined);
+      }
       return Response.json({ ok: true, publication: publicPublication(updated) });
     }
 
