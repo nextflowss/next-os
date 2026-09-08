@@ -273,40 +273,42 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               </FormField>
             </> : null}
 
-            <FormField label="Tema / título" error={errors.tema_titulo?.message}>
+            <FormField label="Tema / título" error={errors.tema_titulo?.message} className="col-span-full">
               <input {...register("tema_titulo")} className={editableControlClassName}/>
             </FormField>
 
-            <FormField label="Canal" error={errors.canal?.message}>
-              <select {...register("canal")} className={editableControlClassName}>
-                {["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"].map((item) => (<option key={item} value={item}>
-                    {item}
-                  </option>))}
-              </select>
-            </FormField>
+            <div className="col-span-full grid grid-cols-2 gap-3">
+              <FormField label="Canal" error={errors.canal?.message} className="min-w-0">
+                <select {...register("canal")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}>
+                  {["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Reels", "Stories", "Feed", "Outro"].map((item) => (<option key={item} value={item}>
+                      {item}
+                    </option>))}
+                </select>
+              </FormField>
 
-            <FormField label="Status" error={errors.status_da_peca?.message}>
-              <select {...register("status_da_peca")} className={editableControlClassName}>
-                {PECA_STATUS_OPTIONS.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
+              <FormField label="Status" error={errors.status_da_peca?.message} className="min-w-0">
+                <select {...register("status_da_peca")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}>
+                  {PECA_STATUS_OPTIONS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
 
-            <FormField label="Prazo operacional" error={errors.prazo?.message}>
-              <input type="date" {...register("prazo")} className={editableControlClassName}/>
-              <p className="mt-1 text-xs text-muted-foreground">Data limite para o entregável ficar pronto.</p>
-            </FormField>
+              <FormField label="Prazo operacional" error={errors.prazo?.message} className="min-w-0">
+                <input type="date" {...register("prazo")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}/>
+                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data limite para o entregável ficar pronto.</p>
+              </FormField>
 
-            <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message}>
-              <input type="date" {...register("data_publicacao_prevista")} className={editableControlClassName}/>
-              <p className="mt-1 text-xs text-muted-foreground">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
-              {peca?.data_publicacao_real ? <p className="mt-1 text-xs text-green-400">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
-            </FormField>
+              <FormField label="Publicação prevista" error={errors.data_publicacao_prevista?.message} className="min-w-0">
+                <input type="date" {...register("data_publicacao_prevista")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}/>
+                <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">Data editorial planejada. Pode ficar em branco até o calendário ser definido.</p>
+                {peca?.data_publicacao_real ? <p className="mt-1 text-[10px] leading-4 text-green-400 sm:text-xs">Publicação real: {formatDateBR(peca.data_publicacao_real)}</p> : null}
+              </FormField>
+            </div>
 
-            <div>
+            <div className="col-span-full">
               <Controller
                 control={control}
                 name="responsavel_id"
