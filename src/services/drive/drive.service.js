@@ -2,7 +2,7 @@ import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
-/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
+/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
 /** @typedef {{ phase: "uploading" | "processing" | "done", percent: number, loaded?: number, total?: number }} DriveUploadProgress */
 /** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
 
@@ -111,7 +111,7 @@ export const driveService = {
   },
 
   async saveRoteiroPdf(/** @type {SaveRoteiroPdfVariables} */ options = {}) {
-    const { blob, clienteId, cicloId, conversaId, pecaId, fileName, fileRole } = options;
+    const { blob, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole } = options;
     if (!(blob instanceof Blob)) throw new Error("O PDF ainda não está disponível.");
     const safeName = fileName || "roteiro.pdf";
     const pdf = blob instanceof File
@@ -123,6 +123,7 @@ export const driveService = {
       cicloId,
       conversaId,
       ...(pecaId ? { pecaId } : {}),
+      ...(generationId ? { generationId } : {}),
       ...(fileName ? { fileName } : {}),
       ...(fileRole ? { fileRole } : {}),
     }, "Não foi possível salvar o PDF no Drive.");
