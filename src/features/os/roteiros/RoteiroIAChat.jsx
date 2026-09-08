@@ -481,6 +481,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             console.error("Erro ao atualizar/sincronizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
           }
         }
+        if (conversaId && generationHistory.length > 0) {
+          const revisedGeneration = await registerLatestRoteiroRevision(conversaId);
+          setGenerationHistory(revisedGeneration.generations);
+        }
         setMessages((prev) => [
           ...prev,
           { role: "assistant", content: `♻️ Ideia ${index + 1} regenerada com sucesso!` },
