@@ -659,6 +659,14 @@
     touch-action: manipulation;
   }
 
+  .os-filter-fields.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .os-filter-fields.grid > * {
+    min-width: 0;
+  }
+
   .os-finance-toolbar {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
