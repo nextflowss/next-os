@@ -84,7 +84,7 @@ export default function OSPecas() {
   const [viewMode, setViewMode] = useState("board");
 
   const {
-    pecas, ciclos, projetos, clientes, stats, isLoading, isFetching, error, refetchAll,
+    pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll,
     getClienteById, getCicloById, getProjetoById, getConversaById, getConversaByPecaId,
   } = usePecasPageData();
   const togglePublishedMutation = useTogglePublishedPecaMutation();
@@ -448,6 +448,7 @@ export default function OSPecas() {
         ciclos={ciclos}
         projetos={projetos}
         clientes={clientes}
+        tarefas={tarefas}
       />
 
       <RoteiroIAModal
