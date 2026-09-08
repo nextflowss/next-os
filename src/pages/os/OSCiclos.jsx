@@ -8,15 +8,15 @@ import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
-import { createCycleFlowFromContract, formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
+import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, ExternalLink, Layers, Plus, RefreshCw, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, Layers, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
-import { useRecalculateCycleStatusMutation, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { buildCycleOperationalSummary, formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
@@ -117,19 +117,17 @@ function buildWhatsAppShareUrl(phone, message) {
 }
 
 export default function OSCiclos() {
-  const { canAccessModule, canPerform, papel } = useAuth();
+  const { canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
   const [ciclos, setCiclos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [contratos, setContratos] = useState([]);
   const [catalogo, setCatalogo] = useState([]);
-  const [financeiro, setFinanceiro] = useState([]);
   const [tarefas, setTarefas] = useState([]);
   const [pecas, setPecas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
-  const [syncingId, setSyncingId] = useState("");
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
   const [tarefasDialog, setTarefasDialog] = useState(null);
@@ -140,26 +138,21 @@ export default function OSCiclos() {
   const [statusFilter, setStatusFilter] = useState("todos");
   const [saudeFilter, setSaudeFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
-  const recalculateCycleStatus = useRecalculateCycleStatusMutation();
-
   const load = async () => {
     setLoading(true);
     try {
       const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo"];
-      if (canAccessModule("financeiro")) resources.push("Financeiro");
       const data = await authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" });
       const ciclosData = data.CicloMensal || [];
       const clientesData = data.Cliente || [];
       const contratosData = data.Contrato || [];
       const catalogoData = data.Catalogo || [];
-      const financeiroData = data.Financeiro || [];
       const tarefasData = data.Tarefa || [];
       const pecasData = data.PecaConteudo || [];
       setCiclos(ciclosData);
       setClientes(clientesData);
       setContratos(contratosData);
       setCatalogo(catalogoData);
-      setFinanceiro(financeiroData);
       setTarefas(tarefasData);
       setPecas(pecasData);
     } finally {
@@ -172,20 +165,6 @@ export default function OSCiclos() {
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getContrato = (id) => contratos.find((item) => item.id === id);
   const getProduto = (id) => catalogo.find((item) => item.id === id);
-  const getFinanceiroDoCiclo = (cycle) => {
-    if (!cycle?.contrato_id || !cycle?.mes_referencia) return { items: [], total: 0 };
-    const items = financeiro.filter((item) => (
-      item.contrato_id === cycle.contrato_id
-      && item.natureza === "conta_receber"
-      && (cycle.arquivado === true || item.status_pagamento !== "cancelado")
-      && String(item.data_vencimento || "").slice(0, 7) === cycle.mes_referencia
-    ));
-    return {
-      items,
-      total: items.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0),
-    };
-  };
-
   const activeCycles = useMemo(() => ciclos.filter((item) => item.arquivado !== true), [ciclos]);
   const getSummary = useCallback((cycle) => buildCycleOperationalSummary(cycle, tarefas, pecas), [tarefas, pecas]);
   const stats = useMemo(() => ({
@@ -221,18 +200,6 @@ export default function OSCiclos() {
     await load();
     const keys = cycleCascadeInvalidationKeys(result?.operation);
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-  };
-
-  const handleSync = async (cycleId) => {
-    setSyncingId(cycleId);
-    try {
-      await recalculateCycleStatus.mutateAsync(cycleId);
-      await load();
-    } catch {
-      // O hook já apresenta a mensagem segura ao usuário.
-    } finally {
-      setSyncingId("");
-    }
   };
 
   const handleEnsureDrive = async (ciclo) => {
@@ -393,7 +360,6 @@ export default function OSCiclos() {
             const cliente = getCliente(ciclo.cliente_id);
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
-            const financeiroDoCiclo = getFinanceiroDoCiclo(ciclo);
             const liveSummary = getSummary(ciclo);
             const summary = ciclo.arquivado === true ? {
               ...liveSummary,
@@ -409,11 +375,6 @@ export default function OSCiclos() {
             const isAtrasado = summary.health === "atrasado";
             const semTarefas = summary.tasks.total === 0;
             const isArchived = ciclo.arquivado === true;
-            const archivedFinancialTotal = Number(ciclo.historico_financeiro_total || 0);
-            const archivedFinancialItems = Number(ciclo.historico_financeiro_itens || 0);
-            const financialLabel = isArchived && (archivedFinancialItems > 0 || archivedFinancialTotal > 0)
-              ? formatCurrencyBRL(archivedFinancialTotal)
-              : (financeiroDoCiclo.items.length ? formatCurrencyBRL(financeiroDoCiclo.total) : "Não gerado");
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
             const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
@@ -482,7 +443,7 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Info grid */}
-                <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="os-cycle-info-grid mt-4 grid grid-cols-3 gap-2">
                   <Info
                     label="Status"
                     value={STATUS_LABELS[cycleWorkflowStatus(ciclo.status_do_ciclo)]}
@@ -492,16 +453,15 @@ export default function OSCiclos() {
                     label="Tarefas"
                     value={`${summary.tasks.completed}/${summary.tasks.total}`}
                     icon={<CheckSquare className="h-4 w-4 text-next-cyan" />}
+                    to={!isArchived ? `/os/tarefas?ciclo=${encodeURIComponent(ciclo.id)}` : ""}
+                    title="Abrir tarefas deste ciclo"
                   />
                   <Info
                     label="Entregáveis"
                     value={`${summary.pieces.completed}/${summary.pieces.total}`}
                     icon={<Layers className="h-4 w-4 text-next-purple" />}
-                  />
-                  <Info
-                    label="Financeiro"
-                    value={financialLabel}
-                    highlight={!isArchived && !financeiroDoCiclo.items.length}
+                    to={!isArchived ? `/os/pecas?ciclo=${encodeURIComponent(ciclo.id)}` : ""}
+                    title="Abrir entregáveis deste ciclo"
                   />
                 </div>
                 <p className={`mt-2 text-xs ${summary.overdue || summary.blocked ? "text-red-400" : "text-muted-foreground"}`}>{formatCycleOperationalIssues(summary)}</p>
@@ -509,47 +469,27 @@ export default function OSCiclos() {
                 {/* Footer */}
                 <div className="os-card-actions mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Abrir cliente */}
-                    {cliente && (
-                      <Link
-                        to="/os/clientes"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs text-foreground/50 hover:border-foreground/30 hover:text-foreground transition-colors"
-                        title={`Abrir cliente: ${cliente.nome}`}
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
-                      </Link>
-                    )}
                     {isArchived ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setLifecycleDialog({ action: "restore", ciclo })}
-                          className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" /> Restaurar ciclo
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLifecycleDialog({ action: "purge", ciclo })}
-                          className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Excluir permanentemente
-                        </button>
-                      </>
+                      papel === "admin" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setLifecycleDialog({ action: "restore", ciclo })}
+                            className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> Restaurar ciclo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLifecycleDialog({ action: "purge", ciclo })}
+                            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Excluir permanentemente
+                          </button>
+                        </>
+                      ) : null
                     ) : (
                       <>
-                        {semTarefas ? (
-                          <button
-                            onClick={() => setTarefasDialog({ ciclo, produto })}
-                            className="inline-flex items-center gap-2 rounded-xl bg-next-purple/15 px-3 py-2 text-xs font-semibold text-next-purple hover:bg-next-purple/20"
-                          >
-                            <CheckSquare className="h-3.5 w-3.5" /> Gerar tarefas
-                          </button>
-                        ) : (
-                          <Link to={`/os/tarefas?ciclo=${encodeURIComponent(ciclo.id)}`} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
-                            <CheckSquare className="h-3.5 w-3.5" /> Ver tarefas
-                          </Link>
-                        )}
                         <button
                           type="button"
                           onClick={() => void handleShareCycle(ciclo)}
@@ -560,27 +500,23 @@ export default function OSCiclos() {
                           <Share2 className="h-3.5 w-3.5" />
                           {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar"}
                         </button>
-                        <button
-                          onClick={() => void handleSync(ciclo.id)}
-                          disabled={syncingId === ciclo.id}
-                          className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
-                        >
-                          <RefreshCw className={`h-3.5 w-3.5 ${syncingId === ciclo.id ? "animate-spin" : ""}`} />
-                          Recalcular
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLifecycleDialog({ action: "archive", ciclo })}
-                          className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
-                        >
-                          <Archive className="h-3.5 w-3.5" /> Arquivar ciclo
-                        </button>
-                        <button
-                          onClick={() => setModal({ ...ciclo, mode: "edit" })}
-                          className="text-xs text-foreground/50 transition-colors hover:text-foreground"
-                        >
-                          Editar
-                        </button>
+                        {papel === "admin" ? (
+                          <>
+                            <button
+                              onClick={() => setModal({ ...ciclo, mode: "edit" })}
+                              className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground/60 transition-colors hover:border-foreground/30 hover:text-foreground"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLifecycleDialog({ action: "archive", ciclo })}
+                              className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
+                            >
+                              <Archive className="h-3.5 w-3.5" /> Arquivar ciclo
+                            </button>
+                          </>
+                        ) : null}
                       </>
                     )}
                   </div>
