@@ -91,6 +91,27 @@ async function result(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
 
+Deno.test("produção pode recalcular tarefa do workspace mesmo quando outro responsável executa a etapa", async () => {
+  const data = seed();
+  data.CicloMensal[0].responsavel_id = "outro-responsavel";
+  data.CicloMensal[0].responsaveis_ids = ["outro-responsavel"];
+  data.Tarefa = [{
+    id: "edit",
+    ciclo_mensal_id: "cycle-1",
+    cliente_id: "client-1",
+    tipo: "edicao",
+    status: "concluida",
+    responsavel_id: "outro-responsavel",
+    responsaveis_ids: ["outro-responsavel"],
+    created_by: "service@next.test",
+    arquivado: false,
+  }];
+  const state = setup({ user: { id: "prod-user", email: "producao@next.test", role: "user" }, seed: data });
+  const response = await result(await handleRequest(request("recalculate_from_task", { taskId: "edit" }), state.dependencies));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.ok, true);
+});
+
 Deno.test("peÃ§a sem tarefas permanece em briefing e replay nÃ£o cria nova escrita", async () => {
   const state = setup({ seed: seed() });
   const first = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
