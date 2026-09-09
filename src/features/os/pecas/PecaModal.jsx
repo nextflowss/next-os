@@ -423,8 +423,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             {peca?.id && canSave && currentUploadTarget ? (
               <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Arquivo final do entregável</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Destino: <span className="font-semibold text-foreground">{finalUploadFolder.label || "04_ENTREGAVEIS"}</span>. O arquivo fica vinculado ao entregável depois do envio.</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Destino: <span className="font-semibold text-foreground">04_ENTREGAVEIS</span>. {multiFileDelivery ? "Os arquivos ficam agrupados em uma pasta própria deste entregável." : "O arquivo fica vinculado diretamente a este entregável."}</p>
                 </div>
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
@@ -432,9 +432,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   pecaId={peca.id}
                   tarefaId=""
                   target={currentUploadTarget}
-                  label={`Enviar arquivo final`}
+                  label={multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
+                  multiple={multiFileDelivery}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
-                  existingLabel="Arquivo final"
+                  existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
                   onUploaded={(result) => {
                     const webViewLink = result.webViewLink || "";
                     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget);
