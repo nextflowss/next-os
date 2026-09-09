@@ -164,9 +164,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
     };
     useEffect(() => {
-        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 3 && Number(effectiveCycle?.driveStructureVersion || 0) >= 3;
+        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 4 && Number(effectiveCycle?.driveStructureVersion || 0) >= 4;
         if (!open || !selectedCliente?.id || !selectedCycle?.id || (structureCurrent && fixedAssetsFolder.url) || ensureDrive.isPending) return;
-        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v3`;
+        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v4`;
         if (autoDriveSyncRef.current === syncKey) return;
         autoDriveSyncRef.current = syncKey;
         void handleEnsureDrive().catch(() => {
@@ -177,11 +177,11 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         // Campos estruturais preservam a fonte de verdade do ciclo/projeto e do catálogo.
         // Mesmo que o DOM seja manipulado, a edição operacional não altera essa estrutura.
         const structuralValues = structuralContextLocked ? {
-            nome_peca: peca?.nome_peca || values.nome_peca,
+            nome_peca: values.nome_peca || peca?.nome_peca || "",
             ciclo_mensal_id: peca?.ciclo_mensal_id || "",
             projeto_id: peca?.projeto_id || "",
             cliente_id: peca?.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
-            tipo_de_peca: peca?.tipo_de_peca || values.tipo_de_peca,
+            tipo_de_peca: values.tipo_de_peca || peca?.tipo_de_peca || "outro",
             ordem_da_peca: Number(peca?.ordem_da_peca ?? values.ordem_da_peca ?? 0),
             produto: peca?.produto ?? values.produto,
         } : {};
