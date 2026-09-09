@@ -169,12 +169,12 @@ export default function OSPecas() {
     let cancelled = false;
     setReconcilingDriveLinks(true);
     void Promise.allSettled(linkedPieces.map((piece) => driveService.reconcileLinkedFile({ pecaId: piece.id })))
-      .then((results) => {
+      .then(async (results) => {
         if (cancelled) return;
         const cleared = results.filter((result) => result.status === "fulfilled" && (result.value?.cleared || result.value?.linked === false)).length;
         if (cleared > 0) {
           toast.info(cleared === 1 ? "Um arquivo removido do Drive foi desvinculado." : `${cleared} arquivos removidos do Drive foram desvinculados.`);
-          void refetchAll();
+          await refetchAll();
         }
       })
       .finally(() => {
