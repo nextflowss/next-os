@@ -236,15 +236,16 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       throw new SafeFunctionError(400, "Envie o arquivo usando multipart/form-data.", "INVALID_MULTIPART");
     }
 
-    const file = form.get("file");
+    const files = form.getAll("file").filter((item): item is File => item instanceof File);
     const clienteId = String(form.get("clienteId") || "").trim();
     const cicloId = String(form.get("cicloId") || "").trim();
     const pecaId = String(form.get("pecaId") || "").trim();
     const tarefaId = String(form.get("tarefaId") || "").trim();
     const target = String(form.get("target") || "").trim();
+    const bundleRequested = String(form.get("bundle") || "") === "true";
 
-    if (!(file instanceof File) || file.size <= 0 || file.size > MAX_FILE_BYTES) {
-      throw new SafeFunctionError(400, "Selecione um arquivo válido de até 250 MB.", "INVALID_FILE");
+    if (!files.length || files.some((file) => file.size <= 0 || file.size > MAX_FILE_BYTES)) {
+      throw new SafeFunctionError(400, "Selecione arquivos válidos de até 250 MB cada.", "INVALID_FILE");
     }
     if (!clienteId || !cicloId || !TARGETS.has(target)) {
       throw new SafeFunctionError(400, "Cliente, ciclo e destino do Drive são obrigatórios.", "INVALID_CONTEXT");
@@ -283,44 +284,61 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     }
     const accessToken = googleText(googleAccess.accessToken, 5000);
 
-    const fileName = sanitizeFileName(file.name);
-    const metadata = {
-      name: fileName,
-      mimeType: file.type || "application/octet-stream",
-      parents: [folderId],
-      appProperties: {
-        nextos_client_id: clienteId,
-        nextos_cycle_id: cicloId,
-        nextos_target: target,
-        ...(pecaId ? { nextos_piece_id: pecaId } : {}),
-        ...(tarefaId ? { nextos_task_id: tarefaId } : {}),
-      },
-    };
-    const multipart = multipartRelated(metadata, file);
-    const params = new URLSearchParams({ uploadType: "multipart", fields: "id,name,mimeType,size,webViewLink,thumbnailLink", supportsAllDrives: "true" });
-    const response = await fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${accessToken}`, "content-type": multipart.contentType },
-      body: multipart.body,
-    });
-    const uploaded = await readJson(response);
-    if (!response.ok) throw new SafeFunctionError(503, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(target);
+    const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || String(peca.tipo_de_peca || "") === "carrossel"));
+    let uploaded: any = null;
+    let fileId = "";
+    let webViewLink = "";
+    let itemKind = "file";
+    let uploadedFiles: any[] = [];
 
-    const fileId = String(uploaded?.id || "");
-    if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o arquivo salvo.", "INVALID_DRIVE_RESPONSE");
-    const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
+    if (useBundle) {
+      const bundleName = [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
+      const bundleFolder = await createPieceBundleFolder({
+        fetchImpl,
+        accessToken,
+        parentId: folderId,
+        name: bundleName,
+        clienteId,
+        cicloId,
+        pecaId: String(peca.id),
+      });
+      try {
+        for (const file of files) {
+          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, target: "deliverables", pecaId });
+          uploadedFiles.push(saved);
+        }
+      } catch (error) {
+        await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(String(bundleFolder.id))}?supportsAllDrives=true`, {
+          method: "PATCH",
+          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ trashed: true }),
+        }).catch(() => undefined);
+        throw error;
+      }
+      uploaded = bundleFolder;
+      fileId = String(bundleFolder.id || "");
+      webViewLink = String(bundleFolder.webViewLink || `https://drive.google.com/drive/folders/${encodeURIComponent(fileId)}`);
+      itemKind = "folder";
+    } else {
+      if (files.length > 1) throw new SafeFunctionError(400, "Este entregável aceita um arquivo por vez.", "MULTIPLE_FILES_NOT_ALLOWED");
+      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, target, pecaId, tarefaId });
+      fileId = String(uploaded?.id || "");
+      webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
+      uploadedFiles = [uploaded];
+    }
+    if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o item salvo.", "INVALID_DRIVE_RESPONSE");
     let previousFileTrashed = false;
     let replacementWarning = "";
 
     if (peca) {
-      const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(target);
       const previousFinalUrl = String(peca.link_do_arquivo || "").trim();
       if (finalTarget) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
       if (["raw_video", "raw_photos", "projects"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
 
       if (finalTarget && previousFinalUrl && previousFinalUrl !== webViewLink) {
         try {
-          const replacement = await trashPreviousManagedPieceFile({
+          const replacement = await trashPreviousManagedPieceItem({
             fetchImpl,
             accessToken,
             previousUrl: previousFinalUrl,
@@ -349,9 +367,11 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     return Response.json({
       ok: true,
       fileId,
-      fileName: String(uploaded?.name || fileName),
-      mimeType: String(uploaded?.mimeType || file.type || "application/octet-stream"),
-      size: Number(uploaded?.size || file.size || 0),
+      fileName: String(uploaded?.name || (useBundle ? peca?.nome_peca || "Entregável" : files[0]?.name || "arquivo")),
+      mimeType: itemKind === "folder" ? "application/vnd.google-apps.folder" : String(uploaded?.mimeType || files[0]?.type || "application/octet-stream"),
+      size: uploadedFiles.reduce((total, item, index) => total + Number(item?.size || files[index]?.size || 0), 0),
+      fileCount: uploadedFiles.length,
+      itemKind,
       webViewLink,
       thumbnailLink: String(uploaded?.thumbnailLink || ""),
       folderId,
