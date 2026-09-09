@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
@@ -21,6 +21,7 @@ import { humanMonthRef } from "@/lib/nextos";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
+import { driveService } from "@/services/drive/drive.service";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -87,6 +88,8 @@ export default function OSPecas() {
   const [selectedPecaForRoteiro, setSelectedPecaForRoteiro] = useState(null);
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
+  const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
+  const reconciledBundleRef = useRef("");
 
   const {
     pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll,
@@ -156,7 +159,33 @@ export default function OSPecas() {
     setSelectedBundleKey(key);
   }, [autoOpenCycleBundle, bundles, cycleFilter, selectedBundleKey]);
 
+  useEffect(() => {
+    if (!selectedBundle) return;
+    const linkedPieces = selectedBundle.pieces.filter((piece) => safeExternalHref(piece.link_do_arquivo));
+    if (!linkedPieces.length) return;
+    const reconciliationKey = `${selectedBundle.key}:${linkedPieces.map((piece) => `${piece.id}:${piece.link_do_arquivo}`).join("|")}`;
+    if (reconciledBundleRef.current === reconciliationKey) return;
+    reconciledBundleRef.current = reconciliationKey;
+    let cancelled = false;
+    setReconcilingDriveLinks(true);
+    void Promise.allSettled(linkedPieces.map((piece) => driveService.reconcileLinkedFile({ pecaId: piece.id })))
+      .then((results) => {
+        if (cancelled) return;
+        const cleared = results.filter((result) => result.status === "fulfilled" && (result.value?.cleared || result.value?.linked === false)).length;
+        if (cleared > 0) {
+          toast.info(cleared === 1 ? "Um arquivo removido do Drive foi desvinculado." : `${cleared} arquivos removidos do Drive foram desvinculados.`);
+          void refetchAll();
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReconcilingDriveLinks(false);
+      });
+    return () => { cancelled = true; };
+  }, [selectedBundle, refetchAll]);
+
   const closeSelectedBundle = () => {
+    reconciledBundleRef.current = "";
+    setReconcilingDriveLinks(false);
     setSelectedBundleKey("");
     setViewMode("board");
     if (autoOpenCycleBundle || cycleFilter) {
@@ -402,7 +431,7 @@ export default function OSPecas() {
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
                 const progress = getDeliverableProgress(peca);
                 const rawMaterialUrl = safeExternalHref(peca.link_brutos);
-                const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                const finalMaterialUrl = reconcilingDriveLinks ? "" : safeExternalHref(peca.link_do_arquivo);
                 const pieceStatus = boardStatusForPiece(peca);
                 const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
                 const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
