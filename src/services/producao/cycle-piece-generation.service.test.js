@@ -107,6 +107,19 @@ describe("geração de peças no handoff de edição", () => {
     expect(result.created).toHaveLength(4);
   });
 
+  it("também garante os entregáveis quando a tarefa de edição é concluída direto", async () => {
+    const result = await ensureEditingPiecesForTask({
+      id: "task-edit-done",
+      tipo: "edicao",
+      status: "concluida",
+      ciclo_mensal_id: "cycle-1",
+      responsavel_id: "owner-edit",
+    });
+
+    expect(mocks.getRecord).toHaveBeenCalledWith("CicloMensal", "cycle-1");
+    expect(result.created).toHaveLength(4);
+  });
+
   it("ao iniciar edição em projeto avulso gera entregáveis vinculados ao projeto", async () => {
     const result = await ensureEditingPiecesForTask({
       id: "task-project-edit",
