@@ -97,7 +97,8 @@ export function ensurePiecesForProject({ project, product, responsibleId = "", i
 }
 
 export async function ensureEditingPiecesForTask(task) {
-  if (task?.tipo !== "edicao" || task?.status !== "em_andamento" || task?.peca_conteudo_id) {
+  const editingActive = task?.tipo === "edicao" && ["em_andamento", "concluida"].includes(String(task?.status || ""));
+  if (!editingActive || task?.peca_conteudo_id) {
     return { created: [], skipped: 0, warning: "" };
   }
   if (task.ciclo_mensal_id) {
