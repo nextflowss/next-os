@@ -436,6 +436,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                       : current);
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
+                  onRemoved={() => {
+                    setValue("link_do_arquivo", "", { shouldDirty: false });
+                    queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
+                      ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: "" } : item)
+                      : current);
+                    void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+                  }}
                 />
               </div>
             ) : null}
