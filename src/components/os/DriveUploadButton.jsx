@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, Loader2, UploadCloud } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
 
@@ -61,7 +61,7 @@ export function DriveUploadButton({
   const showPercent = progress.phase === "uploading";
 
   return (
-    <div className="min-w-0 flex-1">
+    <div className="w-full min-w-0">
       <input
         ref={inputRef}
         type="file"
@@ -74,7 +74,7 @@ export function DriveUploadButton({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={unavailable}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-3.5 py-2.5 text-xs font-semibold text-next-cyan transition hover:bg-next-cyan/15 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-3.5 py-2.5 text-sm font-semibold text-next-cyan transition hover:bg-next-cyan/15 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <UploadCloud className="h-4 w-4" />
           {label}
@@ -106,22 +106,30 @@ export function DriveUploadButton({
           <div className="flex min-w-0 items-start gap-2 text-emerald-400">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold">{uploadedFile?.replaced ? "Arquivo substituído" : uploadedFile ? "Arquivo enviado" : "Arquivo vinculado"}</p>
-              <div className="mt-1 flex min-w-0 items-center gap-2 text-xs">
-                <span className="min-w-0 truncate text-foreground/80">{visibleFile.name}</span>
-                {visibleFile.url ? <a href={visibleFile.url} target="_blank" rel="noreferrer" className="shrink-0 font-semibold text-emerald-400 underline underline-offset-2">Abrir no Drive</a> : null}
-              </div>
+              <p className="text-sm font-semibold">{uploadedFile?.replaced ? "Arquivo substituído" : uploadedFile ? "Arquivo enviado" : "Arquivo vinculado"}</p>
+              <p className="mt-1 truncate text-xs text-foreground/70">{visibleFile.name}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={disabled || !clienteId || !cicloId || !target}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/70 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-          >
-            <UploadCloud className="h-4 w-4" />
-            Substituir arquivo
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            {visibleFile.url ? (
+              <a
+                href={visibleFile.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/15"
+              >
+                <ExternalLink className="h-4 w-4" /> Abrir arquivo
+              </a>
+            ) : <span />}
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={disabled || !clienteId || !cicloId || !target}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/80 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <UploadCloud className="h-4 w-4" /> Substituir
+            </button>
+          </div>
         </div>
       ) : null}
     </div>
