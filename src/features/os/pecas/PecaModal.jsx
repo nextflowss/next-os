@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays } from "lucide-react";
+import { ArrowRightLeft, CalendarDays } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +21,7 @@ import { SocialPublishPanel } from "@/features/os/pecas/SocialPublishPanel";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
+import { isMultiFilePieceFormat, PIECE_FORMAT_OPTIONS, pieceFormatLabel, renameStandardPieceForFormat } from "@/services/producao/piece-format.service";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -73,21 +74,6 @@ function taskResponsibleNames(task, directory = []) {
     return task?.responsavel ? [String(task.responsavel)] : [];
 }
 
-const TYPE_LABELS = {
-    video_curto: "Vídeo",
-    reels: "Reels",
-    storytelling: "Storytelling",
-    criativo_campanha: "Criativo de campanha",
-    video_institucional: "Vídeo institucional",
-    carrossel: "Carrossel",
-    arte_estatica: "Arte estática",
-    stories: "Stories",
-    capa: "Capa",
-    thumbnail: "Thumbnail",
-    foto: "Foto",
-    outro: "Outro",
-};
-
 export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [], tarefas = [] }) {
     const { canPerform } = useAuth();
     const queryClient = useQueryClient();
@@ -96,6 +82,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [iaModalOpen, setIaModalOpen] = useState(false);
     const [tasksDialogOpen, setTasksDialogOpen] = useState(false);
+    const [formatDialogOpen, setFormatDialogOpen] = useState(false);
+    const [pendingFormat, setPendingFormat] = useState("");
     const [syncedCycle, setSyncedCycle] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
     const autoDriveSyncRef = useRef("");
@@ -162,7 +150,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const isEditing = Boolean(peca?.id);
     const structuralContextLocked = Boolean(isEditing && (peca?.ciclo_mensal_id || peca?.projeto_id));
     const contextLabel = selectedCycle?.nome_ciclo || selectedProject?.nome_projeto || "Sem contexto operacional";
-    const typeLabel = TYPE_LABELS[peca?.tipo_de_peca || watch("tipo_de_peca")] || "Entregável";
+    const currentPieceType = watch("tipo_de_peca") || peca?.tipo_de_peca || "outro";
+    const typeLabel = pieceFormatLabel(currentPieceType);
+    const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
     const handleEnsureDrive = async () => {
         if (!selectedCliente?.id || !selectedCycle?.id) return;
         const result = await ensureDrive.mutateAsync({
