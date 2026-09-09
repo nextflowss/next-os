@@ -98,7 +98,7 @@ export function DriveUploadButton({
       setLinkCleared(true);
       setRemoveDialogOpen(false);
       onRemoved?.(result);
-      toast.success(result?.trashed ? "Arquivo removido e enviado para a lixeira do Drive." : "Arquivo desvinculado do entregável.");
+      toast.success(result?.trashed ? "Entrega removida e enviada para a lixeira do Drive." : "Entrega desvinculada do entregável.");
     } catch (error) {
       toast.error(error?.message || "Não foi possível remover o arquivo do entregável.");
     } finally {
@@ -199,7 +199,7 @@ export function DriveUploadButton({
               disabled={disabled || removing || !pecaId}
               className="col-span-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Trash2 className="h-4 w-4" /> Remover arquivo
+              <Trash2 className="h-4 w-4" /> Remover entrega
             </button>
           </div>
         </div>
