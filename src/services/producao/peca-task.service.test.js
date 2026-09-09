@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/services/producao/tarefa.service", () => ({ tarefaService: { listByCycle: vi.fn() } }));
-import { getPieceTaskGenerationState, getTaskTemplatesForPiece } from "./peca-task.service";
+import { getPieceTaskGenerationState, getTaskTemplatesForPiece, planPieceTaskFormatReconciliation } from "./peca-task.service";
 
 const piece = { id: "peca-1", tipo_de_peca: "stories" };
 
@@ -39,5 +39,41 @@ describe("estado de geração de tarefas por peça", () => {
       titulo: template.titulo,
     }));
     expect(getPieceTaskGenerationState(piece, tasks).status).toBe("complete");
+  });
+
+  it("ao trocar vídeo por carrossel arquiva somente pendências incompatíveis e preserva concluídas", () => {
+    const beforePiece = { id: "peca-1", tipo_de_peca: "storytelling", responsavel_id: "owner-default" };
+    const afterPiece = { ...beforePiece, tipo_de_peca: "carrossel" };
+    const tasks = [
+      { id: "tema", peca_conteudo_id: "peca-1", template_tarefa_id: "definir-tema", tipo: "planejamento", titulo: "Definir tema", status: "concluida", responsavel_id: "planner" },
+      { id: "gravar", peca_conteudo_id: "peca-1", template_tarefa_id: "gravar-material", tipo: "gravacao", titulo: "Gravar ou separar material", status: "pendente", responsavel_id: "video" },
+      { id: "editar", peca_conteudo_id: "peca-1", template_tarefa_id: "editar-video", tipo: "edicao", titulo: "Editar vídeo", status: "pendente", responsavel_id: "editor" },
+      { id: "publicar", peca_conteudo_id: "peca-1", template_tarefa_id: "publicacao", tipo: "publicacao", titulo: "Publicar ou finalizar", status: "pendente", responsavel_id: "publisher" },
+    ];
+    const plan = planPieceTaskFormatReconciliation(beforePiece, afterPiece, tasks);
+
+    expect(plan.archive.map((task) => task.id)).toEqual(["gravar", "editar"]);
+    expect(plan.kept.map((task) => task.id)).toEqual(["tema", "publicar"]);
+    expect(plan.missingTemplates.map((template) => template.id)).toEqual(["criar-texto", "criar-design", "revisar-arte", "aprovacao"]);
+    expect(plan.assignmentsByType.publicacao).toBeUndefined();
+    expect(plan.assignmentsByType.producao).toBe("owner-default");
+  });
+
+  it("preserva tarefa incompatível em andamento e sinaliza para revisão manual", () => {
+    const beforePiece = { id: "peca-1", tipo_de_peca: "reels", responsavel_id: "owner" };
+    const afterPiece = { ...beforePiece, tipo_de_peca: "carrossel" };
+    const plan = planPieceTaskFormatReconciliation(beforePiece, afterPiece, [{
+      id: "editing",
+      peca_conteudo_id: "peca-1",
+      template_tarefa_id: "editar-video",
+      tipo: "edicao",
+      titulo: "Editar vídeo",
+      status: "em_andamento",
+      responsavel_id: "editor",
+    }]);
+
+    expect(plan.archive).toHaveLength(0);
+    expect(plan.preservedInProgress.map((task) => task.id)).toEqual(["editing"]);
+    expect(plan.missingTemplates.some((template) => template.id === "criar-design")).toBe(true);
   });
 });
