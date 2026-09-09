@@ -271,7 +271,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
 
               <FormField label="Tipo de entregável" error={errors.tipo_de_peca?.message}>
                 <select {...register("tipo_de_peca")} className={editableControlClassName}>
-                  {["video_curto", "reels", "storytelling", "criativo_campanha", "video_institucional", "carrossel", "arte_estatica", "stories", "capa", "thumbnail", "foto", "outro"].map((item) => (<option key={item} value={item}>{TYPE_LABELS[item] || item}</option>))}
+                  {PIECE_FORMAT_OPTIONS.map((item) => (<option key={item.value} value={item.value}>{item.label}</option>))}
                 </select>
               </FormField>
 
