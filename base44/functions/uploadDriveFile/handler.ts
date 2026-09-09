@@ -59,21 +59,23 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function driveFileIdFromUrl(value: unknown) {
+function driveItemIdFromUrl(value: unknown) {
   const raw = String(value || "").trim();
   if (!raw) return "";
   try {
     const url = new URL(raw);
     if (!url.hostname.endsWith("drive.google.com")) return "";
-    const pathMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
-    if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
+    const fileMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
+    if (fileMatch?.[1]) return decodeURIComponent(fileMatch[1]);
+    const folderMatch = url.pathname.match(/\/drive\/folders\/([^/]+)/);
+    if (folderMatch?.[1]) return decodeURIComponent(folderMatch[1]);
     return String(url.searchParams.get("id") || "").trim();
   } catch {
     return "";
   }
 }
 
-async function trashPreviousManagedPieceFile(options: {
+async function trashPreviousManagedPieceItem(options: {
   fetchImpl: typeof fetch;
   accessToken: string;
   previousUrl: string;
@@ -82,7 +84,7 @@ async function trashPreviousManagedPieceFile(options: {
   clienteId: string;
   cicloId: string;
 }) {
-  const previousFileId = driveFileIdFromUrl(options.previousUrl);
+  const previousFileId = driveItemIdFromUrl(options.previousUrl);
   if (!previousFileId) return { trashed: false, skipped: true, reason: "invalid_or_external_link" };
   if (previousFileId === options.newFileId) return { trashed: false, skipped: true, reason: "same_file" };
 
@@ -108,15 +110,82 @@ async function trashPreviousManagedPieceFile(options: {
   return { trashed: true, skipped: false, reason: "trashed" };
 }
 
+async function createPieceBundleFolder(options: {
+  fetchImpl: typeof fetch;
+  accessToken: string;
+  parentId: string;
+  name: string;
+  clienteId: string;
+  cicloId: string;
+  pecaId: string;
+}) {
+  const params = new URLSearchParams({ fields: "id,name,webViewLink", supportsAllDrives: "true" });
+  const response = await options.fetchImpl(`${DRIVE_FILES_API}?${params}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      name: sanitizeFileName(options.name),
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [options.parentId],
+      appProperties: {
+        nextos_client_id: options.clienteId,
+        nextos_cycle_id: options.cicloId,
+        nextos_piece_id: options.pecaId,
+        nextos_target: "deliverables",
+        nextos_bundle: "true",
+      },
+    }),
+  });
+  const created = await readJson(response);
+  if (!response.ok || !created?.id) throw new SafeFunctionError(503, "Não foi possível criar a pasta do entregável no Google Drive.", "DRIVE_BUNDLE_FOLDER_FAILED");
+  return created;
+}
+
+async function uploadOneFile(options: {
+  fetchImpl: typeof fetch;
+  accessToken: string;
+  file: File;
+  parentId: string;
+  clienteId: string;
+  cicloId: string;
+  target: string;
+  pecaId?: string;
+  tarefaId?: string;
+}) {
+  const fileName = sanitizeFileName(options.file.name);
+  const metadata = {
+    name: fileName,
+    mimeType: options.file.type || "application/octet-stream",
+    parents: [options.parentId],
+    appProperties: {
+      nextos_client_id: options.clienteId,
+      nextos_cycle_id: options.cicloId,
+      nextos_target: options.target,
+      ...(options.pecaId ? { nextos_piece_id: options.pecaId } : {}),
+      ...(options.tarefaId ? { nextos_task_id: options.tarefaId } : {}),
+    },
+  };
+  const multipart = multipartRelated(metadata, options.file);
+  const params = new URLSearchParams({ uploadType: "multipart", fields: "id,name,mimeType,size,webViewLink,thumbnailLink", supportsAllDrives: "true" });
+  const response = await options.fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${options.accessToken}`, "content-type": multipart.contentType },
+    body: multipart.body,
+  });
+  const uploaded = await readJson(response);
+  if (!response.ok || !uploaded?.id) throw new SafeFunctionError(503, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+  return uploaded;
+}
+
 function folderForTarget(target: string, cliente: any, ciclo: any) {
   const map: Record<string, string> = {
     scripts: String(ciclo?.driveRoteirosFolderId || ""),
     raw_video: String(ciclo?.driveVideoFolderId || ""),
     raw_photos: String(ciclo?.driveFotosFolderId || ""),
     projects: String(ciclo?.driveProjetosFolderId || ""),
-    deliverables: String(ciclo?.driveEntregaveisFolderId || ""),
-    deliverables_flyer: String(ciclo?.driveEntregaveisFlyerFolderId || ciclo?.driveEntregaveisFolderId || ""),
-    deliverables_video: String(ciclo?.driveEntregaveisVideoFolderId || ciclo?.driveEntregaveisFolderId || ""),
+    deliverables: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisVideoFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
+    deliverables_flyer: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
+    deliverables_video: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisVideoFolderId || ""),
     assets: String(cliente?.driveAtivosFixosFolderId || ""),
   };
   return map[target] || "";
