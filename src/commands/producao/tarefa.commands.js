@@ -157,11 +157,11 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
 
-  const startedEditing = before?.tipo === "edicao"
-    && before?.status !== "em_andamento"
-    && normalizedPatch?.status === "em_andamento"
+  const editingHandoff = before?.tipo === "edicao"
+    && ["em_andamento", "concluida"].includes(String(normalizedPatch?.status || ""))
+    && before?.status !== normalizedPatch?.status
     && !before?.peca_conteudo_id;
-  if (startedEditing) {
+  if (editingHandoff) {
     try {
       const generation = await ensureEditingPiecesForTask({ ...before, ...normalizedPatch });
       if (mutableResult.meta) {
@@ -172,7 +172,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     } catch (error) {
       const caught = /** @type {any} */ (error);
       if (mutableResult.meta) {
-        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A edição foi iniciada, mas os entregáveis não puderam ser gerados automaticamente: ${caught?.message || "erro inesperado"}`];
+        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A tarefa de edição foi atualizada, mas os entregáveis não puderam ser garantidos automaticamente: ${caught?.message || "erro inesperado"}`];
       }
     }
   }
@@ -180,7 +180,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const projectOnly = Boolean((normalizedPatch?.projeto_id ?? before?.projeto_id) && !(normalizedPatch?.ciclo_mensal_id ?? before?.ciclo_mensal_id));
   const finalResult = auditOptions.deferProductionSync === true || projectOnly
     ? result
-    : await attachProductionRecalculation(result, { taskId: id, reason: startedEditing ? "editing_started_and_pieces_generated" : "task_status_or_relationship_changed" });
+    : await attachProductionRecalculation(result, { taskId: id, reason: editingHandoff ? "editing_handoff_and_pieces_ensured" : "task_status_or_relationship_changed" });
   return syncGoogleTaskBestEffort(id, finalResult);
 }
 
