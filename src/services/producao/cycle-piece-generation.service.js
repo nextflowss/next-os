@@ -1,6 +1,7 @@
 import { criarPeca } from "@/commands/producao/peca.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { pieceFormatPrefix } from "@/services/producao/piece-format.service";
 
 export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
@@ -8,7 +9,7 @@ export function buildCyclePieceBlueprints(product) {
   const addDeliverable = (quantity, prefix, type, duration = 0) => {
     const total = Number(quantity || 0);
     if (total <= 0) return;
-    const itemPrefix = type === "reels" ? "Vídeo" : prefix;
+    const itemPrefix = String(prefix || "").trim() || pieceFormatPrefix(type);
     for (let index = 1; index <= total; index += 1) {
       pieces.push({
         nome_peca: total === 1 ? itemPrefix : `${itemPrefix} ${String(index).padStart(2, "0")}`,
@@ -29,7 +30,7 @@ export function buildCyclePieceBlueprints(product) {
   }
 
   // Compatibilidade somente para produtos legados já vinculados a ciclos/projetos antigos.
-  addDeliverable(product.qtd_videos, "Vídeo", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
+  addDeliverable(product.qtd_videos, Number(product.qtd_videos || 0) === 1 ? "Vídeo" : "Reel", Number(product.qtd_videos || 0) === 1 ? "video_curto" : "reels", product.duracao_max_segundos);
   addDeliverable(product.qtd_cards, "Card", "carrossel", 0);
   addDeliverable(product.qtd_stories, "Story", "stories", 0);
   addDeliverable(product.qtd_pecas_extras, "Entregável extra", "outro", 0);
