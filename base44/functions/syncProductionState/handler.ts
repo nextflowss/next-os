@@ -79,10 +79,12 @@ function normalizedEmail(value: unknown) {
   return String(value || "").trim().toLowerCase();
 }
 
-function canUpdateOwnedRecord(user: any, record: any, responsibleField = "responsavel") {
+function canUpdateOwnedRecord(user: any, record: any, responsibleField = "responsavel", resource = "") {
   if (isAdmin(user)) return true;
+  const profile = user?.nextos_profile;
+  if (resource && profile && canPerform(profile, "update", resource)) return true;
   const email = normalizedEmail(user?.email);
-  const accessId = String(user?.nextos_profile?.id || "");
+  const accessId = String(profile?.id || "");
   const responsibleIds = [...new Set([
     String(record?.responsavel_id || ""),
     ...(Array.isArray(record?.responsaveis_ids) ? record.responsaveis_ids.map(String) : []),
@@ -94,7 +96,7 @@ function canUpdateOwnedRecord(user: any, record: any, responsibleField = "respon
 }
 
 function canUpdateCycle(user: any, cycle: any) {
-  return canUpdateOwnedRecord(user, cycle, "responsavel_id");
+  return canUpdateOwnedRecord(user, cycle, "responsavel_id", "CicloMensal");
 }
 
 function assertPermission(allowed: boolean) {
@@ -671,7 +673,7 @@ async function recalculateCycleOnly(context: Context, cycle: any, reason: string
 
 async function recalculateFromTask(context: Context, taskId: string, reason: string) {
   const task = await getContextRecord(context, context.entities.Tarefa, taskId, "task");
-  assertPermission(canUpdateOwnedRecord(context.user, task));
+  assertPermission(canUpdateOwnedRecord(context.user, task, "responsavel", "Tarefa"));
   const affected: Record<string, unknown> = { taskId };
   const warnings: string[] = [];
   let pieceChanged = false;
@@ -680,7 +682,7 @@ async function recalculateFromTask(context: Context, taskId: string, reason: str
   if (task.peca_conteudo_id) {
     piece = await getContextRecord(context, context.entities.PecaConteudo, task.peca_conteudo_id, "piece");
     validateTaskPiece(task, piece);
-    assertPermission(canUpdateOwnedRecord(context.user, piece));
+    assertPermission(canUpdateOwnedRecord(context.user, piece, "responsavel", "PecaConteudo"));
   }
   const cycleId = task.ciclo_mensal_id || piece?.ciclo_mensal_id || "";
   if (cycleId) {
@@ -771,7 +773,7 @@ async function recalculateCycleGraph(context: Context, cycle: any, reason: strin
 async function preview(context: Context, entity: string, id: string) {
   if (entity === "piece") {
     const piece = await getContextRecord(context, context.entities.PecaConteudo, id, "piece");
-    assertPermission(canUpdateOwnedRecord(context.user, piece));
+    assertPermission(canUpdateOwnedRecord(context.user, piece, "responsavel", "PecaConteudo"));
     const calculation = calculatePiece(piece, await loadPieceTasks(context, piece));
     return { ok: true, operation: "preview_recalculation", entity, id, currentStatus: pieceStatus(piece), automaticStatus: calculation.status, overrideActive: piece.status_override_ativo === true, wouldChange: pieceStatus(piece) !== calculation.status, summary: calculation.taskSummary, reason: calculation.reason };
   }
@@ -788,7 +790,7 @@ async function executeOperation(context: Context, body: any) {
   if (operation === "recalculate_from_task") return recalculateFromTask(context, String(body.taskId || ""), reason);
   if (operation === "recalculate_piece") {
     const piece = await getContextRecord(context, context.entities.PecaConteudo, String(body.pieceId || ""), "piece");
-    assertPermission(canUpdateOwnedRecord(context.user, piece));
+    assertPermission(canUpdateOwnedRecord(context.user, piece, "responsavel", "PecaConteudo"));
     const result = await recalculatePieceAndCycle(context, piece, reason);
     return { ok: true, operation, affected: { pieceId: piece.id, cycleId: piece.ciclo_mensal_id || "" }, piece: result.calculation, cycle: result.cycleResult?.calculation || null, warnings: result.warnings };
   }
@@ -808,7 +810,7 @@ async function executeOperation(context: Context, body: any) {
     const id = String(body.id || "");
     if (entity === "piece") {
       const piece = await getContextRecord(context, context.entities.PecaConteudo, id, "piece");
-      assertPermission(canUpdateOwnedRecord(context.user, piece));
+      assertPermission(canUpdateOwnedRecord(context.user, piece, "responsavel", "PecaConteudo"));
       const result = await recalculatePieceAndCycle(context, piece, "resume_automatic_status", true);
       return { ok: true, operation, affected: { pieceId: id, cycleId: piece.ciclo_mensal_id || "" }, piece: result.calculation, warnings: result.warnings };
     }
