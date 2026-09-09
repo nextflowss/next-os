@@ -208,6 +208,17 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         }
         onOpenChange(false);
     });
+    const handleFormatChange = async () => {
+        if (!peca?.id || !pendingFormat || pendingFormat === currentPieceType) {
+            setFormatDialogOpen(false);
+            return;
+        }
+        const nextName = renameStandardPieceForFormat(watch("nome_peca") || peca.nome_peca, currentPieceType, pendingFormat);
+        await savePeca.mutateAsync({ id: peca.id, data: { tipo_de_peca: pendingFormat, nome_peca: nextName } });
+        setValue("tipo_de_peca", pendingFormat, { shouldDirty: false });
+        setValue("nome_peca", nextName, { shouldDirty: false });
+        setFormatDialogOpen(false);
+    };
     const handleDelete = async () => {
         if (!peca?.id)
             return;
