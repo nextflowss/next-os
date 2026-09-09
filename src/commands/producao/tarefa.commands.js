@@ -251,7 +251,12 @@ export async function reconcilePieceTasksAfterFormatChange({ beforePiece, afterP
     await arquivarTarefa(task.id, `Formato do entregável alterado de ${beforePiece?.tipo_de_peca || "anterior"} para ${afterPiece?.tipo_de_peca || "novo"}.`, { ...auditOptions, deferProductionSync: true });
   }
 
-  const missingResponsibleTypes = [...new Set(plan.missingTemplates
+  for (const item of plan.keep) {
+    if (!item.titleChanged) continue;
+    await atualizarTarefa(item.task.id, { titulo: item.template.titulo, produto: afterPiece.nome_peca }, { ...auditOptions, deferProductionSync: true });
+  }
+
+  const missingResponsibleTypes = [...new Set(plan.create
     .filter((template) => !String(plan.assignmentsByType[template.tipo] || "").trim())
     .map((template) => template.tipo))];
   if (missingResponsibleTypes.length) {
@@ -260,14 +265,10 @@ export async function reconcilePieceTasksAfterFormatChange({ beforePiece, afterP
 
   let created = 0;
   const canGenerateAll = missingResponsibleTypes.length === 0;
-  if (plan.missingTemplates.length && canGenerateAll) {
+  if (plan.create.length && canGenerateAll) {
     const generation = await gerarTarefasDaPeca({ peca: afterPiece, ciclo, assignmentsByType: plan.assignmentsByType }, { ...auditOptions, deferProductionSync: true });
     created = generation.created.length;
     if (generation.warning) warnings.push(generation.warning);
-  }
-
-  if (plan.preservedInProgress.length) {
-    warnings.push(`${plan.preservedInProgress.length} tarefa(s) em andamento do formato anterior foram preservadas para não apagar trabalho já iniciado.`);
   }
 
   const syncResult = await attachProductionRecalculation({ success: true, data: afterPiece, meta: { warnings: [] } }, { pieceId: afterPiece.id, reason: "piece_format_tasks_reconciled" });
@@ -277,8 +278,9 @@ export async function reconcilePieceTasksAfterFormatChange({ beforePiece, afterP
 
   return {
     archived: plan.archive.length,
+    updated: plan.keep.filter((item) => item.titleChanged).length,
     created,
-    preservedInProgress: plan.preservedInProgress.length,
+    completedPreserved: plan.completed.length,
     warnings,
   };
 }
