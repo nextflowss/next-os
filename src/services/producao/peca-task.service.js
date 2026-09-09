@@ -58,44 +58,47 @@ export function getPieceTaskGenerationState(piece, tasks = []) {
 }
 
 export function planPieceTaskFormatReconciliation(beforePiece = {}, afterPiece = {}, tasks = []) {
-  const oldTemplates = getTaskTemplatesForPiece(beforePiece);
-  const targetTemplates = getTaskTemplatesForPiece(afterPiece);
-  const targetByKey = new Map(targetTemplates.map((template) => [`${template.id}:${template.tipo}`, template]));
-  const oldKeys = new Set(oldTemplates.map((template) => `${template.id}:${template.tipo}`));
   const activeTasks = tasks.filter((task) => task?.arquivado !== true && task?.peca_conteudo_id === afterPiece?.id);
-  const completed = activeTasks.filter((task) => task.status === "concluida");
-  const mutableTasks = activeTasks.filter((task) => ["pendente", "em_andamento"].includes(String(task.status || "")));
-  const keep = [];
+  const targetTemplates = getTaskTemplatesForPiece(afterPiece);
+  const targetKeys = new Set(targetTemplates.map((template) => `${template.id}:${template.tipo}`));
+  const kept = [];
   const archive = [];
+  const preservedInProgress = [];
 
-  for (const task of mutableTasks) {
-    const key = task.template_tarefa_id ? `${task.template_tarefa_id}:${task.tipo}` : "";
-    const targetTemplate = key ? targetByKey.get(key) : null;
-    if (targetTemplate) {
-      keep.push({ task, template: targetTemplate, titleChanged: task.titulo !== targetTemplate.titulo });
+  for (const task of activeTasks) {
+    const key = `${task.template_tarefa_id || ""}:${task.tipo || ""}`;
+    const matchesTarget = task.template_tarefa_id
+      ? targetKeys.has(key)
+      : targetTemplates.some((template) => taskMatchesTemplate(task, afterPiece, template));
+    if (matchesTarget || task.status === "concluida") {
+      kept.push(task);
       continue;
     }
-    if (key && oldKeys.has(key)) archive.push(task);
+    if (task.status === "em_andamento") {
+      kept.push(task);
+      preservedInProgress.push(task);
+      continue;
+    }
+    if (task.status === "pendente") {
+      archive.push(task);
+      continue;
+    }
+    kept.push(task);
   }
 
-  const preservedKeys = new Set([
-    ...completed.map((task) => task.template_tarefa_id ? `${task.template_tarefa_id}:${task.tipo}` : "").filter(Boolean),
-    ...keep.map(({ task }) => `${task.template_tarefa_id}:${task.tipo}`),
-  ]);
-  const create = targetTemplates.filter((template) => !preservedKeys.has(`${template.id}:${template.tipo}`));
-
+  const missingTemplates = targetTemplates.filter((template) => !kept.some((task) => taskMatchesTemplate(task, afterPiece, template)));
   const responsibleByType = {};
-  for (const task of [...activeTasks].sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0))) {
+  for (const task of [...kept, ...archive]) {
     const responsibleId = String(task?.responsavel_id || task?.responsaveis_ids?.[0] || "").trim();
     if (responsibleId && task?.tipo && !responsibleByType[task.tipo]) responsibleByType[task.tipo] = responsibleId;
   }
   const fallbackResponsibleId = String(afterPiece?.responsavel_id || beforePiece?.responsavel_id || "").trim();
-  const assignmentsByType = Object.fromEntries(create.map((template) => [
+  const assignmentsByType = Object.fromEntries(missingTemplates.map((template) => [
     template.tipo,
     responsibleByType[template.tipo] || fallbackResponsibleId,
   ]));
 
-  return { targetTemplates, keep, archive, create, completed, assignmentsByType };
+  return { targetTemplates, kept, archive, preservedInProgress, missingTemplates, assignmentsByType };
 }
 
 export async function loadPieceTaskGenerationState(piece) {
