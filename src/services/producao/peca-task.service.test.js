@@ -53,13 +53,14 @@ describe("estado de geração de tarefas por peça", () => {
     const plan = planPieceTaskFormatReconciliation(beforePiece, afterPiece, tasks);
 
     expect(plan.archive.map((task) => task.id)).toEqual(["gravar", "editar"]);
-    expect(plan.kept.map((task) => task.id)).toEqual(["tema", "publicar"]);
-    expect(plan.missingTemplates.map((template) => template.id)).toEqual(["criar-texto", "criar-design", "revisar-arte", "aprovacao"]);
+    expect(plan.keep.map(({ task }) => task.id)).toEqual(["publicar"]);
+    expect(plan.completed.map((task) => task.id)).toEqual(["tema"]);
+    expect(plan.create.map((template) => template.id)).toEqual(["criar-texto", "criar-design", "revisar-arte", "aprovacao"]);
     expect(plan.assignmentsByType.publicacao).toBeUndefined();
     expect(plan.assignmentsByType.producao).toBe("owner-default");
   });
 
-  it("preserva tarefa incompatível em andamento e sinaliza para revisão manual", () => {
+  it("arquiva também tarefa incompatível em andamento e preserva concluídas", () => {
     const beforePiece = { id: "peca-1", tipo_de_peca: "reels", responsavel_id: "owner" };
     const afterPiece = { ...beforePiece, tipo_de_peca: "carrossel" };
     const plan = planPieceTaskFormatReconciliation(beforePiece, afterPiece, [{
@@ -70,10 +71,18 @@ describe("estado de geração de tarefas por peça", () => {
       titulo: "Editar vídeo",
       status: "em_andamento",
       responsavel_id: "editor",
+    }, {
+      id: "done",
+      peca_conteudo_id: "peca-1",
+      template_tarefa_id: "criar-roteiro",
+      tipo: "roteiro",
+      titulo: "Criar roteiro",
+      status: "concluida",
+      responsavel_id: "writer",
     }]);
 
-    expect(plan.archive).toHaveLength(0);
-    expect(plan.preservedInProgress.map((task) => task.id)).toEqual(["editing"]);
-    expect(plan.missingTemplates.some((template) => template.id === "criar-design")).toBe(true);
+    expect(plan.archive.map((task) => task.id)).toEqual(["editing"]);
+    expect(plan.completed.map((task) => task.id)).toEqual(["done"]);
+    expect(plan.create.some((template) => template.id === "criar-design")).toBe(true);
   });
 });
