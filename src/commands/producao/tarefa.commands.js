@@ -1,7 +1,7 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { ServiceError } from "@/services/core/service-error";
-import { loadPieceTaskGenerationState } from "@/services/producao/peca-task.service";
+import { loadPieceTaskGenerationState, planPieceTaskFormatReconciliation } from "@/services/producao/peca-task.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
@@ -236,6 +236,51 @@ export function reabrirTarefa(id, auditOptions = {}) {
 
 export function cancelarTarefa(id, auditOptions = {}) {
   return atualizarTarefaAuditoria("CancelarTarefa", id, { status: "cancelada" }, auditOptions);
+}
+
+export async function reconcilePieceTasksAfterFormatChange({ beforePiece, afterPiece, ciclo }, auditOptions = {}) {
+  if (!afterPiece?.id || !afterPiece?.ciclo_mensal_id) {
+    return { archived: 0, created: 0, preservedInProgress: 0, warnings: [] };
+  }
+
+  const tasks = await tarefaService.listByCycle(afterPiece.ciclo_mensal_id);
+  const plan = planPieceTaskFormatReconciliation(beforePiece, afterPiece, tasks);
+  const warnings = [];
+
+  for (const task of plan.archive) {
+    await arquivarTarefa(task.id, `Formato do entregável alterado de ${beforePiece?.tipo_de_peca || "anterior"} para ${afterPiece?.tipo_de_peca || "novo"}.`, { ...auditOptions, deferProductionSync: true });
+  }
+
+  const missingResponsibleTypes = [...new Set(plan.missingTemplates
+    .filter((template) => !String(plan.assignmentsByType[template.tipo] || "").trim())
+    .map((template) => template.tipo))];
+  if (missingResponsibleTypes.length) {
+    warnings.push(`Não foi possível gerar automaticamente tarefas sem responsável para: ${missingResponsibleTypes.join(", ")}.`);
+  }
+
+  let created = 0;
+  const canGenerateAll = missingResponsibleTypes.length === 0;
+  if (plan.missingTemplates.length && canGenerateAll) {
+    const generation = await gerarTarefasDaPeca({ peca: afterPiece, ciclo, assignmentsByType: plan.assignmentsByType }, { ...auditOptions, deferProductionSync: true });
+    created = generation.created.length;
+    if (generation.warning) warnings.push(generation.warning);
+  }
+
+  if (plan.preservedInProgress.length) {
+    warnings.push(`${plan.preservedInProgress.length} tarefa(s) em andamento do formato anterior foram preservadas para não apagar trabalho já iniciado.`);
+  }
+
+  const syncResult = await attachProductionRecalculation({ success: true, data: afterPiece, meta: { warnings: [] } }, { pieceId: afterPiece.id, reason: "piece_format_tasks_reconciled" });
+  if (syncResult.meta?.production_status !== "synchronized" && syncResult.meta?.warnings?.length) {
+    warnings.push(syncResult.meta.warnings.at(-1));
+  }
+
+  return {
+    archived: plan.archive.length,
+    created,
+    preservedInProgress: plan.preservedInProgress.length,
+    warnings,
+  };
 }
 
 export async function gerarTarefasDaPeca({ peca, ciclo, assignmentsByType = {} }, auditOptions = {}) {
