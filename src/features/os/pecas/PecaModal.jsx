@@ -234,7 +234,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             <div className="rounded-2xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-base font-black text-foreground">{peca?.nome_peca || "Entregável"}</p>
+                  <p className="text-base font-black text-foreground">{watch("nome_peca") || peca?.nome_peca || "Entregável"}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{selectedCliente?.nome || "Cliente"}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{contextLabel}</p>
                 </div>
@@ -350,6 +350,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               {errors.responsavel_id?.message ? <p className="mt-1 text-xs text-red-400">{errors.responsavel_id.message}</p> : null}
             </div>
 
+            {structuralContextLocked ? <>
+              <input type="hidden" {...register("nome_peca")} />
+              <input type="hidden" {...register("tipo_de_peca")} />
+            </> : null}
             <input type="hidden" {...register("link_do_arquivo")} />
           </div>
 
