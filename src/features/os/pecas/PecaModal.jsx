@@ -228,7 +228,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         } catch (error) {
             toast.warning(`O formato foi alterado, mas as tarefas não puderam ser reconciliadas automaticamente: ${error?.message || "erro inesperado"}`);
         }
-        setValue("tipo_de_peca", pendingFormat, { shouldDirty: false });
+        setValue("tipo_de_peca", /** @type {any} */ (pendingFormat), { shouldDirty: false });
         setValue("nome_peca", nextName, { shouldDirty: false });
         setFormatDialogOpen(false);
     };
