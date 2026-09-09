@@ -181,7 +181,7 @@ export default function OSPecas() {
         if (!cancelled) setReconcilingDriveLinks(false);
       });
     return () => { cancelled = true; };
-  }, [selectedBundle, refetchAll]);
+  }, [selectedBundleKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeSelectedBundle = () => {
     reconciledBundleRef.current = "";
