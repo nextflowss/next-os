@@ -22,6 +22,8 @@ import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDialog";
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { isMultiFilePieceFormat, PIECE_FORMAT_OPTIONS, pieceFormatLabel, renameStandardPieceForFormat } from "@/services/producao/piece-format.service";
+import { reconcilePieceTasksAfterFormatChange } from "@/commands/producao/tarefa.commands";
+import { toast } from "sonner";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -215,6 +217,17 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         }
         const nextName = renameStandardPieceForFormat(watch("nome_peca") || peca.nome_peca, currentPieceType, pendingFormat);
         await savePeca.mutateAsync({ id: peca.id, data: { tipo_de_peca: pendingFormat, nome_peca: nextName } });
+        const afterPiece = { ...peca, tipo_de_peca: pendingFormat, nome_peca: nextName };
+        try {
+            const reconciliation = await reconcilePieceTasksAfterFormatChange({ beforePiece: peca, afterPiece, ciclo: selectedCycle });
+            await queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
+            if (reconciliation.archived || reconciliation.created) {
+                toast.success(`Formato atualizado: ${reconciliation.archived} tarefa(s) antiga(s) arquivada(s) e ${reconciliation.created} nova(s) criada(s).`);
+            }
+            for (const warning of reconciliation.warnings || []) toast.warning(warning);
+        } catch (error) {
+            toast.warning(`O formato foi alterado, mas as tarefas não puderam ser reconciliadas automaticamente: ${error?.message || "erro inesperado"}`);
+        }
         setValue("tipo_de_peca", pendingFormat, { shouldDirty: false });
         setValue("nome_peca", nextName, { shouldDirty: false });
         setFormatDialogOpen(false);
