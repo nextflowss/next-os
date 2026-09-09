@@ -240,7 +240,7 @@ export function cancelarTarefa(id, auditOptions = {}) {
 
 export async function reconcilePieceTasksAfterFormatChange({ beforePiece, afterPiece, ciclo }, auditOptions = {}) {
   if (!afterPiece?.id || !afterPiece?.ciclo_mensal_id) {
-    return { archived: 0, created: 0, preservedInProgress: 0, warnings: [] };
+    return { archived: 0, updated: 0, created: 0, completedPreserved: 0, warnings: [] };
   }
 
   const tasks = await tarefaService.listByCycle(afterPiece.ciclo_mensal_id);
