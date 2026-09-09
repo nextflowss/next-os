@@ -12,6 +12,7 @@ export function DriveUploadButton({
   target,
   label = "Enviar arquivo para o Drive",
   disabled = false,
+  multiple = false,
   existingUrl = "",
   existingLabel = "Arquivo vinculado",
   onUploaded,
@@ -53,10 +54,15 @@ export function DriveUploadButton({
       .finally(() => setChecking(false));
   }, [existingUrl, pecaId, onRemoved]);
 
-  const handleFile = async (file) => {
-    if (!file || uploading || disabled) return;
-    if (file.size > 250 * 1024 * 1024) {
-      toast.error("O arquivo deve ter no máximo 250 MB.");
+  const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter((file) => file instanceof File && file.size > 0);
+    if (!files.length || uploading || disabled) return;
+    if (!multiple && files.length > 1) {
+      toast.error("Selecione apenas um arquivo para este entregável.");
+      return;
+    }
+    if (files.some((file) => file.size > 250 * 1024 * 1024)) {
+      toast.error("Cada arquivo deve ter no máximo 250 MB.");
       return;
     }
     setUploading(true);
@@ -65,14 +71,14 @@ export function DriveUploadButton({
     setProgress({ phase: "preparing", percent: 0 });
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     try {
-      const result = await driveService.uploadFile({
-        file, clienteId, cicloId, pecaId, tarefaId, target,
-        onProgress: (next) => setProgress(next),
-      });
-      setUploadedFile({ name: result?.fileName || file.name, url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed) });
-      setProgress({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+      const result = multiple
+        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) })
+        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) });
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
+      setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
+      setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
       if (result?.replacementWarning) toast.warning(result.replacementWarning);
-      else toast.success(result?.previousFileTrashed ? "Arquivo substituído no Google Drive." : "Arquivo enviado ao Google Drive.");
+      else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
       onUploaded?.(result);
     } catch (error) {
       setProgress({ phase: "error", percent: 0 });
@@ -117,7 +123,8 @@ export function DriveUploadButton({
         ref={inputRef}
         type="file"
         className="hidden"
-        onChange={(event) => void handleFile(event.target.files?.[0])}
+        multiple={multiple}
+        onChange={(event) => void handleFiles(event.target.files)}
       />
 
       {checking && existingUrl && !linkCleared ? (
@@ -163,8 +170,8 @@ export function DriveUploadButton({
           <div className="flex min-w-0 items-start gap-2 text-emerald-400">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">{uploadedFile?.replaced ? "Arquivo substituído" : uploadedFile ? "Arquivo enviado" : "Arquivo vinculado"}</p>
-              <p className="mt-1 truncate text-xs text-foreground/70">{visibleFile.name}</p>
+              <p className="text-sm font-semibold">{uploadedFile?.replaced ? "Entregável substituído" : uploadedFile ? "Entregável enviado" : "Entregável vinculado"}</p>
+              <p className="mt-1 truncate text-xs text-foreground/70">{visibleFile.name}{uploadedFile?.fileCount > 1 ? ` · ${uploadedFile.fileCount} arquivos` : ""}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -175,7 +182,7 @@ export function DriveUploadButton({
                 rel="noreferrer"
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/15"
               >
-                <ExternalLink className="h-4 w-4" /> Abrir arquivo
+                <ExternalLink className="h-4 w-4" /> Abrir entregável
               </a>
             ) : <span />}
             <button
@@ -201,15 +208,15 @@ export function DriveUploadButton({
       <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Remover arquivo final?</AlertDialogTitle>
+            <AlertDialogTitle>Remover entrega final?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              O vínculo será removido do entregável. Se o arquivo tiver sido enviado pelo Next OS, ele também será movido para a lixeira do Google Drive.
+              O vínculo será removido do entregável. Se o item tiver sido enviado pelo Next OS, o arquivo ou a pasta inteira do entregável também será movido para a lixeira do Google Drive.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={removing} className="border-border bg-secondary text-foreground">Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleRemove()} disabled={removing} className="bg-red-500 text-white hover:bg-red-500/90">
-              {removing ? "Removendo..." : "Remover arquivo"}
+              {removing ? "Removendo..." : "Remover entrega"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
