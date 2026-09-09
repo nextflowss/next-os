@@ -5,6 +5,7 @@ import { appParams } from "@/lib/app-params";
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
 /** @typedef {{ phase: "uploading" | "processing" | "done", percent: number, loaded?: number, total?: number }} DriveUploadProgress */
 /** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
+/** @typedef {{ pecaId?: string }} ManageLinkedDriveFileVariables */
 
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
@@ -133,5 +134,15 @@ export const driveService = {
     const { file, clienteId, cicloId, pecaId, tarefaId, target, onProgress } = options;
     if (!(file instanceof File) || !file.size) throw new Error("Selecione um arquivo para enviar.");
     return uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaId, target, onProgress });
+  },
+
+  async reconcileLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {
+    if (!options.pecaId) throw new Error("Entregável não informado.");
+    return invokeDriveFunction("manageDriveLinkedFile", { operation: "reconcile", pecaId: options.pecaId }, "Não foi possível verificar o arquivo no Drive.");
+  },
+
+  async removeLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {
+    if (!options.pecaId) throw new Error("Entregável não informado.");
+    return invokeDriveFunction("manageDriveLinkedFile", { operation: "remove", pecaId: options.pecaId }, "Não foi possível remover o arquivo do entregável.");
   },
 };
