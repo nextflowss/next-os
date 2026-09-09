@@ -51,7 +51,7 @@ describe("geração de peças no handoff de edição", () => {
 
   it("expande os entregáveis do produto em peças individuais", () => {
     expect(buildCyclePieceBlueprints(product).map((item) => item.nome_peca)).toEqual([
-      "Vídeo 01", "Vídeo 02", "Card", "Story",
+      "Reel 01", "Reel 02", "Card", "Story",
     ]);
   });
 
@@ -64,7 +64,7 @@ describe("geração de peças no handoff de edição", () => {
     };
     const blueprints = buildCyclePieceBlueprints(authority);
     expect(blueprints).toHaveLength(12);
-    expect(blueprints.slice(0, 4).map((item) => item.nome_peca)).toEqual(["Vídeo 01", "Vídeo 02", "Vídeo 03", "Vídeo 04"]);
+    expect(blueprints.slice(0, 4).map((item) => item.nome_peca)).toEqual(["Reel 01", "Reel 02", "Reel 03", "Reel 04"]);
     expect(blueprints.slice(4).map((item) => item.nome_peca)).toEqual(["Storytelling 01", "Storytelling 02", "Storytelling 03", "Storytelling 04", "Storytelling 05", "Storytelling 06", "Storytelling 07", "Storytelling 08"]);
     expect(blueprints.every((item) => item.controle_entregavel === "individual" && item.quantidade_total === 1)).toBe(true);
   });
@@ -75,12 +75,12 @@ describe("geração de peças no handoff de edição", () => {
     };
     const blueprints = buildCyclePieceBlueprints(productIndividual);
     expect(blueprints).toHaveLength(2);
-    expect(blueprints.map((item) => item.nome_peca)).toEqual(["Vídeo 01", "Vídeo 02"]);
+    expect(blueprints.map((item) => item.nome_peca)).toEqual(["Reel 01", "Reel 02"]);
     expect(blueprints.every((item) => item.controle_entregavel === "individual" && item.quantidade_total === 1)).toBe(true);
   });
 
   it("cria peças já em edição e não duplica nomes existentes", async () => {
-    mocks.listRelatedRecords.mockResolvedValue([{ id: "existing", nome_peca: "Vídeo 01", ordem_da_peca: 1 }]);
+    mocks.listRelatedRecords.mockResolvedValue([{ id: "existing", nome_peca: "Reel 01", ordem_da_peca: 1 }]);
     const result = await ensurePiecesForCycle({ cycle, product, responsibleId: "owner-edit" });
 
     expect(result.created).toHaveLength(3);
