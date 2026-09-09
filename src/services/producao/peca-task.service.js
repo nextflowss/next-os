@@ -57,6 +57,50 @@ export function getPieceTaskGenerationState(piece, tasks = []) {
   };
 }
 
+export function planPieceTaskFormatReconciliation(beforePiece, afterPiece, tasks = []) {
+  const activeTasks = tasks.filter((task) => task?.arquivado !== true && task?.peca_conteudo_id === afterPiece?.id);
+  const targetTemplates = getTaskTemplatesForPiece(afterPiece);
+  const targetKeys = new Set(targetTemplates.map((template) => `${template.id}:${template.tipo}`));
+  const kept = [];
+  const archive = [];
+  const preservedInProgress = [];
+
+  for (const task of activeTasks) {
+    const key = `${task.template_tarefa_id || ""}:${task.tipo || ""}`;
+    const matchesTarget = task.template_tarefa_id
+      ? targetKeys.has(key)
+      : targetTemplates.some((template) => taskMatchesTemplate(task, afterPiece, template));
+    if (matchesTarget || task.status === "concluida") {
+      kept.push(task);
+      continue;
+    }
+    if (task.status === "em_andamento") {
+      kept.push(task);
+      preservedInProgress.push(task);
+      continue;
+    }
+    if (task.status === "pendente") {
+      archive.push(task);
+      continue;
+    }
+    kept.push(task);
+  }
+
+  const missingTemplates = targetTemplates.filter((template) => !kept.some((task) => taskMatchesTemplate(task, afterPiece, template)));
+  const responsibleByType = {};
+  for (const task of [...kept, ...archive]) {
+    const responsibleId = String(task?.responsavel_id || task?.responsaveis_ids?.[0] || "").trim();
+    if (responsibleId && task?.tipo && !responsibleByType[task.tipo]) responsibleByType[task.tipo] = responsibleId;
+  }
+  const fallbackResponsibleId = String(afterPiece?.responsavel_id || beforePiece?.responsavel_id || "").trim();
+  const assignmentsByType = Object.fromEntries(missingTemplates.map((template) => [
+    template.tipo,
+    responsibleByType[template.tipo] || fallbackResponsibleId,
+  ]));
+
+  return { targetTemplates, kept, archive, preservedInProgress, missingTemplates, assignmentsByType };
+}
+
 export async function loadPieceTaskGenerationState(piece) {
   const tasks = piece?.ciclo_mensal_id
     ? await tarefaService.listByCycle(piece.ciclo_mensal_id)
