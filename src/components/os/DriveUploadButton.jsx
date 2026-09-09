@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, Loader2, UploadCloud } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, ExternalLink, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export function DriveUploadButton({
   clienteId,
@@ -14,11 +15,43 @@ export function DriveUploadButton({
   existingUrl = "",
   existingLabel = "Arquivo vinculado",
   onUploaded,
+  onRemoved,
 }) {
   const inputRef = useRef(null);
+  const checkedUrlRef = useRef("");
   const [uploading, setUploading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const [linkCleared, setLinkCleared] = useState(false);
   const [progress, setProgress] = useState(/** @type {{ phase: string, percent: number, loaded?: number, total?: number }} */ ({ phase: "idle", percent: 0 }));
   const [uploadedFile, setUploadedFile] = useState(null);
+
+  useEffect(() => {
+    if (!existingUrl || !pecaId) {
+      checkedUrlRef.current = "";
+      setLinkCleared(false);
+      return;
+    }
+    if (checkedUrlRef.current === existingUrl) return;
+    checkedUrlRef.current = existingUrl;
+    setLinkCleared(false);
+    setChecking(true);
+    void driveService.reconcileLinkedFile({ pecaId })
+      .then((result) => {
+        if (result?.cleared || result?.linked === false) {
+          setUploadedFile(null);
+          setLinkCleared(true);
+          onRemoved?.(result);
+          if (result?.state === "trashed") toast.info("O arquivo estava na lixeira do Drive e foi desvinculado do entregável.");
+          else if (result?.state === "missing") toast.info("O arquivo não existe mais no Drive e o vínculo foi removido.");
+        }
+      })
+      .catch(() => {
+        // Falha temporária do Google não remove um vínculo válido do Next OS.
+      })
+      .finally(() => setChecking(false));
+  }, [existingUrl, pecaId, onRemoved]);
 
   const handleFile = async (file) => {
     if (!file || uploading || disabled) return;
@@ -27,6 +60,7 @@ export function DriveUploadButton({
       return;
     }
     setUploading(true);
+    setLinkCleared(false);
     setUploadedFile(null);
     setProgress({ phase: "preparing", percent: 0 });
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -49,8 +83,25 @@ export function DriveUploadButton({
     }
   };
 
-  const unavailable = disabled || uploading || !clienteId || !cicloId || !target;
-  const persistedFile = existingUrl ? { name: existingLabel, url: existingUrl, persisted: true } : null;
+  const handleRemove = async () => {
+    if (!pecaId || removing) return;
+    setRemoving(true);
+    try {
+      const result = await driveService.removeLinkedFile({ pecaId });
+      setUploadedFile(null);
+      setLinkCleared(true);
+      setRemoveDialogOpen(false);
+      onRemoved?.(result);
+      toast.success(result?.trashed ? "Arquivo removido e enviado para a lixeira do Drive." : "Arquivo desvinculado do entregável.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível remover o arquivo do entregável.");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const unavailable = disabled || uploading || checking || !clienteId || !cicloId || !target;
+  const persistedFile = existingUrl && !linkCleared ? { name: existingLabel, url: existingUrl, persisted: true } : null;
   const visibleFile = uploadedFile || persistedFile;
 
   const statusLabel = progress.phase === "preparing"
@@ -69,7 +120,13 @@ export function DriveUploadButton({
         onChange={(event) => void handleFile(event.target.files?.[0])}
       />
 
-      {!uploading && !visibleFile ? (
+      {checking && existingUrl && !linkCleared ? (
+        <div className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 text-sm text-muted-foreground" aria-live="polite">
+          <Loader2 className="h-4 w-4 animate-spin" /> Verificando arquivo no Drive...
+        </div>
+      ) : null}
+
+      {!checking && !uploading && !visibleFile ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -124,14 +181,39 @@ export function DriveUploadButton({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              disabled={disabled || !clienteId || !cicloId || !target}
+              disabled={disabled || removing || !clienteId || !cicloId || !target}
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/80 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <UploadCloud className="h-4 w-4" /> Substituir
             </button>
+            <button
+              type="button"
+              onClick={() => setRemoveDialogOpen(true)}
+              disabled={disabled || removing || !pecaId}
+              className="col-span-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" /> Remover arquivo
+            </button>
           </div>
         </div>
       ) : null}
+
+      <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
+        <AlertDialogContent className="border-border bg-card text-foreground">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover arquivo final?</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              O vínculo será removido do entregável. Se o arquivo tiver sido enviado pelo Next OS, ele também será movido para a lixeira do Google Drive.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing} className="border-border bg-secondary text-foreground">Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleRemove()} disabled={removing} className="bg-red-500 text-white hover:bg-red-500/90">
+              {removing ? "Removendo..." : "Remover arquivo"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
