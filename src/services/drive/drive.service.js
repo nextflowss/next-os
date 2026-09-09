@@ -4,7 +4,7 @@ import { appParams } from "@/lib/app-params";
 /** @typedef {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
 /** @typedef {{ phase: "uploading" | "processing" | "done", percent: number, loaded?: number, total?: number }} DriveUploadProgress */
-/** @typedef {{ file?: File, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
+/** @typedef {{ file?: File, files?: File[], bundle?: boolean, clienteId?: string, cicloId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
 /** @typedef {{ pecaId?: string }} ManageLinkedDriveFileVariables */
 
 function functionResult(response, fallbackMessage) {
@@ -24,10 +24,12 @@ function currentAccessToken() {
     || "";
 }
 
-function uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaId, target, onProgress }) {
+function uploadDriveFileWithProgress({ files, bundle = false, clienteId, cicloId, pecaId, tarefaId, target, onProgress }) {
+  const selectedFiles = Array.isArray(files) ? files.filter((file) => file instanceof File && file.size > 0) : [];
   if (typeof XMLHttpRequest === "undefined") {
+    if (selectedFiles.length !== 1) return Promise.reject(new Error("O envio múltiplo exige um navegador compatível."));
     return invokeDriveFunction("uploadDriveFile", {
-      file, clienteId, cicloId, target,
+      file: selectedFiles[0], clienteId, cicloId, target,
       ...(pecaId ? { pecaId } : {}),
       ...(tarefaId ? { tarefaId } : {}),
     }, "Não foi possível enviar o arquivo ao Drive.");
@@ -37,12 +39,14 @@ function uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaI
   if (!token) return Promise.reject(new Error("Sua sessão expirou. Entre novamente."));
 
   const form = new FormData();
-  form.append("file", file, file.name);
+  for (const file of selectedFiles) form.append("file", file, file.name);
   form.append("clienteId", clienteId || "");
   form.append("cicloId", cicloId || "");
   form.append("target", target || "");
   if (pecaId) form.append("pecaId", pecaId);
   if (tarefaId) form.append("tarefaId", tarefaId);
+  if (bundle) form.append("bundle", "true");
+  const totalBytes = selectedFiles.reduce((total, file) => total + file.size, 0);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -52,14 +56,14 @@ function uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaI
     xhr.setRequestHeader("X-App-Id", appId);
     if (appParams.functionsVersion) xhr.setRequestHeader("Base44-Functions-Version", String(appParams.functionsVersion));
 
-    onProgress?.({ phase: "uploading", percent: 0, loaded: 0, total: file.size });
+    onProgress?.({ phase: "uploading", percent: 0, loaded: 0, total: totalBytes });
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable || event.total <= 0) return;
       const percent = Math.min(99, Math.max(1, Math.round((event.loaded / event.total) * 100)));
       onProgress?.({ phase: "uploading", percent, loaded: event.loaded, total: event.total });
     };
     xhr.upload.onload = () => {
-      onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
+      onProgress?.({ phase: "processing", percent: 99, loaded: totalBytes, total: totalBytes });
     };
     xhr.onerror = () => reject(new Error("A conexão foi interrompida durante o envio do arquivo."));
     xhr.onabort = () => reject(new Error("O envio do arquivo foi cancelado."));
@@ -75,7 +79,7 @@ function uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaI
       }
       try {
         const result = functionResult(payload, "Não foi possível enviar o arquivo ao Drive.");
-        onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+        onProgress?.({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
         resolve(result);
       } catch (error) {
         reject(error);
@@ -133,7 +137,14 @@ export const driveService = {
   async uploadFile(/** @type {UploadDriveFileVariables} */ options = {}) {
     const { file, clienteId, cicloId, pecaId, tarefaId, target, onProgress } = options;
     if (!(file instanceof File) || !file.size) throw new Error("Selecione um arquivo para enviar.");
-    return uploadDriveFileWithProgress({ file, clienteId, cicloId, pecaId, tarefaId, target, onProgress });
+    return uploadDriveFileWithProgress({ files: [file], bundle: false, clienteId, cicloId, pecaId, tarefaId, target, onProgress });
+  },
+
+  async uploadFiles(/** @type {UploadDriveFileVariables} */ options = {}) {
+    const { files, bundle = false, clienteId, cicloId, pecaId, tarefaId, target, onProgress } = options;
+    const selected = Array.isArray(files) ? files.filter((file) => file instanceof File && file.size > 0) : [];
+    if (!selected.length) throw new Error("Selecione ao menos um arquivo para enviar.");
+    return uploadDriveFileWithProgress({ files: selected, bundle, clienteId, cicloId, pecaId, tarefaId, target, onProgress });
   },
 
   async reconcileLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {
