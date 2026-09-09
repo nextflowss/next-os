@@ -30,13 +30,13 @@ export function DriveFolderLink({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2">
         {url ? (
           <>
             <button
               type="button"
               onClick={() => void copyLink()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-foreground/30"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-foreground/30"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-green-400" /> : <Clipboard className="h-3.5 w-3.5" />}
               {copied ? "Copiado" : "Copiar link"}
@@ -45,7 +45,7 @@ export function DriveFolderLink({
               href={url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-next-pink/90"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-next-pink/90"
             >
               <ExternalLink className="h-3.5 w-3.5" /> Abrir no Drive
             </a>
@@ -56,7 +56,7 @@ export function DriveFolderLink({
             type="button"
             onClick={onCreate}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 disabled:opacity-50"
+            className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
             {loading ? "Sincronizando..." : createLabel}
