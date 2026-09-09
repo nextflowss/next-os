@@ -4,7 +4,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 3;
+const STRUCTURE_VERSION = 4;
 
 type DriveFile = {
   id: string;
@@ -591,25 +591,12 @@ export async function ensureClientDriveStructure(
       });
       if (ciclo) await cicloEntity.update(ciclo.id, { driveFotosFolderId: fotos.folder.id });
 
-      const entregaveisVideo = await ensureFolder({
-        name: "VIDEO",
-        parentId: childIds.driveEntregaveisFolderId,
-        knownFolderId: ciclo?.driveEntregaveisVideoFolderId,
-        appProperties: folderProperties(clienteId, "cycle_deliverables_video", ciclo?.id),
-        accessToken,
-        fetchImpl,
-      });
-      const entregaveisFlyer = await ensureFolder({
-        name: "FLYER",
-        parentId: childIds.driveEntregaveisFolderId,
-        knownFolderId: ciclo?.driveEntregaveisFlyerFolderId,
-        appProperties: folderProperties(clienteId, "cycle_deliverables_flyer", ciclo?.id),
-        accessToken,
-        fetchImpl,
-      });
+      // Estrutura v4: arquivos finais ficam diretamente em 04_ENTREGAVEIS.
+      // Os campos legados VIDEO/FLYER continuam apontando para a pasta raiz para
+      // preservar compatibilidade sem criar novas subdivisões.
       if (ciclo) await cicloEntity.update(ciclo.id, {
-        driveEntregaveisVideoFolderId: entregaveisVideo.folder.id,
-        driveEntregaveisFlyerFolderId: entregaveisFlyer.folder.id,
+        driveEntregaveisVideoFolderId: childIds.driveEntregaveisFolderId,
+        driveEntregaveisFlyerFolderId: childIds.driveEntregaveisFolderId,
       });
 
       const operationalFolderIds = [
@@ -619,8 +606,6 @@ export async function ensureClientDriveStructure(
         childIds.driveBrutosFolderId,
         childIds.driveProjetosFolderId,
         childIds.driveEntregaveisFolderId,
-        entregaveisVideo.folder.id,
-        entregaveisFlyer.folder.id,
         video.folder.id,
         fotos.folder.id,
       ].filter(Boolean);
@@ -642,8 +627,8 @@ export async function ensureClientDriveStructure(
         ...childIds,
         driveVideoFolderId: video.folder.id,
         driveFotosFolderId: fotos.folder.id,
-        driveEntregaveisVideoFolderId: entregaveisVideo.folder.id,
-        driveEntregaveisFlyerFolderId: entregaveisFlyer.folder.id,
+        driveEntregaveisVideoFolderId: childIds.driveEntregaveisFolderId,
+        driveEntregaveisFlyerFolderId: childIds.driveEntregaveisFolderId,
         driveStructureVersion: STRUCTURE_VERSION,
         driveStructureStatus: "ready",
         driveStructureSyncedAt: syncedAt,
