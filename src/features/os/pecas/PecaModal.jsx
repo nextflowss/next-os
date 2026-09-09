@@ -132,7 +132,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
     const finalDeliverablesFolder = getCycleDeliverableDestinationFolder(pieceDriveContext, effectiveCycle || {});
     const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
-    const currentUploadTarget = resolveDriveUploadTarget(currentDriveFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
+    const finalUploadFolder = finalDeliverablesFolder.url ? finalDeliverablesFolder : currentDriveFolder;
+    const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
     const productionDriveCards = [
         { key: "selection", folder: selectionFolder, label: "Material selecionado para edição", description: "Takes escolhidos pelo videomaker na pasta física 03_PROJETOS." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
@@ -408,16 +409,20 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               </p>
             ) : null}
             {peca?.id && canSave && currentUploadTarget ? (
-              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
+              <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Arquivo final do entregável</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Destino: <span className="font-semibold text-foreground">{finalUploadFolder.label || "04_ENTREGAVEIS"}</span>. O arquivo fica vinculado ao entregável depois do envio.</p>
+                </div>
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
                   cicloId={selectedCycle?.id}
                   pecaId={peca.id}
                   tarefaId=""
                   target={currentUploadTarget}
-                  label={`Enviar arquivo para ${currentDriveFolder.label || "o Drive"}`}
+                  label={`Enviar arquivo final`}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
-                  existingLabel="Arquivo do entregável"
+                  existingLabel="Arquivo final"
                   onUploaded={(result) => {
                     const webViewLink = result.webViewLink || "";
                     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget);
@@ -432,7 +437,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                 />
-                <p className="text-xs text-muted-foreground">O arquivo vai direto para a pasta física do Google Drive e fica vinculado ao entregável.</p>
               </div>
             ) : null}
           </div>
