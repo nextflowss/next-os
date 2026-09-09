@@ -515,6 +515,37 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         }}
       />
 
+      <AlertDialog open={formatDialogOpen} onOpenChange={setFormatDialogOpen}>
+        <AlertDialogContent className="border-border bg-card text-foreground">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Trocar formato do entregável</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              O entregável mantém o mesmo vínculo com o ciclo e continua contando como uma unidade. Se o nome estiver no padrão, ele acompanha o novo formato automaticamente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Novo formato</label>
+            <select value={pendingFormat || currentPieceType} onChange={(event) => setPendingFormat(event.target.value)} className={editableControlClassName}>
+              {PIECE_FORMAT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+            {String(peca?.link_do_arquivo || watch("link_do_arquivo") || "").trim() ? (
+              <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-200">
+                Este entregável já possui uma entrega final vinculada. Ela será preservada; depois da troca, confira se precisa remover ou substituir o material.
+              </p>
+            ) : null}
+            {pendingFormat && pendingFormat !== currentPieceType ? (
+              <p className="text-xs text-muted-foreground">Nome após a troca: <span className="font-semibold text-foreground">{renameStandardPieceForFormat(watch("nome_peca") || peca?.nome_peca, currentPieceType, pendingFormat)}</span></p>
+            ) : null}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={savePeca.isPending} className="border-border bg-secondary text-foreground">Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleFormatChange()} disabled={savePeca.isPending || !pendingFormat || pendingFormat === currentPieceType} className="bg-next-pink text-white hover:bg-next-pink/90">
+              {savePeca.isPending ? "Alterando..." : "Trocar formato"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
