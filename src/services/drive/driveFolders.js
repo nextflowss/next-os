@@ -56,11 +56,11 @@ export function getCycleDeliverablesFolder(cycle = {}) {
 }
 
 export function getCycleDeliverablesFlyerFolder(cycle = {}) {
-  return folder(cycle.driveEntregaveisFlyerFolderId || cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS/FLYER");
+  return getCycleDeliverablesFolder(cycle);
 }
 
 export function getCycleDeliverablesVideoFolder(cycle = {}) {
-  return folder(cycle.driveEntregaveisVideoFolderId || cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS/VIDEO");
+  return getCycleDeliverablesFolder(cycle);
 }
 
 export function isFlyerDeliverable(piece = {}) {
@@ -68,7 +68,8 @@ export function isFlyerDeliverable(piece = {}) {
 }
 
 export function getCycleDeliverableDestinationFolder(piece = {}, cycle = {}) {
-  return isFlyerDeliverable(piece) ? getCycleDeliverablesFlyerFolder(cycle) : getCycleDeliverablesVideoFolder(cycle);
+  void piece;
+  return getCycleDeliverablesFolder(cycle);
 }
 
 export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
@@ -78,9 +79,9 @@ export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
   if (id === String(cycle.driveVideoFolderId || "")) return "raw_video";
   if (id === String(cycle.driveFotosFolderId || "")) return "raw_photos";
   if (id === String(cycle.driveProjetosFolderId || "")) return "projects";
-  if (id === String(cycle.driveEntregaveisFlyerFolderId || "")) return "deliverables_flyer";
-  if (id === String(cycle.driveEntregaveisVideoFolderId || "")) return "deliverables_video";
   if (id === String(cycle.driveEntregaveisFolderId || "")) return "deliverables";
+  if (id === String(cycle.driveEntregaveisFlyerFolderId || "")) return "deliverables";
+  if (id === String(cycle.driveEntregaveisVideoFolderId || "")) return "deliverables";
   if (id === String(client.driveAtivosFixosFolderId || "")) return "assets";
   return "";
 }
