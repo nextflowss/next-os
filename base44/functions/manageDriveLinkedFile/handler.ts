@@ -28,14 +28,16 @@ function errorResponse(error: SafeFunctionError) {
   return Response.json({ error: error.message, code: error.code }, { status: error.status });
 }
 
-function driveFileIdFromUrl(value: unknown) {
+function driveItemIdFromUrl(value: unknown) {
   const raw = String(value || "").trim();
   if (!raw) return "";
   try {
     const url = new URL(raw);
     if (!url.hostname.endsWith("drive.google.com")) return "";
-    const pathMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
-    if (pathMatch?.[1]) return decodeURIComponent(pathMatch[1]);
+    const fileMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
+    if (fileMatch?.[1]) return decodeURIComponent(fileMatch[1]);
+    const folderMatch = url.pathname.match(/\/drive\/folders\/([^/]+)/);
+    if (folderMatch?.[1]) return decodeURIComponent(folderMatch[1]);
     return String(url.searchParams.get("id") || "").trim();
   } catch {
     return "";
@@ -108,7 +110,7 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     const currentUrl = String(peca.link_do_arquivo || "").trim();
     if (!currentUrl) return Response.json({ ok: true, operation, linked: false, state: "empty", cleared: false, trashed: false });
 
-    const fileId = driveFileIdFromUrl(currentUrl);
+    const fileId = driveItemIdFromUrl(currentUrl);
     if (!fileId) {
       if (operation === "remove") {
         await entities.PecaConteudo.update(peca.id, { link_do_arquivo: "" });
