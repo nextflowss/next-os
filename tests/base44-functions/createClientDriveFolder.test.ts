@@ -253,7 +253,7 @@ Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handler
   assertEquals(calls, []);
 });
 
-Deno.test("cria a estrutura v2 oficial usando o mês e ano do CicloMensal", async () => {
+Deno.test("cria a estrutura v4 oficial usando o mês e ano do CicloMensal", async () => {
   const state = setup();
   const response = await result(await handleRequest(request(), state.dependencies));
 
@@ -263,8 +263,10 @@ Deno.test("cria a estrutura v2 oficial usando o mês e ano do CicloMensal", asyn
     "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
     "02_BRUTOS", "03_PROJETOS", "04_ENTREGAVEIS", "VIDEO", "FOTOS",
   ]);
-  assertEquals(state.cliente.driveStructureVersion, 2);
-  assertEquals(state.ciclo.driveStructureVersion, 2);
+  assertEquals(state.cliente.driveStructureVersion, 4);
+  assertEquals(state.ciclo.driveStructureVersion, 4);
+  assertEquals(state.ciclo.driveEntregaveisVideoFolderId, state.ciclo.driveEntregaveisFolderId);
+  assertEquals(state.ciclo.driveEntregaveisFlyerFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
   assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
 });
@@ -285,7 +287,7 @@ Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pa
     nextos_client_id: "cliente-1",
     ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
     nextos_folder_role: role,
-    nextos_structure_version: "2",
+    nextos_structure_version: "4",
   });
   const drive = driveMock([
     { id: "client-root", name: "Cliente Exato", parentId: "parent-root", appProperties: props("client_root") },
