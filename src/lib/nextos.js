@@ -19,10 +19,9 @@ export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Definir pautas e plano de conteúdo", tipo: "planejamento", ordem: 2 },
   { titulo: "Criar roteiros dos 4 vídeos no Roteiros IA", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação", tipo: "gravacao", ordem: 4 },
-  { titulo: "Executar gravação e enviar brutos", tipo: "gravacao", ordem: 5 },
-  { titulo: "Selecionar material para edição", tipo: "gravacao", ordem: 6 },
-  { titulo: "Editar conteúdos do mês", tipo: "edicao", ordem: 7 },
-  { titulo: "Agendar publicações", tipo: "publicacao", ordem: 8 },
+  { titulo: "Gravar, selecionar e enviar materiais para edição", tipo: "gravacao", ordem: 5 },
+  { titulo: "Editar conteúdos do mês", tipo: "edicao", ordem: 6 },
+  { titulo: "Agendar publicações", tipo: "publicacao", ordem: 7 },
 ];
 
 export function formatCurrencyBRL(value) {
