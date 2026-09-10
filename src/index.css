@@ -1149,16 +1149,20 @@
 
   .os-ai-composer-row {
     width: 100%;
-    gap: 0.45rem !important;
+    align-items: center !important;
+    gap: 0.5rem !important;
   }
 
   .os-ai-composer-input {
-    min-height: 3rem;
-    max-height: 7rem;
-    padding: 0.65rem 0.75rem !important;
+    height: 3rem !important;
+    min-height: 3rem !important;
+    max-height: 3rem !important;
+    padding: 0 0.85rem !important;
     font-size: 16px !important;
-    line-height: 1.3;
-    overflow-y: auto;
+    line-height: 3rem !important;
+    overflow: hidden !important;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     -webkit-text-size-adjust: 100%;
   }
 
@@ -1174,15 +1178,19 @@
 
   .os-ai-audio-control {
     flex: 0 0 auto;
+    align-items: center !important;
+    align-self: center;
   }
 
   .os-ai-audio-button,
   .os-ai-send-button {
-    width: 2.75rem !important;
-    height: 2.75rem !important;
-    min-width: 2.75rem !important;
-    min-height: 2.75rem !important;
-    border-radius: 0.75rem !important;
+    width: 3rem !important;
+    height: 3rem !important;
+    min-width: 3rem !important;
+    min-height: 3rem !important;
+    flex: 0 0 3rem !important;
+    align-self: center;
+    border-radius: 0.8rem !important;
     padding: 0 !important;
   }
 
