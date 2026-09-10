@@ -563,6 +563,20 @@ async function canReadSharedAIRecord(entities: any, resource: ResourceName, user
   return false;
 }
 
+async function canMutateSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any) {
+  if (ownsRecord(user, record)) return true;
+  if (resource === "ConversaIA") {
+    return String(record?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(record);
+  }
+  if (resource === "MensagemIA" || resource === "RoteiroGeracao") {
+    const conversationId = String(record?.conversa_id || "").trim();
+    if (!conversationId) return false;
+    const conversation = await entities.ConversaIA.get(conversationId).catch(() => null);
+    return Boolean(conversation && String(conversation?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(conversation));
+  }
+  return false;
+}
+
 function actorIdentifier(user: any) {
   return String(user?.id || "usuario-autenticado");
 }
@@ -898,7 +912,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireCashLedgerImmutable(resource, current, action);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
-      if (OWNED_MUTATION_RESOURCES.has(resource) && !ownsRecord(user, current)) {
+      if (OWNED_MUTATION_RESOURCES.has(resource) && !(await canMutateSharedAIRecord(entities, resource, user, empresaId, current))) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const responsiblePatch = ["approve", "publish"].includes(action)
