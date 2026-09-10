@@ -20,22 +20,17 @@ const GENERIC_FIELDS = [
 ];
 
 const MONTHLY_FIELDS = [
-  { key: "resumo_cliente", label: "Resumo do que o cliente trouxe" },
-  { key: "objetivos_mes", label: "Objetivos do mês" },
-  { key: "temas_prioritarios", label: "Temas prioritários" },
-  { key: "posicionamento_desejado", label: "Como a marca quer ser lembrada" },
-  { key: "provas_diferenciais", label: "Diferenciais / provas mencionadas" },
-  { key: "dores_publico", label: "Dores do público" },
-  { key: "duvidas_publico", label: "Dúvidas do público" },
-  { key: "desejos_publico", label: "Desejos do público" },
-  { key: "ofertas_campanhas", label: "Ofertas e campanhas" },
-  { key: "datas_importantes", label: "Datas e eventos importantes" },
-  { key: "novidades", label: "Novidades e avisos" },
-  { key: "duvidas_frequentes", label: "Dúvidas frequentes do público" },
-  { key: "referencias", label: "Referências enviadas" },
-  { key: "restricoes", label: "Restrições / o que evitar" },
-  { key: "pautas_sugeridas", label: "Pautas sugeridas pela Next / IA" },
-  { key: "observacoes", label: "Observações" },
+  { key: "resumo_cliente", label: "Resumo do mês" },
+  { key: "objetivos_mes", label: "Objetivo principal" },
+  { key: "ofertas_campanhas", label: "Campanha, oferta ou novidade" },
+  { key: "temas_prioritarios", label: "O que precisa aparecer" },
+  { key: "sinais_publico", label: "Dúvidas, dores, desejos e objeções do público" },
+  { key: "provas_diferenciais", label: "Provas, histórias e diferenciais reais" },
+  { key: "referencias", label: "Referências" },
+  { key: "restricoes", label: "O que evitar" },
+  { key: "estrategia_mes", label: "Direção estratégica do mês" },
+  { key: "pautas_sugeridas", label: "Oportunidades de conteúdo" },
+  { key: "observacoes", label: "O que ainda falta saber" },
 ];
 
 function nonEmpty(data, key) {
@@ -101,17 +96,17 @@ ${rawText}
 """
 
 REGRAS:
-1. Não invente preço, promoção, data, produto, evento, resultado, depoimento ou informação factual que não esteja no texto.
-2. Nos campos de informações do cliente, registre somente o que foi efetivamente informado. Se faltar, use string vazia "".
-3. Em "pautas_sugeridas", você pode criar de 6 a 10 ideias com base nos insumos recebidos. Separe uma ideia por linha no formato "Título — ângulo — objetivo".
-4. As pautas são recomendações estratégicas da Next/IA, não declarações do cliente.
-5. Se o cliente disser como quer ser lembrado, registre isso em "posicionamento_desejado" sem transformar a fala em slogan. Se citar experiência, processo, atendimento, resultado, especialização, conveniência ou outro motivo concreto para ser escolhido, registre em "provas_diferenciais".
-6. Organize os sinais reais do público nos campos "dores_publico", "duvidas_publico" e "desejos_publico". Não invente dores, dúvidas ou desejos que não possam ser inferidos com segurança a partir do que o cliente disse. Quando houver inferência estratégica da Next/IA, deixe isso claro em "observacoes".
-7. Em "pautas_sugeridas", use o Framework Estratégico de Roteiros Next como raciocínio: Norte de posicionamento → Estado do público (Dor/Dúvida/Desejo) → Pilar editorial (Técnico/Autoridade/Conexão/Objeção) → Tensão de atenção → Ação. Para cada pauta sugerida, use o formato "Título — estado — pilar — ângulo — objetivo".
-8. Varie os pilares editoriais no conjunto. Não gere uma lista inteira só de conteúdo técnico ou comercial, salvo quando o briefing exigir isso. Use posicionamento e provas como norte sem inventar diferencial, liderança, pioneirismo ou resultado.
-9. Priorize ideias que possam virar vídeos curtos, campanhas do mês e roteiros. Evite ideias genéricas ou repetitivas.
-10. Se o briefing estiver pobre, sugira pautas seguras baseadas apenas no contexto disponível e registre em observações o que ainda precisa ser perguntado ao cliente.
-11. Escreva em português do Brasil, direto e operacional.
+1. Não invente preço, promoção, data, produto, evento, resultado, depoimento, prova ou informação factual que não esteja no texto.
+2. Organize a resposta para que o roteirista entenda rapidamente: o que o cliente quer alcançar, o que precisa divulgar e quais sinais reais do público podem virar conteúdo.
+3. Em "objetivos_mes", identifique o objetivo dominante com linguagem simples, priorizando quando couber: Alcance/Seguidores, Autoridade, Conversão/Vendas, Conexão ou Campanha/Comunicado. Explique em uma frase.
+4. Em "sinais_publico", reúna somente dúvidas, dores, desejos e objeções realmente citados ou claramente sustentados pela resposta. Não complete com clichês do nicho.
+5. Em "provas_diferenciais", registre casos, resultados, histórias, bastidores, processo, experiência, depoimentos ou diferenciais factuais que possam sustentar conteúdo.
+6. Em "estrategia_mes", proponha uma direção curta para o conjunto: qual objetivo priorizar, quais assuntos explorar e qual equilíbrio faz sentido entre Alcance, Autoridade, Conexão e Conversão. Isso é recomendação da Next/IA, não fala do cliente.
+7. Em "pautas_sugeridas", crie de 4 a 8 oportunidades fortes, não uma obrigação de calendário. Cada linha: "Tema/Gancho — objetivo — por que pode funcionar". Prefira qualidade a quantidade.
+8. Pense segundo o Next Growth Content: ideia forte → gancho → retenção → recompensa → compartilhamento → follow/CTA quando fizer sentido. A pauta ainda não é o roteiro; não escreva takes aqui.
+9. Campanha/oferta não deve dominar todo o mês automaticamente. Distribua conteúdos de crescimento, autoridade/conexão e conversão conforme o objetivo informado.
+10. Se faltar informação que realmente impeça um bom roteiro, escreva em "observacoes" no máximo 3 perguntas simples que a equipe ainda precisa fazer. Não crie um segundo briefing longo.
+11. Escreva em português do Brasil, direto, simples e fácil para qualquer pessoa da equipe entender.
 
 Retorne APENAS o JSON solicitado pelo schema, sem texto adicional.`
         : `Você é um assistente de produção de uma empresa de crescimento, marketing e tecnologia.
@@ -175,7 +170,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
           <div className="flex items-center gap-2">
             <Wand2 className="h-5 w-5 text-next-pink" />
             <div>
-              <h2 className="text-lg font-black text-foreground">{monthly ? "Briefing mensal e pautas com IA" : "Organizar briefing com IA"}</h2>
+              <h2 className="text-lg font-black text-foreground">{monthly ? "Briefing estratégico do mês" : "Organizar briefing com IA"}</h2>
               {monthly && (cliente?.nome || monthLabel) ? <p className="mt-0.5 text-xs text-muted-foreground">{cliente?.nome || "Cliente"}{monthLabel ? ` · ${monthLabel}` : ""}</p> : null}
             </div>
           </div>
@@ -187,7 +182,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 {monthly
-                  ? "Cole ou transcreva a resposta do cliente. A IA separa os fatos do briefing e gera pautas sugeridas para o planejamento do mês."
+                  ? "Cole ou transcreva a resposta do cliente. A IA transforma a conversa em uma direção simples para campanhas, objetivos e oportunidades de vídeos do mês."
                   : "Cole abaixo a mensagem do cliente ou qualquer texto bagunçado. A IA vai organizar em um briefing estruturado."}
               </p>
               {monthly ? (
@@ -212,7 +207,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
           {step === "loading" ? (
             <div className="flex flex-col items-center gap-3 py-8 text-center">
               <RefreshCw className="h-8 w-8 animate-spin text-next-pink" />
-              <p className="text-sm text-muted-foreground">{monthly ? "Organizando briefing e preparando pautas..." : "Organizando o briefing..."}</p>
+              <p className="text-sm text-muted-foreground">{monthly ? "Organizando o mês e identificando oportunidades de conteúdo..." : "Organizando o briefing..."}</p>
             </div>
           ) : null}
 
@@ -243,7 +238,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
             {step === "result" ? <button type="button" onClick={() => void handleOrganizar()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground hover:opacity-80"><RefreshCw className="h-4 w-4" /> Regerar</button> : null}
             {step !== "result" ? (
               <button type="button" onClick={() => void handleOrganizar()} disabled={step === "loading" || !rawText.trim()} className="flex items-center gap-2 rounded-xl bg-next-pink px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-                <Wand2 className="h-4 w-4" /> {step === "loading" ? "Organizando..." : monthly ? "Organizar e sugerir pautas" : "Organizar briefing"}
+                <Wand2 className="h-4 w-4" /> {step === "loading" ? "Organizando..." : monthly ? "Criar briefing estratégico" : "Organizar briefing"}
               </button>
             ) : (
               <button type="button" onClick={handleSave} className="flex items-center gap-2 rounded-xl bg-green-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500/90"><Save className="h-4 w-4" /> Salvar na tarefa</button>
