@@ -135,15 +135,17 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
   };
 
   if (type === "gravacao") {
-    add("brutos", getCycleRawVideoFolder(cycle), "Brutos da gravação");
-    if (/realizar|organizar brutos|selecion|selecao|seleção|captar|filmagem/.test(title)) {
-      add("selecao", getCycleSelectionFolder(cycle), "Seleção para edição");
+    if (/selecion|selecao|seleção|separar.*edicao|separar.*edição/.test(title)) {
+      add("selecao", getCycleSelectionFolder(cycle), "Material para edição");
+    } else if (!/agendar|agenda|data\/hora/.test(title)) {
+      add("brutos", getCycleRawVideoFolder(cycle), "Brutos da gravação");
+      add("roteiros", folder(cycle.driveRoteirosFolderId, "01_ROTEIROS"), "Roteiros para gravação");
     }
   }
 
   if (["edicao", "producao"].includes(type)) {
-    add("selecao", getCycleSelectionFolder(cycle), "Material selecionado para edição");
-    add("fixos", getClientFixedAssetsFolder(client), "Ativos fixos do cliente");
+    add("selecao", getCycleSelectionFolder(cycle), "Material para edição");
+    add("roteiros", folder(cycle.driveRoteirosFolderId, "01_ROTEIROS"), "Roteiros para edição");
     add("entregaveis", getCycleDeliverablesFolder(cycle), "Enviar arquivos finalizados");
   }
 
