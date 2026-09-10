@@ -420,7 +420,7 @@ export default function NextOSLanding() {
                 </div>
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2"><Metric label="Tarefas" value="7/10" /><Metric label="Entregáveis" value="9/12" tone="pink" /></div>
-                  <div className="rounded-xl border border-white/8 bg-white/[.018] p-3"><p className="text-[9px] uppercase tracking-wide text-white/28">Drive do mês</p><div className="mt-2 space-y-1.5 text-[9px] text-white/55"><p>01_ROTEIROS</p><p>02_BRUTOS</p><p>03_PROJETOS</p><p className="font-black text-next-cyan">04_ENTREGAVEIS</p></div></div>
+                  <div className="rounded-xl border border-white/8 bg-white/[.018] p-3"><p className="text-[9px] uppercase tracking-wide text-white/28">Drive do mês</p><div className="mt-2 space-y-1.5 text-[9px] text-white/55"><p>01_ROTEIROS</p><p>02_SELECIONADOS</p><p className="font-black text-next-cyan">03_ENTREGAVEIS</p></div></div>
                   <div className="rounded-xl border border-next-pink/15 bg-next-pink/[.035] p-3"><p className="text-[9px] font-black text-next-pink">Próximo passo</p><p className="mt-1 text-[10px] text-white/58">Finalizar 3 peças e enviar para aprovação.</p></div>
                 </div>
               </div>
