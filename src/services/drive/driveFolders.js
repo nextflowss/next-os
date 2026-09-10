@@ -95,10 +95,9 @@ export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}) {
 
   const photographic = type === "material_fotografico"
     || /\b(foto|fotos|fotograf|imagem|imagens)\b/.test(searchable);
-  if (photographic) return folder(cycle.driveFotosFolderId, "02_BRUTOS/FOTOS");
+  if (photographic) return getCycleSelectionFolder(cycle);
 
-  if (type === "gravacao" && /selecion|selecao|seleção|separar.*edicao|separar.*edição/.test(searchable)) return getCycleSelectionFolder(cycle);
-  if (type === "gravacao") return getCycleRawVideoFolder(cycle);
+  if (type === "gravacao") return getCycleSelectionFolder(cycle);
   if (["edicao", "producao"].includes(type)) return getCycleSelectionFolder(cycle);
   if (["revisao", "aprovacao", "publicacao"].includes(type)) {
     return getCycleDeliverablesFolder(cycle);
