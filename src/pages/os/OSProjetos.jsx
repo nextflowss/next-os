@@ -125,9 +125,24 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
   const save = async () => {
     setSaving(true);
     try {
-      const data = { ...form, valor_venda: isAdmin ? Number(form.valor_venda || 0) : undefined, custo_interno: isAdmin ? Number(form.custo_interno || 0) : undefined };
-      delete data.id;
-      if (!isAdmin) { delete data.valor_venda; delete data.custo_interno; }
+      const data = {
+        nome_projeto: form.nome_projeto || "",
+        cliente_id: form.cliente_id || "",
+        produto_catalogo_id: form.produto_catalogo_id || "",
+        contrato_id: form.contrato_id || "",
+        tipo_projeto: form.tipo_projeto || "servico_avulso",
+        status: form.status || "planejamento",
+        data_inicio: form.data_inicio || "",
+        prazo: form.prazo || "",
+        data_gravacao: form.data_gravacao || "",
+        responsavel_id: form.responsavel_id || "",
+        briefing: form.briefing || "",
+        observacoes: form.observacoes || "",
+        ...(isAdmin ? {
+          valor_venda: Number(form.valor_venda || 0),
+          custo_interno: Number(form.custo_interno || 0),
+        } : {}),
+      };
       await authorizedDataService.command("Projeto", form.id ? "update" : "create", { ...(form.id ? { id: form.id } : {}), data });
       await onSave(); onClose();
     } catch (error) { toast.error(error?.message || "Não foi possível salvar o projeto."); }
