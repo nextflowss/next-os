@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Loader2, MessageCircle, Plus, Search, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -82,7 +82,20 @@ function recordingSchedulingMessage(cliente, ciclo, event) {
 }
 
 function isSchedulingTask(task = {}) {
-  return task.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(task.titulo || ""));
+  const title = String(task.titulo || "");
+  return (task.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(title))
+    || (task.tipo === "publicacao" && /agendar|agenda|publica/i.test(title));
+}
+
+function isRoteiroTask(task = {}) {
+  return task.tipo === "roteiro" || /criar|preparar.*roteiro|roteiros? .*ia/i.test(String(task.titulo || ""));
+}
+
+function roteiroWorkspaceHref(cliente, ciclo) {
+  const params = new URLSearchParams();
+  if (cliente?.id) params.set("cliente", cliente.id);
+  if (ciclo?.id) params.set("ciclo", ciclo.id);
+  return `/os/roteiros${params.toString() ? `?${params.toString()}` : ""}`;
 }
 
 function compactCycleLabel(ciclo, clientName = "") {
@@ -462,7 +475,12 @@ export default function OSTarefas() {
                                       <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
                                     </a>
                                   ) : null}
-                                  {isSchedulingTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                  {isRoteiroTask(tarefa) ? (
+                                    <a href={roteiroWorkspaceHref(cliente, ciclo)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15">
+                                      <Sparkles className="h-3.5 w-3.5" /> Abrir Roteiros IA
+                                    </a>
+                                  ) : null}
+                                  {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
                                     <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
                                       <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                                     </a>
@@ -477,7 +495,8 @@ export default function OSTarefas() {
                                 </div>
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
-                              {showDrive ? (
+                              {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Crie e revise os roteiros no agente. Ao finalizar, salve o PDF no Drive pelo próprio Roteiros IA.</p> : null}
+                              {showDrive && !isRoteiroTask(tarefa) ? (
                                 <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" onClick={(event) => event.stopPropagation()}>
                                   {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
                                     <DriveFolderLink key={shortcut.key} url={shortcut.url} label={shortcut.label} />
