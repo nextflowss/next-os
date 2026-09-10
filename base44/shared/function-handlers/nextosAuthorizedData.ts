@@ -436,9 +436,15 @@ async function productionCanManageRecord(entities: any, profile: any, resource: 
   if (normalizeRole(profile?.papel) !== "producao") return true;
   const profileId = String(profile?.id || "").trim();
   if (!profileId) return false;
-  if (["Projeto", "CicloMensal"].includes(resource)) {
+  if (resource === "Projeto") {
+    // Projetos são objetos operacionais compartilhados da equipe de Produção.
+    // A responsabilidade continua registrada para organização, mas não bloqueia
+    // a edição por outro usuário de Produção da mesma empresa.
+    return true;
+  }
+  if (resource === "CicloMensal") {
     if (String(record?.responsavel_id || "").trim() === profileId) return true;
-    if (resource === "CicloMensal" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+    if (Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
     return false;
   }
   if (["Tarefa", "PecaConteudo"].includes(resource)) {
@@ -487,7 +493,10 @@ function filterProductionRows(resource: string, rows: any[], scope: any) {
   if (!scope) return rows;
   const profileId = String(scope.profileId || "");
   if (!profileId) return [];
-  if (["Projeto", "CicloMensal"].includes(resource)) {
+  if (resource === "Projeto") {
+    return rows;
+  }
+  if (resource === "CicloMensal") {
     return rows.filter((record: any) => String(record?.responsavel_id || "").trim() === profileId);
   }
   if (["Tarefa", "PecaConteudo"].includes(resource)) {
