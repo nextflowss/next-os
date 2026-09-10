@@ -10,15 +10,50 @@ import {
 const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "organizar-briefing-mensal": "organizar_briefing_mensal", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
 const TEXT_OPERATIONS = new Set(["gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
 
-async function invokeFunction(functionName, payload) {
+function functionErrorStatus(error) {
+  return Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function refreshBase44Session() {
   try {
-    const response = functionName === "nextosAI"
-      ? await invokeNextOSBackendFunction(functionName, payload)
-      : await base44.functions.invoke(functionName, payload);
-    return unwrapBase44FunctionResponse(response);
-  } catch (error) {
-    throw normalizeBase44FunctionError(error);
+    await base44.auth.me();
+    return true;
+  } catch {
+    return false;
   }
+}
+
+async function invokeFunction(functionName, payload) {
+  const maxAttempts = functionName === "nextosAI" ? 3 : 1;
+  let lastError = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const response = functionName === "nextosAI"
+        ? await invokeNextOSBackendFunction(functionName, payload)
+        : await base44.functions.invoke(functionName, payload);
+      return unwrapBase44FunctionResponse(response);
+    } catch (rawError) {
+      const error = normalizeBase44FunctionError(rawError);
+      lastError = error;
+      const status = functionErrorStatus(error);
+      const authLike = status === 401 || status === 403;
+      const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+      const canRetry = functionName === "nextosAI" && attempt < maxAttempts - 1 && (authLike || transient);
+      if (!canRetry) throw error;
+
+      // iOS pode suspender a WebView no meio da chamada. Ao retornar, revalidamos
+      // a sessão do SDK antes de repetir. Um 403 real continua 403 após a nova tentativa.
+      if (authLike) await refreshBase44Session();
+      await wait(450 + attempt * 650);
+    }
+  }
+
+  throw lastError || new Base44FunctionError("Não foi possível concluir a solicitação.");
 }
 
 export async function invokeNextosAI(operation, payload = {}) {
