@@ -41,7 +41,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             <CheckCircle2 className="mx-auto h-12 w-12 text-green-400" />
             <div>
               <p className="font-bold text-foreground">Tarefas prontas</p>
-              <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. O videomaker organiza os brutos e a seleção para edição; os entregáveis são abertos quando a tarefa de edição entra em andamento.</p>
+              <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. O videomaker grava, escolhe no próprio dispositivo apenas o material útil e envia somente os selecionados para edição. O arquivo final é enviado pelo entregável.</p>
             </div>
             <button type="button" onClick={onClose} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Fechar</button>
           </div>
