@@ -33,6 +33,9 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
 };
 
+// Chats avulsos continuam privados. Conversas de roteiro vinculadas a cliente
+// pertencem ao histórico operacional da empresa e podem ser lidas pela equipe
+// com acesso ao módulo. A autoria continua preservada para auditoria.
 const OWNED_READ_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA"]);
 const OWNED_MUTATION_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA", "RoteiroGeracao"]);
 
@@ -518,6 +521,48 @@ async function listOwned(entity: any, user: any, sort: string) {
   return [...new Map([...byUser, ...byEmail, ...legacy].map((item: any) => [item.id, item])).values()];
 }
 
+function isSharedClientRoteiroConversation(record: any) {
+  return String(record?.tipo || "") === "roteiro" && Boolean(String(record?.cliente_id || "").trim());
+}
+
+async function listVisibleAIResource(entities: any, resource: ResourceName, user: any, empresaId: string, sort: string) {
+  if (resource === "ConversaIA") {
+    const [owned, clientRoteiros] = await Promise.all([
+      listOwned(entities.ConversaIA, user, sort),
+      entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, sort, 500),
+    ]);
+    return [...new Map([...owned, ...(Array.isArray(clientRoteiros) ? clientRoteiros : [])]
+      .filter((item: any) => String(item?.empresa_id || "") === empresaId)
+      .filter((item: any) => ownsRecord(user, item) || isSharedClientRoteiroConversation(item))
+      .map((item: any) => [item.id, item])).values()];
+  }
+  if (resource === "MensagemIA") {
+    const owned = await listOwned(entities.MensagemIA, user, sort);
+    const sharedConversations = await entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, "-data_ultima_interacao", 500);
+    const sharedIds = new Set((Array.isArray(sharedConversations) ? sharedConversations : [])
+      .filter(isSharedClientRoteiroConversation)
+      .map((item: any) => String(item.id)));
+    const sharedMessages = (await entities.MensagemIA.filter({ empresa_id: empresaId }, sort, 500))
+      .filter((item: any) => sharedIds.has(String(item?.conversa_id || "")));
+    return [...new Map([...owned, ...sharedMessages]
+      .filter((item: any) => String(item?.empresa_id || "") === empresaId)
+      .map((item: any) => [item.id, item])).values()];
+  }
+  return listOwned(entities[resource], user, sort);
+}
+
+async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any) {
+  if (ownsRecord(user, record)) return true;
+  if (resource === "ConversaIA") return isSharedClientRoteiroConversation(record);
+  if (resource === "MensagemIA") {
+    const conversationId = String(record?.conversa_id || "").trim();
+    if (!conversationId) return false;
+    const conversation = await entities.ConversaIA.get(conversationId).catch(() => null);
+    return Boolean(conversation && String(conversation?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(conversation));
+  }
+  return false;
+}
+
 function actorIdentifier(user: any) {
   return String(user?.id || "usuario-autenticado");
 }
@@ -721,7 +766,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const entries = await Promise.all(resources.map(async (resource) => {
         const sort = String(body?.sort?.[resource] || "-created_date");
         const rows = OWNED_READ_RESOURCES.has(resource)
-          ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
+          ? await listVisibleAIResource(entities, resource, user, empresaId, sort)
           : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
         const scopedRows = resource === "Financeiro"
           ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
@@ -766,7 +811,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const record = await entities[resource].get(id).catch(() => null);
       requireTenantRecord(profile, record);
       if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
-      if (OWNED_READ_RESOURCES.has(resource) && !ownsRecord(user, record)) {
+      if (OWNED_READ_RESOURCES.has(resource) && !(await canReadSharedAIRecord(entities, resource, user, empresaId, record))) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       return Response.json({ record: projectRecord(resource, record, profile) });
