@@ -253,7 +253,7 @@ Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handler
   assertEquals(calls, []);
 });
 
-Deno.test("cria a estrutura v4 oficial usando o mês e ano do CicloMensal", async () => {
+Deno.test("cria a estrutura v5 simplificada sem pasta de brutos", async () => {
   const state = setup();
   const response = await result(await handleRequest(request(), state.dependencies));
 
@@ -261,10 +261,10 @@ Deno.test("cria a estrutura v4 oficial usando o mês e ano do CicloMensal", asyn
   assertEquals(response.body.alreadyExisted, false);
   assertEquals(state.drive.creates, [
     "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
-    "02_BRUTOS", "03_PROJETOS", "04_ENTREGAVEIS", "VIDEO", "FOTOS",
+    "02_SELECIONADOS", "03_ENTREGAVEIS",
   ]);
-  assertEquals(state.cliente.driveStructureVersion, 4);
-  assertEquals(state.ciclo.driveStructureVersion, 4);
+  assertEquals(state.cliente.driveStructureVersion, 5);
+  assertEquals(state.ciclo.driveStructureVersion, 5);
   assertEquals(state.ciclo.driveEntregaveisVideoFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.driveEntregaveisFlyerFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
@@ -287,14 +287,14 @@ Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pa
     nextos_client_id: "cliente-1",
     ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
     nextos_folder_role: role,
-    nextos_structure_version: "4",
+    nextos_structure_version: "5",
   });
   const drive = driveMock([
     { id: "client-root", name: "Cliente Exato", parentId: "parent-root", appProperties: props("client_root") },
     { id: "assets", name: "01_ATIVOS_FIXOS", parentId: "client-root", appProperties: props("client_assets") },
     { id: "year", name: "2027", parentId: "client-root", appProperties: props("year:2027") },
     { id: "month", name: "2027-03", parentId: "year", appProperties: props("month:2027-03", "ciclo-1") },
-    { id: "projects", name: "03_PROJETOS", parentId: "month", appProperties: props("cycle_projects", "ciclo-1") },
+    { id: "projects", name: "02_SELECIONADOS", parentId: "month", appProperties: props("cycle_projects", "ciclo-1") },
   ]);
   const state = setup({
     drive,
@@ -312,8 +312,8 @@ Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pa
   assertEquals(response.status, 200);
   assertEquals(state.ciclo.driveProjetosFolderId, "projects");
   assert(state.ciclo.driveEntregaveisFolderId !== "projects");
-  assertEquals(drive.folders.get("projects")?.name, "03_PROJETOS");
-  assert(drive.creates.includes("04_ENTREGAVEIS"));
+  assertEquals(drive.folders.get("projects")?.name, "02_SELECIONADOS");
+  assert(drive.creates.includes("03_ENTREGAVEIS"));
 });
 
 Deno.test("reutiliza e renomeia somente a raiz legada, preservando filhos legados", async () => {
@@ -341,7 +341,7 @@ Deno.test("mes_referencia do ciclo prevalece sobre payload e data atual", async 
 });
 
 Deno.test("falha intermediária é recuperável sem recriar a parte já persistida", async () => {
-  const drive = driveMock([], "03_PROJETOS");
+  const drive = driveMock([], "02_SELECIONADOS");
   const state = setup({ drive });
   const first = await result(await handleRequest(request(), state.dependencies));
   const countAfterFailure = drive.creates.length;
@@ -351,7 +351,7 @@ Deno.test("falha intermediária é recuperável sem recriar a parte já persisti
   assertEquals(first.body.code, "DRIVE_UNAVAILABLE");
   assertEquals(second.status, 200);
   assertEquals(drive.creates.filter((name) => name === "01_ROTEIROS").length, 1);
-  assertEquals(drive.creates.filter((name) => name === "02_BRUTOS").length, 1);
+  assertEquals(drive.creates.filter((name) => name === "02_SELECIONADOS").length, 1);
   assert(drive.creates.length > countAfterFailure);
 });
 
