@@ -125,7 +125,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const finalUploadFolder = finalDeliverablesFolder.url ? finalDeliverablesFolder : currentDriveFolder;
     const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
     const productionDriveCards = [
-        { key: "selection", folder: selectionFolder, label: "Material selecionado para edição", description: "Takes escolhidos pelo videomaker na pasta física 03_PROJETOS." },
+        { key: "selection", folder: selectionFolder, label: "Selecionados para edição", description: "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
         { key: "final", folder: finalDeliverablesFolder, label: "Entregáveis finalizados", description: "Destino dos arquivos finais enviados pelo editor." },
     ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
@@ -166,9 +166,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
     };
     useEffect(() => {
-        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 4 && Number(effectiveCycle?.driveStructureVersion || 0) >= 4;
+        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 5 && Number(effectiveCycle?.driveStructureVersion || 0) >= 5;
         if (!open || !selectedCliente?.id || !selectedCycle?.id || (structureCurrent && fixedAssetsFolder.url) || ensureDrive.isPending) return;
-        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v4`;
+        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v5`;
         if (autoDriveSyncRef.current === syncKey) return;
         autoDriveSyncRef.current = syncKey;
         void handleEnsureDrive().catch(() => {
