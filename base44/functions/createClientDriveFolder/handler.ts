@@ -4,7 +4,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 4;
+const STRUCTURE_VERSION = 5;
 
 type DriveFile = {
   id: string;
@@ -553,9 +553,8 @@ export async function ensureClientDriveStructure(
 
       const childSpecs = [
         { name: "01_ROTEIROS", parentId: monthFolder.folder.id, field: "driveRoteirosFolderId", role: "cycle_scripts" },
-        { name: "02_BRUTOS", parentId: monthFolder.folder.id, field: "driveBrutosFolderId", role: "cycle_raw" },
-        { name: "03_PROJETOS", parentId: monthFolder.folder.id, field: "driveProjetosFolderId", role: "cycle_projects" },
-        { name: "04_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
+        { name: "02_SELECIONADOS", parentId: monthFolder.folder.id, field: "driveProjetosFolderId", role: "cycle_projects" },
+        { name: "03_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
       ];
       const childIds: Record<string, string> = {};
       for (const spec of childSpecs) {
@@ -571,27 +570,13 @@ export async function ensureClientDriveStructure(
         if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
       }
 
-      const video = await ensureFolder({
-        name: "VIDEO",
-        parentId: childIds.driveBrutosFolderId,
-        knownFolderId: ciclo?.driveVideoFolderId,
-        appProperties: folderProperties(clienteId, "cycle_raw_video", ciclo?.id),
-        accessToken,
-        fetchImpl,
-      });
-      if (ciclo) await cicloEntity.update(ciclo.id, { driveVideoFolderId: video.folder.id });
+      // Estrutura v5: não existe mais pasta de brutos no fluxo operacional.
+      // Vídeos e fotos permanecem no dispositivo de captura até a seleção; somente
+      // os materiais escolhidos para edição são enviados para 02_SELECIONADOS.
+      // Campos legados de brutos permanecem no banco apenas por compatibilidade,
+      // mas não são criados, atualizados nem exibidos em novos fluxos.
 
-      const fotos = await ensureFolder({
-        name: "FOTOS",
-        parentId: childIds.driveBrutosFolderId,
-        knownFolderId: ciclo?.driveFotosFolderId,
-        appProperties: folderProperties(clienteId, "cycle_raw_photos", ciclo?.id),
-        accessToken,
-        fetchImpl,
-      });
-      if (ciclo) await cicloEntity.update(ciclo.id, { driveFotosFolderId: fotos.folder.id });
-
-      // Estrutura v4: arquivos finais ficam diretamente em 04_ENTREGAVEIS.
+      // Arquivos finais ficam diretamente em 03_ENTREGAVEIS.
       // Os campos legados VIDEO/FLYER continuam apontando para a pasta raiz para
       // preservar compatibilidade sem criar novas subdivisões.
       if (ciclo) await cicloEntity.update(ciclo.id, {
@@ -603,11 +588,8 @@ export async function ensureClientDriveStructure(
         yearFolder.folder.id,
         monthFolder.folder.id,
         childIds.driveRoteirosFolderId,
-        childIds.driveBrutosFolderId,
         childIds.driveProjetosFolderId,
         childIds.driveEntregaveisFolderId,
-        video.folder.id,
-        fotos.folder.id,
       ].filter(Boolean);
       for (const folderId of operationalFolderIds) {
         for (const email of teamEmails) {
@@ -616,7 +598,7 @@ export async function ensureClientDriveStructure(
       }
 
       // Somente a pasta de entregáveis finais recebe acesso público de leitura.
-      // Roteiros, brutos, projetos e ativos fixos continuam restritos à equipe.
+      // Roteiros, selecionados e ativos fixos continuam restritos à equipe.
       await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
 
       const syncedAt = now().toISOString();
@@ -625,8 +607,6 @@ export async function ensureClientDriveStructure(
         pasta_drive: monthUrl,
         driveYearFolderId: yearFolder.folder.id,
         ...childIds,
-        driveVideoFolderId: video.folder.id,
-        driveFotosFolderId: fotos.folder.id,
         driveEntregaveisVideoFolderId: childIds.driveEntregaveisFolderId,
         driveEntregaveisFlyerFolderId: childIds.driveEntregaveisFolderId,
         driveStructureVersion: STRUCTURE_VERSION,
