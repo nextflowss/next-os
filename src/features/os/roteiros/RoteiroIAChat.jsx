@@ -21,7 +21,7 @@ import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, list
 
 const WELCOME_MESSAGE = {
   role: "assistant",
-  content: "Oi! 👋 O que vamos criar?\n\nSe quiser, comece com:\n• nicho ou segmento\n• produto principal\n• canal (Reels, TikTok, Stories, Shorts...)\n• quantidade de vídeos\n\nEu pergunto o restante só se precisar.",
+  content: "Oi! 👋 Vamos criar um conteúdo com potencial de crescimento.\n\nMe diga o assunto ou objetivo do vídeo. Se quiser, inclua nicho, formato e quantidade. Eu cuido de gancho, retenção, recompensa e compartilhamento.",
 };
 
 function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPreviewOptions }) {
@@ -247,7 +247,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore qualquer roteiro, numeração, ideia ou resposta anterior desta conversa. Comece obrigatoriamente em **Vídeo 1** e siga em ordem. Aplique o checklist anti-genérico e use cenas graváveis em ambiente real. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas no total; para Stories/Storytelling curto, use 1–2 takes e seja ainda mais enxuto. CTA é opcional e, quando existir, deve ser uma frase curta que não repete o último take. O objetivo concreto do vídeo vem antes do posicionamento: use posicionamento apenas como guardrail de coerência, sem inserir discurso de marca, atributos ou diferenciais que o briefing não pediu.`;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore roteiros, numeração e ideias anteriores. Comece em **Vídeo 1**. Priorize ideia forte, gancho em 0–2s, retenção, recompensa e motivo natural para compartilhar. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas; para Stories/Storytelling curto, use 1–2 takes. CTA/follow é opcional e só entra quando houver uma próxima ação coerente. Use cenas simples e graváveis e não invente atributos, provas ou diferenciais.`;
   };
 
   const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
@@ -707,22 +707,22 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               </p>
             </div>
           </div>
-          <div className="os-ai-chat-header-actions os-ai-action-strip flex min-w-0 items-center gap-2">
+          <div className="os-ai-chat-header-actions os-ai-action-strip flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {/* PDF export — formato texto (novo) */}
             {hasTextRoteiros && (
               <>
                 <button type="button" onClick={openRoteiroEditor}
-                  className="flex items-center gap-1.5 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/15">
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-next-cyan/25 bg-next-cyan/10 px-2.5 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15">
                   <Pencil className="h-3.5 w-3.5" /> Editar roteiro
                 </button>
                 <button type="button"
                   onClick={() => exportPDFCliente(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
-                  className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 text-[11px] font-semibold text-foreground hover:bg-secondary/80">
                   <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
                 <button type="button"
                   onClick={() => exportPDFVideomaker(normalizeAIContent(lastRoteiroText), clienteNome, canal, pdfPreviewOptions)}
-                  className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-next-pink px-2.5 text-[11px] font-semibold text-white hover:bg-next-pink/90">
                   <Printer className="h-3.5 w-3.5" /> PDF Produção
                 </button>
               </>
@@ -731,11 +731,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             {roteiros && !hasTextRoteiros && (
               <>
                 <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing, pdfPreviewOptions)}
-                  className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground hover:opacity-80">
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 text-[11px] font-semibold text-foreground hover:bg-secondary/80">
                   <Printer className="h-3.5 w-3.5" /> PDF Cliente
                 </button>
                 <button type="button" onClick={() => printRoteiroVideomaker(roteiros, briefing, pdfPreviewOptions)}
-                  className="flex items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white hover:bg-next-pink/90">
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-next-pink px-2.5 text-[11px] font-semibold text-white hover:bg-next-pink/90">
                   <Printer className="h-3.5 w-3.5" /> PDF Produção
                 </button>
               </>
@@ -749,7 +749,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             )}
             {messages.length > 1 && (
               <button type="button" onClick={handleClear}
-                className="rounded-xl border border-border bg-secondary p-2 text-xs text-muted-foreground hover:text-foreground"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
                 title="Nova conversa">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -872,7 +872,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Descreva o vídeo que quer criar... (Enter para enviar)" : "Configure a API Key primeiro"}
+              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Qual conteúdo você quer criar?" : "Configure a API Key primeiro"}
               disabled={!hasApiKey || !conversaId || loading}
               rows={2}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
