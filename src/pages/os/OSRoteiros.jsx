@@ -25,7 +25,9 @@ function rememberActiveConversaId(id) {
 export default function OSRoteiros() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedConversaId = searchParams.get("conversa") || "";
-  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || getStoredActiveConversaId());
+  const requestedClienteId = searchParams.get("cliente") || "";
+  const requestedCicloId = searchParams.get("ciclo") || "";
+  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || (requestedClienteId || requestedCicloId ? null : getStoredActiveConversaId()));
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -47,6 +49,35 @@ export default function OSRoteiros() {
       setSearchParams(next, { replace: true });
     });
   }, [requestedConversaId]);
+
+  useEffect(() => {
+    if (requestedConversaId || (!requestedClienteId && !requestedCicloId)) return;
+    let cancelled = false;
+    const openContextualChat = async () => {
+      setCreatingChat(true);
+      setNewChatError("");
+      try {
+        const conversa = await createNewConversa("roteiro", { clienteId: requestedClienteId, cicloId: requestedCicloId });
+        if (cancelled) return;
+        setActiveContext(contextFromConversation(conversa));
+        setActiveConversaId(conversa.id);
+        rememberActiveConversaId(conversa.id);
+        setChatKey((key) => key + 1);
+        setSidebarRefresh((value) => value + 1);
+        const next = new URLSearchParams(searchParams);
+        next.delete("cliente");
+        next.delete("ciclo");
+        next.set("conversa", conversa.id);
+        setSearchParams(next, { replace: true });
+      } catch (error) {
+        if (!cancelled) setNewChatError(error?.message || "Não foi possível abrir o Roteiros IA para este ciclo.");
+      } finally {
+        if (!cancelled) setCreatingChat(false);
+      }
+    };
+    void openContextualChat();
+    return () => { cancelled = true; };
+  }, [requestedConversaId, requestedClienteId, requestedCicloId]);
 
   const contextFromConversation = (conversa) => ({
     clienteId: conversa?.cliente_id || "",
