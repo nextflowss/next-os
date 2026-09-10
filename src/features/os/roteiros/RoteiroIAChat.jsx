@@ -141,17 +141,39 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
   // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
   useEffect(() => {
-    async function checkStatus() {
+    let active = true;
+    async function checkStatus({ preserveOnFailure = false } = {}) {
       try {
         const health = await getNextosAIHealth();
+        if (!active) return;
         setHealthError(false);
         setConfigured(Boolean(health?.openai_configured));
       } catch {
+        if (!active) return;
         setHealthError(true);
-        setConfigured(false);
+        if (!preserveOnFailure) setConfigured(false);
       }
     }
-    checkStatus();
+
+    void checkStatus();
+
+    // iOS/PWA pode congelar a WebView ao bloquear a tela ou trocar de app.
+    // Ao voltar, revalidamos a Function/chave sem derrubar um estado previamente válido
+    // por causa de uma falha momentânea de rede durante a retomada.
+    const refreshAfterResume = () => {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      void checkStatus({ preserveOnFailure: true });
+    };
+    document.addEventListener("visibilitychange", refreshAfterResume);
+    window.addEventListener("pageshow", refreshAfterResume);
+    window.addEventListener("focus", refreshAfterResume);
+
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", refreshAfterResume);
+      window.removeEventListener("pageshow", refreshAfterResume);
+      window.removeEventListener("focus", refreshAfterResume);
+    };
   }, []);
 
   // Carrega conversa ao montar (activeConversaId controlado pelo pai via key={chatKey})
