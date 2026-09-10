@@ -186,7 +186,7 @@ export const OPERATION_GUIDES = [
     steps: [
       "Use os botões de criação/sincronização de estrutura disponíveis em Cliente, Ciclo e Entregável.",
       "A raiz do cliente separa ativos fixos da organização mensal.",
-      "Dentro do mês, use as pastas de Roteiros, Brutos, Projetos e Entregáveis conforme o estágio do arquivo.",
+      "Dentro do mês, use Roteiros, Selecionados e Entregáveis. Os brutos ficam no dispositivo de captura; só fotos e vídeos escolhidos para edição sobem ao Drive.",
       "Não crie uma segunda estrutura manual para o mesmo cliente/mês se o Next OS já possui a pasta vinculada.",
       "Use Link do arquivo no entregável apenas para um arquivo específico; a pasta do fluxo é tratada separadamente.",
     ],
