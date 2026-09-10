@@ -63,7 +63,8 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
     const q = search.toLowerCase();
     return (
       c.titulo?.toLowerCase().includes(q) ||
-      c.ultima_mensagem?.toLowerCase().includes(q)
+      c.ultima_mensagem?.toLowerCase().includes(q) ||
+      c.cliente_id?.toLowerCase().includes(q)
     );
   });
 
@@ -95,6 +96,14 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
           />
         </div>
       </div>
+
+      {tipo === "roteiro" && (
+        <div className="border-b border-border px-3 py-2">
+          <p className="text-[10px] leading-4 text-muted-foreground">
+            Roteiros vinculados a clientes são compartilhados com a equipe autorizada. Chats avulsos continuam pessoais.
+          </p>
+        </div>
+      )}
 
       {/* List */}
       <div className="flex-1 overflow-y-auto py-1">
@@ -148,6 +157,12 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
                     </button>
                   </div>
                 </div>
+                {c.cliente_id && tipo === "roteiro" && (
+                  <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-next-cyan">Cliente vinculado · equipe</p>
+                )}
+                {!c.cliente_id && tipo === "roteiro" && (
+                  <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Chat avulso · pessoal</p>
+                )}
                 {c.ultima_mensagem && (
                   <p className="mt-0.5 truncate text-[10px] text-muted-foreground leading-tight">
                     {c.ultima_mensagem}
