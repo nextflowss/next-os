@@ -2,7 +2,8 @@
 /**
  * conversaIAService.js
  * Camada de persistência para conversas e mensagens do Assistente de Roteiros IA.
- * Todas as operações são filtradas automaticamente pelo usuário logado via RLS.
+ * Chats avulsos permanecem privados. Roteiros vinculados a cliente compõem o
+ * histórico operacional compartilhado da empresa, respeitando as permissões do módulo.
  */
 import { arquivarConversaIA, atualizarConversaIA, criarConversaIA, criarMensagemIA, excluirConversaIALogicamente } from "@/commands/ia/conversa-ia.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -217,6 +218,15 @@ export async function createNewConversa(tipo = "roteiro", context = {}, auditOpt
 export async function listConversas(limit = 15, tipo = "roteiro") {
   const conversas = await conversaIAService.filter({ tipo }, "-data_ultima_interacao", limit);
   return conversas.filter((conversa) => conversa.status !== "excluida");
+}
+
+export async function listRoteiroConversasOrganizadas(limit = 100) {
+  const conversas = await conversaIAService.filter({ tipo: "roteiro" }, "-data_ultima_interacao", limit);
+  const visible = conversas.filter((conversa) => conversa.status !== "excluida");
+  return {
+    clientes: visible.filter((conversa) => Boolean(conversa.cliente_id)),
+    avulsas: visible.filter((conversa) => !conversa.cliente_id),
+  };
 }
 
 export function downloadConversationText(messages = [], titulo = "conversa-ia") {
