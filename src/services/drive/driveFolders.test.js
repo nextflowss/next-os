@@ -17,8 +17,8 @@ const cycle = {
 describe("resolução de pastas do Drive", () => {
   it.each([
     ["roteiro", "scripts"],
-    ["gravacao", "video"],
-    ["material_fotografico", "photos"],
+    ["gravacao", "projects"],
+    ["material_fotografico", "projects"],
     ["edicao", "projects"],
     ["producao", "projects"],
     ["revisao", "deliverables"],
@@ -30,14 +30,14 @@ describe("resolução de pastas do Drive", () => {
   });
 
   it("material fotográfico também é reconhecido por título", () => {
-    expect(resolveDriveFolderForTask({ tipo: "outro", titulo: "Separar fotos do produto" }, cycle, {}).folderId).toBe("photos");
+    expect(resolveDriveFolderForTask({ tipo: "outro", titulo: "Separar fotos do produto" }, cycle, {}).folderId).toBe("projects");
   });
 
   it("peça usa destino de produção e mantém a pasta mensal separada", () => {
     expect(resolveDriveFolderForPiece({ status_da_peca: "producao", tipo_de_peca: "reels" }, cycle)).toEqual({
       folderId: "projects",
       url: "https://drive.google.com/drive/folders/projects",
-      label: "03_PROJETOS · Seleção para edição",
+      label: "02_SELECIONADOS · Para edição",
     });
     expect(getCycleDriveFolder(cycle).url).toBe("https://drive.test/month");
   });
@@ -51,9 +51,8 @@ describe("resolução de pastas do Drive", () => {
 
   it("cada etapa mostra somente os materiais necessários para executar o trabalho", () => {
     const client = { driveAtivosFixosFolderId: "fixed" };
-    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Executar gravação e enviar brutos" }, cycle, client).map((item) => item.key)).toEqual(["brutos", "roteiros"]);
-    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Selecionar material para edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao"]);
-    expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "roteiros", "entregaveis"]);
+    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Gravar, selecionar e enviar materiais para edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "roteiros"]);
+    expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "roteiros"]);
   });
 
   it("não repete a mesma pasta quando referências de papéis diferentes coincidem", () => {
