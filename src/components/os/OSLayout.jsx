@@ -109,6 +109,7 @@ const navGroups = [
   },
   {
     label: "Inteligência",
+    defaultOpen: true,
     items: [
       { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
       { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
