@@ -866,16 +866,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           {error && (
             <p className="mb-2 text-xs text-red-400 px-1">{error}</p>
           )}
-          <div className="os-ai-composer-row flex min-w-0 gap-2">
-            <textarea
+          <div className="os-ai-composer-row flex min-w-0 items-center gap-2">
+            <input
               ref={textareaRef}
+              type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Qual conteúdo você quer criar?" : "Configure a API Key primeiro"}
               disabled={!hasApiKey || !conversaId || loading}
-              rows={2}
-              className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
+              className="os-ai-composer-input min-w-0 flex-1 rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
             <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
