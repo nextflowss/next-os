@@ -15,13 +15,14 @@ import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
-  { titulo: "Coletar briefing e pautas do mês", tipo: "briefing", ordem: 1 },
-  { titulo: "Planejamento do mês (pilares + calendário)", tipo: "planejamento", ordem: 2 },
-  { titulo: "Preparar roteiros dos 4 vídeos", tipo: "roteiro", ordem: 3 },
-  { titulo: "Agendar gravação (data/hora/lista de takes)", tipo: "gravacao", ordem: 4 },
-  { titulo: "Realizar gravação e organizar brutos", tipo: "gravacao", ordem: 5 },
-  { titulo: "Selecionar takes e separar material para edição", tipo: "gravacao", ordem: 6 },
-  { titulo: "Iniciar edição e abrir entregáveis do mês", tipo: "edicao", ordem: 7 },
+  { titulo: "Coletar briefing do mês", tipo: "briefing", ordem: 1 },
+  { titulo: "Definir pautas e plano de conteúdo", tipo: "planejamento", ordem: 2 },
+  { titulo: "Criar roteiros dos 4 vídeos no Roteiros IA", tipo: "roteiro", ordem: 3 },
+  { titulo: "Agendar gravação", tipo: "gravacao", ordem: 4 },
+  { titulo: "Executar gravação e enviar brutos", tipo: "gravacao", ordem: 5 },
+  { titulo: "Selecionar material para edição", tipo: "gravacao", ordem: 6 },
+  { titulo: "Editar conteúdos do mês", tipo: "edicao", ordem: 7 },
+  { titulo: "Agendar publicações", tipo: "publicacao", ordem: 8 },
 ];
 
 export function formatCurrencyBRL(value) {
