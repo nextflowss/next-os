@@ -42,10 +42,15 @@ function canOperateClient(user: any, cliente: any) {
   return canPerform(user?.nextos_profile, "update", "PecaConteudo");
 }
 
-function ownsConversation(user: any, conversa: any) {
+function canOperateRoteiroConversation(user: any, conversa: any, empresaId: string) {
   if (isAdmin(user)) return true;
   const email = String(user?.email || "").trim().toLowerCase();
-  return Boolean(email && String(conversa?.created_by || "").trim().toLowerCase() === email);
+  const owns = Boolean(email && String(conversa?.created_by || "").trim().toLowerCase() === email);
+  if (owns) return true;
+  const sharedClientRoteiro = String(conversa?.empresa_id || "") === empresaId
+    && String(conversa?.tipo || "") === "roteiro"
+    && Boolean(String(conversa?.cliente_id || "").trim());
+  return sharedClientRoteiro && canPerform(user?.nextos_profile, "use_ai", "PecaConteudo");
 }
 
 function sanitizeFileName(value: unknown) {
@@ -269,7 +274,7 @@ export async function handleRequest(
     if (!empresaId || tenantRecords.some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
       throw new SafeFunctionError(404, "Não foi possível localizar todo o contexto do roteiro.", "CONTEXT_NOT_FOUND");
     }
-    if (!canOperateClient(user, cliente) || !ownsConversation(user, conversa)) {
+    if (!canOperateClient(user, cliente) || !canOperateRoteiroConversation(user, conversa, empresaId)) {
       throw new SafeFunctionError(403, "Você não tem permissão para salvar este roteiro.", "FORBIDDEN");
     }
     if (
