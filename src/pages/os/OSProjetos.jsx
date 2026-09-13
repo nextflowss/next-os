@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, DollarSign, Plus, RefreshCw, X } from "lucide-react";
+import { Briefcase, CheckCircle2, Clock3, DollarSign, ExternalLink, FileCheck2, FolderOpen, ListChecks, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -12,6 +12,9 @@ import { criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.comman
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { formatDateBR } from "@/lib/date-format";
 import { localDateKey } from "@/features/os/dashboard/production-dashboard";
+import { driveService } from "@/services/drive/drive.service";
+import { buildDriveFolderUrl, getClientFixedAssetsFolder } from "@/services/drive/driveFolders";
+import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
@@ -42,20 +45,25 @@ export default function OSProjetos() {
   const [clientes, setClientes] = useState([]);
   const [catalogo, setCatalogo] = useState([]);
   const [financeiro, setFinanceiro] = useState([]);
+  const [tarefas, setTarefas] = useState([]);
+  const [pecas, setPecas] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [driveSyncingId, setDriveSyncingId] = useState("");
   const [modal, setModal] = useState(null);
   const [search, setSearch] = useState("");
 
   const load = async () => {
     setLoading(true);
     try {
-      const resources = ["Projeto", "Cliente", "Catalogo"];
+      const resources = ["Projeto", "Cliente", "Catalogo", "Tarefa", "PecaConteudo"];
       if (canAccessModule("financeiro")) resources.push("Financeiro");
       const data = await authorizedDataService.listResources(resources);
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
       setFinanceiro((data.Financeiro || []).filter((item) => item.arquivado !== true));
+      setTarefas((data.Tarefa || []).filter((item) => item.arquivado !== true));
+      setPecas((data.PecaConteudo || []).filter((item) => item.arquivado !== true));
     } finally { setLoading(false); }
   };
 
@@ -65,6 +73,28 @@ export default function OSProjetos() {
     const term = search.trim().toLowerCase();
     return projetos.filter((p) => !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term)));
   }, [projetos, clientes, search]);
+
+  const projectProgress = (projeto) => {
+    const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id);
+    const projectPieces = pecas.filter((item) => item.projeto_id === projeto.id);
+    const doneTasks = projectTasks.filter((item) => item.status === "concluida").length;
+    const donePieces = projectPieces.filter((item) => ["aprovado", "publicado"].includes(item.status_da_peca)).length;
+    const total = projectTasks.length + projectPieces.length;
+    const done = doneTasks + donePieces;
+    return { projectTasks, projectPieces, doneTasks, donePieces, percent: total ? Math.round((done / total) * 100) : 0 };
+  };
+
+  const ensureProjectDrive = async (event, projeto) => {
+    event?.stopPropagation?.();
+    setDriveSyncingId(projeto.id);
+    try {
+      await driveService.ensureClientStructure({ clienteId: projeto.cliente_id, projetoId: projeto.id });
+      toast.success("Drive do projeto sincronizado.");
+      await load();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível criar o Drive do projeto.");
+    } finally { setDriveSyncingId(""); }
+  };
 
   const createReceivable = async (event, projeto) => {
     event.stopPropagation();
@@ -107,10 +137,23 @@ export default function OSProjetos() {
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
       const operationalState = projectOperationalState(projeto);
-      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition hover:border-next-pink/30 ${operationalState.card}`}>
+      const progress = projectProgress(projeto);
+      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card overflow-hidden rounded-2xl border bg-card text-left transition hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10 ${operationalState.card}`}>
+        <div className="h-1 w-full bg-secondary"><div className="h-full bg-next-cyan transition-all duration-500" style={{ width: `${progress.percent}%` }} /></div>
+        <div className="p-5">
         <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-next-purple" /><h2 className="font-bold">{projeto.nome_projeto}</h2></div><p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p></div><span title={`Status operacional · ${projeto.status?.replaceAll("_", " ") || "sem status"}`} className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${operationalState.badge}`}>{operationalState.label}</span></div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><Info label="Serviço" value={produto?.nome_produto || "Personalizado"} /><Info label="Prazo" value={formatDateBR(projeto.prazo)} /><Info label="Responsável" value={<ResponsibleStatus identity={responsible} compact />} />{isAdmin ? <Info label="Valor" value={formatCurrencyBRL(projeto.valor_venda || 0)} /> : null}</div>
-        {isAdmin && Number(projeto.valor_venda) > 0 ? <div className="mt-4 border-t border-border pt-3"><button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="inline-flex items-center gap-2 rounded-xl border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Conta a receber criada" : "Gerar conta a receber"}</button></div> : null}
+        <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-3">
+          <div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold text-foreground">Progresso do projeto</span><span className="text-sm font-black text-next-cyan">{progress.percent}%</span></div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-next-cyan transition-all duration-500" style={{ width: `${progress.percent}%` }} /></div>
+          <div className="mt-3 grid grid-cols-2 gap-2"><div className="flex items-center gap-2 text-xs text-muted-foreground"><ListChecks className="h-3.5 w-3.5 text-next-purple" /><span>Tarefas <b className="text-foreground">{progress.doneTasks}/{progress.projectTasks.length}</b></span></div><div className="flex items-center gap-2 text-xs text-muted-foreground"><FileCheck2 className="h-3.5 w-3.5 text-next-pink" /><span>Entregáveis <b className="text-foreground">{progress.donePieces}/{progress.projectPieces.length}</b></span></div></div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+          <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><ListChecks className="h-3.5 w-3.5" /> Tarefas</button>
+          {projeto.pasta_drive ? <a href={projeto.pasta_drive} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex items-center gap-1.5 rounded-xl border border-next-cyan/25 px-3 py-2 text-xs font-semibold text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Drive <ExternalLink className="h-3 w-3" /></a> : <button type="button" disabled={driveSyncingId === projeto.id} onClick={(event) => void ensureProjectDrive(event, projeto)} className="inline-flex items-center gap-1.5 rounded-xl border border-next-cyan/25 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50"><FolderOpen className="h-3.5 w-3.5" /> {driveSyncingId === projeto.id ? "Criando..." : "Criar Drive"}</button>}
+          {isAdmin && Number(projeto.valor_venda) > 0 ? <button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="inline-flex items-center gap-2 rounded-xl border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Financeiro vinculado" : "Gerar financeiro"}</button> : null}
+        </div>
+        </div>
       </button>;
     })}</div>}
 
