@@ -140,18 +140,17 @@ export default function OSLayout() {
   const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
-    void refreshAccess();
-  }, [pathname, refreshAccess]);
+  }, [pathname]);
 
   useEffect(() => {
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshAccess();
     };
-    window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
-    const intervalId = window.setInterval(() => void refreshAccess(), 60_000);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshAccess();
+    }, 5 * 60_000);
     return () => {
-      window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.clearInterval(intervalId);
     };
