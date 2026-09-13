@@ -30,6 +30,11 @@ function backendAccessError(error) {
   };
 }
 
+function isTransientAccessError(error) {
+  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  return status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504 || status >= 500;
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [accessProfile, setAccessProfile] = useState(null);
@@ -131,17 +136,23 @@ export const AuthProvider = ({ children }) => {
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
     if (!isAuthenticated) return null;
-    // Preserve a confirmed profile during background revalidation. Otherwise the
-    // protected layout unmounts, remounts and starts the same refresh in a loop.
+    // Preserve a confirmed profile during background revalidation. On iOS the
+    // WebView can briefly report a network failure when the app returns from
+    // background; that must not be interpreted as access revocation.
     if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
       return applyAccessResolution(await accessService.resolveCurrentAccess());
     } catch (error) {
+      if (accessProfile?.status === "ativo" && isTransientAccessError(error)) {
+        setAccessResolutionStatus("allowed");
+        setAccessResolutionError({ type: "temporary_network", message: "Conexão retomando. Seu acesso foi preservado." });
+        return accessProfile;
+      }
       applyAccessFailure(error);
       return null;
     }
-  }, [accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
+  }, [accessProfile, accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
 
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
