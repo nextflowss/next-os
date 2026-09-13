@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, CheckCircle2, Clock3, DollarSign, ExternalLink, FileCheck2, FolderOpen, ListChecks, Plus, RefreshCw, X } from "lucide-react";
+import { Briefcase, DollarSign, ExternalLink, FileCheck2, FolderOpen, ListChecks, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -13,8 +13,6 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { formatDateBR } from "@/lib/date-format";
 import { localDateKey } from "@/features/os/dashboard/production-dashboard";
 import { driveService } from "@/services/drive/drive.service";
-import { buildDriveFolderUrl, getClientFixedAssetsFolder } from "@/services/drive/driveFolders";
-import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
