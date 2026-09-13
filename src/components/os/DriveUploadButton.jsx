@@ -7,6 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 export function DriveUploadButton({
   clienteId,
   cicloId,
+  projetoId,
   pecaId,
   tarefaId,
   target,
@@ -72,8 +73,8 @@ export function DriveUploadButton({
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     try {
       const result = multiple
-        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) })
-        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) });
+        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) })
+        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) });
       const totalBytes = files.reduce((total, file) => total + file.size, 0);
       setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
       setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
@@ -106,7 +107,7 @@ export function DriveUploadButton({
     }
   };
 
-  const unavailable = disabled || uploading || checking || !clienteId || !cicloId || !target;
+  const unavailable = disabled || uploading || checking || !clienteId || (!cicloId && !projetoId) || !target;
   const persistedFile = existingUrl && !linkCleared ? { name: existingLabel, url: existingUrl, persisted: true } : null;
   const visibleFile = uploadedFile || persistedFile;
 
@@ -188,7 +189,7 @@ export function DriveUploadButton({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              disabled={disabled || removing || !clienteId || !cicloId || !target}
+              disabled={disabled || removing || !clienteId || (!cicloId && !projetoId) || !target}
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-foreground/80 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <UploadCloud className="h-4 w-4" /> Substituir
