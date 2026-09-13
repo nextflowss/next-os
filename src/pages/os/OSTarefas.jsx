@@ -204,9 +204,10 @@ export default function OSTarefas() {
 
   const ensureTaskDrive = async (tarefa) => {
     const ciclo = getCiclo(tarefa.ciclo_mensal_id);
-    const clienteId = tarefa.cliente_id || ciclo?.cliente_id;
-    if (!clienteId || !ciclo?.id) return;
-    await ensureDrive.mutateAsync({ clienteId, cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia });
+    const projeto = getProjeto(tarefa.projeto_id);
+    const clienteId = tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id;
+    if (!clienteId || (!ciclo?.id && !projeto?.id)) return;
+    await ensureDrive.mutateAsync({ clienteId, ...(ciclo?.id ? { cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia } : { projetoId: projeto.id }) });
     await load();
   };
 
@@ -456,8 +457,8 @@ export default function OSTarefas() {
                       const projeto = getProjeto(tarefa.projeto_id);
                       const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
                       const peca = getPeca(tarefa.peca_conteudo_id);
-                      const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {});
-                      const driveShortcuts = getTaskDriveShortcuts(tarefa, ciclo || {}, cliente || {}, peca || {});
+                      const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {}, projeto || {});
+                      const driveShortcuts = getTaskDriveShortcuts(tarefa, ciclo || {}, cliente || {}, peca || {}, projeto || {});
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
@@ -465,7 +466,7 @@ export default function OSTarefas() {
                       const taskBusy = pendingTaskIds.has(String(tarefa.id));
                       const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
-                      const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id);
+                      const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id || projeto?.id);
                       const schedulingEvents = isSchedulingTask(tarefa)
                         ? agenda.filter((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado").sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`))
                         : [];
@@ -621,9 +622,9 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const selectedProject = projetos.find((item) => item.id === form.projeto_id);
   const selectedPiece = pecas.find((item) => item.id === form.peca_conteudo_id);
   const selectedCliente = clientes.find((item) => item.id === (form.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id));
-  const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {});
-  const driveShortcuts = getTaskDriveShortcuts(form, selectedCycle || {}, selectedCliente || {}, selectedPiece || {});
-  const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, selectedCycle || {}, selectedCliente || {});
+  const driveFolder = resolveDriveFolderForTask(form, selectedCycle || {}, selectedPiece || {}, selectedProject || {});
+  const driveShortcuts = getTaskDriveShortcuts(form, selectedCycle || {}, selectedCliente || {}, selectedPiece || {}, selectedProject || {});
+  const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, selectedCycle || {}, selectedCliente || {}, selectedProject || {});
   const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id || tarefa?.template_tarefa_id));
   const structuralOriginLabel = tarefa?.peca_conteudo_id
     ? "entregável"
@@ -636,25 +637,25 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           : "origem";
 
   const handleEnsureDrive = async () => {
-    if (!selectedCliente?.id || !selectedCycle?.id) return;
+    if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
     await ensureDrive.mutateAsync({
       clienteId: selectedCliente.id,
-      cicloId: selectedCycle.id,
-      mesReferencia: selectedCycle.mes_referencia,
+      ...(selectedCycle?.id ? { cicloId: selectedCycle.id, mesReferencia: selectedCycle.mes_referencia } : { projetoId: selectedProject.id }),
     });
     await onSave();
   };
 
   useEffect(() => {
-    const syncKey = selectedCycle?.id && taskDriveIsUseful(form) && !driveFolder.url
-      ? `${selectedCycle.id}:${form.tipo || ""}`
+    const contextId = selectedCycle?.id || selectedProject?.id;
+    const syncKey = contextId && taskDriveIsUseful(form) && !driveFolder.url
+      ? `${selectedCycle?.id ? "cycle" : "project"}:${contextId}:${form.tipo || ""}`
       : "";
     if (!syncKey || !selectedCliente?.id || autoDriveSyncAttempted === syncKey || ensureDrive.isPending) return;
     setAutoDriveSyncAttempted(syncKey);
     void handleEnsureDrive().catch((error) => {
       toast.error(error?.message || "Não foi possível sincronizar as pastas do Drive.");
     });
-  }, [selectedCycle?.id, selectedCliente?.id, driveFolder.url, form.tipo, form.titulo, autoDriveSyncAttempted, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedCycle?.id, selectedProject?.id, selectedCliente?.id, driveFolder.url, form.tipo, form.titulo, autoDriveSyncAttempted, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = async () => {
     setSaving(true);
@@ -874,8 +875,8 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
                   url={shortcut.url}
                   label={shortcut.label}
                   loading={ensureDrive.isPending}
-                  onCreate={!shortcut.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                  createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                  onCreate={!shortcut.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
+                  createLabel={(selectedCycle?.driveStructureStatus === "error" || selectedProject?.driveStructureStatus === "error") ? "Tentar novamente" : "Criar estrutura"}
                 />
               )) : (
                 <DriveFolderLink
@@ -883,8 +884,8 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
                   label={`Pasta da tarefa · ${driveFolder.label}`}
                   description="Destino calculado automaticamente pelo tipo da tarefa."
                   loading={ensureDrive.isPending}
-                  onCreate={!driveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                  createLabel={selectedCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                  onCreate={!driveFolder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
+                  createLabel={(selectedCycle?.driveStructureStatus === "error" || selectedProject?.driveStructureStatus === "error") ? "Tentar novamente" : "Criar estrutura"}
                 />
               )}
             </div>
@@ -893,6 +894,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
                   cicloId={selectedCycle?.id}
+                  projetoId={selectedProject?.id}
                   tarefaId={form.id}
                   target={driveUploadTarget}
                   label={`Enviar arquivo para ${driveFolder.label || "o Drive"}`}
