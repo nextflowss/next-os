@@ -108,6 +108,30 @@ function compactCycleLabel(ciclo, clientName = "") {
     : cycleName;
 }
 
+const PIECE_TYPE_META = {
+  reels: { label: "Reels", className: "border-next-pink/25 bg-next-pink/10 text-next-pink" },
+  video_curto: { label: "Vídeo curto", className: "border-next-pink/25 bg-next-pink/10 text-next-pink" },
+  storytelling: { label: "Storytelling", className: "border-violet-400/25 bg-violet-400/10 text-violet-300" },
+  criativo_campanha: { label: "Vídeo / Criativo", className: "border-orange-400/25 bg-orange-400/10 text-orange-300" },
+  video_institucional: { label: "Vídeo", className: "border-next-cyan/25 bg-next-cyan/10 text-next-cyan" },
+  carrossel: { label: "Carrossel", className: "border-blue-400/25 bg-blue-400/10 text-blue-300" },
+  arte_estatica: { label: "Arte", className: "border-fuchsia-400/25 bg-fuchsia-400/10 text-fuchsia-300" },
+  stories: { label: "Stories", className: "border-purple-400/25 bg-purple-400/10 text-purple-300" },
+  capa: { label: "Capa", className: "border-sky-400/25 bg-sky-400/10 text-sky-300" },
+  thumbnail: { label: "Thumbnail", className: "border-sky-400/25 bg-sky-400/10 text-sky-300" },
+  foto: { label: "Foto", className: "border-yellow-400/25 bg-yellow-400/10 text-yellow-300" },
+  outro: { label: "Outro", className: "border-border bg-secondary text-muted-foreground" },
+};
+
+function pieceTypeMeta(piece = {}) {
+  return PIECE_TYPE_META[String(piece?.tipo_de_peca || "")] || PIECE_TYPE_META.outro;
+}
+
+function pieceTaskContext(piece = {}) {
+  const title = String(piece?.tema_titulo || "").trim();
+  return title || "Tema ainda não definido";
+}
+
 function taskDriveIsUseful(task = {}) {
   const type = String(task.tipo || "").toLowerCase();
   const title = String(task.titulo || "").toLowerCase();
@@ -468,7 +492,13 @@ export default function OSTarefas() {
                             </button>
                             <div className="flex-1 min-w-0">
                               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <p className={`min-w-0 flex-1 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <p className={`min-w-0 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                    {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
+                                  </div>
+                                  {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
+                                </div>
                                 <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-[62%] sm:shrink-0 sm:justify-end" onClick={(event) => event.stopPropagation()}>
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
                                     <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
