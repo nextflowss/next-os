@@ -41,12 +41,16 @@ function bundleBoardStatus(pieces = []) {
 }
 
 const BUNDLE_STATUS_META = {
-  producao: { label: "Produção", className: "border-next-pink/20 bg-next-pink/10 text-next-pink" },
-  aguardando_aprovacao: { label: "Aguardando cliente", className: "border-amber-400/20 bg-amber-400/10 text-amber-300" },
-  aprovado: { label: "Aprovados", className: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" },
-  publicado: { label: "Publicados", className: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" },
+  producao: { label: "Produção", className: "border-next-pink/30 bg-next-pink/15 text-next-pink" },
+  aguardando_aprovacao: { label: "Aguardando cliente", className: "border-amber-400/30 bg-amber-400/15 text-amber-300" },
+  aprovado: { label: "Aprovados", className: "border-next-cyan/30 bg-next-cyan/15 text-next-cyan" },
+  publicado: { label: "Publicados", className: "border-emerald-400/30 bg-emerald-400/15 text-emerald-300" },
   cancelado: { label: "Cancelados", className: "border-border bg-card text-muted-foreground" },
 };
+
+function pieceStatusClassName(status) {
+  return BUNDLE_STATUS_META[status]?.className || "border-border bg-card text-muted-foreground";
+}
 
 function bundleStatusDistribution(pieces = []) {
   const counts = Object.fromEntries(BOARD_STATUS_ORDER.map((status) => [status, 0]));
@@ -443,7 +447,7 @@ export default function OSPecas() {
                         <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
                         <div className="mt-1 text-[11px] text-muted-foreground"><span className="mr-1">Referência:</span><ResponsibleStatus identity={responsible} compact /></div>
                       </div>
-                      <span className="shrink-0 rounded-full border border-border bg-card px-2 py-1 text-[10px] font-semibold text-muted-foreground">{pieceStatusLabel}</span>
+                      <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${pieceStatusClassName(pieceStatus)}`}>{pieceStatusLabel}</span>
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -467,7 +471,7 @@ export default function OSPecas() {
                     {(rawMaterialUrl || finalMaterialUrl) ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {rawMaterialUrl ? <a href={rawMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Brutos</a> : null}
-                        {finalMaterialUrl ? <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-next-pink"><ExternalLink className="h-3.5 w-3.5" /> Abrir entregável</a> : null}
+                        {finalMaterialUrl ? <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink bg-next-pink px-3 py-2 text-[11px] font-bold text-white shadow-sm shadow-next-pink/20 transition hover:bg-next-pink/90 active:border-border active:bg-secondary active:text-muted-foreground"><ExternalLink className="h-3.5 w-3.5" /> Abrir entregável</a> : null}
                       </div>
                     ) : null}
 
