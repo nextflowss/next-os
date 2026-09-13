@@ -435,7 +435,7 @@ export default function OSPecas() {
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
                 const progress = getDeliverableProgress(peca);
                 const rawMaterialUrl = safeExternalHref(peca.link_brutos);
-                const finalMaterialUrl = reconcilingDriveLinks ? "" : safeExternalHref(peca.link_do_arquivo);
+                const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
                 const pieceStatus = boardStatusForPiece(peca);
                 const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
                 const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
@@ -471,7 +471,7 @@ export default function OSPecas() {
                     {(rawMaterialUrl || finalMaterialUrl) ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {rawMaterialUrl ? <a href={rawMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Brutos</a> : null}
-                        {finalMaterialUrl ? <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink bg-next-pink px-3 py-2 text-[11px] font-bold text-white shadow-sm shadow-next-pink/20 transition hover:bg-next-pink/90 active:border-border active:bg-secondary active:text-muted-foreground"><ExternalLink className="h-3.5 w-3.5" /> Abrir entregável</a> : null}
+                        {finalMaterialUrl ? <a href={finalMaterialUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink bg-next-pink px-3 py-2 text-[11px] font-bold text-white shadow-sm shadow-next-pink/20 transition hover:bg-next-pink/90 active:border-border active:bg-secondary active:text-muted-foreground"><ExternalLink className="h-3.5 w-3.5" /> Assistir entregável</a> : null}
                       </div>
                     ) : null}
 
