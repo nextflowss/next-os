@@ -404,8 +404,10 @@ export async function ensureClientDriveStructure(
   const now = dependencies.now || (() => new Date());
   let clienteEntity: any;
   let cicloEntity: any;
+  let projetoEntity: any;
   let clienteId = "";
   let cicloId = "";
+  let projetoId = "";
   let structureStarted = false;
 
   try {
@@ -420,10 +422,13 @@ export async function ensureClientDriveStructure(
 
     clienteId = String(body?.clienteId || body?.event?.entity_id || "").trim();
     cicloId = String(body?.cicloId || "").trim();
+    projetoId = String(body?.projetoId || "").trim();
     if (!clienteId) throw new SafeFunctionError(400, "clienteId é obrigatório.", "INVALID_CLIENT");
+    if (cicloId && projetoId) throw new SafeFunctionError(400, "Informe cicloId ou projetoId, nunca os dois.", "INVALID_CONTEXT");
 
     clienteEntity = base44.asServiceRole.entities.Cliente;
     cicloEntity = base44.asServiceRole.entities.CicloMensal;
+    projetoEntity = base44.asServiceRole.entities.Projeto;
     const cliente = await clienteEntity.get(clienteId).catch(() => null);
     if (!cliente || String(cliente.empresa_id || "") !== empresaId) throw new SafeFunctionError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
     if (!canOperateClient(user, cliente)) {
@@ -435,6 +440,9 @@ export async function ensureClientDriveStructure(
     if (ciclo && ciclo.cliente_id !== clienteId) {
       throw new SafeFunctionError(400, "O ciclo mensal não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
     }
+    const projeto = projetoId ? await projetoEntity.get(projetoId).catch(() => null) : null;
+    if (projetoId && (!projeto || String(projeto.empresa_id || "") !== empresaId)) throw new SafeFunctionError(404, "Projeto não encontrado.", "PROJECT_NOT_FOUND");
+    if (projeto && projeto.cliente_id !== clienteId) throw new SafeFunctionError(400, "O projeto não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
 
     const mesReferencia = ciclo?.mes_referencia || body?.mesReferencia || "";
     if (ciclo && !mesReferencia) {
@@ -520,6 +528,50 @@ export async function ensureClientDriveStructure(
       fetchImpl,
     });
     await clienteEntity.update(clienteId, { driveAtivosFixosFolderId: ativos.folder.id });
+
+    let projectResult: Record<string, unknown> | undefined;
+    if (projeto) {
+      await projetoEntity.update(projeto.id, { driveStructureStatus: "syncing" });
+      const projectFolder = await ensureFolder({
+        name: `PROJETO - ${String(projeto.nome_projeto || "Projeto").trim()}`,
+        parentId: root.id,
+        knownFolderId: projeto.driveFolderId,
+        appProperties: { ...folderProperties(clienteId, "project_root"), nextos_project_id: projeto.id },
+        accessToken,
+        fetchImpl,
+      });
+      const projectUrl = buildDriveFolderUrl(projectFolder.folder.id);
+      const projectChildren = [
+        { name: "01_MATERIAIS", field: "driveMateriaisFolderId", role: "project_materials" },
+        { name: "02_ENTREGAVEIS", field: "driveEntregaveisFolderId", role: "project_deliverables" },
+      ];
+      const childIds: Record<string, string> = {};
+      for (const spec of projectChildren) {
+        const child = await ensureFolder({
+          name: spec.name,
+          parentId: projectFolder.folder.id,
+          knownFolderId: projeto?.[spec.field],
+          appProperties: { ...folderProperties(clienteId, spec.role), nextos_project_id: projeto.id },
+          accessToken,
+          fetchImpl,
+        });
+        childIds[spec.field] = child.folder.id;
+      }
+      for (const folderId of [projectFolder.folder.id, ...Object.values(childIds)]) {
+        for (const email of teamEmails) await ensureUserPermission(String(folderId), email, accessToken, fetchImpl).catch(() => undefined);
+      }
+      await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
+      const projectSyncedAt = now().toISOString();
+      projectResult = {
+        driveFolderId: projectFolder.folder.id,
+        pasta_drive: projectUrl,
+        ...childIds,
+        driveStructureVersion: STRUCTURE_VERSION,
+        driveStructureStatus: "ready",
+        driveStructureSyncedAt: projectSyncedAt,
+      };
+      await projetoEntity.update(projeto.id, projectResult);
+    }
 
     let cycleResult: Record<string, unknown> | undefined;
     if (mesReferencia) {
@@ -636,6 +688,7 @@ export async function ensureClientDriveStructure(
         driveStructureSyncedAt: syncedAt,
       },
       ...(cycleResult ? { ciclo: cycleResult } : {}),
+      ...(projectResult ? { projeto: projectResult } : {}),
     });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
@@ -645,6 +698,7 @@ export async function ensureClientDriveStructure(
     if (structureStarted) {
       await clienteEntity?.update(clienteId, { driveStructureStatus: "error" }).catch(() => undefined);
       if (cicloId) await cicloEntity?.update(cicloId, { driveStructureStatus: "error" }).catch(() => undefined);
+      if (projetoId) await projetoEntity?.update(projetoId, { driveStructureStatus: "error" }).catch(() => undefined);
     }
     safeLog(dependencies, { function: "createClientDriveFolder", status: failure.status, code: failure.code });
     return errorResponse(failure);
