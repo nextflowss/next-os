@@ -6,7 +6,7 @@ const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const MAX_FILE_BYTES = 250 * 1024 * 1024;
 
-const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "deliverables_flyer", "deliverables_video", "assets"]);
+const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "deliverables_flyer", "deliverables_video", "project_materials", "project_deliverables", "assets"]);
 
 type UploadDriveFileDependencies = {
   createClient: (request: Request) => any;
@@ -117,6 +117,7 @@ async function createPieceBundleFolder(options: {
   name: string;
   clienteId: string;
   cicloId: string;
+  projetoId?: string;
   pecaId: string;
 }) {
   const params = new URLSearchParams({ fields: "id,name,webViewLink", supportsAllDrives: "true" });
@@ -130,6 +131,7 @@ async function createPieceBundleFolder(options: {
       appProperties: {
         nextos_client_id: options.clienteId,
         nextos_cycle_id: options.cicloId,
+        ...(options.projetoId ? { nextos_project_id: options.projetoId } : {}),
         nextos_piece_id: options.pecaId,
         nextos_target: "deliverables",
         nextos_bundle: "true",
@@ -148,6 +150,7 @@ async function uploadOneFile(options: {
   parentId: string;
   clienteId: string;
   cicloId: string;
+  projetoId?: string;
   target: string;
   pecaId?: string;
   tarefaId?: string;
@@ -160,6 +163,7 @@ async function uploadOneFile(options: {
     appProperties: {
       nextos_client_id: options.clienteId,
       nextos_cycle_id: options.cicloId,
+      ...(options.projetoId ? { nextos_project_id: options.projetoId } : {}),
       nextos_target: options.target,
       ...(options.pecaId ? { nextos_piece_id: options.pecaId } : {}),
       ...(options.tarefaId ? { nextos_task_id: options.tarefaId } : {}),
@@ -177,7 +181,7 @@ async function uploadOneFile(options: {
   return uploaded;
 }
 
-function folderForTarget(target: string, cliente: any, ciclo: any) {
+function folderForTarget(target: string, cliente: any, ciclo: any, projeto: any) {
   const map: Record<string, string> = {
     scripts: String(ciclo?.driveRoteirosFolderId || ""),
     raw_video: String(ciclo?.driveVideoFolderId || ""),
@@ -186,6 +190,8 @@ function folderForTarget(target: string, cliente: any, ciclo: any) {
     deliverables: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisVideoFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
     deliverables_flyer: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
     deliverables_video: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisVideoFolderId || ""),
+    project_materials: String(projeto?.driveMateriaisFolderId || ""),
+    project_deliverables: String(projeto?.driveEntregaveisFolderId || ""),
     assets: String(cliente?.driveAtivosFixosFolderId || ""),
   };
   return map[target] || "";
@@ -239,6 +245,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const files = form.getAll("file").filter((item): item is File => item instanceof File);
     const clienteId = String(form.get("clienteId") || "").trim();
     const cicloId = String(form.get("cicloId") || "").trim();
+    const projetoId = String(form.get("projetoId") || "").trim();
     const pecaId = String(form.get("pecaId") || "").trim();
     const tarefaId = String(form.get("tarefaId") || "").trim();
     const target = String(form.get("target") || "").trim();
@@ -247,32 +254,34 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     if (!files.length || files.some((file) => file.size <= 0 || file.size > MAX_FILE_BYTES)) {
       throw new SafeFunctionError(400, "Selecione arquivos válidos de até 250 MB cada.", "INVALID_FILE");
     }
-    if (!clienteId || !cicloId || !TARGETS.has(target)) {
-      throw new SafeFunctionError(400, "Cliente, ciclo e destino do Drive são obrigatórios.", "INVALID_CONTEXT");
+    if (!clienteId || (!cicloId && !projetoId) || (cicloId && projetoId) || !TARGETS.has(target)) {
+      throw new SafeFunctionError(400, "Cliente, contexto operacional e destino do Drive são obrigatórios.", "INVALID_CONTEXT");
     }
 
     const entities = base44.asServiceRole.entities;
-    const [cliente, ciclo, peca, tarefa] = await Promise.all([
+    const [cliente, ciclo, projeto, peca, tarefa] = await Promise.all([
       entities.Cliente.get(clienteId).catch(() => null),
-      entities.CicloMensal.get(cicloId).catch(() => null),
+      cicloId ? entities.CicloMensal.get(cicloId).catch(() => null) : Promise.resolve(null),
+      projetoId ? entities.Projeto.get(projetoId).catch(() => null) : Promise.resolve(null),
       pecaId ? entities.PecaConteudo.get(pecaId).catch(() => null) : Promise.resolve(null),
       tarefaId ? entities.Tarefa.get(tarefaId).catch(() => null) : Promise.resolve(null),
     ]);
-    if (!cliente || !ciclo || (pecaId && !peca) || (tarefaId && !tarefa)) {
+    if (!cliente || (cicloId && !ciclo) || (projetoId && !projeto) || (pecaId && !peca) || (tarefaId && !tarefa)) {
       throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
     }
-    if ([cliente, ciclo, ...(peca ? [peca] : []), ...(tarefa ? [tarefa] : [])].some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
+    if ([cliente, ...(ciclo ? [ciclo] : []), ...(projeto ? [projeto] : []), ...(peca ? [peca] : []), ...(tarefa ? [tarefa] : [])].some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
       throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
     }
-    if (String(ciclo.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O ciclo não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
-    if (peca && (String(peca.cliente_id || "") !== clienteId || String(peca.ciclo_mensal_id || "") !== cicloId)) {
-      throw new SafeFunctionError(400, "O entregável não pertence ao ciclo informado.", "INVALID_RELATIONSHIP");
+    if (ciclo && String(ciclo.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O ciclo não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+    if (projeto && String(projeto.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O projeto não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+    if (peca && (String(peca.cliente_id || "") !== clienteId || String(peca.ciclo_mensal_id || "") !== cicloId || String(peca.projeto_id || "") !== projetoId)) {
+      throw new SafeFunctionError(400, "O entregável não pertence ao contexto informado.", "INVALID_RELATIONSHIP");
     }
-    if (tarefa && ((tarefa.cliente_id && String(tarefa.cliente_id) !== clienteId) || String(tarefa.ciclo_mensal_id || "") !== cicloId)) {
-      throw new SafeFunctionError(400, "A tarefa não pertence ao ciclo informado.", "INVALID_RELATIONSHIP");
+    if (tarefa && ((tarefa.cliente_id && String(tarefa.cliente_id) !== clienteId) || String(tarefa.ciclo_mensal_id || "") !== cicloId || String(tarefa.projeto_id || "") !== projetoId)) {
+      throw new SafeFunctionError(400, "A tarefa não pertence ao contexto informado.", "INVALID_RELATIONSHIP");
     }
 
-    const folderId = folderForTarget(target, cliente, ciclo);
+    const folderId = folderForTarget(target, cliente, ciclo, projeto);
     if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
 
     let googleAccess;
@@ -284,7 +293,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     }
     const accessToken = googleText(googleAccess.accessToken, 5000);
 
-    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(target);
+    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(target);
     const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || String(peca.tipo_de_peca || "") === "carrossel"));
     let uploaded: any = null;
     let fileId = "";
@@ -301,11 +310,12 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
         name: bundleName,
         clienteId,
         cicloId,
+        projetoId,
         pecaId: String(peca.id),
       });
       try {
         for (const file of files) {
-          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, target: "deliverables", pecaId });
+          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, projetoId, target: finalTarget ? target : "deliverables", pecaId });
           uploadedFiles.push(saved);
         }
       } catch (error) {
@@ -322,7 +332,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       itemKind = "folder";
     } else {
       if (files.length > 1) throw new SafeFunctionError(400, "Este entregável aceita um arquivo por vez.", "MULTIPLE_FILES_NOT_ALLOWED");
-      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, target, pecaId, tarefaId });
+      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, projetoId, target, pecaId, tarefaId });
       fileId = String(uploaded?.id || "");
       webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
       uploadedFiles = [uploaded];
@@ -334,7 +344,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     if (peca) {
       const previousFinalUrl = String(peca.link_do_arquivo || "").trim();
       if (finalTarget) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
-      if (["raw_video", "raw_photos", "projects"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
+      if (["raw_video", "raw_photos", "projects", "project_materials"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
 
       if (finalTarget && previousFinalUrl && previousFinalUrl !== webViewLink) {
         try {
