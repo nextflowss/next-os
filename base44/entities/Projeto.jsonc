@@ -16,7 +16,7 @@
     },
     "produto_catalogo_id": {
       "type": "string",
-      "title": "Produto / Serviço ID"
+      "title": "Produto / Servi\u00e7o ID"
     },
     "contrato_id": {
       "type": "string",
@@ -47,7 +47,7 @@
     "data_inicio": {
       "type": "string",
       "format": "date",
-      "title": "Data de Início"
+      "title": "Data de In\u00edcio"
     },
     "prazo": {
       "type": "string",
@@ -57,15 +57,15 @@
     "data_gravacao": {
       "type": "string",
       "format": "date",
-      "title": "Data de Gravação"
+      "title": "Data de Grava\u00e7\u00e3o"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Responsável ID"
+      "title": "Respons\u00e1vel ID"
     },
     "responsavel_nome_snapshot": {
       "type": "string",
-      "title": "Nome do Responsável"
+      "title": "Nome do Respons\u00e1vel"
     },
     "briefing": {
       "type": "string",
@@ -73,7 +73,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observações"
+      "title": "Observa\u00e7\u00f5es"
     },
     "valor_venda": {
       "type": "number",
@@ -100,6 +100,41 @@
     "custo_interno": {
       "type": "number",
       "title": "Custo interno (R$)"
+    },
+    "driveFolderId": {
+      "type": "string",
+      "title": "Drive \u00b7 Pasta do projeto ID"
+    },
+    "pasta_drive": {
+      "type": "string",
+      "title": "Drive \u00b7 Pasta do projeto URL"
+    },
+    "driveMateriaisFolderId": {
+      "type": "string",
+      "title": "Drive \u00b7 Materiais ID"
+    },
+    "driveEntregaveisFolderId": {
+      "type": "string",
+      "title": "Drive \u00b7 Entreg\u00e1veis ID"
+    },
+    "driveStructureVersion": {
+      "type": "number",
+      "title": "Drive \u00b7 Vers\u00e3o da estrutura",
+      "default": 0
+    },
+    "driveStructureStatus": {
+      "type": "string",
+      "title": "Drive \u00b7 Status da estrutura",
+      "enum": [
+        "syncing",
+        "ready",
+        "error"
+      ]
+    },
+    "driveStructureSyncedAt": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Drive \u00b7 Sincronizado em"
     }
   },
   "required": [
