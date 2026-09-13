@@ -567,6 +567,27 @@ export async function handleRequest(
       });
     }
     if (!AI_OPS.has(operation)) return error(400, "Operação não permitida.");
+    const empresaId = String(profile?.empresa_id || "").trim();
+    const userId = String(user?.id || user?.email || "");
+    const requestedJobId = String(body?.jobId || "").trim();
+    let aiJob: any = null;
+    if (requestedJobId) {
+      const existing = await base44.asServiceRole.entities.AIJob.filter({ empresa_id: empresaId, job_id: requestedJobId }, "-created_date", 1).catch(() => []);
+      aiJob = Array.isArray(existing) ? existing[0] : null;
+      if (aiJob?.status === "completed" && aiJob?.result_json) {
+        try { return Response.json(JSON.parse(String(aiJob.result_json))); } catch { /* refaz abaixo */ }
+      }
+      const now = new Date().toISOString();
+      if (aiJob?.id) {
+        await base44.asServiceRole.entities.AIJob.update(aiJob.id, { status: "processing", attempts: Number(aiJob.attempts || 0) + 1, last_heartbeat_at: now, error_code: "", error_message: "" });
+      } else {
+        aiJob = await base44.asServiceRole.entities.AIJob.create({ empresa_id: empresaId, job_id: requestedJobId, operation, status: "processing", user_id: userId, attempts: 1, started_at: now, last_heartbeat_at: now, result_json: "", error_code: "", error_message: "" });
+      }
+    }
+    const completeJob = async (payload: unknown) => {
+      if (aiJob?.id) await base44.asServiceRole.entities.AIJob.update(aiJob.id, { status: "completed", result_json: JSON.stringify(payload), finished_at: new Date().toISOString(), last_heartbeat_at: new Date().toISOString() }).catch(() => undefined);
+      return Response.json(payload);
+    };
     if (operation === "central_operacional") {
       if (!canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
       const messages = body?.messages;
@@ -581,7 +602,7 @@ export async function handleRequest(
         messages: [{ role: "system", content: prompt }, ...messages],
         schema: CENTRAL_RESPONSE_SCHEMA,
       }, gatewayDeps);
-      return Response.json(result);
+      return completeJob(result);
     }
     if (operation === "gerar_proposta" && !canPerform(profile, "use_ai", "PropostaIA")) return error(403, "Acesso negado.", "FORBIDDEN");
     if (["organizar_briefing", "organizar_briefing_mensal", "revisar_tarefa", "gerar_conteudo", "resumo_dia"].includes(operation) && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
@@ -593,7 +614,7 @@ export async function handleRequest(
         operation,
         messages: [{ role: "system", content: ROTEIRO_SYSTEM_PROMPT }, ...messages],
       }, gatewayDeps);
-      return Response.json({ content });
+      return completeJob({ content });
     }
     if (typeof body?.prompt !== "string" || !body.prompt.trim() || body.prompt.length > MAX_PROMPT) return error(400, "Payload inválido para esta operação.");
     const schema = STRUCTURED_SCHEMAS[operation];
@@ -602,7 +623,7 @@ export async function handleRequest(
       messages: [{ role: "user", content: body.prompt }],
       ...(schema ? { schema } : {}),
     }, gatewayDeps);
-    return Response.json(schema ? { data: result } : { content: result });
+    return completeJob(schema ? { data: result } : { content: result });
   } catch (caught) {
     if ((caught as { code?: string })?.code === "MISSING_KEY") {
       return error(503, "O motor de IA do Next OS ainda não foi configurado.", "AI_NOT_CONFIGURED");
