@@ -49,6 +49,8 @@ export default function OSProjetos() {
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [modal, setModal] = useState(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("todos");
+  const [healthFilter, setHealthFilter] = useState("todos");
 
   const load = async () => {
     setLoading(true);
@@ -69,8 +71,14 @@ export default function OSProjetos() {
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return projetos.filter((p) => !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term)));
-  }, [projetos, clientes, search]);
+    return projetos.filter((p) => {
+      const matchesSearch = !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term));
+      const matchesStatus = statusFilter === "todos" || p.status === statusFilter;
+      const healthKey = Object.entries(PROJECT_HEALTH).find(([, state]) => state === projectOperationalState(p))?.[0] || "saudavel";
+      const matchesHealth = healthFilter === "todos" || healthKey === healthFilter;
+      return matchesSearch && matchesStatus && matchesHealth;
+    });
+  }, [projetos, clientes, search, statusFilter, healthFilter]);
 
   const projectProgress = (projeto) => {
     const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id);
@@ -79,7 +87,10 @@ export default function OSProjetos() {
     const donePieces = projectPieces.filter((item) => ["aprovado", "publicado"].includes(item.status_da_peca)).length;
     const total = projectTasks.length + projectPieces.length;
     const done = doneTasks + donePieces;
-    return { projectTasks, projectPieces, doneTasks, donePieces, percent: total ? Math.round((done / total) * 100) : 0 };
+    const rawPercent = total ? Math.round((done / total) * 100) : 0;
+    const operationallyComplete = projeto.status === "concluido";
+    const percent = !operationallyComplete && projectPieces.length === 0 && rawPercent === 100 ? 90 : rawPercent;
+    return { projectTasks, projectPieces, doneTasks, donePieces, percent, rawPercent, operationallyComplete };
   };
 
   const ensureProjectDrive = async (event, projeto) => {
