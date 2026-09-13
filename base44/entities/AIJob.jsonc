@@ -1,0 +1,77 @@
+{
+  "name": "AIJob",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "job_id": {
+      "type": "string",
+      "title": "Job ID"
+    },
+    "operation": {
+      "type": "string",
+      "title": "Opera\u00e7\u00e3o"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "processing",
+        "completed",
+        "failed"
+      ],
+      "default": "processing"
+    },
+    "user_id": {
+      "type": "string",
+      "title": "Usu\u00e1rio"
+    },
+    "attempts": {
+      "type": "number",
+      "title": "Tentativas",
+      "default": 1
+    },
+    "result_json": {
+      "type": "string",
+      "title": "Resultado serializado"
+    },
+    "error_code": {
+      "type": "string",
+      "title": "C\u00f3digo do erro"
+    },
+    "error_message": {
+      "type": "string",
+      "title": "Mensagem do erro"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Iniciado em"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Finalizado em"
+    },
+    "last_heartbeat_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltimo heartbeat"
+    }
+  },
+  "required": [
+    "empresa_id",
+    "job_id",
+    "operation",
+    "status",
+    "user_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
