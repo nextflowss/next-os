@@ -30,9 +30,9 @@ const TEMPLATES = {
 
 export function getTaskTemplatesForPiece(piece = {}) {
   const type = piece.tipo_de_peca || "";
-  if (["reels", "video_curto"].includes(type)) return TEMPLATES.video;
-  if (["carrossel", "arte_estatica", "capa", "thumbnail"].includes(type)) return TEMPLATES.card;
-  if (type === "stories") return TEMPLATES.story;
+  if (["reels", "video_curto", "video_institucional", "criativo_campanha", "outro"].includes(type)) return TEMPLATES.video;
+  if (["carrossel", "arte_estatica", "capa", "thumbnail", "foto"].includes(type)) return TEMPLATES.card;
+  if (["stories", "storytelling"].includes(type)) return TEMPLATES.story;
   return TEMPLATES.video;
 }
 
