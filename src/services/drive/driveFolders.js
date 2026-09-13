@@ -64,6 +64,22 @@ export function getCycleDeliverablesVideoFolder(cycle = {}) {
   return getCycleDeliverablesFolder(cycle);
 }
 
+export function getProjectMaterialsFolder(project = {}) {
+  return folder(project.driveMateriaisFolderId, "01_MATERIAIS · Trabalho");
+}
+
+export function getProjectDeliverablesFolder(project = {}) {
+  return folder(project.driveEntregaveisFolderId, "02_ENTREGAVEIS · Finais");
+}
+
+export function getProjectDriveFolder(project = {}) {
+  return {
+    folderId: project.driveFolderId || "",
+    url: project.pasta_drive || buildDriveFolderUrl(project.driveFolderId),
+    label: project.nome_projeto || "Pasta do projeto",
+  };
+}
+
 export function isFlyerDeliverable(piece = {}) {
   return new Set(["arte_estatica", "carrossel", "capa", "thumbnail", "foto"]).has(normalize(piece.tipo_de_peca));
 }
@@ -73,9 +89,11 @@ export function getCycleDeliverableDestinationFolder(piece = {}, cycle = {}) {
   return getCycleDeliverablesFolder(cycle);
 }
 
-export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
+export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}, project = {}) {
   const id = String(folderId || "");
   if (!id) return "";
+  if (id === String(project.driveMateriaisFolderId || "")) return "project_materials";
+  if (id === String(project.driveEntregaveisFolderId || "")) return "project_deliverables";
   if (id === String(cycle.driveRoteirosFolderId || "")) return "scripts";
   if (id === String(cycle.driveVideoFolderId || "")) return "raw_video";
   if (id === String(cycle.driveFotosFolderId || "")) return "raw_photos";
@@ -87,9 +105,16 @@ export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}) {
   return "";
 }
 
-export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}) {
+export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}, project = {}) {
   const type = normalize(task.tipo);
   const searchable = normalize([task.titulo, task.produto, piece.nome_peca, piece.tipo_de_peca].filter(Boolean).join(" "));
+  const projectContext = Boolean(project?.id || task?.projeto_id) && !Boolean(cycle?.id || task?.ciclo_mensal_id);
+
+  if (projectContext) {
+    if (["revisao", "aprovacao", "publicacao"].includes(type)) return getProjectDeliverablesFolder(project);
+    if (["roteiro", "gravacao", "material_fotografico", "edicao", "producao", "planejamento", "briefing"].includes(type)) return getProjectMaterialsFolder(project);
+    return getProjectDriveFolder(project);
+  }
 
   if (type === "roteiro") return folder(cycle.driveRoteirosFolderId, "01_ROTEIROS");
 
@@ -109,8 +134,14 @@ export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}) {
   };
 }
 
-export function resolveDriveFolderForPiece(piece = {}, cycle = {}) {
+export function resolveDriveFolderForPiece(piece = {}, cycle = {}, project = {}) {
   const status = normalize(piece.status_da_peca);
+  const projectContext = Boolean(project?.id || piece?.projeto_id) && !Boolean(cycle?.id || piece?.ciclo_mensal_id);
+  if (projectContext) {
+    if (["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(status)) return getProjectDeliverablesFolder(project);
+    if (["roteiro", "producao"].includes(status)) return getProjectMaterialsFolder(project);
+    return getProjectDriveFolder(project);
+  }
   if (status === "roteiro") return folder(cycle.driveRoteirosFolderId, "01_ROTEIROS");
   if (status === "producao") return getCycleSelectionFolder(cycle);
   if (["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado"].includes(status)) {
@@ -123,16 +154,23 @@ export function resolveDriveFolderForPiece(piece = {}, cycle = {}) {
   return getCycleDriveFolder(cycle);
 }
 
-export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece = {}) {
+export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece = {}, project = {}) {
   const type = normalize(task.tipo);
   const title = normalize(task.titulo);
   const shortcuts = [];
+  const projectContext = Boolean(project?.id || task?.projeto_id) && !Boolean(cycle?.id || task?.ciclo_mensal_id);
   const add = (key, item, label) => {
     if (!item?.folderId && !item?.url) return;
     const identity = folderIdentity(item);
     if (shortcuts.some((shortcut) => shortcut.key === key || folderIdentity(shortcut) === identity)) return;
     shortcuts.push({ key, ...item, label: label || item.label });
   };
+
+  if (projectContext) {
+    if (["revisao", "aprovacao", "publicacao"].includes(type)) add("entregaveis", getProjectDeliverablesFolder(project), "Entregáveis finalizados");
+    else add("materiais", getProjectMaterialsFolder(project), "Materiais do projeto");
+    return shortcuts;
+  }
 
   if (type === "gravacao" && !/agendar|agenda|data\/hora/.test(title)) {
     add("selecao", getCycleSelectionFolder(cycle), "Selecionados para edição");
@@ -152,7 +190,7 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
   if (type === "material_fotografico") add("selecao", getCycleSelectionFolder(cycle), "Selecionados para edição");
 
   if (shortcuts.length === 0) {
-    const primary = resolveDriveFolderForTask(task, cycle, piece);
+    const primary = resolveDriveFolderForTask(task, cycle, piece, project);
     add("principal", primary, primary.label);
   }
 
