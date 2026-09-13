@@ -30,9 +30,32 @@ function backendAccessError(error) {
   };
 }
 
+function accessErrorStatus(error) {
+  return Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+}
+
 function isTransientAccessError(error) {
-  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  const status = accessErrorStatus(error);
   return status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504 || status >= 500;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function resolveAccessWithResumeRetry() {
+  let lastError;
+  for (const delay of [0, 450, 1200]) {
+    if (delay) await sleep(delay);
+    try {
+      return await accessService.resolveCurrentAccess();
+    } catch (error) {
+      lastError = error;
+      const status = accessErrorStatus(error);
+      // iOS/PWA can resume before the auth cookie/token is fully usable. A
+      // single 401/403 during resume is not enough evidence to revoke access.
+      if (![0, 401, 403, 408, 429, 502, 503, 504].includes(status) && status < 500) throw error;
+    }
+  }
+  throw lastError;
 }
 
 export const AuthProvider = ({ children }) => {
@@ -90,7 +113,7 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
       try {
-        applyAccessResolution(await accessService.resolveCurrentAccess());
+        applyAccessResolution(await resolveAccessWithResumeRetry());
       } catch (error) {
         applyAccessFailure(error);
       }
@@ -142,9 +165,10 @@ export const AuthProvider = ({ children }) => {
     if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
-      return applyAccessResolution(await accessService.resolveCurrentAccess());
+      return applyAccessResolution(await resolveAccessWithResumeRetry());
     } catch (error) {
-      if (accessProfile?.status === "ativo" && isTransientAccessError(error)) {
+      const resumeAuthRace = [401, 403].includes(accessErrorStatus(error));
+      if (accessProfile?.status === "ativo" && (isTransientAccessError(error) || resumeAuthRace)) {
         setAccessResolutionStatus("allowed");
         setAccessResolutionError({ type: "temporary_network", message: "Conexão retomando. Seu acesso foi preservado." });
         return accessProfile;
