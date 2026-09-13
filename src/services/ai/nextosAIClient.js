@@ -18,6 +18,27 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function createAIJobId(operation) {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return `${operation}:${uuid || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+}
+
+function waitUntilForeground(timeoutMs = 20_000) {
+  if (typeof document === "undefined" || document.visibilityState === "visible") return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled || document.visibilityState !== "visible") return;
+      settled = true;
+      document.removeEventListener("visibilitychange", done);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => { if (!settled) { settled = true; document.removeEventListener("visibilitychange", done); resolve(); } }, timeoutMs);
+    document.addEventListener("visibilitychange", done);
+  });
+}
+
 async function refreshBase44Session() {
   try {
     await base44.auth.me();
@@ -28,14 +49,17 @@ async function refreshBase44Session() {
 }
 
 async function invokeFunction(functionName, payload) {
-  const maxAttempts = functionName === "nextosAI" ? 3 : 1;
+  const durablePayload = functionName === "nextosAI" && payload?.operation !== "health" && payload?.operation !== "usage_summary"
+    ? { ...payload, jobId: payload?.jobId || createAIJobId(payload?.operation || "ai") }
+    : payload;
+  const maxAttempts = functionName === "nextosAI" ? 4 : 1;
   let lastError = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const response = functionName === "nextosAI"
-        ? await invokeNextOSBackendFunction(functionName, payload)
-        : await base44.functions.invoke(functionName, payload);
+        ? await invokeNextOSBackendFunction(functionName, durablePayload)
+        : await base44.functions.invoke(functionName, durablePayload);
       return unwrapBase44FunctionResponse(response);
     } catch (rawError) {
       const error = normalizeBase44FunctionError(rawError);
@@ -46,6 +70,7 @@ async function invokeFunction(functionName, payload) {
       const canRetry = functionName === "nextosAI" && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw error;
 
+      await waitUntilForeground();
       // iOS pode suspender a WebView no meio da chamada. Ao retornar, revalidamos
       // a sessão do SDK antes de repetir. Um 403 real continua 403 após a nova tentativa.
       if (authLike) await refreshBase44Session();
