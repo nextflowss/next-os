@@ -34,6 +34,40 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function waitForForegroundAndNetwork(timeoutMs = 15_000) {
+  if (typeof window === "undefined" || typeof document === "undefined") return Promise.resolve();
+  if (document.visibilityState === "visible" && navigator.onLine !== false) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      settled = true;
+      window.removeEventListener("online", done);
+      document.removeEventListener("visibilitychange", done);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("online", done);
+      document.removeEventListener("visibilitychange", done);
+      resolve();
+    }, timeoutMs);
+    window.addEventListener("online", done);
+    document.addEventListener("visibilitychange", done);
+  });
+}
+
+async function refreshBase44Session() {
+  try {
+    await base44.auth.me();
+  } catch {
+    // A tentativa seguinte preserva o erro real caso a sessão tenha expirado.
+  }
+}
+
 async function readBridgePayload(response) {
   const raw = await response.text().catch(() => "");
   if (!raw) return null;
@@ -145,9 +179,13 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
           : enqueueCompatibilityRoute(functionName, payload);
       }
       const status = retryableStatus(error);
-      const canRetry = retryableRead && attempt < maxAttempts - 1 && (status === 0 || status === 429 || status === 502 || status === 503 || status === 504);
+      const authLike = status === 401 || status === 403;
+      const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+      const canRetry = retryableRead && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw normalizeBase44FunctionError(error);
-      await wait(Math.min(400 * (2 ** attempt) + Math.random() * 650, 2_500));
+      await waitForForegroundAndNetwork();
+      if (authLike) await refreshBase44Session();
+      await wait(Math.min(350 * (2 ** attempt) + Math.random() * 450, 1_800));
     }
   }
   throw new Base44FunctionError("Não foi possível concluir a solicitação.");
