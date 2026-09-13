@@ -60,7 +60,8 @@ function managedByNextOS(metadata: any, peca: any) {
   const props = metadata?.appProperties || {};
   return String(props.nextos_piece_id || "") === String(peca?.id || "")
     && String(props.nextos_client_id || "") === String(peca?.cliente_id || "")
-    && String(props.nextos_cycle_id || "") === String(peca?.ciclo_mensal_id || "");
+    && String(props.nextos_cycle_id || "") === String(peca?.ciclo_mensal_id || "")
+    && String(props.nextos_project_id || "") === String(peca?.projeto_id || "");
 }
 
 async function appendAudit(base44: any, user: any, empresaId: string, pecaId: string, action: string, state: string, fileId: string, now: Date) {
