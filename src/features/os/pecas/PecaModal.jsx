@@ -13,7 +13,7 @@ import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleDriveFolder, getCycleSelectionFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleDriveFolder, getCycleSelectionFolder, getProjectDeliverablesFolder, getProjectDriveFolder, getProjectMaterialsFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -87,6 +87,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [formatDialogOpen, setFormatDialogOpen] = useState(false);
     const [pendingFormat, setPendingFormat] = useState("");
     const [syncedCycle, setSyncedCycle] = useState(null);
+    const [syncedProject, setSyncedProject] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
     const autoDriveSyncRef = useRef("");
     const savePeca = useSavePecaMutation();
@@ -111,21 +112,23 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const selectedCliente = useMemo(() => clientes.find((item) => item.id === (clienteId || selectedCycle?.cliente_id || selectedProject?.cliente_id)) ?? null, [clientes, clienteId, selectedCycle, selectedProject]);
     const effectiveCliente = syncedCliente?.id === selectedCliente?.id ? { ...selectedCliente, ...syncedCliente } : selectedCliente;
     const effectiveCycle = syncedCycle?.id === selectedCycle?.id ? { ...selectedCycle, ...syncedCycle } : selectedCycle;
+    const effectiveProject = syncedProject?.id === selectedProject?.id ? { ...selectedProject, ...syncedProject } : selectedProject;
     const pieceDriveContext = {
         ...peca,
         status_da_peca: watch("status_da_peca"),
         tipo_de_peca: watch("tipo_de_peca"),
     };
-    const monthlyFolder = getCycleDriveFolder(effectiveCycle || {});
-    const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {});
+    const projectContext = Boolean(effectiveProject?.id && !effectiveCycle?.id);
+    const monthlyFolder = projectContext ? getProjectDriveFolder(effectiveProject || {}) : getCycleDriveFolder(effectiveCycle || {});
+    const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {}, effectiveProject || {});
     const fixedAssetsFolder = getClientFixedAssetsFolder(effectiveCliente || {});
-    const selectionFolder = getCycleSelectionFolder(effectiveCycle || {});
-    const finalDeliverablesFolder = getCycleDeliverableDestinationFolder(pieceDriveContext, effectiveCycle || {});
+    const selectionFolder = projectContext ? getProjectMaterialsFolder(effectiveProject || {}) : getCycleSelectionFolder(effectiveCycle || {});
+    const finalDeliverablesFolder = projectContext ? getProjectDeliverablesFolder(effectiveProject || {}) : getCycleDeliverableDestinationFolder(pieceDriveContext, effectiveCycle || {});
     const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
     const finalUploadFolder = finalDeliverablesFolder.url ? finalDeliverablesFolder : currentDriveFolder;
-    const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {});
+    const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {}, effectiveProject || {});
     const productionDriveCards = [
-        { key: "selection", folder: selectionFolder, label: "Selecionados para edição", description: "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
+        { key: "selection", folder: selectionFolder, label: projectContext ? "Materiais do projeto" : "Selecionados para edição", description: projectContext ? "Arquivos de referência e materiais usados na execução deste projeto." : "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
         { key: "final", folder: finalDeliverablesFolder, label: "Entregáveis finalizados", description: "Destino dos arquivos finais enviados pelo editor." },
     ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
@@ -147,6 +150,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         setSyncedCycle(null);
     }, [selectedCycle?.id]);
     useEffect(() => {
+        setSyncedProject(null);
+    }, [selectedProject?.id]);
+    useEffect(() => {
         setSyncedCliente(null);
     }, [selectedCliente?.id]);
     const isEditing = Boolean(peca?.id);
@@ -156,25 +162,26 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const typeLabel = pieceFormatLabel(currentPieceType);
     const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
     const handleEnsureDrive = async () => {
-        if (!selectedCliente?.id || !selectedCycle?.id) return;
+        if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
         const result = await ensureDrive.mutateAsync({
             clienteId: selectedCliente.id,
-            cicloId: selectedCycle.id,
-            mesReferencia: selectedCycle.mes_referencia,
+            ...(selectedCycle?.id ? { cicloId: selectedCycle.id, mesReferencia: selectedCycle.mes_referencia } : { projetoId: selectedProject.id }),
         });
         if (result?.cliente) setSyncedCliente({ ...selectedCliente, id: selectedCliente.id, ...result.cliente });
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
+        if (result?.projeto) setSyncedProject({ ...selectedProject, id: selectedProject.id, ...result.projeto });
     };
     useEffect(() => {
-        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 5 && Number(effectiveCycle?.driveStructureVersion || 0) >= 5;
-        if (!open || !selectedCliente?.id || !selectedCycle?.id || (structureCurrent && fixedAssetsFolder.url) || ensureDrive.isPending) return;
-        const syncKey = `${selectedCliente.id}:${selectedCycle.id}:v5`;
+        const context = selectedCycle || selectedProject;
+        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 5 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= 5;
+        if (!open || !selectedCliente?.id || !context?.id || (structureCurrent && fixedAssetsFolder.url && finalDeliverablesFolder.url) || ensureDrive.isPending) return;
+        const syncKey = `${selectedCliente.id}:${selectedCycle?.id ? "cycle" : "project"}:${context.id}:v5`; 
         if (autoDriveSyncRef.current === syncKey) return;
         autoDriveSyncRef.current = syncKey;
         void handleEnsureDrive().catch(() => {
             autoDriveSyncRef.current = "";
         });
-    }, [open, selectedCliente?.id, selectedCycle?.id, selectedCycle?.mes_referencia, fixedAssetsFolder.url, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [open, selectedCliente?.id, selectedCycle?.id, selectedProject?.id, selectedCycle?.mes_referencia, fixedAssetsFolder.url, finalDeliverablesFolder.url, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
     const onSubmit = handleSubmit(async (values) => {
         // Campos estruturais preservam a fonte de verdade do ciclo/projeto e do catálogo.
         // Mesmo que o DOM seja manipulado, a edição operacional não altera essa estrutura.
@@ -417,7 +424,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   label={item.label}
                   description={item.description}
                   loading={ensureDrive.isPending}
-                  onCreate={!item.folder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
+                  onCreate={!item.folder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
                   createLabel="Criar estrutura"
                 />
               ))}
@@ -427,8 +434,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   label={`Destino atual · ${currentDriveFolder.label || "Pasta mensal"}`}
                   description="Destino calculado conforme o status atual do entregável."
                   loading={ensureDrive.isPending}
-                  onCreate={!currentDriveFolder.url && selectedCliente?.id && selectedCycle?.id ? () => void handleEnsureDrive() : undefined}
-                  createLabel={effectiveCycle?.driveStructureStatus === "error" ? "Tentar novamente" : "Criar estrutura"}
+                  onCreate={!currentDriveFolder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
+                  createLabel={(effectiveCycle?.driveStructureStatus === "error" || effectiveProject?.driveStructureStatus === "error") ? "Tentar novamente" : "Criar estrutura"}
                 />
               ) : null}
             </div>
@@ -446,6 +453,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
                   cicloId={selectedCycle?.id}
+                  projetoId={selectedProject?.id}
                   pecaId={peca.id}
                   tarefaId=""
                   target={currentUploadTarget}
@@ -455,8 +463,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
                   onUploaded={(result) => {
                     const webViewLink = result.webViewLink || "";
-                    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video"].includes(currentUploadTarget);
-                    const rawTarget = ["raw_video", "raw_photos", "projects"].includes(currentUploadTarget);
+                    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(currentUploadTarget);
+                    const rawTarget = ["raw_video", "raw_photos", "projects", "project_materials"].includes(currentUploadTarget);
                     if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
                     if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
