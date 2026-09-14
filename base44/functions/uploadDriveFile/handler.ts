@@ -40,6 +40,16 @@ function sanitizeFileName(value: unknown) {
     .slice(0, 180) || "arquivo";
 }
 
+function sanitizeUploadId(value: unknown) {
+  return String(value || "")
+    .replace(/[^a-zA-Z0-9:_-]/g, "")
+    .slice(0, 140);
+}
+
+function escapeDriveQueryValue(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
 function multipartRelated(metadata: Record<string, unknown>, file: File) {
   const boundary = `nextos_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
   const contentType = file.type || "application/octet-stream";
@@ -75,6 +85,50 @@ function driveItemIdFromUrl(value: unknown) {
   }
 }
 
+async function findExistingUpload(options: {
+  fetchImpl: typeof fetch;
+  accessToken: string;
+  parentId: string;
+  uploadId: string;
+  clienteId: string;
+  cicloId: string;
+  projetoId?: string;
+  target: string;
+  pecaId?: string;
+  tarefaId?: string;
+}) {
+  if (!options.uploadId) return null;
+  const q = [
+    `'${escapeDriveQueryValue(options.parentId)}' in parents`,
+    "trashed = false",
+    `appProperties has { key='nextos_upload_id' and value='${escapeDriveQueryValue(options.uploadId)}' }`,
+  ].join(" and ");
+  const params = new URLSearchParams({
+    q,
+    fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,appProperties)",
+    pageSize: "10",
+    spaces: "drive",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  const response = await options.fetchImpl(`${DRIVE_FILES_API}?${params}`, {
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const payload = await readJson(response);
+  if (!response.ok) return null;
+  const items = Array.isArray(payload?.files) ? payload.files : [];
+  return items.find((item: any) => {
+    const props = item?.appProperties || {};
+    return String(props.nextos_upload_id || "") === options.uploadId
+      && String(props.nextos_client_id || "") === options.clienteId
+      && String(props.nextos_cycle_id || "") === options.cicloId
+      && String(props.nextos_project_id || "") === String(options.projetoId || "")
+      && String(props.nextos_target || "") === options.target
+      && (!options.pecaId || String(props.nextos_piece_id || "") === options.pecaId)
+      && (!options.tarefaId || String(props.nextos_task_id || "") === options.tarefaId);
+  }) || null;
+}
+
 async function trashPreviousManagedPieceItem(options: {
   fetchImpl: typeof fetch;
   accessToken: string;
@@ -83,6 +137,7 @@ async function trashPreviousManagedPieceItem(options: {
   pecaId: string;
   clienteId: string;
   cicloId: string;
+  projetoId?: string;
 }) {
   const previousFileId = driveItemIdFromUrl(options.previousUrl);
   if (!previousFileId) return { trashed: false, skipped: true, reason: "invalid_or_external_link" };
@@ -98,7 +153,8 @@ async function trashPreviousManagedPieceItem(options: {
   const props = metadata.appProperties || {};
   const managedByNextOS = String(props.nextos_piece_id || "") === options.pecaId
     && String(props.nextos_client_id || "") === options.clienteId
-    && String(props.nextos_cycle_id || "") === options.cicloId;
+    && String(props.nextos_cycle_id || "") === options.cicloId
+    && String(props.nextos_project_id || "") === String(options.projetoId || "");
   if (!managedByNextOS) return { trashed: false, skipped: true, reason: "not_managed_by_nextos" };
 
   const trashResponse = await options.fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousFileId)}?supportsAllDrives=true`, {
@@ -119,8 +175,10 @@ async function createPieceBundleFolder(options: {
   cicloId: string;
   projetoId?: string;
   pecaId: string;
+  uploadId?: string;
+  target: string;
 }) {
-  const params = new URLSearchParams({ fields: "id,name,webViewLink", supportsAllDrives: "true" });
+  const params = new URLSearchParams({ fields: "id,name,mimeType,webViewLink,appProperties", supportsAllDrives: "true" });
   const response = await options.fetchImpl(`${DRIVE_FILES_API}?${params}`, {
     method: "POST",
     headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
@@ -133,8 +191,9 @@ async function createPieceBundleFolder(options: {
         nextos_cycle_id: options.cicloId,
         ...(options.projetoId ? { nextos_project_id: options.projetoId } : {}),
         nextos_piece_id: options.pecaId,
-        nextos_target: "deliverables",
+        nextos_target: options.target,
         nextos_bundle: "true",
+        ...(options.uploadId ? { nextos_upload_id: options.uploadId } : {}),
       },
     }),
   });
@@ -154,6 +213,7 @@ async function uploadOneFile(options: {
   target: string;
   pecaId?: string;
   tarefaId?: string;
+  uploadId?: string;
 }) {
   const fileName = sanitizeFileName(options.file.name);
   const metadata = {
@@ -167,10 +227,11 @@ async function uploadOneFile(options: {
       nextos_target: options.target,
       ...(options.pecaId ? { nextos_piece_id: options.pecaId } : {}),
       ...(options.tarefaId ? { nextos_task_id: options.tarefaId } : {}),
+      ...(options.uploadId ? { nextos_upload_id: options.uploadId } : {}),
     },
   };
   const multipart = multipartRelated(metadata, options.file);
-  const params = new URLSearchParams({ uploadType: "multipart", fields: "id,name,mimeType,size,webViewLink,thumbnailLink", supportsAllDrives: "true" });
+  const params = new URLSearchParams({ uploadType: "multipart", fields: "id,name,mimeType,size,webViewLink,thumbnailLink,appProperties", supportsAllDrives: "true" });
   const response = await options.fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
     method: "POST",
     headers: { authorization: `Bearer ${options.accessToken}`, "content-type": multipart.contentType },
@@ -249,6 +310,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const pecaId = String(form.get("pecaId") || "").trim();
     const tarefaId = String(form.get("tarefaId") || "").trim();
     const target = String(form.get("target") || "").trim();
+    const uploadId = sanitizeUploadId(form.get("uploadId"));
     const bundleRequested = String(form.get("bundle") || "") === "true";
 
     if (!files.length || files.some((file) => file.size <= 0 || file.size > MAX_FILE_BYTES)) {
@@ -300,8 +362,31 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     let webViewLink = "";
     let itemKind = "file";
     let uploadedFiles: any[] = [];
+    let deduplicated = false;
 
-    if (useBundle) {
+    const existing = uploadId ? await findExistingUpload({
+      fetchImpl,
+      accessToken,
+      parentId: folderId,
+      uploadId,
+      clienteId,
+      cicloId,
+      projetoId,
+      target,
+      pecaId,
+      tarefaId,
+    }) : null;
+
+    if (existing?.id) {
+      uploaded = existing;
+      fileId = String(existing.id);
+      itemKind = String(existing.mimeType || "") === "application/vnd.google-apps.folder" ? "folder" : "file";
+      webViewLink = String(existing.webViewLink || (itemKind === "folder"
+        ? `https://drive.google.com/drive/folders/${encodeURIComponent(fileId)}`
+        : `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`));
+      uploadedFiles = itemKind === "file" ? [existing] : [];
+      deduplicated = true;
+    } else if (useBundle) {
       const bundleName = [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
       const bundleFolder = await createPieceBundleFolder({
         fetchImpl,
@@ -312,10 +397,12 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
         cicloId,
         projetoId,
         pecaId: String(peca.id),
+        uploadId,
+        target,
       });
       try {
         for (const file of files) {
-          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, projetoId, target: finalTarget ? target : "deliverables", pecaId });
+          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, projetoId, target, pecaId, uploadId });
           uploadedFiles.push(saved);
         }
       } catch (error) {
@@ -332,7 +419,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       itemKind = "folder";
     } else {
       if (files.length > 1) throw new SafeFunctionError(400, "Este entregável aceita um arquivo por vez.", "MULTIPLE_FILES_NOT_ALLOWED");
-      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, projetoId, target, pecaId, tarefaId });
+      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, projetoId, target, pecaId, tarefaId, uploadId });
       fileId = String(uploaded?.id || "");
       webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
       uploadedFiles = [uploaded];
@@ -356,6 +443,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
             pecaId: String(peca.id),
             clienteId,
             cicloId,
+            projetoId,
           });
           previousFileTrashed = replacement.trashed;
           if (!replacement.trashed && !replacement.skipped) {
@@ -367,11 +455,11 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
           replacementWarning = "O novo arquivo foi vinculado, mas não foi possível verificar a remoção do arquivo anterior no Drive.";
         }
       }
-      await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now(), previousFileTrashed).catch(() => undefined);
+      if (!deduplicated) await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now(), previousFileTrashed).catch(() => undefined);
     }
     if (tarefa) {
       await entities.Tarefa.update(tarefa.id, { link_arquivo: webViewLink });
-      await appendAudit(base44, user, empresaId, "Tarefa", tarefa.id, target, fileId, now()).catch(() => undefined);
+      if (!deduplicated) await appendAudit(base44, user, empresaId, "Tarefa", tarefa.id, target, fileId, now()).catch(() => undefined);
     }
 
     return Response.json({
@@ -379,13 +467,15 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       fileId,
       fileName: String(uploaded?.name || (useBundle ? peca?.nome_peca || "Entregável" : files[0]?.name || "arquivo")),
       mimeType: itemKind === "folder" ? "application/vnd.google-apps.folder" : String(uploaded?.mimeType || files[0]?.type || "application/octet-stream"),
-      size: uploadedFiles.reduce((total, item, index) => total + Number(item?.size || files[index]?.size || 0), 0),
-      fileCount: uploadedFiles.length,
+      size: deduplicated ? files.reduce((total, file) => total + file.size, 0) : uploadedFiles.reduce((total, item, index) => total + Number(item?.size || files[index]?.size || 0), 0),
+      fileCount: deduplicated ? files.length : uploadedFiles.length,
       itemKind,
       webViewLink,
       thumbnailLink: String(uploaded?.thumbnailLink || ""),
       folderId,
       target,
+      uploadId,
+      deduplicated,
       previousFileTrashed,
       replacementWarning,
     });
