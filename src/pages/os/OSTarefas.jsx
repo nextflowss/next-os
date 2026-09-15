@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
-import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
+import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, iniciarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
@@ -302,9 +302,12 @@ export default function OSTarefas() {
     }
 
     const previousTask = { ...tarefa };
+    const isPending = !wasCompleted && tarefa.status !== "em_andamento";
     const optimisticPatch = wasCompleted
       ? { status: "pendente", concluida: false, data_conclusao: "" }
-      : { status: "concluida", concluida: true, data_conclusao: new Date().toISOString().slice(0, 10) };
+      : isPending
+        ? { status: "em_andamento", concluida: false, data_inicio: tarefa.data_inicio || new Date().toISOString() }
+        : { status: "concluida", concluida: true, data_conclusao: new Date().toISOString().slice(0, 10) };
 
     // Bloqueia cliques repetidos de forma síncrona e atualiza a UI antes do backend responder.
     pendingTaskIdsRef.current.add(taskId);
@@ -314,7 +317,9 @@ export default function OSTarefas() {
     try {
       const result = wasCompleted
         ? await reabrirTarefa(tarefa.id)
-        : await concluirTarefa(tarefa.id);
+        : isPending
+          ? await iniciarTarefa(tarefa.id)
+          : await concluirTarefa(tarefa.id);
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
