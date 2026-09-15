@@ -12,13 +12,17 @@ const GOOGLE_SYNC_OPTIONAL_CODES = new Set(["GOOGLE_NOT_CONNECTED", "GOOGLE_SERV
 
 async function syncGoogleTaskBestEffort(taskId, result) {
   if (!taskId) return result;
-  try {
-    await googleWorkspaceService.syncTask(taskId);
-  } catch (error) {
-    if (!GOOGLE_SYNC_OPTIONAL_CODES.has(error?.code) && result?.meta) {
-      result.meta.warnings = [...(result.meta.warnings || []), `A tarefa foi salva, mas o Google Tasks não sincronizou: ${error?.message || "erro inesperado"}`];
+  // A sincronização com o Google Tasks é acessória. Ela não deve atrasar,
+  // bloquear ou fazer parecer que a alteração principal da tarefa falhou.
+  void googleWorkspaceService.syncTask(taskId).catch((error) => {
+    if (!GOOGLE_SYNC_OPTIONAL_CODES.has(error?.code)) {
+      console.warn("[Google Tasks] Sincronização pendente", {
+        taskId,
+        code: error?.code || "GOOGLE_TASK_SYNC_FAILED",
+        message: error?.message || "erro inesperado",
+      });
     }
-  }
+  });
   return result;
 }
 
