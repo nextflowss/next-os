@@ -138,8 +138,8 @@ export default function OSProjetos() {
       <div className="flex w-full flex-wrap gap-2 sm:w-auto"><button onClick={() => void load()} className="os-mobile-compact-action flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}</div>
     </div>
 
-    <div className="os-filter-fields mb-4 grid gap-2 sm:grid-cols-3">
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} />
+    <div className="os-filter-fields mb-5 grid grid-cols-2 gap-2">
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={`${inputClass} col-span-2`} />
       <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Todos os status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
       <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Toda saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
     </div>
@@ -151,23 +151,45 @@ export default function OSProjetos() {
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
       const operationalState = projectOperationalState(projeto);
       const progress = projectProgress(projeto);
-      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card overflow-hidden rounded-2xl border bg-card text-left transition hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10 ${operationalState.card}`}>
-        <div className="h-1 w-full bg-secondary"><div className="h-full bg-next-cyan transition-all duration-500" style={{ width: `${progress.percent}%` }} /></div>
-        <div className="p-5">
-        <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Briefcase className="h-4 w-4 text-next-purple" /><h2 className="font-bold">{projeto.nome_projeto}</h2></div><p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p></div><span title={`Status operacional · ${projeto.status?.replaceAll("_", " ") || "sem status"}`} className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${operationalState.badge}`}>{operationalState.label}</span></div>
-        <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><Info label="Serviço" value={produto?.nome_produto || "Personalizado"} /><Info label="Prazo" value={formatDateBR(projeto.prazo)} /><Info label="Responsável" value={<ResponsibleStatus identity={responsible} compact />} />{isAdmin ? <Info label="Valor" value={formatCurrencyBRL(projeto.valor_venda || 0)} /> : null}</div>
-        <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-3">
-          <div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold text-foreground">Progresso do projeto</span><span className="text-sm font-black text-next-cyan">{progress.percent}%</span></div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-next-cyan transition-all duration-500" style={{ width: `${progress.percent}%` }} /></div>
-          <div className="mt-3 grid grid-cols-2 gap-2"><div className="flex items-center gap-2 text-xs text-muted-foreground"><ListChecks className="h-3.5 w-3.5 text-next-purple" /><span>Tarefas <b className="text-foreground">{progress.doneTasks}/{progress.projectTasks.length}</b></span></div><div className="flex items-center gap-2 text-xs text-muted-foreground"><FileCheck2 className="h-3.5 w-3.5 text-next-pink" /><span>Entregáveis <b className="text-foreground">{progress.projectPieces.length ? `${progress.donePieces}/${progress.projectPieces.length}` : "—"}</b></span></div></div>
-          {!progress.operationallyComplete && progress.rawPercent === 100 && progress.projectPieces.length === 0 ? <p className="mt-2 text-[11px] text-yellow-400">Tarefas concluídas · aguardando entregáveis ou conclusão operacional.</p> : null}
+      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10 ${operationalState.card}`}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <Briefcase className="h-4 w-4 shrink-0 text-next-purple" />
+              <h2 className="min-w-0 text-lg font-bold leading-tight text-foreground">{projeto.nome_projeto}</h2>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">{cliente?.nome || "Cliente não localizado"}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span>{produto?.nome_produto || "Personalizado"}</span>
+              <span>·</span>
+              <span>{projeto.prazo ? `Prazo ${formatDateBR(projeto.prazo)}` : "Sem prazo definido"}</span>
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">Responsável: <ResponsibleStatus identity={responsible} compact /></div>
+          </div>
+          <span title={`Status operacional · ${projeto.status?.replaceAll("_", " ") || "sem status"}`} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${operationalState.badge}`}>{operationalState.label}</span>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-          <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><ListChecks className="h-3.5 w-3.5" /> Tarefas</button>
-          {progress.projectPieces.length ? <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center gap-1.5 rounded-xl border border-next-pink/25 px-3 py-2 text-xs font-semibold text-next-pink"><FileCheck2 className="h-3.5 w-3.5" /> Entregáveis</button> : null}
-          {projeto.pasta_drive ? <a href={projeto.pasta_drive} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex items-center gap-1.5 rounded-xl border border-next-cyan/25 px-3 py-2 text-xs font-semibold text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Drive <ExternalLink className="h-3 w-3" /></a> : <button type="button" disabled={driveSyncingId === projeto.id} onClick={(event) => void ensureProjectDrive(event, projeto)} className="inline-flex items-center gap-1.5 rounded-xl border border-next-cyan/25 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50"><FolderOpen className="h-3.5 w-3.5" /> {driveSyncingId === projeto.id ? "Criando..." : "Criar Drive"}</button>}
-          {isAdmin && Number(projeto.valor_venda) > 0 ? <button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="inline-flex items-center gap-2 rounded-xl border border-green-500/30 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Financeiro vinculado" : "Gerar financeiro"}</button> : null}
+
+        <div className="mt-4">
+          <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
+            <span>Progresso operacional</span>
+            <span className="font-semibold text-foreground">{progress.percent}%</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
+            <div className="h-full rounded-full bg-gradient-to-r from-next-pink to-next-cyan transition-all duration-500" style={{ width: `${progress.percent}%` }} />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5 text-next-purple" />Tarefas <b className="text-foreground">{progress.doneTasks}/{progress.projectTasks.length}</b></span>
+            <span className="inline-flex items-center gap-1.5"><FileCheck2 className="h-3.5 w-3.5 text-next-pink" />Entregáveis <b className="text-foreground">{progress.projectPieces.length ? `${progress.donePieces}/${progress.projectPieces.length}` : "—"}</b></span>
+            {isAdmin && Number(projeto.valor_venda) > 0 ? <span className="inline-flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-green-400" />{formatCurrencyBRL(projeto.valor_venda)}</span> : null}
+          </div>
+          {!progress.operationallyComplete && progress.rawPercent === 100 && progress.projectPieces.length === 0 ? <div className="mt-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-[11px] leading-4 text-yellow-400">Tarefas concluídas. Falta vincular entregáveis ou concluir o projeto.</div> : null}
         </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 sm:flex sm:flex-wrap">
+          <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/50 px-3 py-2.5 text-xs font-semibold"><ListChecks className="h-3.5 w-3.5" /> Tarefas</button>
+          {progress.projectPieces.length ? <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-pink/25 bg-next-pink/5 px-3 py-2.5 text-xs font-semibold text-next-pink"><FileCheck2 className="h-3.5 w-3.5" /> Entregáveis</button> : null}
+          {projeto.pasta_drive ? <a href={projeto.pasta_drive} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2.5 text-xs font-semibold text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Drive <ExternalLink className="h-3 w-3" /></a> : <button type="button" disabled={driveSyncingId === projeto.id} onClick={(event) => void ensureProjectDrive(event, projeto)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2.5 text-xs font-semibold text-next-cyan disabled:opacity-50"><FolderOpen className="h-3.5 w-3.5" /> {driveSyncingId === projeto.id ? "Criando..." : "Criar Drive"}</button>}
+          {isAdmin && Number(projeto.valor_venda) > 0 ? <button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="col-span-2 inline-flex items-center justify-center gap-2 rounded-xl border border-green-500/30 bg-green-500/5 px-3 py-2.5 text-xs font-semibold text-green-400 disabled:opacity-40 sm:col-auto"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Financeiro vinculado" : "Gerar financeiro"}</button> : null}
         </div>
       </button>;
     })}</div>}
