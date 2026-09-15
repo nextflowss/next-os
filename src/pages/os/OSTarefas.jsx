@@ -160,6 +160,7 @@ export default function OSTarefas() {
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("ciclo") ? "todos" : "abertas");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [groupOpenState, setGroupOpenState] = useState({});
+  const [stageOpenState, setStageOpenState] = useState({});
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
@@ -263,19 +264,25 @@ export default function OSTarefas() {
       group.tasks.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
       const stageMap = new Map();
       for (const task of group.tasks) {
-        const stageKey = `${Number(task.ordem || 999)}:${String(task.tipo || "outro")}:${String(task.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim().toLocaleLowerCase("pt-BR")}`;
-        if (!stageMap.has(stageKey)) stageMap.set(stageKey, { key: stageKey, ordem: Number(task.ordem || 0), titulo: String(task.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim(), tasks: [] });
+        const ordem = Number(task.ordem || 999);
+        const stageKey = String(ordem);
+        if (!stageMap.has(stageKey)) stageMap.set(stageKey, { key: stageKey, ordem, tasks: [] });
         stageMap.get(stageKey).tasks.push(task);
       }
-      const stages = [...stageMap.values()].map((stage) => ({
-        ...stage,
-        completed: stage.tasks.filter(isTaskComplete).length,
-        pieceTypes: [...new Map(stage.tasks.map((task) => {
+      const stages = [...stageMap.values()].map((stage) => {
+        const standardTask = stage.tasks.find((task) => !task.peca_conteudo_id) || stage.tasks[0];
+        const title = String(standardTask?.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim();
+        const typeLabels = [...new Set(stage.tasks.map((task) => {
           const piece = pieceById.get(String(task.peca_conteudo_id || ""));
-          const meta = pieceTypeMeta(piece);
-          return [meta.label, meta];
-        }).filter(([label]) => label !== "Outro")).values()],
-      }));
+          return piece?.id ? pieceTypeMeta(piece).label : "";
+        }).filter(Boolean))];
+        return {
+          ...stage,
+          titulo: title,
+          completed: stage.tasks.filter(isTaskComplete).length,
+          typeLabels,
+        };
+      }).sort((a, b) => a.ordem - b.ordem);
       const allGroupTasks = tarefas.filter((item) => group.ciclo?.id
         ? item.ciclo_mensal_id === group.ciclo.id
         : group.projeto?.id
@@ -470,16 +477,31 @@ export default function OSTarefas() {
 
                 {open ? (
                   <div className="border-t border-border">
-                    {group.stages.flatMap((stage) => [
-                      <div key={`stage:${stage.key}`} className="flex items-center justify-between gap-3 border-b border-border bg-foreground/[0.025] px-4 py-2.5 sm:px-5">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className="shrink-0 rounded-md bg-next-pink/10 px-2 py-1 text-[10px] font-black text-next-pink">ETAPA {stage.ordem || "•"}</span>
-                          <span className="truncate text-xs font-bold text-foreground">{stage.titulo}</span>
-                          {stage.pieceTypes.slice(0, 3).map((meta) => <span key={meta.label} className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold sm:inline-flex ${meta.className}`}>{meta.label}</span>)}
+                    {group.stages.flatMap((stage) => {
+                      const stageStateKey = `${group.key}:${stage.key}`;
+                      const stageOpen = stageOpenState[stageStateKey] === true;
+                      const stageDone = stage.completed === stage.tasks.length;
+                      return [
+                      <button
+                        type="button"
+                        key={`stage:${stage.key}`}
+                        onClick={() => setStageOpenState((current) => ({ ...current, [stageStateKey]: !stageOpen }))}
+                        className="flex w-full items-center justify-between gap-3 border-b border-border bg-foreground/[0.025] px-4 py-3.5 text-left transition hover:bg-foreground/[0.04] sm:px-5"
+                      >
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          {stageOpen ? <ChevronDown className="h-4 w-4 shrink-0 text-next-pink" /> : <ChevronRight className="h-4 w-4 shrink-0 text-next-pink" />}
+                          <span className="shrink-0 rounded-md bg-next-pink/10 px-2 py-1 text-[10px] font-black text-next-pink">{stage.ordem || "•"}</span>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-foreground">{stage.titulo}</div>
+                            {stage.typeLabels.length ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{stage.typeLabels.join(" · ")}</div> : null}
+                          </div>
                         </div>
-                        <span className={`shrink-0 text-[11px] font-bold ${stage.completed === stage.tasks.length ? "text-green-400" : "text-muted-foreground"}`}>{stage.completed}/{stage.tasks.length}</span>
-                      </div>,
-                      ...stage.tasks.map((tarefa) => {
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className={`text-[11px] font-bold ${stageDone ? "text-green-400" : "text-muted-foreground"}`}>{stage.completed}/{stage.tasks.length}</span>
+                          {stageDone ? <CheckSquare className="h-4 w-4 text-green-400" /> : null}
+                        </div>
+                      </button>,
+                      ...(stageOpen ? stage.tasks.map((tarefa) => {
                       const ciclo = getCiclo(tarefa.ciclo_mensal_id);
                       const projeto = getProjeto(tarefa.projeto_id);
                       const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
@@ -569,7 +591,8 @@ export default function OSTarefas() {
                           </div>
                         </div>
                       );
-                    })])}
+                    }) : [])];
+                    })}
                   </div>
                 ) : null}
               </section>
