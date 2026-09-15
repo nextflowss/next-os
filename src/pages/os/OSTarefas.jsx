@@ -238,6 +238,8 @@ export default function OSTarefas() {
     return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece;
   }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
 
+  const pieceById = useMemo(() => new Map(pecas.map((piece) => [String(piece.id), piece])), [pecas]);
+
   const groupedTasks = useMemo(() => {
     const groups = new Map();
     for (const tarefa of filtered) {
@@ -259,6 +261,21 @@ export default function OSTarefas() {
     }
     return [...groups.values()].map((group) => {
       group.tasks.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
+      const stageMap = new Map();
+      for (const task of group.tasks) {
+        const stageKey = `${Number(task.ordem || 999)}:${String(task.tipo || "outro")}:${String(task.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim().toLocaleLowerCase("pt-BR")}`;
+        if (!stageMap.has(stageKey)) stageMap.set(stageKey, { key: stageKey, ordem: Number(task.ordem || 0), titulo: String(task.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim(), tasks: [] });
+        stageMap.get(stageKey).tasks.push(task);
+      }
+      const stages = [...stageMap.values()].map((stage) => ({
+        ...stage,
+        completed: stage.tasks.filter(isTaskComplete).length,
+        pieceTypes: [...new Map(stage.tasks.map((task) => {
+          const piece = pieceById.get(String(task.peca_conteudo_id || ""));
+          const meta = pieceTypeMeta(piece);
+          return [meta.label, meta];
+        }).filter(([label]) => label !== "Outro")).values()],
+      }));
       const allGroupTasks = tarefas.filter((item) => group.ciclo?.id
         ? item.ciclo_mensal_id === group.ciclo.id
         : group.projeto?.id
@@ -279,9 +296,10 @@ export default function OSTarefas() {
         responsibleNames,
         total: allGroupTasks.length,
         dueDate: group.ciclo?.prazo_do_mes || group.projeto?.prazo || allGroupTasks.map((item) => item.prazo).filter(Boolean).sort().at(-1) || "",
+        stages,
       };
     });
-  }, [filtered, tarefas, ciclos, projetos, clientes, responsibleDirectory]);
+  }, [filtered, tarefas, ciclos, projetos, clientes, responsibleDirectory, pieceById]);
 
   const stats = useMemo(() => ({
     total: tarefas.length,
@@ -452,7 +470,16 @@ export default function OSTarefas() {
 
                 {open ? (
                   <div className="border-t border-border">
-                    {group.tasks.map((tarefa) => {
+                    {group.stages.flatMap((stage) => [
+                      <div key={`stage:${stage.key}`} className="flex items-center justify-between gap-3 border-b border-border bg-foreground/[0.025] px-4 py-2.5 sm:px-5">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="shrink-0 rounded-md bg-next-pink/10 px-2 py-1 text-[10px] font-black text-next-pink">ETAPA {stage.ordem || "•"}</span>
+                          <span className="truncate text-xs font-bold text-foreground">{stage.titulo}</span>
+                          {stage.pieceTypes.slice(0, 3).map((meta) => <span key={meta.label} className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold sm:inline-flex ${meta.className}`}>{meta.label}</span>)}
+                        </div>
+                        <span className={`shrink-0 text-[11px] font-bold ${stage.completed === stage.tasks.length ? "text-green-400" : "text-muted-foreground"}`}>{stage.completed}/{stage.tasks.length}</span>
+                      </div>,
+                      ...stage.tasks.map((tarefa) => {
                       const ciclo = getCiclo(tarefa.ciclo_mensal_id);
                       const projeto = getProjeto(tarefa.projeto_id);
                       const cliente = getCliente(tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
@@ -542,7 +569,7 @@ export default function OSTarefas() {
                           </div>
                         </div>
                       );
-                    })}
+                    })])}
                   </div>
                 ) : null}
               </section>
