@@ -480,13 +480,13 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
   const clientCycles = ciclos.filter((item) => !form.cliente_id || item.cliente_id === form.cliente_id);
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
-  return <div className="fixed inset-x-0 bottom-0 top-[88px] z-[90] bg-background/98 backdrop-blur-md sm:inset-0 sm:flex sm:items-center sm:justify-center sm:bg-black/70 sm:p-5" role="dialog" aria-modal="true">
-    <div className="relative flex h-full w-full flex-col overflow-hidden border-t border-border bg-background shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-5xl sm:rounded-3xl sm:border">
-      <div className="shrink-0 border-b border-border/70 bg-background/95 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5">
+  return <div className="fixed inset-0 z-[90] bg-background/98 backdrop-blur-md sm:flex sm:items-center sm:justify-center sm:bg-black/70 sm:p-5" role="dialog" aria-modal="true">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-border">
+      <div className="shrink-0 border-b border-border/70 bg-background/95 px-3 pb-3 pt-[max(10px,env(safe-area-inset-top))] backdrop-blur-md sm:px-6 sm:py-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-[26px] font-black leading-tight tracking-tight text-foreground sm:text-3xl">{form.id ? "Editar mensuração" : "Nova mensuração"}</h2>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">Cadastre os dados do Insights do Reel e vincule ao entregável.</p>
+            <h2 className="text-xl font-black leading-tight tracking-tight text-foreground sm:text-3xl">{form.id ? "Editar mensuração" : "Nova mensuração"}</h2>
+            <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:mt-1 sm:text-base">Cadastre os dados do Insights do Reel e vincule ao entregável.</p>
           </div>
           <button type="button" onClick={onClose} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-2xl border border-border bg-secondary px-3 text-sm font-semibold text-foreground/80 transition hover:text-foreground sm:px-4">
             <X className="h-5 w-5" /><span className="hidden sm:inline">Cancelar</span>
@@ -494,8 +494,8 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-28 pt-3 sm:px-6 sm:pb-28 sm:pt-5">
-        <div className="mx-auto max-w-5xl space-y-3 sm:space-y-4">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-24 pt-2 sm:px-6 sm:pb-28 sm:pt-5">
+        <div className="mx-auto max-w-5xl space-y-2.5 sm:space-y-4">
           <FormSection icon={UserRound} title="1. Vinculação" tone="pink">
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               <SelectField label="Cliente *" value={form.cliente_id} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value, peca_conteudo_id: "", ciclo_mensal_id: "" }))}><option value="">Selecione</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SelectField>
@@ -557,28 +557,28 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
 
 function FormSection({ icon: Icon, title, hint, tone = "pink", children }) {
   const toneClass = tone === "blue" ? "text-sky-400" : tone === "green" ? "text-emerald-400" : tone === "purple" ? "text-violet-400" : "text-next-pink";
-  return <section className="rounded-2xl border border-border bg-card/70 p-3.5 sm:rounded-3xl sm:p-5">
-    <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
-      <div className="flex min-w-0 items-center gap-2.5"><Icon className={`h-5 w-5 shrink-0 ${toneClass}`} /><h3 className="truncate text-[15px] font-black text-foreground sm:text-lg">{title}</h3></div>
+  return <section className="rounded-xl border border-border bg-card/70 p-2.5 sm:rounded-3xl sm:p-5">
+    <div className="mb-2.5 flex items-center justify-between gap-2 sm:mb-4 sm:gap-3">
+      <div className="flex min-w-0 items-center gap-2"><Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${toneClass}`} /><h3 className="truncate text-[13px] font-black text-foreground sm:text-lg">{title}</h3></div>
       {hint ? <p className="hidden text-xs text-muted-foreground md:block">{hint}</p> : null}
     </div>
     {children}
   </section>;
 }
 
-const inputClass = "h-14 w-full min-w-0 rounded-2xl border border-border bg-background/70 px-3 text-[15px] text-foreground outline-none transition focus:border-next-pink/50 sm:px-4 sm:text-base";
+const inputClass = "h-11 w-full min-w-0 rounded-xl border border-border bg-background/70 px-2.5 text-[13px] text-foreground outline-none transition focus:border-next-pink/50 sm:h-14 sm:rounded-2xl sm:px-4 sm:text-base";
 
 function Field({ label, className = "", icon: Icon, helper, ...props }) {
   return <label className={`block min-w-0 ${className}`}>
-    <span className="mb-1.5 block truncate text-[11px] font-bold text-muted-foreground sm:text-xs">{label}</span>
+    <span className="mb-1 block truncate text-[10px] font-bold text-muted-foreground sm:mb-1.5 sm:text-xs">{label}</span>
     <div className="relative min-w-0">
-      {Icon ? <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/70 sm:h-5 sm:w-5" /> : null}
-      <input {...props} className={`${inputClass} ${Icon ? "pl-9 sm:pl-10" : ""}`} />
+      {Icon ? <Icon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/70 sm:left-3 sm:h-5 sm:w-5" /> : null}
+      <input {...props} className={`${inputClass} ${Icon ? "pl-8 sm:pl-10" : ""}`} />
     </div>
     {helper ? <span className="mt-1 hidden truncate text-[10px] text-muted-foreground sm:block">{helper}</span> : null}
   </label>;
 }
 
 function SelectField({ label, children, ...props }) {
-  return <label className="block min-w-0"><span className="mb-1.5 block truncate text-[11px] font-bold text-muted-foreground sm:text-xs">{label}</span><select {...props} className={`${inputClass} appearance-auto px-2 sm:px-3`}>{children}</select></label>;
+  return <label className="block min-w-0"><span className="mb-1 block truncate text-[10px] font-bold text-muted-foreground sm:mb-1.5 sm:text-xs">{label}</span><select {...props} className={`${inputClass} appearance-auto px-1.5 sm:px-3`}>{children}</select></label>;
 }
