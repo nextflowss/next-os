@@ -57,6 +57,7 @@ const OS_PAGE_TITLES = [
   ["/os/ciclos", "Ciclos"],
   ["/os/tarefas", "Tarefas"],
   ["/os/pecas", "Entregáveis"],
+  ["/os/mensuracao", "Mensuração"],
   ["/os/roteiros", "Roteiros IA"],
   ["/os/catalogo", "Catálogo"],
   ["/os/trabalhos", "Portfólio"],
@@ -105,6 +106,7 @@ const navGroups = [
       { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
       { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
       { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
+      { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
     ],
   },
   {
