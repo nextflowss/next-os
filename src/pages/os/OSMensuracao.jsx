@@ -5,14 +5,21 @@ import {
   ArrowUpRight,
   BarChart3,
   Bookmark,
+  CalendarDays,
+  Clock3,
   Eye,
   Heart,
   Instagram,
+  Link2,
+  Play,
   RefreshCw,
+  Save,
   Send,
+  SkipForward,
   Sparkles,
   Target,
   UserPlus,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -472,68 +479,106 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
   const clientPieces = pecas.filter((item) => !form.cliente_id || item.cliente_id === form.cliente_id);
   const clientCycles = ciclos.filter((item) => !form.cliente_id || item.cliente_id === form.cliente_id);
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true">
-    <div className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-t-3xl border border-border bg-background p-5 shadow-2xl sm:rounded-3xl sm:p-6">
-      <div className="sticky top-0 z-10 mb-5 flex items-start justify-between gap-3 bg-background pb-3">
-        <div><h2 className="text-xl font-black text-foreground">{form.id ? "Editar mensuração" : "Nova mensuração"}</h2><p className="text-sm text-muted-foreground">Cadastre os dados do Insights do Reel e vincule ao entregável.</p></div>
-        <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary p-2 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+
+  return <div className="fixed inset-x-0 bottom-0 top-[88px] z-[90] bg-background/98 backdrop-blur-md sm:inset-0 sm:flex sm:items-center sm:justify-center sm:bg-black/70 sm:p-5" role="dialog" aria-modal="true">
+    <div className="relative flex h-full w-full flex-col overflow-hidden border-t border-border bg-background shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-5xl sm:rounded-3xl sm:border">
+      <div className="shrink-0 border-b border-border/70 bg-background/95 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-[26px] font-black leading-tight tracking-tight text-foreground sm:text-3xl">{form.id ? "Editar mensuração" : "Nova mensuração"}</h2>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">Cadastre os dados do Insights do Reel e vincule ao entregável.</p>
+          </div>
+          <button type="button" onClick={onClose} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-2xl border border-border bg-secondary px-3 text-sm font-semibold text-foreground/80 transition hover:text-foreground sm:px-4">
+            <X className="h-5 w-5" /><span className="hidden sm:inline">Cancelar</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <SelectField label="Cliente *" value={form.cliente_id} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value, peca_conteudo_id: "", ciclo_mensal_id: "" }))}><option value="">Selecione</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SelectField>
-        <SelectField label="Entregável" value={form.peca_conteudo_id} onChange={(event) => {
-          const piece = pecas.find((item) => item.id === event.target.value);
-          setForm((current) => ({ ...current, peca_conteudo_id: event.target.value, ciclo_mensal_id: piece?.ciclo_mensal_id || current.ciclo_mensal_id }));
-        }}><option value="">Sem vínculo</option>{clientPieces.map((item) => <option key={item.id} value={item.id}>{item.tema_titulo || item.nome_peca}</option>)}</SelectField>
-        <SelectField label="Ciclo" value={form.ciclo_mensal_id} onChange={set("ciclo_mensal_id")}><option value="">Sem ciclo</option>{clientCycles.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo || item.mes_referencia}</option>)}</SelectField>
-        <Field label="Data da publicação" type="date" value={form.data_publicacao} onChange={set("data_publicacao")} />
-        <Field label="Link do Reel" value={form.permalink} onChange={set("permalink")} className="md:col-span-2" />
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-28 pt-3 sm:px-6 sm:pb-28 sm:pt-5">
+        <div className="mx-auto max-w-5xl space-y-3 sm:space-y-4">
+          <FormSection icon={UserRound} title="1. Vinculação" tone="pink">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <SelectField label="Cliente *" value={form.cliente_id} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value, peca_conteudo_id: "", ciclo_mensal_id: "" }))}><option value="">Selecione</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SelectField>
+              <SelectField label="Entregável" value={form.peca_conteudo_id} onChange={(event) => {
+                const piece = pecas.find((item) => item.id === event.target.value);
+                setForm((current) => ({ ...current, peca_conteudo_id: event.target.value, ciclo_mensal_id: piece?.ciclo_mensal_id || current.ciclo_mensal_id }));
+              }}><option value="">Sem vínculo</option>{clientPieces.map((item) => <option key={item.id} value={item.id}>{item.tema_titulo || item.nome_peca}</option>)}</SelectField>
+              <SelectField label="Ciclo" value={form.ciclo_mensal_id} onChange={set("ciclo_mensal_id")}><option value="">Sem ciclo</option>{clientCycles.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo || item.mes_referencia}</option>)}</SelectField>
+            </div>
+          </FormSection>
+
+          <FormSection icon={CalendarDays} title="2. Publicação" tone="pink">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              <Field icon={CalendarDays} label="Data da publicação" type="date" value={form.data_publicacao} onChange={set("data_publicacao")} />
+              <Field icon={Link2} label="Link do Reel *" value={form.permalink} onChange={set("permalink")} helper="Cole o link completo do Reel." />
+            </div>
+          </FormSection>
+
+          <FormSection icon={BarChart3} title="3. Visão geral" tone="blue" hint="Preencha os dados principais do vídeo.">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              <Field icon={Eye} label="Visualizações" type="number" value={form.views} onChange={set("views")} />
+              <Field icon={Users} label="Visualizadores únicos / alcance" type="number" value={form.reach} onChange={set("reach")} />
+              <Field icon={Clock3} label="Duração do vídeo (segundos)" type="number" value={form.duration_seconds} onChange={set("duration_seconds")} />
+              <Field icon={Play} label="Tempo médio assistido (segundos)" type="number" value={form.avg_watch_seconds} onChange={set("avg_watch_seconds")} />
+            </div>
+          </FormSection>
+
+          <FormSection icon={Activity} title="4. Sinais do algoritmo" tone="green" hint="Informe as taxas e métricas de engajamento.">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              <Field icon={SkipForward} label="Taxa de pulo (%)" type="number" step="0.1" value={form.skip_rate} onChange={set("skip_rate")} />
+              <Field icon={Users} label="Não seguidores (%)" type="number" step="0.1" value={form.non_followers_rate} onChange={set("non_followers_rate")} />
+              <Field icon={Send} label="Compartilhamentos" type="number" value={form.shares} onChange={set("shares")} />
+              <Field icon={Heart} label="Curtidas" type="number" value={form.likes} onChange={set("likes")} />
+              <Field icon={Bookmark} label="Salvamentos" type="number" value={form.saved} onChange={set("saved")} />
+              <Field icon={RefreshCw} label="Reposts" type="number" value={form.reposts} onChange={set("reposts")} />
+              <Field icon={Activity} label="Comentários" type="number" value={form.comments} onChange={set("comments")} />
+            </div>
+          </FormSection>
+
+          <FormSection icon={Target} title="5. Resultado" tone="purple" hint="Meça a conversão gerada pelo conteúdo.">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <Field icon={ArrowUpRight} label="Visitas ao perfil" type="number" value={form.profile_visits} onChange={set("profile_visits")} />
+              <Field icon={UserPlus} label="Seguidores gerados" type="number" value={form.followers_gained} onChange={set("followers_gained")} />
+              <Field icon={Link2} label="Toques no link da bio" type="number" value={form.bio_link_taps} onChange={set("bio_link_taps")} />
+            </div>
+          </FormSection>
+        </div>
       </div>
 
-      <SectionTitle>Visão geral</SectionTitle>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Field label="Visualizações" type="number" value={form.views} onChange={set("views")} />
-        <Field label="Visualizadores / alcance" type="number" value={form.reach} onChange={set("reach")} />
-        <Field label="Duração do vídeo (s)" type="number" value={form.duration_seconds} onChange={set("duration_seconds")} />
-        <Field label="Tempo médio (s)" type="number" value={form.avg_watch_seconds} onChange={set("avg_watch_seconds")} />
-      </div>
-
-      <SectionTitle>Sinais do algoritmo</SectionTitle>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Field label="Taxa de pulo (%)" type="number" step="0.1" value={form.skip_rate} onChange={set("skip_rate")} />
-        <Field label="Não seguidores (%)" type="number" step="0.1" value={form.non_followers_rate} onChange={set("non_followers_rate")} />
-        <Field label="Curtidas" type="number" value={form.likes} onChange={set("likes")} />
-        <Field label="Comentários" type="number" value={form.comments} onChange={set("comments")} />
-        <Field label="Compartilhamentos" type="number" value={form.shares} onChange={set("shares")} />
-        <Field label="Salvamentos" type="number" value={form.saved} onChange={set("saved")} />
-        <Field label="Reposts" type="number" value={form.reposts} onChange={set("reposts")} />
-      </div>
-
-      <SectionTitle>Resultado</SectionTitle>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Field label="Visitas ao perfil" type="number" value={form.profile_visits} onChange={set("profile_visits")} />
-        <Field label="Seguidores gerados" type="number" value={form.followers_gained} onChange={set("followers_gained")} />
-        <Field label="Toques no link da bio" type="number" value={form.bio_link_taps} onChange={set("bio_link_taps")} />
-      </div>
-
-      <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground/70">Cancelar</button>
-        <button type="button" onClick={onSave} disabled={saving} className="rounded-xl bg-next-pink px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar mensuração"}</button>
+      <div className="absolute inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 p-3 pb-[calc(env(safe-area-inset-bottom)+12px)] backdrop-blur-xl sm:p-4">
+        <div className="mx-auto grid max-w-5xl grid-cols-[0.9fr_1.1fr] gap-2 sm:flex sm:justify-end">
+          <button type="button" onClick={onClose} className="h-12 rounded-2xl border border-border bg-secondary px-5 text-sm font-bold text-foreground/80 transition hover:text-foreground sm:min-w-40">Voltar</button>
+          <button type="button" onClick={onSave} disabled={saving} className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-next-pink px-5 text-sm font-bold text-white shadow-lg shadow-next-pink/10 transition hover:bg-next-pink/90 disabled:opacity-50 sm:min-w-56"><Save className="h-4 w-4" />{saving ? "Salvando..." : "Salvar mensuração"}</button>
+        </div>
       </div>
     </div>
   </div>;
 }
 
-function SectionTitle({ children }) {
-  return <h3 className="mb-3 mt-6 border-b border-border pb-2 text-sm font-black text-foreground">{children}</h3>;
+function FormSection({ icon: Icon, title, hint, tone = "pink", children }) {
+  const toneClass = tone === "blue" ? "text-sky-400" : tone === "green" ? "text-emerald-400" : tone === "purple" ? "text-violet-400" : "text-next-pink";
+  return <section className="rounded-2xl border border-border bg-card/70 p-3.5 sm:rounded-3xl sm:p-5">
+    <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
+      <div className="flex min-w-0 items-center gap-2.5"><Icon className={`h-5 w-5 shrink-0 ${toneClass}`} /><h3 className="truncate text-[15px] font-black text-foreground sm:text-lg">{title}</h3></div>
+      {hint ? <p className="hidden text-xs text-muted-foreground md:block">{hint}</p> : null}
+    </div>
+    {children}
+  </section>;
 }
 
-const inputClass = "w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-next-pink/50";
+const inputClass = "h-14 w-full min-w-0 rounded-2xl border border-border bg-background/70 px-3 text-[15px] text-foreground outline-none transition focus:border-next-pink/50 sm:px-4 sm:text-base";
 
-function Field({ label, className = "", ...props }) {
-  return <label className={`block ${className}`}><span className="mb-1.5 block text-xs font-semibold text-muted-foreground">{label}</span><input {...props} className={inputClass} /></label>;
+function Field({ label, className = "", icon: Icon, helper, ...props }) {
+  return <label className={`block min-w-0 ${className}`}>
+    <span className="mb-1.5 block truncate text-[11px] font-bold text-muted-foreground sm:text-xs">{label}</span>
+    <div className="relative min-w-0">
+      {Icon ? <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/70 sm:h-5 sm:w-5" /> : null}
+      <input {...props} className={`${inputClass} ${Icon ? "pl-9 sm:pl-10" : ""}`} />
+    </div>
+    {helper ? <span className="mt-1 hidden truncate text-[10px] text-muted-foreground sm:block">{helper}</span> : null}
+  </label>;
 }
 
 function SelectField({ label, children, ...props }) {
-  return <label className="block"><span className="mb-1.5 block text-xs font-semibold text-muted-foreground">{label}</span><select {...props} className={inputClass}>{children}</select></label>;
+  return <label className="block min-w-0"><span className="mb-1.5 block truncate text-[11px] font-bold text-muted-foreground sm:text-xs">{label}</span><select {...props} className={`${inputClass} appearance-auto px-2 sm:px-3`}>{children}</select></label>;
 }
