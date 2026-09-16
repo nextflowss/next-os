@@ -6,8 +6,6 @@ import {
   BarChart3,
   Bookmark,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
   Eye,
   Heart,
@@ -478,14 +476,13 @@ function LoadingBlock() {
 }
 
 function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onClose, onSave }) {
-  const [activeStep, setActiveStep] = useState(1);
   const clientPieces = pecas.filter((item) => !form.cliente_id || item.cliente_id === form.cliente_id);
   const clientCycles = ciclos.filter((item) => !form.cliente_id || item.cliente_id === form.cliente_id);
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
-  return <div className="fixed inset-0 z-[90] bg-background/98 backdrop-blur-md sm:flex sm:items-center sm:justify-center sm:bg-black/70 sm:p-5" role="dialog" aria-modal="true">
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-border">
-      <div className="shrink-0 border-b border-border/70 bg-background/95 px-3 pb-3 pt-[max(10px,env(safe-area-inset-top))] backdrop-blur-md sm:px-6 sm:py-5">
+  return <div className="fixed inset-x-0 bottom-0 top-[var(--os-mobile-topbar-offset)] z-[90] flex items-stretch justify-center bg-background/98 backdrop-blur-md sm:inset-0 sm:items-center sm:bg-black/70 sm:p-5" role="dialog" aria-modal="true">
+    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-background shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-5xl sm:rounded-3xl sm:border sm:border-border">
+      <div className="shrink-0 border-b border-border/70 bg-background/95 px-3 py-3 backdrop-blur-md sm:px-6 sm:py-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-xl font-black leading-tight tracking-tight text-foreground sm:text-3xl">{form.id ? "Editar mensuração" : "Nova mensuração"}</h2>
@@ -497,25 +494,8 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
         </div>
       </div>
 
-      <div className="shrink-0 border-b border-border/70 bg-background/95 px-2.5 py-2 md:hidden">
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {[
-            [1, "Vínculo"],
-            [2, "Publicação"],
-            [3, "Visão geral"],
-            [4, "Algoritmo"],
-            [5, "Resultado"],
-          ].map(([step, label]) => (
-            <button key={step} type="button" onClick={() => setActiveStep(step)} className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${activeStep === step ? "border-next-pink/40 bg-next-pink/15 text-next-pink" : "border-border bg-secondary/60 text-muted-foreground"}`}>
-              {step}. {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 pb-24 pt-2 sm:px-6 sm:pb-28 sm:pt-5">
-        <div className="mx-auto max-w-5xl space-y-2.5 sm:space-y-4">
-          <div className={activeStep === 1 ? "block" : "hidden md:block"}>
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2 sm:px-6 sm:py-5">
+        <div className="mx-auto max-w-5xl space-y-2.5 pb-3 sm:space-y-4 sm:pb-4">
           <FormSection icon={UserRound} title="1. Vinculação" tone="pink">
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               <SelectField label="Cliente *" value={form.cliente_id} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value, peca_conteudo_id: "", ciclo_mensal_id: "" }))}><option value="">Selecione</option>{clientes.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SelectField>
@@ -526,18 +506,14 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
               <SelectField label="Ciclo" value={form.ciclo_mensal_id} onChange={set("ciclo_mensal_id")}><option value="">Sem ciclo</option>{clientCycles.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo || item.mes_referencia}</option>)}</SelectField>
             </div>
           </FormSection>
-          </div>
 
-          <div className={activeStep === 2 ? "block" : "hidden md:block"}>
           <FormSection icon={CalendarDays} title="2. Publicação" tone="pink">
             <div className="grid grid-cols-2 gap-2 sm:gap-3">
               <Field icon={CalendarDays} label="Data da publicação" type="date" value={form.data_publicacao} onChange={set("data_publicacao")} />
               <Field icon={Link2} label="Link do Reel *" value={form.permalink} onChange={set("permalink")} helper="Cole o link completo do Reel." />
             </div>
           </FormSection>
-          </div>
 
-          <div className={activeStep === 3 ? "block" : "hidden md:block"}>
           <FormSection icon={BarChart3} title="3. Visão geral" tone="blue" hint="Preencha os dados principais do vídeo.">
             <div className="grid grid-cols-2 gap-2 sm:gap-3">
               <Field icon={Eye} label="Visualizações" type="number" value={form.views} onChange={set("views")} />
@@ -546,9 +522,7 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
               <Field icon={Play} label="Tempo médio assistido (segundos)" type="number" value={form.avg_watch_seconds} onChange={set("avg_watch_seconds")} />
             </div>
           </FormSection>
-          </div>
 
-          <div className={activeStep === 4 ? "block" : "hidden md:block"}>
           <FormSection icon={Activity} title="4. Sinais do algoritmo" tone="green" hint="Informe as taxas e métricas de engajamento.">
             <div className="grid grid-cols-2 gap-2 sm:gap-3">
               <Field icon={SkipForward} label="Taxa de pulo (%)" type="number" step="0.1" value={form.skip_rate} onChange={set("skip_rate")} />
@@ -560,9 +534,7 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
               <Field icon={Activity} label="Comentários" type="number" value={form.comments} onChange={set("comments")} />
             </div>
           </FormSection>
-          </div>
 
-          <div className={activeStep === 5 ? "block" : "hidden md:block"}>
           <FormSection icon={Target} title="5. Resultado" tone="purple" hint="Meça a conversão gerada pelo conteúdo.">
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               <Field icon={ArrowUpRight} label="Visitas ao perfil" type="number" value={form.profile_visits} onChange={set("profile_visits")} />
@@ -570,23 +542,13 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
               <Field icon={Link2} label="Toques no link da bio" type="number" value={form.bio_link_taps} onChange={set("bio_link_taps")} />
             </div>
           </FormSection>
-          </div>
         </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] backdrop-blur-xl sm:p-4">
+      <div className="shrink-0 border-t border-border bg-background/95 p-2.5 pb-[calc(env(safe-area-inset-bottom)+10px)] backdrop-blur-xl sm:p-4">
         <div className="mx-auto grid max-w-5xl grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <button type="button" onClick={() => activeStep > 1 ? setActiveStep((step) => step - 1) : onClose()} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-4 text-sm font-bold text-foreground/80 transition hover:text-foreground sm:h-12 sm:min-w-40 sm:rounded-2xl">
-            <ChevronLeft className="h-4 w-4 md:hidden" />{activeStep > 1 ? "Anterior" : "Voltar"}
-          </button>
-          {activeStep < 5 ? (
-            <button type="button" onClick={() => setActiveStep((step) => Math.min(5, step + 1))} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-4 text-sm font-bold text-white shadow-lg shadow-next-pink/10 transition hover:bg-next-pink/90 md:hidden">
-              Próximo <ChevronRight className="h-4 w-4" />
-            </button>
-          ) : (
-            <button type="button" onClick={onSave} disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 text-sm font-bold text-white shadow-lg shadow-next-pink/10 transition hover:bg-next-pink/90 disabled:opacity-50 sm:h-12 sm:min-w-56 sm:rounded-2xl"><Save className="h-4 w-4" />{saving ? "Salvando..." : "Salvar"}</button>
-          )}
-          <button type="button" onClick={onSave} disabled={saving} className="hidden h-12 items-center justify-center gap-2 rounded-2xl bg-next-pink px-5 text-sm font-bold text-white shadow-lg shadow-next-pink/10 transition hover:bg-next-pink/90 disabled:opacity-50 md:inline-flex sm:min-w-56"><Save className="h-4 w-4" />{saving ? "Salvando..." : "Salvar mensuração"}</button>
+          <button type="button" onClick={onClose} className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-secondary px-4 text-sm font-bold text-foreground/80 transition hover:text-foreground sm:h-12 sm:min-w-40 sm:rounded-2xl">Voltar</button>
+          <button type="button" onClick={onSave} disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 text-sm font-bold text-white shadow-lg shadow-next-pink/10 transition hover:bg-next-pink/90 disabled:opacity-50 sm:h-12 sm:min-w-56 sm:rounded-2xl"><Save className="h-4 w-4" />{saving ? "Salvando..." : "Salvar mensuração"}</button>
         </div>
       </div>
     </div>
