@@ -34,6 +34,7 @@ import OSPecas from "./pages/os/OSPecas";
 import OSHoje from "./pages/os/OSHoje";
 import OSRoteiros from "./pages/os/OSRoteiros";
 import OSTrabalhos from "./pages/os/OSTrabalhos";
+import OSMensuracao from "./pages/os/OSMensuracao";
 import OSCentralIA from "./pages/os/OSCentralIA";
 import OSPropostas from "./pages/os/OSPropostas";
 import OSProjetos from "./pages/os/OSProjetos";
@@ -133,7 +134,8 @@ const AuthenticatedApp = () => {
         <Route path="/os/financeiro/receber" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/pagar" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/relatorios" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
-        <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
+        <Route path="/os/trabalhos" element={<ModuleRoute anyOf={["pecas", "trabalhos"]}><OSTrabalhos /></ModuleRoute>} />
+        <Route path="/os/mensuracao" element={<ModuleRoute module="pecas"><OSMensuracao /></ModuleRoute>} />
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><OSCentralIA /></ModuleRoute>} />
         <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><OSPropostas /></ModuleRoute>} />
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
