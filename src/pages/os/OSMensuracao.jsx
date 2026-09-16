@@ -9,7 +9,6 @@ import {
   Heart,
   Instagram,
   RefreshCw,
-  Repeat2,
   Send,
   Sparkles,
   Target,
