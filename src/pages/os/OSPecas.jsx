@@ -340,7 +340,7 @@ export default function OSPecas() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((column) => (
             <div key={column.key} className="os-delivery-column rounded-2xl border border-border bg-card p-4">
-              <div className="mb-4 flex items-center justify-between">
+              <div className="mb-5 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-foreground">{column.label}</h2>
                 <span className="text-xs text-muted-foreground">{grouped[column.key]?.length || 0}</span>
               </div>
