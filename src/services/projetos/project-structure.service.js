@@ -25,7 +25,7 @@ const TYPE_LABELS = {
 function normalizeText(value = "") {
   return String(value || "")
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 }
 
@@ -67,7 +67,7 @@ function structuredTaskTemplates(raw) {
   }
 
   return source
-    .split(/\\r?\\n|;/)
+    .split(/\r?\n|;/)
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line, index) => {
@@ -177,6 +177,7 @@ export async function createProjectStructure({ project, product, assignmentsByTy
   if (!project?.id) throw new Error("Projeto não informado.");
   if (!project?.cliente_id) throw new Error("O projeto precisa estar vinculado a um cliente.");
   if (!project?.responsavel_id) throw new Error("Defina o responsável operacional do projeto antes de gerar a estrutura.");
+  if (!project?.prazo) throw new Error("Defina o prazo final do projeto antes de gerar a estrutura.");
 
   const existing = await authorizedDataService.listRelatedRecords("Tarefa", "projeto_id", project.id, "ordem");
   const preview = buildProjectStructurePreview({ project, product, existingTasks: existing });
