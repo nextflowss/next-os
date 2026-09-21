@@ -316,31 +316,37 @@ export default function OSTarefas() {
     pendentes: tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).length,
   }), [tarefas]);
 
-  const toggleConcluida = async (tarefa) => {
+  const changeTaskStatus = async (tarefa, nextStatus) => {
     const taskId = String(tarefa.id);
-    if (pendingTaskIdsRef.current.has(taskId)) return;
+    const currentStatus = String(tarefa.status || "pendente");
+    if (pendingTaskIdsRef.current.has(taskId) || currentStatus === nextStatus) return;
 
-    const wasCompleted = isTaskComplete(tarefa);
     const blockers = getTaskBlockers(tarefa, tarefas);
-    if (!wasCompleted && blockers.length > 0) {
+    if (nextStatus === "concluida" && blockers.length > 0) {
       toast.error(`Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`);
       return;
     }
 
     const previousTask = { ...tarefa };
-    const optimisticPatch = wasCompleted
-      ? { status: "pendente", concluida: false, data_conclusao: "" }
-      : { status: "concluida", concluida: true, data_conclusao: new Date().toISOString().slice(0, 10) };
+    const optimisticPatch = {
+      status: nextStatus,
+      concluida: nextStatus === "concluida",
+      ...(nextStatus === "concluida"
+        ? { data_conclusao: new Date().toISOString().slice(0, 10) }
+        : currentStatus === "concluida" ? { data_conclusao: "" } : {}),
+    };
 
-    // Bloqueia cliques repetidos de forma síncrona e atualiza a UI antes do backend responder.
+    // Bloqueia ações repetidas e reflete a troca diretamente na linha.
     pendingTaskIdsRef.current.add(taskId);
     setPendingTaskIds(new Set(pendingTaskIdsRef.current));
     setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...optimisticPatch } : item));
 
     try {
-      const result = wasCompleted
-        ? await reabrirTarefa(tarefa.id)
-        : await concluirTarefa(tarefa.id);
+      const result = nextStatus === "concluida"
+        ? await concluirTarefa(tarefa.id)
+        : currentStatus === "concluida" && nextStatus === "pendente"
+          ? await reabrirTarefa(tarefa.id)
+          : await atualizarTarefa(tarefa.id, { status: nextStatus });
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
@@ -353,6 +359,8 @@ export default function OSTarefas() {
       setPendingTaskIds(new Set(pendingTaskIdsRef.current));
     }
   };
+
+  const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
   return (
     <div className="os-page">
@@ -577,7 +585,23 @@ export default function OSTarefas() {
                                       {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/20 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3.5 w-3.5" /> Nova data</button> : null}
                                     </>
                                   ) : null}
-                                  <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                  {canPerform("update", "Tarefa") ? (
+                                    <select
+                                      value={tarefa.status || "pendente"}
+                                      onChange={(event) => void changeTaskStatus(tarefa, event.target.value)}
+                                      disabled={taskBusy || dependencyBusy}
+                                      aria-label={`Alterar status de ${tarefa.titulo}`}
+                                      title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
+                                      className={`rounded-full border bg-card px-2 py-1 text-[11px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                    >
+                                      <option value="pendente">Pendente</option>
+                                      <option value="em_andamento">Em andamento</option>
+                                      <option value="concluida" disabled={blockers.length > 0}>Concluída</option>
+                                      <option value="cancelada">Cancelada</option>
+                                    </select>
+                                  ) : (
+                                    <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                  )}
                                 </div>
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
