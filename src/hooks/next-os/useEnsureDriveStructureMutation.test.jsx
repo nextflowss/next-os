@@ -44,6 +44,6 @@ describe("useEnsureDriveStructureMutation", () => {
     expect(queryClient.getQueryData(nextOsKeys.ciclos())[0]).toEqual(expect.objectContaining({ driveFolderId: "month" }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: nextOsKeys.clientes() });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: nextOsKeys.ciclos() });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Estrutura do Drive atualizada.");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("A estrutura do Drive já estava criada.");
   });
 });
