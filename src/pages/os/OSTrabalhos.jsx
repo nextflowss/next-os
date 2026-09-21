@@ -7,6 +7,7 @@ import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } fr
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 import { getInstagramEmbedUrl } from "@/lib/instagram-media";
+import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 
 export default function OSTrabalhos() {
   const [items, setItems] = useState([]);
@@ -119,16 +120,12 @@ export default function OSTrabalhos() {
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
           <p className="text-muted-foreground text-sm">Cases, publicações e materiais prontos para o site</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={syncInstagram} disabled={syncingInstagram} className="flex items-center gap-2 border border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/15 px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
-            <RefreshCw className={`w-4 h-4 ${syncingInstagram ? "animate-spin" : ""}`} /> {syncingInstagram ? "Sincronizando..." : "Sincronizar Instagram"}
-          </button>
-          <button type="button" aria-haspopup="dialog" onClick={() => openCollaborationModal()} className="flex items-center gap-2 border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
-            <Link2 className="w-4 h-4" /> Adicionar colaboração
-          </button>
-          {activeTab === "cases" && <button onClick={() => setShowArchived((current) => !current)} className="border border-border bg-secondary text-foreground/70 hover:text-foreground px-4 py-2.5 rounded-xl text-sm">
-            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
-          </button>}
+        <div className="flex items-center gap-2">
+          <CompactActionsMenu items={[
+            { key: "sync-instagram", label: syncingInstagram ? "Sincronizando Instagram..." : "Sincronizar Instagram", icon: RefreshCw, disabled: syncingInstagram, onSelect: () => void syncInstagram() },
+            { key: "collaboration", label: "Adicionar colaboração", icon: Link2, onSelect: () => openCollaborationModal() },
+            { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", hidden: activeTab !== "cases", onSelect: () => setShowArchived((current) => !current) },
+          ]} />
           <button onClick={() => { setActiveTab("cases"); setModal({ visivel_no_site: true, destaque_home: false }); }}
             className="flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
             <Plus className="w-4 h-4" /> Novo case
