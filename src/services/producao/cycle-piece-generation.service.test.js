@@ -140,4 +140,17 @@ describe("geração de peças no handoff de edição", () => {
     }), { deferProductionSync: true });
     expect(result.created).toHaveLength(4);
   });
+
+  it("ao iniciar produção em projeto também garante os entregáveis", async () => {
+    const result = await ensureEditingPiecesForTask({
+      id: "task-project-production",
+      tipo: "producao",
+      status: "em_andamento",
+      projeto_id: "project-1",
+      responsavel_id: "owner-project",
+    });
+
+    expect(result.created).toHaveLength(4);
+    expect(mocks.listRelatedRecords).toHaveBeenCalledWith("PecaConteudo", "projeto_id", "project-1", "ordem_da_peca");
+  });
 });
