@@ -138,7 +138,19 @@ export async function getCompanyGoogleAccess(options: { entities: any; empresaId
   const envGet = options.envGet || Deno.env.get;
   const fetchImpl = options.fetchImpl || fetch;
   const connection = await activeGoogleConnection(options.entities, options.empresaId);
-  if (!connection || connection.status !== "active") throw new GoogleWorkspaceError(409, "Conecte o Google Workspace desta empresa.", "GOOGLE_NOT_CONNECTED");
+  if (!connection) {
+    throw new GoogleWorkspaceError(409, "Conecte o Google Workspace desta empresa.", "GOOGLE_NOT_CONNECTED");
+  }
+  if (connection.status !== "active") {
+    const mustReconnect = ["expired", "revoked", "error"].includes(String(connection.status || ""));
+    throw new GoogleWorkspaceError(
+      409,
+      mustReconnect
+        ? "A conexão com o Google Workspace expirou ou foi revogada. Reconecte esta empresa em Configurações."
+        : "Conecte o Google Workspace desta empresa.",
+      "GOOGLE_NOT_CONNECTED",
+    );
+  }
   const enabledField = options.requireService === "drive" ? "drive_enabled" : options.requireService === "calendar" ? "calendar_enabled" : options.requireService === "tasks" ? "tasks_enabled" : "";
   if (enabledField && connection?.[enabledField] === false) throw new GoogleWorkspaceError(409, `A integração Google ${options.requireService} está desativada para esta empresa.`, "GOOGLE_SERVICE_DISABLED");
 
