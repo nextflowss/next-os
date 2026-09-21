@@ -10,7 +10,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, FileText, Layers, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, FileText, Layers, Pencil, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -25,6 +25,8 @@ import { formatDateBR } from "@/lib/date-format";
 import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigation";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -333,9 +335,9 @@ export default function OSCiclos() {
           { label: "Concluídos", value: stats.concluidos, color: "text-green-400" },
         ]} />
 
-      {/* Filters */}
-      <div className="os-filter-bar os-filter-bar--paired">
-        <div className="os-filter-search relative">
+      {/* Busca principal + filtros avançados recolhíveis */}
+      <div className="mb-5 space-y-2">
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
           <input
             value={search}
@@ -344,45 +346,38 @@ export default function OSCiclos() {
             className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
           />
         </div>
-        <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
-          <option value="todos">Todos os clientes</option>
-          {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-        </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
-          <option value="todos">Todos os status</option>
-          {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={saudeFilter} onChange={(e) => setSaudeFilter(e.target.value)} className={selectClass}>
-          <option value="todos">Toda saúde</option>
-          <option value="saudavel">Saudável</option>
-          <option value="atencao">Atenção</option>
-          <option value="atrasado">Atrasado</option>
-          <option value="bloqueado">Bloqueado</option>
-          <option value="concluido">Concluído</option>
-        </select>
-        <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className={selectClass}>
-          <option value="todos">Todos os responsáveis</option>
-          <option value="">Sem responsável</option>
-          {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-        </select>
-        <div className="os-filter-segment flex rounded-xl border border-border bg-card p-1" aria-label="Visualização dos ciclos">
-          <button
-            type="button"
-            onClick={() => setCycleView("active")}
-            aria-pressed={cycleView === "active"}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold xl:flex-none ${cycleView === "active" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Ativos
-          </button>
-          <button
-            type="button"
-            onClick={() => setCycleView("archived")}
-            aria-pressed={cycleView === "archived"}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold xl:flex-none ${cycleView === "archived" ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          >
-            Arquivados ({ciclos.filter((item) => item.arquivado === true).length})
-          </button>
-        </div>
+        <FilterDisclosure
+          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0) + (saudeFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleView !== "active" ? 1 : 0)}
+          onClear={() => { setClienteFilter("todos"); setStatusFilter("todos"); setSaudeFilter("todos"); setResponsavelFilter("todos"); setCycleView("active"); }}
+        >
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+            <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
+              <option value="todos">Todos os clientes</option>
+              {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
+              <option value="todos">Todos os status</option>
+              {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <select value={saudeFilter} onChange={(e) => setSaudeFilter(e.target.value)} className={selectClass}>
+              <option value="todos">Toda saúde</option>
+              <option value="saudavel">Saudável</option>
+              <option value="atencao">Atenção</option>
+              <option value="atrasado">Atrasado</option>
+              <option value="bloqueado">Bloqueado</option>
+              <option value="concluido">Concluído</option>
+            </select>
+            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className={selectClass}>
+              <option value="todos">Todos os responsáveis</option>
+              <option value="">Sem responsável</option>
+              {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+            </select>
+            <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 lg:col-span-1" aria-label="Visualização dos ciclos">
+              <button type="button" onClick={() => setCycleView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${cycleView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
+              <button type="button" onClick={() => setCycleView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${cycleView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({ciclos.filter((item) => item.arquivado === true).length})</button>
+            </div>
+          </div>
+        </FilterDisclosure>
       </div>
 
       {loading ? (
@@ -438,8 +433,16 @@ export default function OSCiclos() {
                       {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
                     </div>
                   </div>
-                  <div className="text-right flex flex-col items-end gap-2">
+                  <div className="flex items-start gap-2">
                     <span className={`rounded-full border px-2 py-1 text-xs font-medium ${SAUDE_COLORS[summary.health] || "border-border text-muted-foreground"}`}>{SAUDE_LABELS[summary.health] || summary.health}</span>
+                    {papel === "admin" ? <CompactActionsMenu items={isArchived ? [
+                      { key: "restore", label: "Restaurar ciclo", icon: RotateCcw, onSelect: () => setLifecycleDialog({ action: "restore", ciclo }) },
+                      { key: "separator-delete", separator: true },
+                      { key: "delete", label: "Excluir permanentemente", icon: Trash2, danger: true, onSelect: () => setLifecycleDialog({ action: "purge", ciclo }) },
+                    ] : [
+                      { key: "edit", label: "Editar ciclo", icon: Pencil, onSelect: () => setModal({ ...ciclo, mode: "edit" }) },
+                      { key: "archive", label: "Arquivar ciclo", icon: Archive, onSelect: () => setLifecycleDialog({ action: "archive", ciclo }) },
+                    ]} /> : null}
                   </div>
                 </div>
 
@@ -511,61 +514,20 @@ export default function OSCiclos() {
                 </div>
                 <p className={`mt-2 text-xs ${summary.overdue || summary.blocked ? "text-red-400" : "text-muted-foreground"}`}>{formatCycleOperationalIssues(summary)}</p>
 
-                {/* Footer */}
-                <div className="os-card-actions mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {isArchived ? (
-                      papel === "admin" ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setLifecycleDialog({ action: "restore", ciclo })}
-                            className="inline-flex items-center gap-2 rounded-xl bg-next-cyan/15 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/20"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" /> Restaurar ciclo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setLifecycleDialog({ action: "purge", ciclo })}
-                            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Excluir permanentemente
-                          </button>
-                        </>
-                      ) : null
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void handleShareCycle(ciclo)}
-                          disabled={sharingId === ciclo.id}
-                          className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/10 disabled:opacity-50"
-                          title="Abrir WhatsApp com a mensagem do Portal do Cliente"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                          {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar"}
-                        </button>
-                        {papel === "admin" ? (
-                          <>
-                            <button
-                              onClick={() => setModal({ ...ciclo, mode: "edit" })}
-                              className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground/60 transition-colors hover:border-foreground/30 hover:text-foreground"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLifecycleDialog({ action: "archive", ciclo })}
-                              className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10"
-                            >
-                              <Archive className="h-3.5 w-3.5" /> Arquivar ciclo
-                            </button>
-                          </>
-                        ) : null}
-                      </>
-                    )}
+                {!isArchived ? (
+                  <div className="mt-4 flex justify-end border-t border-border pt-4">
+                    <button
+                      type="button"
+                      onClick={() => void handleShareCycle(ciclo)}
+                      disabled={sharingId === ciclo.id}
+                      className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/10 disabled:opacity-50"
+                      title="Abrir WhatsApp com a mensagem do Portal do Cliente"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar portal"}
+                    </button>
                   </div>
-                </div>
+                ) : null}
               </div>
             );
           })}
