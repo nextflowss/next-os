@@ -161,7 +161,9 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
 
-  const editingHandoff = before?.tipo === "edicao"
+  const isProjectOperationalHandoff = Boolean(before?.projeto_id)
+    && ["producao", "edicao"].includes(String(before?.tipo || ""));
+  const editingHandoff = (before?.tipo === "edicao" || isProjectOperationalHandoff)
     && ["em_andamento", "concluida"].includes(String(normalizedPatch?.status || ""))
     && before?.status !== normalizedPatch?.status
     && !before?.peca_conteudo_id;
