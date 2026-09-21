@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { Briefcase, DollarSign, ExternalLink, FileCheck2, FolderOpen, ListChecks, Plus, RefreshCw, X } from "lucide-react";
+import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -13,6 +13,9 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { formatDateBR } from "@/lib/date-format";
 import { localDateKey } from "@/features/os/dashboard/production-dashboard";
 import { driveService } from "@/services/drive/drive.service";
+import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { ProjectLifecycleDialog } from "@/features/os/projetos/ProjectLifecycleDialog";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
@@ -51,6 +54,8 @@ export default function OSProjetos() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [healthFilter, setHealthFilter] = useState("todos");
+  const [projectView, setProjectView] = useState("active");
+  const [lifecycleDialog, setLifecycleDialog] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -58,12 +63,12 @@ export default function OSProjetos() {
       const resources = ["Projeto", "Cliente", "Catalogo", "Tarefa", "PecaConteudo"];
       if (canAccessModule("financeiro")) resources.push("Financeiro");
       const data = await authorizedDataService.listResources(resources);
-      setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
+      setProjetos(data.Projeto || []);
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
       setFinanceiro((data.Financeiro || []).filter((item) => item.arquivado !== true));
-      setTarefas((data.Tarefa || []).filter((item) => item.arquivado !== true));
-      setPecas((data.PecaConteudo || []).filter((item) => item.arquivado !== true));
+      setTarefas(data.Tarefa || []);
+      setPecas(data.PecaConteudo || []);
     } finally { setLoading(false); }
   };
 
@@ -72,13 +77,14 @@ export default function OSProjetos() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return projetos.filter((p) => {
+      const matchesArchive = projectView === "archived" ? p.arquivado === true : p.arquivado !== true;
       const matchesSearch = !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term));
       const matchesStatus = statusFilter === "todos" || p.status === statusFilter;
       const healthKey = Object.entries(PROJECT_HEALTH).find(([, state]) => state === projectOperationalState(p))?.[0] || "saudavel";
       const matchesHealth = healthFilter === "todos" || healthKey === healthFilter;
-      return matchesSearch && matchesStatus && matchesHealth;
+      return matchesArchive && matchesSearch && matchesStatus && matchesHealth;
     });
-  }, [projetos, clientes, search, statusFilter, healthFilter]);
+  }, [projetos, clientes, search, statusFilter, healthFilter, projectView]);
 
   const projectProgress = (projeto) => {
     const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id);
@@ -106,7 +112,7 @@ export default function OSProjetos() {
   };
 
   const createReceivable = async (event, projeto) => {
-    event.stopPropagation();
+    event?.stopPropagation?.();
     if (!isAdmin || !(Number(projeto.valor_venda) > 0)) return;
     if (financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado")) {
       toast.info("Este projeto já possui uma conta a receber vinculada.");
@@ -135,13 +141,29 @@ export default function OSProjetos() {
   return <div className="os-page">
     <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços One-Demand e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
-      <div className="flex w-full flex-wrap gap-2 sm:w-auto"><button onClick={() => void load()} className="os-mobile-compact-action flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm"><RefreshCw className="h-4 w-4" /> Atualizar</button>{isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}</div>
+      <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+        <CompactActionsMenu items={[
+          { key: "refresh", label: "Atualizar lista", icon: RefreshCw, onSelect: () => void load() },
+        ]} />
+        {isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}
+      </div>
     </div>
 
-    <div className="os-filter-fields mb-5 grid grid-cols-2 gap-2">
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={`${inputClass} col-span-2`} />
-      <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Todos os status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
-      <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Toda saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
+    <div className="mb-5 space-y-2">
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} />
+      <FilterDisclosure
+        activeCount={(statusFilter !== "todos" ? 1 : 0) + (healthFilter !== "todos" ? 1 : 0) + (projectView !== "active" ? 1 : 0)}
+        onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
+      >
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Todos os status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
+          <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Toda saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
+          <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 lg:col-span-1">
+            <button type="button" onClick={() => setProjectView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
+            <button type="button" onClick={() => setProjectView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({projetos.filter((item) => item.arquivado === true).length})</button>
+          </div>
+        </div>
+      </FilterDisclosure>
     </div>
 
     {loading ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
