@@ -90,6 +90,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
   };
 
   const jaExisteCicloParaMes = cicloExistente?.mes_referencia === monthRef;
+  const precisaReconectarGoogle = resultado?.driveWarning?.code === "GOOGLE_NOT_CONNECTED";
 
   return (
     <div
@@ -130,20 +131,31 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               </div>
             ) : resultado.driveResult ? (
               <div className="rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-left text-sm text-green-300">
-                Google Drive pronto para este ciclo.
+                {resultado.driveResult.message || (resultado.driveResult.alreadyExisted
+                  ? "A estrutura do Drive já estava criada."
+                  : "Google Drive pronto para este ciclo.")}
               </div>
             ) : null}
             {resultado.driveWarning ? (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-left text-sm text-yellow-300">
                 <p>{resultado.driveWarning.message}</p>
-                <button
-                  type="button"
-                  onClick={() => void handleRetryDrive()}
-                  disabled={ensureDriveStructure.isPending}
-                  className="mt-3 rounded-lg border border-yellow-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  {ensureDriveStructure.isPending ? "Tentando novamente..." : "Tentar criar estrutura novamente"}
-                </button>
+                {precisaReconectarGoogle ? (
+                  <a
+                    href="/os/config"
+                    className="mt-3 inline-flex rounded-lg border border-yellow-500/30 px-3 py-2 text-xs font-semibold"
+                  >
+                    Conectar Google Workspace
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryDrive()}
+                    disabled={ensureDriveStructure.isPending}
+                    className="mt-3 rounded-lg border border-yellow-500/30 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {ensureDriveStructure.isPending ? "Tentando novamente..." : "Tentar criar estrutura novamente"}
+                  </button>
+                )}
               </div>
             ) : null}
             <a
