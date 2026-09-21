@@ -259,6 +259,7 @@ Deno.test("cria a estrutura v5 simplificada sem pasta de brutos", async () => {
 
   assertEquals(response.status, 200);
   assertEquals(response.body.alreadyExisted, false);
+  assertEquals(response.body.message, "Estrutura do Drive criada com sucesso.");
   assertEquals(state.drive.creates, [
     "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
     "02_SELECIONADOS", "03_ENTREGAVEIS",
@@ -279,6 +280,7 @@ Deno.test("é idempotente e a repetição não cria pastas duplicadas", async ()
 
   assertEquals(second.status, 200);
   assertEquals(second.body.alreadyExisted, true);
+  assertEquals(second.body.message, "A estrutura do Drive já estava criada.");
   assertEquals(state.drive.creates.length, createCount);
 });
 
