@@ -66,6 +66,7 @@ export function SocialIntegrationsPanel() {
   const connectionActive = data?.connection?.status === "active";
   const channels = data?.channels || [];
   const linked = channels.filter((item) => item.clientId).length;
+  const missingMetaConfig = Array.isArray(data?.metaConfigurationMissing) ? data.metaConfigurationMissing : [];
 
   return (
     <section className="os-config-card mt-6 rounded-2xl border border-border bg-card p-6">
@@ -94,7 +95,11 @@ export function SocialIntegrationsPanel() {
             </div>
           ) : null}
 
-          {!data?.metaAppConfigured ? <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">O Meta App ainda precisa do segredo configurado no backend antes de liberar a conexão para assinantes.</p> : null}
+          {!data?.metaAppConfigured ? (
+            <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs leading-5 text-amber-300">
+              A conexão Meta está bloqueada porque falta configurar {missingMetaConfig.length ? missingMetaConfig.join(" e ") : "o App ID ou o App Secret"} no backend.
+            </p>
+          ) : null}
 
           {connectionActive && channels.length ? (
             <div className="mt-5 space-y-2">
