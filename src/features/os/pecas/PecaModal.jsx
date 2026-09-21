@@ -467,9 +467,22 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     const rawTarget = ["raw_video", "raw_photos", "projects", "project_materials"].includes(currentUploadTarget);
                     if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
                     if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
+                    if (result.statusAdvanced) {
+                      setValue("status_da_peca", "aguardando_aprovacao", { shouldDirty: false });
+                      toast.success("Arquivo final enviado. O entregável avançou para Aguardando aprovação.");
+                    }
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
                       ? current.map((item) => item.id === peca.id
-                        ? { ...item, ...(finalTarget ? { link_do_arquivo: webViewLink } : {}), ...(rawTarget ? { link_brutos: webViewLink } : {}) }
+                        ? {
+                            ...item,
+                            ...(finalTarget ? { link_do_arquivo: webViewLink } : {}),
+                            ...(rawTarget ? { link_brutos: webViewLink } : {}),
+                            ...(result.statusAdvanced ? {
+                              status_da_peca: "aguardando_aprovacao",
+                              status_source: "automatico",
+                              status_override_ativo: false,
+                            } : {}),
+                          }
                         : item)
                       : current);
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
