@@ -22,6 +22,7 @@ import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 import { driveService } from "@/services/drive/drive.service";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -280,26 +281,37 @@ export default function OSPecas() {
           { label: "Em produção", value: stats.producao },
         ]} />
 
-      {/* Filters */}
-      <div className="os-filter-bar">
-        <div className="os-filter-search relative">
+      {/* Busca principal + filtros avançados recolhíveis */}
+      <div className="mb-5 space-y-2">
+        <div className="relative">
           <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar entregável ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
         </div>
-        <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
-          <option value="todos">Todos os clientes</option>
-          {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-        </select>
-        <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground w-full xl:w-auto">
-          <option value="todos">Todos os responsáveis de referência</option>
-          <option value="">Sem responsável</option>
-          {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-        </select>
-        {(search || clienteFilter !== "todos" || responsavelFilter !== "todos" || cycleFilter) && (
-          <button type="button" onClick={() => { setSearch(""); setClienteFilter("todos"); setResponsavelFilter("todos"); if (cycleFilter) { const next = new URLSearchParams(searchParams); next.delete("ciclo"); setSearchParams(next, { replace: true }); } }} className="rounded-xl border border-border px-4 py-2.5 text-sm text-foreground/60 hover:text-foreground">
-            Limpar filtros
-          </button>
-        )}
+        <FilterDisclosure
+          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0)}
+          onClear={() => {
+            setClienteFilter("todos");
+            setResponsavelFilter("todos");
+            if (cycleFilter) {
+              const next = new URLSearchParams(searchParams);
+              next.delete("ciclo");
+              setSearchParams(next, { replace: true });
+            }
+          }}
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="todos">Todos os clientes</option>
+              {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="todos">Todos os responsáveis de referência</option>
+              <option value="">Sem responsável</option>
+              {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+            </select>
+          </div>
+          {cycleFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">Filtro do ciclo ativo.</p> : null}
+        </FilterDisclosure>
       </div>
 
       <div className="mb-4 flex w-full rounded-lg border border-border bg-card p-1 sm:w-fit" aria-label="Visualização dos entregáveis">
