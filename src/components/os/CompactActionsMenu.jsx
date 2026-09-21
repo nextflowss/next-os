@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
