@@ -93,6 +93,24 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
           </div>
         </section>
 
+        {["projeto", "avulso"].includes(categoria) ? (
+          <section className="space-y-3 rounded-2xl border border-next-pink/20 bg-next-pink/[0.035] p-4">
+            <div>
+              <h3 className="font-bold text-foreground">Etapas operacionais do projeto</h3>
+              <p className="text-xs text-muted-foreground">Uma etapa por linha. Estas tarefas aparecem como prévia quando alguém clicar em “Gerar estrutura do projeto”. Se deixar vazio, o Next OS sugere uma estrutura conforme o tipo do serviço.</p>
+            </div>
+            <FormField label="Tarefas padrão" error={errors.tarefas_padrao?.message}>
+              <textarea
+                rows={6}
+                {...register("tarefas_padrao")}
+                placeholder={"Coletar briefing|onboarding\nMapear requisitos|planejamento\nDesenvolver solução|producao\nTestar e revisar|revisao\nTreinar cliente|aprovacao\nEntregar projeto|publicacao"}
+                className={`${formControlClassName} resize-y`}
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">Opcional: depois do título, use <strong>|tipo</strong>. Tipos aceitos incluem onboarding, planejamento, roteiro, gravação, edição, produção, revisão, aprovação e publicação.</p>
+            </FormField>
+          </section>
+        ) : null}
+
         {categoria === "projeto" ? (
           <section className="space-y-3 rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-4">
             <div><h3 className="font-bold text-foreground">Componentes do projeto</h3><p className="text-xs text-muted-foreground">Flags estruturais para identificar rapidamente o que existe no projeto. Não criam entregáveis no board.</p></div>
