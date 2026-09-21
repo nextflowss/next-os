@@ -43,6 +43,8 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
+import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const STATUS_C = {
   pendente: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
@@ -545,12 +547,14 @@ export default function OSFinanceiro() {
         />
       ) : view === "caixa" ? (
         <>
-          <div className="os-finance-toolbar mb-4 flex flex-wrap justify-end gap-2">
-            <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-              <option value="todos">Entradas e saídas</option>
-              <option value="entrada">Somente entradas</option>
-              <option value="saida">Somente saídas</option>
-            </select>
+          <div className="mb-4">
+            <FilterDisclosure activeCount={cashMovementFilter !== "todos" ? 1 : 0} onClear={() => setCashMovementFilter("todos")}>
+              <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm sm:max-w-xs">
+                <option value="todos">Entradas e saídas</option>
+                <option value="entrada">Somente entradas</option>
+                <option value="saida">Somente saídas</option>
+              </select>
+            </FilterDisclosure>
           </div>
           {loading ? <Loading /> : <CashDashboard items={items} onOpenSession={setSelectedCashSession} />}
         </>
@@ -569,13 +573,15 @@ export default function OSFinanceiro() {
                 {selectionMode ? "Fechar seleção" : "Selecionar"}
               </button>
             ) : null}
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 text-sm">
-              <option value="abertos">Em aberto</option>
-              <option value="vencidos">Vencidos</option>
-              <option value="pendente">Pendentes</option>
-              <option value="pago">Baixados</option>
-              <option value="cancelado">Cancelados</option>
-            </select>
+            <FilterDisclosure className="min-w-[11rem]" label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => setStatusFilter("abertos")}>
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
+                <option value="abertos">Em aberto</option>
+                <option value="vencidos">Vencidos</option>
+                <option value="pendente">Pendentes</option>
+                <option value="pago">Baixados</option>
+                <option value="cancelado">Cancelados</option>
+              </select>
+            </FilterDisclosure>
             {selectionMode && ["receber", "pagar"].includes(view) ? (
               <>
                 <button type="button" onClick={toggleAllVisible} className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
@@ -588,20 +594,21 @@ export default function OSFinanceiro() {
                 {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void exportFinanceiroPDF({
-                view,
-                items: filtered,
-                clientes,
-                contratos,
-                projetos,
-                filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
-              })}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]"
-            >
-              <Download className="h-4 w-4" /> Baixar PDF
-            </button>
+            <CompactActionsMenu items={[
+              {
+                key: "pdf",
+                label: "Baixar PDF",
+                icon: Download,
+                onSelect: () => void exportFinanceiroPDF({
+                  view,
+                  items: filtered,
+                  clientes,
+                  contratos,
+                  projetos,
+                  filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+                }),
+              },
+            ]} />
           </div>
 
           {loading ? <Loading /> : filtered.length === 0 ? (
