@@ -264,15 +264,15 @@ function canUpload(user: any) {
   return canPerform(user?.nextos_profile, "update", "Tarefa") || canPerform(user?.nextos_profile, "update", "PecaConteudo");
 }
 
-async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date, previousFileTrashed = false) {
+async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date, previousFileTrashed = false, statusChange: { from: string; to: string } | null = null) {
   const timestamp = now.toISOString();
   await base44.asServiceRole.entities.EventoSistema.create({
     empresa_id: empresaId,
     entidade: entity,
     registro_id: recordId,
     acao: "update",
-    dados_anteriores: JSON.stringify({ id: recordId, drive_upload: false }),
-    dados_posteriores: JSON.stringify({ id: recordId, drive_upload: true, target, file_configured: Boolean(fileId), previous_file_trashed: previousFileTrashed }),
+    dados_anteriores: JSON.stringify({ id: recordId, drive_upload: false, ...(statusChange ? { status_da_peca: statusChange.from } : {}) }),
+    dados_posteriores: JSON.stringify({ id: recordId, drive_upload: true, target, file_configured: Boolean(fileId), previous_file_trashed: previousFileTrashed, ...(statusChange ? { status_da_peca: statusChange.to, status_automatico: true } : {}) }),
     usuario_id: String(user?.id || "usuario-autenticado"),
     origem: "funcao_backend",
     comando: "UploadArquivoNoDrive",
@@ -427,10 +427,32 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o item salvo.", "INVALID_DRIVE_RESPONSE");
     let previousFileTrashed = false;
     let replacementWarning = "";
+    let statusAdvanced = false;
 
     if (peca) {
       const previousFinalUrl = String(peca.link_do_arquivo || "").trim();
-      if (finalTarget) await entities.PecaConteudo.update(peca.id, { link_do_arquivo: webViewLink });
+      const currentPieceStatus = String(peca.status_da_peca || "producao");
+      const canAdvanceToApproval = finalTarget
+        && peca.status_override_ativo !== true
+        && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentPieceStatus);
+      if (finalTarget) {
+        const timestamp = now();
+        await entities.PecaConteudo.update(peca.id, {
+          link_do_arquivo: webViewLink,
+          ...(canAdvanceToApproval ? {
+            status_da_peca: "aguardando_aprovacao",
+            publicado: false,
+            status_source: "automatico",
+            status_override_ativo: false,
+            status_override_por: "",
+            status_override_em: "",
+            status_automatico_calculado: "aguardando_aprovacao",
+            status_recalculado_em: timestamp.toISOString(),
+            status_recalculo_motivo: "final_file_uploaded",
+          } : {}),
+        });
+        statusAdvanced = canAdvanceToApproval;
+      }
       if (["raw_video", "raw_photos", "projects", "project_materials"].includes(target)) await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
 
       if (finalTarget && previousFinalUrl && previousFinalUrl !== webViewLink) {
@@ -455,7 +477,18 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
           replacementWarning = "O novo arquivo foi vinculado, mas não foi possível verificar a remoção do arquivo anterior no Drive.";
         }
       }
-      if (!deduplicated) await appendAudit(base44, user, empresaId, "PecaConteudo", peca.id, target, fileId, now(), previousFileTrashed).catch(() => undefined);
+      if (!deduplicated) await appendAudit(
+        base44,
+        user,
+        empresaId,
+        "PecaConteudo",
+        peca.id,
+        target,
+        fileId,
+        now(),
+        previousFileTrashed,
+        statusAdvanced ? { from: String(peca.status_da_peca || "producao"), to: "aguardando_aprovacao" } : null,
+      ).catch(() => undefined);
     }
     if (tarefa) {
       await entities.Tarefa.update(tarefa.id, { link_arquivo: webViewLink });
@@ -478,6 +511,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       deduplicated,
       previousFileTrashed,
       replacementWarning,
+      statusAdvanced,
     });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
