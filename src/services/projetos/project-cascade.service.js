@@ -5,11 +5,16 @@ function payload(response) {
 }
 
 async function invoke(operation, data) {
-  const result = payload(await base44.functions.invoke("projectCascade", { operation, ...data }));
-  if (result?.error) {
-    throw Object.assign(new Error(result.error), { code: result.code });
+  try {
+    const result = payload(await base44.functions.invoke("projectCascade", { operation, ...data }));
+    if (result?.error) throw Object.assign(new Error(result.error), { code: result.code });
+    return result;
+  } catch (caught) {
+    const body = caught?.response?.data || caught?.data || {};
+    throw Object.assign(new Error(body.error || caught?.message || "Não foi possível concluir a operação do projeto."), {
+      code: body.code || caught?.code || "PROJECT_CASCADE_FAILED",
+    });
   }
-  return result;
 }
 
 export const projectCascadeService = {
