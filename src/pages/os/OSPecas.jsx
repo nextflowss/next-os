@@ -18,7 +18,7 @@ import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
 import { humanMonthRef } from "@/lib/nextos";
-import { atualizarPeca } from "@/commands/producao/peca.commands";
+import { atualizarPeca, confirmarAprovacaoPeca, confirmarPublicacaoPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 import { driveService } from "@/services/drive/drive.service";
@@ -95,6 +95,7 @@ export default function OSPecas() {
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
   const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
+  const [statusUpdatingId, setStatusUpdatingId] = useState("");
   const reconciledBundleRef = useRef("");
 
   const {
@@ -242,6 +243,26 @@ export default function OSPecas() {
   };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedPeca(null); };
   const handleTogglePublished = async (peca) => { await togglePublishedMutation.mutateAsync(peca); };
+  const handleQuickStatus = async (peca, nextStatus) => {
+    const currentStatus = normalizePecaStatus(peca?.status_da_peca);
+    if (!peca?.id || currentStatus === nextStatus || statusUpdatingId) return;
+    setStatusUpdatingId(peca.id);
+    try {
+      const result = nextStatus === "aprovado"
+        ? await confirmarAprovacaoPeca(peca.id)
+        : nextStatus === "publicado"
+          ? await confirmarPublicacaoPeca(peca.id)
+          : await atualizarPeca(peca.id, { status_da_peca: nextStatus });
+      unwrapCommandResult(result);
+      for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      await refetchAll();
+      toast.success("Status do entregável atualizado.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível alterar o status do entregável.");
+    } finally {
+      setStatusUpdatingId("");
+    }
+  };
   const handleOpenRoteiro = (peca) => {
     // Se houver roteiro salvo no backend mas não no localStorage, sincronize
     if (peca.roteiros_ia && !getSavedRoteiros(peca.id)) {
@@ -455,6 +476,7 @@ export default function OSPecas() {
                 const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
                 const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
                 const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
+                const isUpdatingStatus = statusUpdatingId === peca.id;
                 return (
                   <article key={peca.id} className="rounded-xl border border-border bg-secondary p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -462,7 +484,24 @@ export default function OSPecas() {
                         <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
                         <div className="mt-1 text-[11px] text-muted-foreground"><span className="mr-1">Referência:</span><ResponsibleStatus identity={responsible} compact /></div>
                       </div>
-                      <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${pieceStatusClassName(pieceStatus)}`}>{pieceStatusLabel}</span>
+                      {canPerform("update", "PecaConteudo") ? (
+                        <select
+                          value={pieceStatus}
+                          onChange={(event) => void handleQuickStatus(peca, event.target.value)}
+                          disabled={Boolean(statusUpdatingId) || isToggling || isResuming}
+                          aria-label={`Alterar status de ${peca.nome_peca}`}
+                          title="Alterar status sem abrir o entregável"
+                          className={`max-w-44 shrink-0 rounded-full border bg-card px-2.5 py-1 text-[10px] font-semibold outline-none focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${pieceStatusClassName(pieceStatus)}`}
+                        >
+                          <option value="producao">Produção</option>
+                          <option value="aguardando_aprovacao">Aguardando cliente</option>
+                          <option value="aprovado">Aprovado</option>
+                          <option value="publicado">Publicado</option>
+                          <option value="cancelado">Cancelado</option>
+                        </select>
+                      ) : (
+                        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${pieceStatusClassName(pieceStatus)}`}>{pieceStatusLabel}</span>
+                      )}
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
