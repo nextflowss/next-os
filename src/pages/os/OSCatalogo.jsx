@@ -7,6 +7,8 @@ import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, serviceLabel } from "@/features/os/catalogo/catalogo.options";
 import { useAuth } from "@/lib/AuthContext";
+import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 export default function OSCatalogo() {
     const { isPlatformAdmin } = useAuth();
     const [selectedItem, setSelectedItem] = useState(null);
@@ -54,16 +56,12 @@ export default function OSCatalogo() {
           <p className="text-sm text-muted-foreground">Produtos, planos e ofertas do Next OS</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/> Atualizar
-          </button>
-          <button type="button" onClick={() => setShowArchived((current) => !current)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
-            {showArchived ? "Ocultar arquivados" : "Ver arquivados"}
-          </button>
-          <button type="button" onClick={() => setSyncDialogOpen(true)} className="flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20" disabled={seedCatalog.isPending}>
-            <Wand2 className="h-4 w-4"/> {seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo"}
-          </button>
+        <div className="flex items-center gap-2">
+          <CompactActionsMenu items={[
+            { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar catálogo", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
+            { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
+            { key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo", icon: Wand2, disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true) },
+          ]} />
           <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4"/> Novo Produto
           </button>
@@ -77,14 +75,16 @@ export default function OSCatalogo() {
             { label: "Em uso em contratos", value: stats.emUso },
         ]} />
 
-      <div className="os-filter-bar">
-        <div className="os-filter-search relative">
+      <div className="mb-5 space-y-2">
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, slug ou resumo..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
         </div>
-        <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-          {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Todas as linhas" : line}</option>)}
-        </select>
+        <FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
+          <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
+            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Todas as linhas" : line}</option>)}
+          </select>
+        </FilterDisclosure>
       </div>
 
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
