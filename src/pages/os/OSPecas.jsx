@@ -88,6 +88,7 @@ export default function OSPecas() {
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
+  const [statusFilter, setStatusFilter] = useState("ativos");
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [roteiroModalOpen, setRoteiroModalOpen] = useState(false);
@@ -124,10 +125,13 @@ export default function OSPecas() {
     const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
     const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
     const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
+    const matchStatus = statusFilter === "cancelado"
+      ? boardStatusForPiece(p) === "cancelado"
+      : boardStatusForPiece(p) !== "cancelado";
     const matchCycle = !cycleFilter || p.ciclo_mensal_id === cycleFilter;
     const matchProject = !projectFilter || p.projeto_id === projectFilter;
-    return matchSearch && matchCliente && matchResponsavel && matchCycle && matchProject;
-  }), [pecas, search, clienteFilter, responsavelFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
+    return matchSearch && matchCliente && matchResponsavel && matchStatus && matchCycle && matchProject;
+  }), [pecas, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
 
   const bundles = useMemo(() => {
     const map = new Map();
@@ -156,6 +160,12 @@ export default function OSPecas() {
     }
     return map;
   }, [bundles]);
+
+  const visibleColumns = useMemo(() => (
+    statusFilter === "cancelado"
+      ? COLUMNS.filter((column) => column.key === "cancelado")
+      : COLUMNS.filter((column) => column.key !== "cancelado")
+  ), [statusFilter]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
 
@@ -311,10 +321,11 @@ export default function OSPecas() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar entregável ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
         </div>
         <FilterDisclosure
-          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
+          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
           onClear={() => {
             setClienteFilter("todos");
             setResponsavelFilter("todos");
+            setStatusFilter("ativos");
             if (cycleFilter || projectFilter) {
               const next = new URLSearchParams(searchParams);
               next.delete("ciclo");
@@ -324,11 +335,15 @@ export default function OSPecas() {
           }}
         >
           <div className="grid grid-cols-2 gap-2">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="ativos">Todos, exceto cancelados</option>
+              <option value="cancelado">Somente cancelados</option>
+            </select>
             <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
               <option value="todos">Todos os clientes</option>
               {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
-            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
               <option value="todos">Todos os responsáveis de referência</option>
               <option value="">Sem responsável</option>
               {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
@@ -362,7 +377,7 @@ export default function OSPecas() {
         />
       ) : pecas.length === 0 ? <EmptyBlock message="Nenhum entregável cadastrado ainda." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {COLUMNS.map((column) => (
+          {visibleColumns.map((column) => (
             <div key={column.key} className="os-delivery-column rounded-2xl border border-border bg-card p-4">
               <div className="mb-5 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-foreground">{column.label}</h2>
