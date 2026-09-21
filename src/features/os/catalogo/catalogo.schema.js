@@ -21,6 +21,7 @@ export const catalogoFormSchema = z.object({
   entregaveis: z.array(deliverableSchema).default([]),
   servicos_incluidos: z.array(z.string()).default([]),
   recursos_projeto: z.array(z.string()).default([]),
+  tarefas_padrao: z.string().trim().optional().default(""),
   minimo_meses: z.coerce.number().int().min(0).default(0),
   ajustes: z.string().trim().optional().default(""),
   aprovacao: z.string().trim().optional().default(""),
@@ -47,6 +48,7 @@ export function getCatalogoDefaultValues(item) {
     entregaveis: normalizeDeliverables(item),
     servicos_incluidos: normalizeServices(item),
     recursos_projeto: Array.isArray(item?.recursos_projeto) ? item.recursos_projeto.filter(Boolean) : [],
+    tarefas_padrao: item?.tarefas_padrao ?? "",
     minimo_meses: Number(item?.minimo_meses ?? 0),
     ajustes: item?.ajustes ?? "",
     aprovacao: item?.aprovacao ?? "",
@@ -98,6 +100,6 @@ export function toCatalogPayload(values) {
     tem_relatorio: services.some((service) => service.startsWith("relatorio_")),
     tem_check_semanal: services.includes("reuniao_semanal"),
     inclui_consultoria: services.includes("consultoria_marketing"),
-    tarefas_padrao: "",
+    tarefas_padrao: category === "projeto" || category === "avulso" ? (values.tarefas_padrao || "") : "",
   };
 }
