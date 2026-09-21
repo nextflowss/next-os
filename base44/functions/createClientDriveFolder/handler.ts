@@ -479,8 +479,7 @@ export async function ensureClientDriveStructure(
     let root = cliente.driveFolderId
       ? await getFolder(cliente.driveFolderId, accessToken, fetchImpl)
       : null;
-    let alreadyExisted = Boolean(root);
-    let createdRoot = false;
+    let rootAlreadyExisted = Boolean(root);
 
     if (!root) {
       const ensuredRoot = await ensureFolder({
@@ -491,10 +490,10 @@ export async function ensureClientDriveStructure(
         fetchImpl,
       });
       root = ensuredRoot.folder;
-      alreadyExisted = ensuredRoot.alreadyExisted;
-      createdRoot = !ensuredRoot.alreadyExisted;
+      rootAlreadyExisted = ensuredRoot.alreadyExisted;
     }
 
+    const folderExistence = [rootAlreadyExisted];
     structureStarted = true;
     root = await renameFolder({
       folderId: root.id,
@@ -527,6 +526,7 @@ export async function ensureClientDriveStructure(
       accessToken,
       fetchImpl,
     });
+    folderExistence.push(ativos.alreadyExisted);
     await clienteEntity.update(clienteId, { driveAtivosFixosFolderId: ativos.folder.id });
 
     let projectResult: Record<string, unknown> | undefined;
@@ -540,6 +540,7 @@ export async function ensureClientDriveStructure(
         accessToken,
         fetchImpl,
       });
+      folderExistence.push(projectFolder.alreadyExisted);
       const projectUrl = buildDriveFolderUrl(projectFolder.folder.id);
       const projectChildren = [
         { name: "01_MATERIAIS", field: "driveMateriaisFolderId", role: "project_materials" },
@@ -555,6 +556,7 @@ export async function ensureClientDriveStructure(
           accessToken,
           fetchImpl,
         });
+        folderExistence.push(child.alreadyExisted);
         childIds[spec.field] = child.folder.id;
       }
       for (const folderId of [projectFolder.folder.id, ...Object.values(childIds)]) {
@@ -584,6 +586,7 @@ export async function ensureClientDriveStructure(
         accessToken,
         fetchImpl,
       });
+      folderExistence.push(yearFolder.alreadyExisted);
       if (ciclo) await cicloEntity.update(ciclo.id, { driveYearFolderId: yearFolder.folder.id, driveStructureStatus: "syncing" });
 
       const monthFolder = await ensureFolder({
@@ -594,6 +597,7 @@ export async function ensureClientDriveStructure(
         accessToken,
         fetchImpl,
       });
+      folderExistence.push(monthFolder.alreadyExisted);
       const monthUrl = buildDriveFolderUrl(monthFolder.folder.id);
       if (ciclo) {
         await cicloEntity.update(ciclo.id, {
@@ -618,6 +622,7 @@ export async function ensureClientDriveStructure(
           accessToken,
           fetchImpl,
         });
+        folderExistence.push(child.alreadyExisted);
         childIds[spec.field] = child.folder.id;
         if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
       }
@@ -676,9 +681,13 @@ export async function ensureClientDriveStructure(
       driveStructureSyncedAt: syncedAt,
     });
 
+    const structureAlreadyExisted = folderExistence.length > 0 && folderExistence.every(Boolean);
     return Response.json({
       ok: true,
-      alreadyExisted,
+      alreadyExisted: structureAlreadyExisted,
+      message: structureAlreadyExisted
+        ? "A estrutura do Drive já estava criada."
+        : "Estrutura do Drive criada com sucesso.",
       cliente: {
         driveFolderId: root.id,
         driveFolderUrl: rootUrl,
