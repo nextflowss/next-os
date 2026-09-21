@@ -144,8 +144,12 @@ export function buildProjectTaskTemplates(product) {
 export function buildProjectStructurePreview({ project, product, existingTasks = [] }) {
   const templates = buildProjectTaskTemplates(product);
   const activeTasks = existingTasks.filter((item) => item.arquivado !== true);
-  const existingKeys = new Set(activeTasks.map((item) => normalizeText(item.titulo) + "::" + (item.tipo || "")));
-  const pendingTemplates = templates.filter((item) => !existingKeys.has(normalizeText(item.titulo) + "::" + item.tipo));
+  const existingTitleKeys = new Set(activeTasks.map((item) => normalizeText(item.titulo)));
+  const existingStageKeys = new Set(activeTasks.map((item) => String(item.tipo || "") + "::" + Number(item.ordem || 0)));
+  const pendingTemplates = templates.filter((item) => (
+    !existingTitleKeys.has(normalizeText(item.titulo))
+    && !existingStageKeys.has(String(item.tipo || "") + "::" + Number(item.ordem || 0))
+  ));
   const deliverables = buildCyclePieceBlueprints(product);
 
   return {
