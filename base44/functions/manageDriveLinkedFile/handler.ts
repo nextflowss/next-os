@@ -64,14 +64,35 @@ function managedByNextOS(metadata: any, peca: any) {
     && String(props.nextos_project_id || "") === String(peca?.projeto_id || "");
 }
 
-async function appendAudit(base44: any, user: any, empresaId: string, pecaId: string, action: string, state: string, fileId: string, now: Date) {
+function clearFinalFilePatch(peca: any, timestamp: Date, reason: string) {
+  const statusReverted = peca?.status_override_ativo !== true && String(peca?.status_da_peca || "") === "aguardando_aprovacao";
+  return {
+    statusReverted,
+    patch: {
+      link_do_arquivo: "",
+      ...(statusReverted ? {
+        status_da_peca: "producao",
+        publicado: false,
+        status_source: "automatico",
+        status_override_ativo: false,
+        status_override_por: "",
+        status_override_em: "",
+        status_automatico_calculado: "producao",
+        status_recalculado_em: timestamp.toISOString(),
+        status_recalculo_motivo: reason,
+      } : {}),
+    },
+  };
+}
+
+async function appendAudit(base44: any, user: any, empresaId: string, pecaId: string, action: string, state: string, fileId: string, now: Date, statusReverted = false) {
   await base44.asServiceRole.entities.EventoSistema.create({
     empresa_id: empresaId,
     entidade: "PecaConteudo",
     registro_id: pecaId,
     acao: "update",
-    dados_anteriores: JSON.stringify({ id: pecaId, file_linked: true }),
-    dados_posteriores: JSON.stringify({ id: pecaId, file_linked: false, drive_action: action, drive_state: state, file_configured: Boolean(fileId) }),
+    dados_anteriores: JSON.stringify({ id: pecaId, file_linked: true, ...(statusReverted ? { status_da_peca: "aguardando_aprovacao" } : {}) }),
+    dados_posteriores: JSON.stringify({ id: pecaId, file_linked: false, drive_action: action, drive_state: state, file_configured: Boolean(fileId), ...(statusReverted ? { status_da_peca: "producao", status_automatico: true } : {}) }),
     usuario_id: String(user?.id || "usuario-autenticado"),
     origem: "funcao_backend",
     comando: action === "remove" ? "RemoverArquivoFinalDrive" : "ReconciliarArquivoFinalDrive",
@@ -114,9 +135,11 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     const fileId = driveItemIdFromUrl(currentUrl);
     if (!fileId) {
       if (operation === "remove") {
-        await entities.PecaConteudo.update(peca.id, { link_do_arquivo: "" });
-        await appendAudit(base44, user, empresaId, peca.id, operation, "external_unlinked", "", now()).catch(() => undefined);
-        return Response.json({ ok: true, operation, linked: false, state: "external_unlinked", cleared: true, trashed: false });
+        const timestamp = now();
+        const cleared = clearFinalFilePatch(peca, timestamp, "final_file_removed");
+        await entities.PecaConteudo.update(peca.id, cleared.patch);
+        await appendAudit(base44, user, empresaId, peca.id, operation, "external_unlinked", "", timestamp, cleared.statusReverted).catch(() => undefined);
+        return Response.json({ ok: true, operation, linked: false, state: "external_unlinked", cleared: true, trashed: false, statusReverted: cleared.statusReverted });
       }
       return Response.json({ ok: true, operation, linked: true, state: "external", cleared: false, trashed: false, webViewLink: currentUrl });
     }
@@ -134,9 +157,11 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     });
 
     if (metadataResponse.status === 404) {
-      await entities.PecaConteudo.update(peca.id, { link_do_arquivo: "" });
-      await appendAudit(base44, user, empresaId, peca.id, operation, "missing", fileId, now()).catch(() => undefined);
-      return Response.json({ ok: true, operation, linked: false, state: "missing", cleared: true, trashed: false, fileId });
+      const timestamp = now();
+      const cleared = clearFinalFilePatch(peca, timestamp, "final_file_missing");
+      await entities.PecaConteudo.update(peca.id, cleared.patch);
+      await appendAudit(base44, user, empresaId, peca.id, operation, "missing", fileId, timestamp, cleared.statusReverted).catch(() => undefined);
+      return Response.json({ ok: true, operation, linked: false, state: "missing", cleared: true, trashed: false, fileId, statusReverted: cleared.statusReverted });
     }
 
     const metadata = await readJson(metadataResponse);
@@ -145,9 +170,11 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     }
 
     if (metadata.trashed === true) {
-      await entities.PecaConteudo.update(peca.id, { link_do_arquivo: "" });
-      await appendAudit(base44, user, empresaId, peca.id, operation, "trashed", fileId, now()).catch(() => undefined);
-      return Response.json({ ok: true, operation, linked: false, state: "trashed", cleared: true, trashed: true, fileId, fileName: String(metadata.name || "") });
+      const timestamp = now();
+      const cleared = clearFinalFilePatch(peca, timestamp, "final_file_trashed");
+      await entities.PecaConteudo.update(peca.id, cleared.patch);
+      await appendAudit(base44, user, empresaId, peca.id, operation, "trashed", fileId, timestamp, cleared.statusReverted).catch(() => undefined);
+      return Response.json({ ok: true, operation, linked: false, state: "trashed", cleared: true, trashed: true, fileId, fileName: String(metadata.name || ""), statusReverted: cleared.statusReverted });
     }
 
     const isManaged = managedByNextOS(metadata, peca);
@@ -177,9 +204,11 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
       trashed = true;
     }
 
-    await entities.PecaConteudo.update(peca.id, { link_do_arquivo: "" });
+    const timestamp = now();
+    const cleared = clearFinalFilePatch(peca, timestamp, "final_file_removed");
+    await entities.PecaConteudo.update(peca.id, cleared.patch);
     const state = isManaged ? "removed" : "unlinked_only";
-    await appendAudit(base44, user, empresaId, peca.id, operation, state, fileId, now()).catch(() => undefined);
+    await appendAudit(base44, user, empresaId, peca.id, operation, state, fileId, timestamp, cleared.statusReverted).catch(() => undefined);
     return Response.json({
       ok: true,
       operation,
@@ -190,6 +219,7 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
       managedByNextOS: isManaged,
       fileId,
       fileName: String(metadata.name || ""),
+      statusReverted: cleared.statusReverted,
     });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
