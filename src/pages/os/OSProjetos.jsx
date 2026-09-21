@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, Layers3, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -16,6 +16,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { ProjectLifecycleDialog } from "@/features/os/projetos/ProjectLifecycleDialog";
+import { ProjectStructureDialog } from "@/features/os/projetos/ProjectStructureDialog";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
@@ -56,6 +57,7 @@ export default function OSProjetos() {
   const [healthFilter, setHealthFilter] = useState("todos");
   const [projectView, setProjectView] = useState("active");
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
+  const [structureDialog, setStructureDialog] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -87,8 +89,8 @@ export default function OSProjetos() {
   }, [projetos, clientes, search, statusFilter, healthFilter, projectView]);
 
   const projectProgress = (projeto) => {
-    const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id);
-    const projectPieces = pecas.filter((item) => item.projeto_id === projeto.id);
+    const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id && item.arquivado !== true);
+    const projectPieces = pecas.filter((item) => item.projeto_id === projeto.id && item.arquivado !== true);
     const doneTasks = projectTasks.filter((item) => item.status === "concluida").length;
     const donePieces = projectPieces.filter((item) => ["aprovado", "publicado"].includes(item.status_da_peca)).length;
     const total = projectTasks.length + projectPieces.length;
@@ -197,6 +199,7 @@ export default function OSProjetos() {
               { key: "delete", label: "Excluir permanentemente", icon: Trash2, danger: true, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "purge", projeto }) },
             ] : [
               { key: "edit", label: "Editar projeto", icon: Pencil, onSelect: () => setModal(projeto) },
+              { key: "structure", label: progress.projectTasks.length ? "Revisar estrutura" : "Gerar estrutura do projeto", icon: Layers3, onSelect: () => setStructureDialog({ projeto, produto }) },
               { key: "tasks", label: "Abrir tarefas", icon: ListChecks, onSelect: () => { window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; } },
               { key: "pieces", label: "Abrir entregáveis", icon: FileCheck2, hidden: !progress.projectPieces.length, onSelect: () => { window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; } },
               { key: "drive", label: projeto.pasta_drive ? "Abrir Drive" : (driveSyncingId === projeto.id ? "Criando Drive..." : "Criar Drive"), icon: FolderOpen, disabled: driveSyncingId === projeto.id, onSelect: () => projeto.pasta_drive ? window.open(projeto.pasta_drive, "_blank", "noopener,noreferrer") : void ensureProjectDrive(null, projeto) },
@@ -220,6 +223,17 @@ export default function OSProjetos() {
             <span className="inline-flex items-center gap-1.5"><FileCheck2 className="h-3.5 w-3.5 text-next-pink" />Entregáveis <b className="text-foreground">{progress.projectPieces.length ? `${progress.donePieces}/${progress.projectPieces.length}` : "—"}</b></span>
             {isAdmin && Number(projeto.valor_venda) > 0 ? <span className="inline-flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-green-400" />{formatCurrencyBRL(projeto.valor_venda)}</span> : null}
           </div>
+          {progress.projectTasks.length === 0 && !isArchived ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-next-pink/20 bg-next-pink/[0.04] p-3 sm:flex-row sm:items-center sm:justify-between" onClick={(event) => event.stopPropagation()}>
+              <div>
+                <p className="text-xs font-bold text-foreground">Sem tarefas criadas</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">Gere a estrutura operacional usando o serviço do Catálogo como referência.</p>
+              </div>
+              <button type="button" onClick={() => setStructureDialog({ projeto, produto })} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white">
+                <Layers3 className="h-3.5 w-3.5" /> Gerar estrutura
+              </button>
+            </div>
+          ) : null}
           {!progress.operationallyComplete && progress.rawPercent === 100 && progress.projectPieces.length === 0 ? <div className="mt-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-[11px] leading-4 text-yellow-400">Tarefas concluídas. Falta vincular entregáveis ou concluir o projeto.</div> : null}
         </div>
 
@@ -228,6 +242,7 @@ export default function OSProjetos() {
 
     {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} /> : null}
     {lifecycleDialog ? <ProjectLifecycleDialog action={lifecycleDialog.action} projeto={lifecycleDialog.projeto} open onOpenChange={(open) => { if (!open) setLifecycleDialog(null); }} onSuccess={load} /> : null}
+    {structureDialog ? <ProjectStructureDialog projeto={structureDialog.projeto} produto={structureDialog.produto} tarefas={tarefas.filter((item) => item.projeto_id === structureDialog.projeto.id)} onClose={() => setStructureDialog(null)} onSuccess={load} /> : null}
   </div>;
 }
 
