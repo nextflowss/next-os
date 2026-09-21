@@ -66,7 +66,8 @@ export function socialSecret(envGet: (name: string) => string | undefined) {
 }
 
 export function metaAppId(envGet: (name: string) => string | undefined) {
-  return safeText(envGet("NEXT_META_APP_ID") || "1384767436954840", 200);
+  const value = safeText(envGet("NEXT_META_APP_ID"), 200);
+  return /^\d+$/.test(value) ? value : "";
 }
 
 export function metaAppSecret(envGet: (name: string) => string | undefined) {
