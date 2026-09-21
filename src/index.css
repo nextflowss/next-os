@@ -340,7 +340,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  margin: -1rem -1rem 1rem;
+  margin: -1rem -1rem 1.5rem;
   padding: 0.9rem 1rem;
   border-bottom: 1px solid hsl(var(--border) / 0.8);
   background: hsl(var(--card) / 0.96);
