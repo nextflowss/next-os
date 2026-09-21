@@ -7,9 +7,7 @@ function payload(response) {
 async function invoke(operation, data) {
   const result = payload(await base44.functions.invoke("projectCascade", { operation, ...data }));
   if (result?.error) {
-    const error = new Error(result.error);
-    error.code = result.code;
-    throw error;
+    throw Object.assign(new Error(result.error), { code: result.code });
   }
   return result;
 }
