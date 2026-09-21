@@ -31,8 +31,7 @@ export function CompactActionsMenu({ items = [], label = "Mais ações", align =
           <DropdownMenuItem
             key={item.key || item.label || index}
             disabled={item.disabled}
-            onSelect={(event) => {
-              event.preventDefault();
+            onSelect={() => {
               if (!item.disabled) item.onSelect?.();
             }}
             className={item.danger ? "text-red-400 focus:bg-red-500/10 focus:text-red-300" : ""}
