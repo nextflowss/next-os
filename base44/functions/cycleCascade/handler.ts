@@ -843,32 +843,49 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
 
   const originalTasks = resuming ? Number(ciclo.cascade_preview_tarefas || graph.tarefas.length) : graph.tarefas.length;
   const originalPieces = resuming ? Number(ciclo.cascade_preview_pecas || graph.pecas.length) : graph.pecas.length;
+  const preserved = await loadPreserved(context.entities, ciclo, graph);
   const batchId = previewToken;
   const stages: string[] = [];
+  const warnings: string[] = [];
   let stage = "initialized";
-  let preservedTotal = 0;
+  let preservedTotal = preserved.total;
   await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
 
   try {
+    for (const compromisso of graph.agenda) {
+      await context.entities.Agenda.delete(compromisso.id).catch(() => {
+        warnings.push(`Agenda ${compromisso.id} não pôde ser excluída automaticamente.`);
+      });
+    }
+    stage = "agenda_deleted";
+    stages.push(stage);
+    await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
+
     for (const tarefa of graph.tarefas) await context.entities.Tarefa.delete(tarefa.id);
     stage = "tasks_deleted";
     stages.push(stage);
     await context.entities.CicloMensal.update(cycleId, cascadeState("purge", batchId, "in_progress", stage, context.now().toISOString()));
 
-    const preserved = await loadPreserved(context.entities, ciclo, graph);
-    preservedTotal = preserved.total;
     const pieceIds = new Set(graph.pecas.map((peca) => peca.id));
     for (const conversa of preserved.conversas) {
       const patch: Record<string, string> = {};
       if (conversa.ciclo_mensal_id === cycleId) patch.ciclo_mensal_id = "";
       if (pieceIds.has(conversa.peca_conteudo_id)) patch.peca_conteudo_id = "";
-      if (Object.keys(patch).length > 0) await context.entities.ConversaIA.update(conversa.id, patch);
+      if (Object.keys(patch).length > 0) {
+        await context.entities.ConversaIA.update(conversa.id, patch).catch(() => {
+          warnings.push(`Conversa IA ${conversa.id} manteve uma referência histórica.`);
+        });
+      }
     }
     for (const registro of preserved.financeiro) {
-      await context.entities.Financeiro.update(registro.id, { ciclo_mensal_id: "" });
+      await context.entities.Financeiro.update(registro.id, { ciclo_mensal_id: "" }).catch(() => {
+        warnings.push(`Registro financeiro ${registro.id} manteve uma referência histórica.`);
+      });
     }
     for (const registro of preserved.registrosIA) {
-      await context.entities.RegistroIA.update(registro.id, { registro_id: "" });
+      await context.entities.RegistroIA.update(registro.id, { registro_id: "" }).catch(() => {
+        warnings.push(`Registro IA ${registro.id} manteve uma referência histórica.`);
+      });
     }
     stage = "preserved_references_detached";
     stages.push(stage);
@@ -901,7 +918,9 @@ async function purgeCycle(context: CascadeContext, cycleId: string, confirmation
       pecasExcluidas: originalPieces,
       preservados: preservedTotal,
       stage,
-      ...audit,
+      warnings: [...warnings, ...(audit.warnings || [])],
+      audit_status: audit.audit_status,
+      event_id: audit.event_id,
     };
   } catch (caught) {
     const code = safeCode(caught);
