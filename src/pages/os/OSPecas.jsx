@@ -82,6 +82,7 @@ export default function OSPecas() {
   const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
+  const projectFilter = searchParams.get("projeto") || "";
   const autoOpenCycleBundle = shouldAutoOpenCycleBundle(searchParams);
   const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
   const [search, setSearch] = useState("");
@@ -123,8 +124,9 @@ export default function OSPecas() {
     const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
     const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
     const matchCycle = !cycleFilter || p.ciclo_mensal_id === cycleFilter;
-    return matchSearch && matchCliente && matchResponsavel && matchCycle;
-  }), [pecas, search, clienteFilter, responsavelFilter, cycleFilter, getCicloById]);
+    const matchProject = !projectFilter || p.projeto_id === projectFilter;
+    return matchSearch && matchCliente && matchResponsavel && matchCycle && matchProject;
+  }), [pecas, search, clienteFilter, responsavelFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
 
   const bundles = useMemo(() => {
     const map = new Map();
@@ -288,13 +290,14 @@ export default function OSPecas() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar entregável ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
         </div>
         <FilterDisclosure
-          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0)}
+          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
           onClear={() => {
             setClienteFilter("todos");
             setResponsavelFilter("todos");
-            if (cycleFilter) {
+            if (cycleFilter || projectFilter) {
               const next = new URLSearchParams(searchParams);
               next.delete("ciclo");
+              next.delete("projeto");
               setSearchParams(next, { replace: true });
             }
           }}
@@ -310,7 +313,7 @@ export default function OSPecas() {
               {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
           </div>
-          {cycleFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">Filtro do ciclo ativo.</p> : null}
+          {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Filtro do ciclo ativo." : "Filtro do projeto ativo."}</p> : null}
         </FilterDisclosure>
       </div>
 
