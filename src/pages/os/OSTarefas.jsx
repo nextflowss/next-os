@@ -157,8 +157,8 @@ export default function OSTarefas() {
   const [agenda, setAgenda] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState(() => searchParams.get("ciclo") || "todos");
-  const [projectFilter, setProjectFilter] = useState("todos");
-  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("ciclo") ? "todos" : "abertas");
+  const [projectFilter, setProjectFilter] = useState(() => searchParams.get("projeto") || "todos");
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("ciclo") || searchParams.get("projeto") ? "todos" : "abertas");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [groupOpenState, setGroupOpenState] = useState({});
   const [stageOpenState, setStageOpenState] = useState({});
