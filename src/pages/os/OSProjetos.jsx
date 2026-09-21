@@ -173,8 +173,10 @@ export default function OSProjetos() {
       const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
-      const operationalState = projectOperationalState(projeto);
       const progress = projectProgress(projeto);
+      const operationalState = progress.projectTasks.length === 0 && !["concluido", "cancelado"].includes(projeto.status)
+        ? PROJECT_HEALTH.atencao
+        : projectOperationalState(projeto);
       const isArchived = projeto.arquivado === true;
       return <article key={projeto.id} onClick={() => { if (!isArchived) setModal(projeto); }} onKeyDown={(event) => { if (!isArchived && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setModal(projeto); } }} role={!isArchived ? "button" : undefined} tabIndex={!isArchived ? 0 : undefined} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition ${!isArchived ? "cursor-pointer hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10" : "opacity-85"} ${operationalState.card}`}>
         <div className="flex items-start justify-between gap-4">
@@ -221,6 +223,7 @@ export default function OSProjetos() {
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5 text-next-purple" />Tarefas <b className="text-foreground">{progress.doneTasks}/{progress.projectTasks.length}</b></span>
             <span className="inline-flex items-center gap-1.5"><FileCheck2 className="h-3.5 w-3.5 text-next-pink" />Entregáveis <b className="text-foreground">{progress.projectPieces.length ? `${progress.donePieces}/${progress.projectPieces.length}` : "—"}</b></span>
+            <span className="inline-flex items-center gap-1.5"><FolderOpen className="h-3.5 w-3.5 text-next-cyan" />Drive <b className="text-foreground">{projeto.pasta_drive ? "pronto" : "—"}</b></span>
             {isAdmin && Number(projeto.valor_venda) > 0 ? <span className="inline-flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-green-400" />{formatCurrencyBRL(projeto.valor_venda)}</span> : null}
           </div>
           {progress.projectTasks.length === 0 && !isArchived ? (
