@@ -23,6 +23,7 @@ import { formatDateBR } from "@/lib/date-format";
 import { humanMonthRef } from "@/lib/nextos";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
 import { formControlClassName } from "@/components/shared/FormField";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -378,60 +379,65 @@ export default function OSTarefas() {
           { label: "Pendentes", value: stats.pendentes },
         ]} />
 
-      <div className="os-filter-bar">
-        <div className="os-filter-search relative">
+      <div className="mb-5 space-y-2">
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por título, produto ou responsável..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
-        <select value={cycleFilter} onChange={(event) => {
-          const value = event.target.value;
-          setCycleFilter(value);
-          if (value !== "todos") {
-            setProjectFilter("todos");
-            setStatusFilter("todos");
-          }
-        }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os ciclos</option>
-          {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
-        </select>
-        <select value={projectFilter} onChange={(event) => {
-          const value = event.target.value;
-          setProjectFilter(value);
-          if (value !== "todos") {
+        <FilterDisclosure
+          activeCount={(cycleFilter !== "todos" ? 1 : 0) + (projectFilter !== "todos" ? 1 : 0) + (statusFilter !== "abertas" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (pieceFilter ? 1 : 0)}
+          onClear={() => {
             setCycleFilter("todos");
-            setStatusFilter("todos");
-          }
-        }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os projetos</option>
-          {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
-        </select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="abertas">Pendentes e em andamento</option>
-          <option value="pendente">Pendentes</option>
-          <option value="em_andamento">Em andamento</option>
-          <option value="bloqueada">Bloqueadas</option>
-          <option value="concluidas">Concluídas</option>
-          <option value="cancelada">Canceladas</option>
-          <option value="todos">Todos os status</option>
-        </select>
-        <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full xl:w-auto">
-          <option value="todos">Todos os responsáveis</option>
-          <option value="">Sem responsável</option>
-          {responsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-        </select>
-        {pieceFilter ? (
-          <button
-            type="button"
-            onClick={() => {
+            setProjectFilter("todos");
+            setStatusFilter("abertas");
+            setResponsavelFilter("todos");
+            if (pieceFilter) {
               const next = new URLSearchParams(searchParams);
               next.delete("peca");
               setSearchParams(next, { replace: true });
-            }}
-            className="rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan"
-          >
-            Limpar filtro do entregável
-          </button>
-        ) : null}
+            }
+          }}
+        >
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <select value={cycleFilter} onChange={(event) => {
+              const value = event.target.value;
+              setCycleFilter(value);
+              if (value !== "todos") {
+                setProjectFilter("todos");
+                setStatusFilter("todos");
+              }
+            }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
+              <option value="todos">Todos os ciclos</option>
+              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+            </select>
+            <select value={projectFilter} onChange={(event) => {
+              const value = event.target.value;
+              setProjectFilter(value);
+              if (value !== "todos") {
+                setCycleFilter("todos");
+                setStatusFilter("todos");
+              }
+            }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
+              <option value="todos">Todos os projetos</option>
+              {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
+            </select>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
+              <option value="abertas">Pendentes e em andamento</option>
+              <option value="pendente">Pendentes</option>
+              <option value="em_andamento">Em andamento</option>
+              <option value="bloqueada">Bloqueadas</option>
+              <option value="concluidas">Concluídas</option>
+              <option value="cancelada">Canceladas</option>
+              <option value="todos">Todos os status</option>
+            </select>
+            <select value={responsavelFilter} onChange={(event) => setResponsavelFilter(event.target.value)} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
+              <option value="todos">Todos os responsáveis</option>
+              <option value="">Sem responsável</option>
+              {responsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+            </select>
+          </div>
+          {pieceFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">Filtro de entregável ativo.</p> : null}
+        </FilterDisclosure>
       </div>
 
       {loading ? (
