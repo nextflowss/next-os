@@ -487,10 +487,24 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                       : current);
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
-                  onRemoved={() => {
+                  onRemoved={(result) => {
                     setValue("link_do_arquivo", "", { shouldDirty: false });
+                    if (result?.statusReverted) {
+                      setValue("status_da_peca", "producao", { shouldDirty: false });
+                      toast.info("Arquivo final removido. O entregável voltou para Produção.");
+                    }
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
-                      ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: "" } : item)
+                      ? current.map((item) => item.id === peca.id
+                        ? {
+                            ...item,
+                            link_do_arquivo: "",
+                            ...(result?.statusReverted ? {
+                              status_da_peca: "producao",
+                              status_source: "automatico",
+                              status_override_ativo: false,
+                            } : {}),
+                          }
+                        : item)
                       : current);
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
