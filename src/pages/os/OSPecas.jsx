@@ -476,7 +476,6 @@ export default function OSPecas() {
                 const pieceStatusLabel = PECA_STATUS_OPTIONS.find((item) => item.value === pieceStatus)?.label || pieceStatus.replaceAll("_", " ");
                 const isToggling = togglePublishedMutation.isPending && togglePublishedMutation.variables?.id === peca.id;
                 const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
-                const isUpdatingStatus = statusUpdatingId === peca.id;
                 return (
                   <article key={peca.id} className="rounded-xl border border-border bg-secondary p-4">
                     <div className="flex items-start justify-between gap-3">
