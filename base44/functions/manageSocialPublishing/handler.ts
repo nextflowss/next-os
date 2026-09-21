@@ -175,12 +175,17 @@ export async function handleRequest(
     const appId = metaAppId(envGet);
     const appSecret = metaAppSecret(envGet);
     const encryptionSecret = socialSecret(envGet);
+    const missingMetaConfig = [
+      ...(!appId ? ["NEXT_META_APP_ID"] : []),
+      ...(!appSecret ? ["NEXT_META_APP_SECRET"] : []),
+    ];
 
     if (operation === "status") {
       const connection = await activeConnection(entities, empresaId);
       const channels = await entities.SocialChannel.filter({ empresa_id: empresaId, provider: "meta", arquivado: false }, "facebook_page_name", 500).catch(() => []);
       return Response.json({
-        metaAppConfigured: Boolean(appId && appSecret),
+        metaAppConfigured: missingMetaConfig.length === 0,
+        metaConfigurationMissing: missingMetaConfig,
         tokenEncryptionConfigured: Boolean(encryptionSecret),
         connection: connection ? {
           status: safeText(connection.status, 40),
@@ -196,7 +201,14 @@ export async function handleRequest(
 
     if (operation === "start_connection") {
       requireAdmin(profile);
-      if (!appSecret) throw new SocialPublishingError(503, "Configure NEXT_META_APP_SECRET para ativar a conexão Meta por empresa.", "META_APP_NOT_CONFIGURED");
+      if (missingMetaConfig.length) {
+        throw new SocialPublishingError(
+          503,
+          `Configure ${missingMetaConfig.join(" e ")} no backend para ativar a conexão Meta.`,
+          "META_APP_NOT_CONFIGURED",
+          { missing: missingMetaConfig },
+        );
+      }
       const redirectUri = validateMetaRedirectUri(body?.redirectUri, envGet);
       const state = await createOauthState({
         empresaId,
@@ -218,7 +230,14 @@ export async function handleRequest(
 
     if (operation === "complete_connection") {
       requireAdmin(profile);
-      if (!appSecret || !encryptionSecret) throw new SocialPublishingError(503, "A integração Meta não está configurada no ambiente.", "META_APP_NOT_CONFIGURED");
+      if (missingMetaConfig.length || !encryptionSecret) {
+        throw new SocialPublishingError(
+          503,
+          "A integração Meta não está configurada no ambiente.",
+          "META_APP_NOT_CONFIGURED",
+          { missing: [...missingMetaConfig, ...(!encryptionSecret ? ["NEXTOS_SOCIAL_TOKEN_KEY"] : [])] },
+        );
+      }
       const code = safeText(body?.code, 5000);
       const state = await verifyOauthState(body?.state, appSecret);
       const redirectUri = validateMetaRedirectUri(body?.redirectUri, envGet);
