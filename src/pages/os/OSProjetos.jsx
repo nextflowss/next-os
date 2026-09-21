@@ -173,7 +173,8 @@ export default function OSProjetos() {
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
       const operationalState = projectOperationalState(projeto);
       const progress = projectProgress(projeto);
-      return <button type="button" key={projeto.id} onClick={() => setModal(projeto)} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10 ${operationalState.card}`}>
+      const isArchived = projeto.arquivado === true;
+      return <article key={projeto.id} onClick={() => { if (!isArchived) setModal(projeto); }} onKeyDown={(event) => { if (!isArchived && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setModal(projeto); } }} role={!isArchived ? "button" : undefined} tabIndex={!isArchived ? 0 : undefined} className={`os-project-card rounded-2xl border bg-card p-5 text-left transition ${!isArchived ? "cursor-pointer hover:-translate-y-0.5 hover:border-next-pink/30 hover:shadow-xl hover:shadow-black/10" : "opacity-85"} ${operationalState.card}`}>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -188,7 +189,22 @@ export default function OSProjetos() {
             </div>
             <div className="mt-1 text-xs text-muted-foreground">Responsável: <ResponsibleStatus identity={responsible} compact /></div>
           </div>
-          <span title={`Status operacional · ${projeto.status?.replaceAll("_", " ") || "sem status"}`} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${operationalState.badge}`}>{operationalState.label}</span>
+          <div className="flex shrink-0 items-start gap-2" onClick={(event) => event.stopPropagation()}>
+            <span title={`Status operacional · ${projeto.status?.replaceAll("_", " ") || "sem status"}`} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${operationalState.badge}`}>{operationalState.label}</span>
+            <CompactActionsMenu items={isArchived ? [
+              { key: "restore", label: "Restaurar projeto", icon: RotateCcw, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "restore", projeto }) },
+              { key: "separator-delete", separator: true, hidden: !isAdmin },
+              { key: "delete", label: "Excluir permanentemente", icon: Trash2, danger: true, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "purge", projeto }) },
+            ] : [
+              { key: "edit", label: "Editar projeto", icon: Pencil, onSelect: () => setModal(projeto) },
+              { key: "tasks", label: "Abrir tarefas", icon: ListChecks, onSelect: () => { window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; } },
+              { key: "pieces", label: "Abrir entregáveis", icon: FileCheck2, hidden: !progress.projectPieces.length, onSelect: () => { window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; } },
+              { key: "drive", label: projeto.pasta_drive ? "Abrir Drive" : (driveSyncingId === projeto.id ? "Criando Drive..." : "Criar Drive"), icon: FolderOpen, disabled: driveSyncingId === projeto.id, onSelect: () => projeto.pasta_drive ? window.open(projeto.pasta_drive, "_blank", "noopener,noreferrer") : void ensureProjectDrive(null, projeto) },
+              { key: "finance", label: hasReceivable ? "Financeiro já vinculado" : "Gerar financeiro", icon: DollarSign, hidden: !isAdmin || !(Number(projeto.valor_venda) > 0), disabled: hasReceivable, onSelect: () => void createReceivable(null, projeto) },
+              { key: "separator-admin", separator: true, hidden: !isAdmin },
+              { key: "archive", label: "Arquivar projeto", icon: Archive, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "archive", projeto }) },
+            ]} />
+          </div>
         </div>
 
         <div className="mt-4">
@@ -207,16 +223,11 @@ export default function OSProjetos() {
           {!progress.operationallyComplete && progress.rawPercent === 100 && progress.projectPieces.length === 0 ? <div className="mt-3 rounded-lg border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-[11px] leading-4 text-yellow-400">Tarefas concluídas. Falta vincular entregáveis ou concluir o projeto.</div> : null}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 sm:flex sm:flex-wrap">
-          <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/50 px-3 py-2.5 text-xs font-semibold"><ListChecks className="h-3.5 w-3.5" /> Tarefas</button>
-          {progress.projectPieces.length ? <button type="button" onClick={(event) => { event.stopPropagation(); window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; }} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-pink/25 bg-next-pink/5 px-3 py-2.5 text-xs font-semibold text-next-pink"><FileCheck2 className="h-3.5 w-3.5" /> Entregáveis</button> : null}
-          {projeto.pasta_drive ? <a href={projeto.pasta_drive} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2.5 text-xs font-semibold text-next-cyan"><FolderOpen className="h-3.5 w-3.5" /> Drive <ExternalLink className="h-3 w-3" /></a> : <button type="button" disabled={driveSyncingId === projeto.id} onClick={(event) => void ensureProjectDrive(event, projeto)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2.5 text-xs font-semibold text-next-cyan disabled:opacity-50"><FolderOpen className="h-3.5 w-3.5" /> {driveSyncingId === projeto.id ? "Criando..." : "Criar Drive"}</button>}
-          {isAdmin && Number(projeto.valor_venda) > 0 ? <button type="button" disabled={hasReceivable} onClick={(event) => void createReceivable(event, projeto)} className="col-span-2 inline-flex items-center justify-center gap-2 rounded-xl border border-green-500/30 bg-green-500/5 px-3 py-2.5 text-xs font-semibold text-green-400 disabled:opacity-40 sm:col-auto"><DollarSign className="h-3.5 w-3.5" />{hasReceivable ? "Financeiro vinculado" : "Gerar financeiro"}</button> : null}
-        </div>
-      </button>;
+      </article>;
     })}</div>}
 
     {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} /> : null}
+    {lifecycleDialog ? <ProjectLifecycleDialog action={lifecycleDialog.action} projeto={lifecycleDialog.projeto} open onOpenChange={(open) => { if (!open) setLifecycleDialog(null); }} onSuccess={load} /> : null}
   </div>;
 }
 
