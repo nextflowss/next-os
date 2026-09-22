@@ -39,6 +39,13 @@ function PrettyDateInput({ value, registration, ariaLabel }) {
           type="date"
           {...registration}
           aria-label={ariaLabel}
+          onClick={(event) => {
+            try {
+              event.currentTarget.showPicker?.();
+            } catch {
+              event.currentTarget.focus();
+            }
+          }}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
       </div>
