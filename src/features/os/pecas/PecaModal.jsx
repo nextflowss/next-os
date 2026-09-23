@@ -23,6 +23,8 @@ import { GerarTarefasPecaDialog } from "@/features/os/pecas/GerarTarefasPecaDial
 import { getPieceTaskGenerationState } from "@/services/producao/peca-task.service";
 import { isMultiFilePieceFormat, PIECE_FORMAT_OPTIONS, pieceFormatLabel, renameStandardPieceForFormat } from "@/services/producao/piece-format.service";
 import { reconcilePieceTasksAfterFormatChange } from "@/commands/producao/tarefa.commands";
+import { atualizarPeca } from "@/commands/producao/peca.commands";
+import { unwrapCommandResult } from "@/services/core/command-result";
 import { toast } from "sonner";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
@@ -450,23 +452,41 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   multiple={multiFileDelivery}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
                   existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
-                  onUploaded={(result) => {
-                    const webViewLink = result.webViewLink || "";
+                  onUploaded={async (result) => {
+                    const webViewLink = String(result?.webViewLink || "").trim();
+                    if (!webViewLink) throw new Error("O Google Drive recebeu o arquivo, mas não retornou o link final.");
                     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(currentUploadTarget);
                     const rawTarget = ["raw_video", "raw_photos", "projects", "project_materials"].includes(currentUploadTarget);
+                    const currentStatus = String(watch("status_da_peca") || peca?.status_da_peca || "producao");
+                    const shouldAdvance = finalTarget && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentStatus);
+
+                    const confirmationPatch = finalTarget
+                      ? {
+                          link_do_arquivo: webViewLink,
+                          ...(shouldAdvance ? { status_da_peca: "aguardando_aprovacao" } : {}),
+                        }
+                      : rawTarget
+                        ? { link_brutos: webViewLink }
+                        : {};
+
+                    if (Object.keys(confirmationPatch).length) {
+                      unwrapCommandResult(await atualizarPeca(peca.id, confirmationPatch, { deferProductionSync: true }));
+                    }
+
                     if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
                     if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
-                    if (result.statusAdvanced) {
+                    if (shouldAdvance || result?.statusAdvanced) {
                       setValue("status_da_peca", "aguardando_aprovacao", { shouldDirty: false });
-                      toast.success("Arquivo final enviado. O entregável avançou para Aguardando cliente.");
+                      toast.success("Arquivo final confirmado. O entregável avançou para Aguardando cliente.");
                     }
+
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
                       ? current.map((item) => item.id === peca.id
                         ? {
                             ...item,
                             ...(finalTarget ? { link_do_arquivo: webViewLink } : {}),
                             ...(rawTarget ? { link_brutos: webViewLink } : {}),
-                            ...(result.statusAdvanced ? {
+                            ...((shouldAdvance || result?.statusAdvanced) ? {
                               status_da_peca: "aguardando_aprovacao",
                               status_source: "automatico",
                               status_override_ativo: false,
@@ -474,7 +494,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                           }
                         : item)
                       : current);
-                    void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+                    await queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                   onRemoved={(result) => {
                     setValue("link_do_arquivo", "", { shouldDirty: false });
