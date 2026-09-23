@@ -167,7 +167,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
   while (offset < file.size) {
     let sent = false;
     let lastError = null;
-    for (let attempt = 0; attempt < 4 && !sent; attempt += 1) {
+    for (let attempt = 0; attempt < 3 && !sent; attempt += 1) {
       if (attempt > 0) {
         await waitForForegroundAndNetwork();
         try {
@@ -194,17 +194,41 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
       } catch (error) {
         lastError = error;
         const status = Number(error?.status || 0);
-        if (!(error?.retryable === true || status === 0 || status === 408 || status === 429 || status >= 500) || attempt === 3) throw error;
+        if (!(error?.retryable === true || status === 0 || status === 408 || status === 429 || status >= 500)) throw error;
       }
     }
-    if (!sent && lastError) throw lastError;
+    if (!sent && lastError) {
+      const recovered = await recoverCompletedResumableUpload({
+        clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId,
+        fileSize: file.size, onProgress,
+      });
+      if (recovered) {
+        onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+        return recovered;
+      }
+      throw lastError;
+    }
   }
 
   if (!uploaded?.id) {
-    const state = await queryResumableOffset(sessionUrl, file.size);
-    uploaded = state.payload;
+    try {
+      const state = await queryResumableOffset(sessionUrl, file.size);
+      uploaded = state.payload;
+    } catch {
+      uploaded = null;
+    }
   }
-  if (!uploaded?.id) throw new Error("O Google Drive recebeu o arquivo, mas não retornou a identificação final.");
+  if (!uploaded?.id) {
+    const recovered = await recoverCompletedResumableUpload({
+      clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId,
+      fileSize: file.size, onProgress,
+    });
+    if (recovered) {
+      onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+      return recovered;
+    }
+    throw new Error("O Google Drive recebeu o arquivo, mas o Next não conseguiu confirmar a finalização.");
+  }
 
   onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
   let result = null;
