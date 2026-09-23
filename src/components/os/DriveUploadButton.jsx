@@ -117,9 +117,11 @@ export function DriveUploadButton({
 
   const statusLabel = progress.phase === "preparing"
     ? "Preparando arquivo..."
-    : progress.phase === "processing"
-      ? "Finalizando no Google Drive..."
-      : "Enviando arquivo";
+    : progress.phase === "recovering"
+      ? "Confirmando arquivo já enviado..."
+      : progress.phase === "processing"
+        ? "Finalizando no Google Drive..."
+        : "Enviando arquivo";
   const showPercent = progress.phase === "uploading";
 
   return (
