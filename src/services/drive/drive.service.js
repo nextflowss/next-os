@@ -233,7 +233,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
   onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
   let result = null;
   let finalizeError = null;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       result = await invokeDriveFunction("uploadDriveFile", {
         action: "finalize_resumable",
@@ -258,12 +258,22 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
         || status === 429
         || status >= 500
         || ["DRIVE_FILE_NOT_FOUND", "DRIVE_FILE_CONTEXT_MISMATCH"].includes(code);
-      if (!retryable || attempt === 3) throw error;
-      await waitForForegroundAndNetwork(5_000);
-      await new Promise((resolve) => setTimeout(resolve, 400 * (2 ** attempt)));
+      if (!retryable || attempt === 1) break;
+      await waitForForegroundAndNetwork(3_000);
+      await new Promise((resolve) => setTimeout(resolve, 400));
     }
   }
-  if (!result) throw finalizeError || new Error("O arquivo foi enviado, mas o vínculo com o entregável não foi confirmado.");
+  if (!result) {
+    const recovered = await recoverCompletedResumableUpload({
+      clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId,
+      fileSize: file.size, onProgress,
+    });
+    if (recovered) {
+      onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+      return recovered;
+    }
+    throw finalizeError || new Error("O arquivo foi enviado, mas o vínculo com o entregável não foi confirmado.");
+  }
   onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
   return result;
 }
