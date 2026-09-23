@@ -574,6 +574,47 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!access.allowed || !empresaId || !canUpload(user)) throw new SafeFunctionError(403, "Você não tem permissão para enviar arquivos ao Drive.", "FORBIDDEN");
 
+    const contentType = String(request.headers.get("content-type") || "");
+    if (contentType.includes("application/json")) {
+      let payload: any;
+      try { payload = await request.json(); } catch {
+        throw new SafeFunctionError(400, "Solicitação de upload inválida.", "INVALID_JSON");
+      }
+      const action = String(payload?.action || "").trim();
+      const common = {
+        clienteId: String(payload?.clienteId || "").trim(),
+        cicloId: String(payload?.cicloId || "").trim(),
+        projetoId: String(payload?.projetoId || "").trim(),
+        pecaId: String(payload?.pecaId || "").trim(),
+        tarefaId: String(payload?.tarefaId || "").trim(),
+        target: String(payload?.target || "").trim(),
+        uploadId: sanitizeUploadId(payload?.uploadId),
+      };
+      if (action === "init_resumable") {
+        return Response.json(await initiateResumableUpload({
+          base44,
+          empresaId,
+          fetchImpl,
+          ...common,
+          originalFileName: String(payload?.fileName || "").trim(),
+          mimeType: String(payload?.mimeType || "application/octet-stream").trim(),
+          fileSize: Number(payload?.fileSize || 0),
+        }));
+      }
+      if (action === "finalize_resumable") {
+        return Response.json(await finalizeResumableUpload({
+          base44,
+          user,
+          empresaId,
+          fetchImpl,
+          now,
+          ...common,
+          fileId: String(payload?.fileId || "").trim(),
+        }));
+      }
+      throw new SafeFunctionError(400, "Ação de upload inválida.", "INVALID_UPLOAD_ACTION");
+    }
+
     let form: FormData;
     try { form = await request.formData(); } catch {
       throw new SafeFunctionError(400, "Envie o arquivo usando multipart/form-data.", "INVALID_MULTIPART");
@@ -678,7 +719,20 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       });
       try {
         for (const file of files) {
-          const saved = await uploadOneFile({ fetchImpl, accessToken, file, parentId: String(bundleFolder.id), clienteId, cicloId, projetoId, target, pecaId, uploadId });
+          const index = uploadedFiles.length;
+          const saved = await uploadOneFile({
+            fetchImpl,
+            accessToken,
+            file,
+            parentId: String(bundleFolder.id),
+            clienteId,
+            cicloId,
+            projetoId,
+            target,
+            pecaId,
+            uploadId,
+            storedName: peca ? managedPieceFileName(peca, file.name, index, files.length) : undefined,
+          });
           uploadedFiles.push(saved);
         }
       } catch (error) {
@@ -695,7 +749,20 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       itemKind = "folder";
     } else {
       if (files.length > 1) throw new SafeFunctionError(400, "Este entregável aceita um arquivo por vez.", "MULTIPLE_FILES_NOT_ALLOWED");
-      uploaded = await uploadOneFile({ fetchImpl, accessToken, file: files[0], parentId: folderId, clienteId, cicloId, projetoId, target, pecaId, tarefaId, uploadId });
+      uploaded = await uploadOneFile({
+        fetchImpl,
+        accessToken,
+        file: files[0],
+        parentId: folderId,
+        clienteId,
+        cicloId,
+        projetoId,
+        target,
+        pecaId,
+        tarefaId,
+        uploadId,
+        storedName: peca && finalTarget ? managedPieceFileName(peca, files[0].name) : undefined,
+      });
       fileId = String(uploaded?.id || "");
       webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
       uploadedFiles = [uploaded];
