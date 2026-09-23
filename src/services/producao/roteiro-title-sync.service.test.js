@@ -32,6 +32,11 @@ describe("planRoteiroTitleSync", () => {
     ]);
     expect(result.preserved).toHaveLength(0);
     expect(result.missing).toHaveLength(0);
+    expect(result.associations).toEqual([
+      expect.objectContaining({ pieceId: "p1", videoNumber: 1 }),
+      expect.objectContaining({ pieceId: "p2", videoNumber: 2 }),
+      expect.objectContaining({ pieceId: "p3", videoNumber: 3 }),
+    ]);
   });
 
   it("preserva tema preenchido manualmente e só preenche campos vazios", () => {
