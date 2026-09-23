@@ -1,0 +1,87 @@
+const SCRIPTABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
+const PUBLISHABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"]);
+
+function text(value) {
+  return String(value || "").trim();
+}
+
+export function isRecordingScheduleTask(task = {}) {
+  return task?.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(text(task?.titulo));
+}
+
+export function isMonthlyPublicationTask(task = {}) {
+  return task?.tipo === "publicacao" && !text(task?.peca_conteudo_id) && /agendar|agenda|publica/i.test(text(task?.titulo));
+}
+
+export function activeCyclePieces(pieces = [], cycleId = "") {
+  return pieces.filter((piece) => piece?.arquivado !== true && piece?.ciclo_mensal_id === cycleId && piece?.status_da_peca !== "cancelado");
+}
+
+export function hasPieceScript(piece = {}) {
+  return text(piece?.status_roteiro).toLowerCase() === "gerado"
+    || Boolean(text(piece?.roteiro_conversa_id))
+    || Boolean(text(piece?.roteiros_ia));
+}
+
+export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = [], pieces = [], cycle = null } = {}) {
+  const missing = [];
+  const cycleId = text(task?.ciclo_mensal_id);
+  const order = Number(task?.ordem || 0);
+
+  if (cycleId && !text(task?.peca_conteudo_id) && order > 1) {
+    const previous = tasks
+      .filter((candidate) => candidate?.arquivado !== true
+        && candidate?.ciclo_mensal_id === cycleId
+        && !text(candidate?.peca_conteudo_id)
+        && Number(candidate?.ordem || 0) > 0
+        && Number(candidate?.ordem || 0) < order
+        && !["concluida", "cancelada"].includes(text(candidate?.status)))
+      .sort((a, b) => Number(a?.ordem || 0) - Number(b?.ordem || 0));
+    if (previous.length) missing.push(`Concluir primeiro: ${previous[0].titulo || "etapa anterior"}`);
+  }
+
+  if (task?.tipo === "briefing") {
+    const briefing = text(cycle?.briefing_mensal) || text(task?.descricao);
+    if (briefing.length < 20) missing.push("Salvar o briefing mensal organizado");
+  }
+
+  if (task?.tipo === "planejamento" && !text(task?.peca_conteudo_id)) {
+    const planning = text(cycle?.pautas_mes) || text(task?.descricao) || text(task?.checklist);
+    if (planning.length < 10) missing.push("Registrar ou revisar as pautas do mês");
+  }
+
+  if (task?.tipo === "roteiro" && cycleId && !text(task?.peca_conteudo_id)) {
+    const targets = activeCyclePieces(pieces, cycleId).filter((piece) => SCRIPTABLE_TYPES.has(text(piece?.tipo_de_peca)));
+    const ready = targets.filter(hasPieceScript);
+    if (!targets.length) missing.push("Gerar os entregáveis do ciclo antes dos roteiros");
+    else if (ready.length < targets.length) missing.push(`Vincular roteiros aos entregáveis (${ready.length}/${targets.length})`);
+  }
+
+  if (isRecordingScheduleTask(task)) {
+    const events = agenda.filter((event) => event?.arquivado !== true
+      && event?.status !== "cancelado"
+      && event?.tipo === "gravacao"
+      && (event?.tarefa_id === task?.id || (!text(event?.tarefa_id) && event?.ciclo_mensal_id === cycleId)));
+    if (!events.length) missing.push("Agendar uma data e horário de gravação");
+  }
+
+  if (task?.tipo === "edicao" && cycleId && !text(task?.peca_conteudo_id)) {
+    const targets = activeCyclePieces(pieces, cycleId).filter((piece) => PUBLISHABLE_TYPES.has(text(piece?.tipo_de_peca)));
+    const ready = targets.filter((piece) => Boolean(text(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(text(piece?.status_da_peca)));
+    if (targets.length && ready.length < targets.length) missing.push(`Finalizar os arquivos dos entregáveis (${ready.length}/${targets.length})`);
+  }
+
+  if (isMonthlyPublicationTask(task) && cycleId) {
+    const targets = activeCyclePieces(pieces, cycleId).filter((piece) => PUBLISHABLE_TYPES.has(text(piece?.tipo_de_peca)));
+    const ready = targets.filter((piece) => piece?.publicado === true
+      || text(piece?.status_da_peca) === "publicado"
+      || Boolean(text(piece?.data_publicacao_prevista)));
+    if (!targets.length) missing.push("Gerar os entregáveis do ciclo");
+    else if (ready.length < targets.length) missing.push(`Programar as publicações dos entregáveis (${ready.length}/${targets.length})`);
+  }
+
+  return {
+    ready: missing.length === 0,
+    missing,
+  };
+}
