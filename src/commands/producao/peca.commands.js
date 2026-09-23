@@ -120,13 +120,14 @@ export function alterarPublicacaoPeca(id, publicado, auditOptions = {}) {
   return atualizarPecaAuditoria("AlterarPublicacaoPeca", id, { status_da_peca: publicado ? "publicado" : "aprovado" }, auditOptions, { humanGate: true, reason: publicado ? "piece_publication_human_confirmed" : "piece_publication_reopened" });
 }
 
-export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, auditOptions = {}) {
+export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversaId = "", auditOptions = {}) {
   if (!String(cicloId || "").trim()) {
-    return { totalTitles: 0, totalCaptions: 0, updated: 0, preserved: 0, unchanged: 0, missing: 0, captionsUpdated: 0, captionsPreserved: 0, captionsUnchanged: 0, captionsMissing: 0 };
+    return { totalTitles: 0, totalCaptions: 0, updated: 0, preserved: 0, unchanged: 0, missing: 0, captionsUpdated: 0, captionsPreserved: 0, captionsUnchanged: 0, captionsMissing: 0, linked: 0, linkPreserved: 0 };
   }
 
   const pieces = await pecaService.listByCycle(cicloId);
   const plan = planRoteiroTitleSync(pieces, videos);
+  const piecesById = new Map(pieces.map((piece) => [piece.id, piece]));
   const patchesByPiece = new Map();
 
   for (const update of plan.updates) {
@@ -134,6 +135,30 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, auditOpt
   }
   for (const update of plan.captionUpdates) {
     patchesByPiece.set(update.pieceId, { ...(patchesByPiece.get(update.pieceId) || {}), legenda_pronta: update.caption });
+  }
+
+  let linked = 0;
+  let linkPreserved = 0;
+  const normalizedConversationId = String(conversaId || "").trim();
+  if (normalizedConversationId) {
+    for (const association of plan.associations || []) {
+      const currentPiece = piecesById.get(association.pieceId);
+      const currentConversationId = String(currentPiece?.roteiro_conversa_id || "").trim();
+      if (currentConversationId && currentConversationId !== normalizedConversationId) {
+        linkPreserved += 1;
+        continue;
+      }
+      patchesByPiece.set(association.pieceId, {
+        ...(patchesByPiece.get(association.pieceId) || {}),
+        roteiro_conversa_id: normalizedConversationId,
+        status_roteiro: "gerado",
+        roteiros_ia: JSON.stringify({
+          status: "roteiros_gerados",
+          ideias: [association.script],
+        }),
+      });
+      linked += 1;
+    }
   }
 
   for (const [pieceId, patch] of patchesByPiece.entries()) {
@@ -157,6 +182,8 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, auditOpt
     captionsPreserved: plan.captionPreserved.length,
     captionsUnchanged: plan.captionUnchanged.length,
     captionsMissing: plan.captionMissing.length,
+    linked,
+    linkPreserved,
   };
 }
 
