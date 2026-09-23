@@ -416,6 +416,20 @@ export const driveService = {
     return uploadDriveFileWithProgress({ files: selected, bundle, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress });
   },
 
+  async recoverPieceFinal(/** @type {UploadDriveFileVariables} */ options = {}) {
+    const { clienteId, cicloId, projetoId, pecaId, tarefaId, target } = options;
+    if (!pecaId) throw new Error("Entregável não informado.");
+    return invokeDriveFunction("uploadDriveFile", {
+      action: "recover_piece_final",
+      clienteId,
+      cicloId,
+      projetoId,
+      pecaId,
+      tarefaId,
+      target,
+    }, "Não foi possível recuperar o arquivo final já enviado.");
+  },
+
   async reconcileLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {
     if (!options.pecaId) throw new Error("Entregável não informado.");
     return invokeDriveFunction("manageDriveLinkedFile", { operation: "reconcile", pecaId: options.pecaId }, "Não foi possível verificar o arquivo no Drive.");
