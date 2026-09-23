@@ -53,6 +53,147 @@ function waitForForegroundAndNetwork(timeoutMs = 30_000) {
   });
 }
 
+const RESUMABLE_CHUNK_BYTES = 32 * 1024 * 1024;
+
+function resumableChunkRequest({ sessionUrl, blob, start, total, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const end = start + blob.size - 1;
+    xhr.open("PUT", sessionUrl);
+    xhr.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
+    xhr.setRequestHeader("Content-Length", String(blob.size));
+    xhr.setRequestHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return;
+      const loaded = Math.min(total, start + event.loaded);
+      const percent = Math.min(99, Math.max(1, Math.round((loaded / total) * 100)));
+      onProgress?.({ phase: "uploading", percent, loaded, total });
+    };
+    xhr.onerror = () => reject(Object.assign(new Error("A conexão foi interrompida durante o envio. Tentando continuar..."), { retryable: true, status: 0 }));
+    xhr.onabort = () => reject(Object.assign(new Error("O envio foi interrompido."), { retryable: true, status: 0 }));
+    xhr.onload = () => {
+      let payload = null;
+      try { payload = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { payload = null; }
+      if (xhr.status === 308) {
+        resolve({ complete: false, payload: null });
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ complete: true, payload });
+        return;
+      }
+      reject(Object.assign(new Error(payload?.error?.message || "O Google Drive recusou uma parte do arquivo."), { status: xhr.status, retryable: xhr.status >= 500 || xhr.status === 408 || xhr.status === 429 }));
+    };
+    xhr.send(blob);
+  });
+}
+
+function queryResumableOffset(sessionUrl, total) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", sessionUrl);
+    xhr.setRequestHeader("Content-Length", "0");
+    xhr.setRequestHeader("Content-Range", `bytes */${total}`);
+    xhr.onerror = () => reject(Object.assign(new Error("Não foi possível consultar o progresso do upload."), { retryable: true, status: 0 }));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let payload = null;
+        try { payload = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { payload = null; }
+        resolve({ complete: true, offset: total, payload });
+        return;
+      }
+      if (xhr.status === 308) {
+        const range = String(xhr.getResponseHeader("Range") || "");
+        const match = range.match(/bytes=0-(\d+)/i);
+        resolve({ complete: false, offset: match ? Number(match[1]) + 1 : 0, payload: null });
+        return;
+      }
+      reject(Object.assign(new Error("Não foi possível retomar o upload no Google Drive."), { status: xhr.status }));
+    };
+    xhr.send();
+  });
+}
+
+async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress }) {
+  const uploadId = createUploadId();
+  onProgress?.({ phase: "processing", percent: 0, loaded: 0, total: file.size });
+  const session = await invokeDriveFunction("uploadDriveFile", {
+    action: "init_resumable",
+    clienteId,
+    cicloId,
+    projetoId,
+    pecaId,
+    tarefaId,
+    target,
+    uploadId,
+    fileName: file.name,
+    mimeType: file.type || "application/octet-stream",
+    fileSize: file.size,
+  }, "Não foi possível preparar o envio ao Google Drive.");
+
+  const sessionUrl = String(session?.sessionUrl || "");
+  if (!sessionUrl) throw new Error("O Google Drive não retornou uma sessão de upload.");
+
+  let offset = 0;
+  let uploaded = null;
+  while (offset < file.size) {
+    let sent = false;
+    let lastError = null;
+    for (let attempt = 0; attempt < 4 && !sent; attempt += 1) {
+      if (attempt > 0) {
+        await waitForForegroundAndNetwork();
+        try {
+          const state = await queryResumableOffset(sessionUrl, file.size);
+          if (state.complete) {
+            uploaded = state.payload;
+            offset = file.size;
+            sent = true;
+            break;
+          }
+          if (Number.isFinite(state.offset) && state.offset >= 0) offset = state.offset;
+        } catch {
+          // Se a consulta falhar, tentamos novamente a mesma faixa.
+        }
+      }
+      if (offset >= file.size) break;
+      const retryEnd = Math.min(file.size, offset + RESUMABLE_CHUNK_BYTES);
+      const retryChunk = file.slice(offset, retryEnd, file.type || "application/octet-stream");
+      try {
+        const result = await resumableChunkRequest({ sessionUrl, blob: retryChunk, start: offset, total: file.size, onProgress });
+        if (result.complete) uploaded = result.payload;
+        offset = retryEnd;
+        sent = true;
+      } catch (error) {
+        lastError = error;
+        const status = Number(error?.status || 0);
+        if (!(error?.retryable === true || status === 0 || status === 408 || status === 429 || status >= 500) || attempt === 3) throw error;
+      }
+    }
+    if (!sent && lastError) throw lastError;
+  }
+
+  if (!uploaded?.id) {
+    const state = await queryResumableOffset(sessionUrl, file.size);
+    uploaded = state.payload;
+  }
+  if (!uploaded?.id) throw new Error("O Google Drive recebeu o arquivo, mas não retornou a identificação final.");
+
+  onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
+  const result = await invokeDriveFunction("uploadDriveFile", {
+    action: "finalize_resumable",
+    clienteId,
+    cicloId,
+    projetoId,
+    pecaId,
+    tarefaId,
+    target,
+    uploadId,
+    fileId: uploaded.id,
+  }, "O arquivo foi enviado, mas não foi possível vinculá-lo ao entregável.");
+  onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
+  return result;
+}
+
 function uploadDriveFileAttempt({ selectedFiles, bundle, clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId, onProgress, totalBytes }) {
   const token = currentAccessToken();
   if (!token) return Promise.reject(Object.assign(new Error("Sua sessão expirou. Entre novamente."), { status: 401 }));
@@ -100,6 +241,9 @@ function uploadDriveFileAttempt({ selectedFiles, bundle, clienteId, cicloId, pro
 async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress }) {
   const selectedFiles = Array.isArray(files) ? files.filter((file) => file instanceof File && file.size > 0) : [];
   if (!selectedFiles.length) throw new Error("Selecione ao menos um arquivo para enviar.");
+  if (selectedFiles.length === 1 && typeof XMLHttpRequest !== "undefined") {
+    return uploadSingleFileResumable({ file: selectedFiles[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress });
+  }
   const uploadId = createUploadId();
   if (typeof XMLHttpRequest === "undefined") {
     if (selectedFiles.length !== 1) throw new Error("O envio múltiplo exige um navegador compatível.");
