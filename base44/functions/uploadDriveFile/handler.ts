@@ -141,6 +141,47 @@ async function findExistingUpload(options: {
   }) || null;
 }
 
+async function findLatestManagedPieceUpload(options: {
+  fetchImpl: typeof fetch;
+  accessToken: string;
+  parentId: string;
+  clienteId: string;
+  cicloId: string;
+  projetoId?: string;
+  target: string;
+  pecaId: string;
+}) {
+  if (!options.pecaId) return null;
+  const q = [
+    `'${escapeDriveQueryValue(options.parentId)}' in parents`,
+    "trashed = false",
+    `appProperties has { key='nextos_piece_id' and value='${escapeDriveQueryValue(options.pecaId)}' }`,
+  ].join(" and ");
+  const params = new URLSearchParams({
+    q,
+    fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime,appProperties)",
+    orderBy: "modifiedTime desc",
+    pageSize: "20",
+    spaces: "drive",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  const response = await options.fetchImpl(`${DRIVE_FILES_API}?${params}`, {
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const payload = await readJson(response);
+  if (!response.ok) return null;
+  const items = Array.isArray(payload?.files) ? payload.files : [];
+  return items.find((item: any) => {
+    const props = item?.appProperties || {};
+    return String(props.nextos_piece_id || "") === options.pecaId
+      && String(props.nextos_client_id || "") === options.clienteId
+      && String(props.nextos_cycle_id || "") === options.cicloId
+      && String(props.nextos_project_id || "") === String(options.projetoId || "")
+      && String(props.nextos_target || "") === options.target;
+  }) || null;
+}
+
 async function trashPreviousManagedPieceItem(options: {
   fetchImpl: typeof fetch;
   accessToken: string;
@@ -541,6 +582,62 @@ async function finalizeResumableUpload(options: {
   };
 }
 
+async function recoverPieceFinalUpload(options: {
+  base44: any;
+  user: any;
+  empresaId: string;
+  fetchImpl: typeof fetch;
+  now: () => Date;
+  clienteId: string;
+  cicloId: string;
+  projetoId: string;
+  pecaId: string;
+  tarefaId: string;
+  target: string;
+}) {
+  const { base44, user, empresaId, fetchImpl, now, clienteId, cicloId, projetoId, pecaId, tarefaId, target } = options;
+  if (!pecaId || !clienteId || (!cicloId && !projetoId) || (cicloId && projetoId) || !isFinalTarget(target)) {
+    throw new SafeFunctionError(400, "Não foi possível recuperar o entregável por falta de contexto.", "INVALID_CONTEXT");
+  }
+
+  const entities = base44.asServiceRole.entities;
+  const { cliente, ciclo, projeto } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  const folderId = folderForTarget(target, cliente, ciclo, projeto);
+  if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de recuperar o entregável.", "DRIVE_STRUCTURE_REQUIRED");
+
+  const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
+  const existing = await findLatestManagedPieceUpload({
+    fetchImpl,
+    accessToken,
+    parentId: folderId,
+    clienteId,
+    cicloId,
+    projetoId,
+    target,
+    pecaId,
+  });
+  if (!existing?.id) {
+    throw new SafeFunctionError(404, "Nenhum arquivo final gerenciado foi encontrado para este entregável.", "DRIVE_MANAGED_FILE_NOT_FOUND");
+  }
+
+  const result = await finalizeResumableUpload({
+    base44,
+    user,
+    empresaId,
+    fetchImpl,
+    now,
+    clienteId,
+    cicloId,
+    projetoId,
+    pecaId,
+    tarefaId,
+    target,
+    uploadId: String(existing?.appProperties?.nextos_upload_id || ""),
+    fileId: String(existing.id),
+  });
+  return { ...result, recovered: true, orphanRecovered: true, deduplicated: true };
+}
+
 async function recoverResumableUpload(options: {
   base44: any;
   user: any;
@@ -679,6 +776,16 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       }
       if (action === "recover_resumable") {
         return Response.json(await recoverResumableUpload({
+          base44,
+          user,
+          empresaId,
+          fetchImpl,
+          now,
+          ...common,
+        }));
+      }
+      if (action === "recover_piece_final") {
+        return Response.json(await recoverPieceFinalUpload({
           base44,
           user,
           empresaId,
