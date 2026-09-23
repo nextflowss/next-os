@@ -61,7 +61,6 @@ function resumableChunkRequest({ sessionUrl, blob, start, total, onProgress }) {
     const end = start + blob.size - 1;
     xhr.open("PUT", sessionUrl);
     xhr.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
-    xhr.setRequestHeader("Content-Length", String(blob.size));
     xhr.setRequestHeader("Content-Range", `bytes ${start}-${end}/${total}`);
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable) return;
@@ -92,7 +91,6 @@ function queryResumableOffset(sessionUrl, total) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", sessionUrl);
-    xhr.setRequestHeader("Content-Length", "0");
     xhr.setRequestHeader("Content-Range", `bytes */${total}`);
     xhr.onerror = () => reject(Object.assign(new Error("Não foi possível consultar o progresso do upload."), { retryable: true, status: 0 }));
     xhr.onload = () => {
