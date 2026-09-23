@@ -407,21 +407,24 @@ function countPlannedRecordings(product: any) {
     + (product.inclui_story_sazonal ? 1 : 0);
 }
 
-async function resolveCycleRecordingCount(base44: any, ciclo: any) {
-  if (!ciclo?.id) return 0;
+async function resolveCycleRecordingPlan(base44: any, ciclo: any) {
+  if (!ciclo?.id) return { count: 0, pieces: [] as any[] };
   const entities = base44.asServiceRole.entities;
-  const pieces = await entities.PecaConteudo
+  const rows = await entities.PecaConteudo
     ?.filter?.({ ciclo_mensal_id: ciclo.id }, "ordem_da_peca", 500)
     .catch(() => []);
-  const actual = (Array.isArray(pieces) ? pieces : [])
+  const pieces = (Array.isArray(rows) ? rows : [])
     .filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado")
     .filter((piece: any) => RECORDING_DELIVERABLE_TYPES.has(String(piece?.tipo_de_peca || "")))
-    .length;
+    .sort((a: any, b: any) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
 
   const product = ciclo.produto_id
     ? await entities.Catalogo?.get?.(ciclo.produto_id).catch(() => null)
     : null;
-  return Math.max(actual, countPlannedRecordings(product));
+  return {
+    count: Math.max(pieces.length, countPlannedRecordings(product)),
+    pieces,
+  };
 }
 
 function validMonthReference(value: unknown): value is string {
@@ -685,14 +688,16 @@ export async function ensureClientDriveStructure(
         });
         folderExistence.push(deliverableImages.alreadyExisted);
 
-        const recordingCount = await resolveCycleRecordingCount(base44, ciclo);
-        for (let index = 1; index <= recordingCount; index += 1) {
+        const recordingPlan = await resolveCycleRecordingPlan(base44, ciclo);
+        for (let index = 1; index <= recordingPlan.count; index += 1) {
+          const piece = recordingPlan.pieces[index - 1];
           const recordingFolder = await ensureFolder({
             name: `Gravação ${index}`,
             parentId: childIds.driveProjetosFolderId,
             appProperties: {
               ...folderProperties(clienteId, `cycle_recording:${index}`, ciclo.id),
               nextos_recording_index: String(index),
+              ...(piece?.id ? { nextos_piece_id: String(piece.id) } : {}),
             },
             accessToken,
             fetchImpl,
