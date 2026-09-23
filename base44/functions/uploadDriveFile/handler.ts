@@ -277,6 +277,269 @@ function canUpload(user: any) {
   return canPerform(user?.nextos_profile, "update", "Tarefa") || canPerform(user?.nextos_profile, "update", "PecaConteudo");
 }
 
+function isFinalTarget(target: string) {
+  return ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(target);
+}
+
+async function resolveUploadContext(options: {
+  entities: any;
+  empresaId: string;
+  clienteId: string;
+  cicloId: string;
+  projetoId: string;
+  pecaId: string;
+  tarefaId: string;
+}) {
+  const { entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId } = options;
+  const [cliente, ciclo, projeto, peca, tarefa] = await Promise.all([
+    entities.Cliente.get(clienteId).catch(() => null),
+    cicloId ? entities.CicloMensal.get(cicloId).catch(() => null) : Promise.resolve(null),
+    projetoId ? entities.Projeto.get(projetoId).catch(() => null) : Promise.resolve(null),
+    pecaId ? entities.PecaConteudo.get(pecaId).catch(() => null) : Promise.resolve(null),
+    tarefaId ? entities.Tarefa.get(tarefaId).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (!cliente || (cicloId && !ciclo) || (projetoId && !projeto) || (pecaId && !peca) || (tarefaId && !tarefa)) {
+    throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
+  }
+  if ([cliente, ...(ciclo ? [ciclo] : []), ...(projeto ? [projeto] : []), ...(peca ? [peca] : []), ...(tarefa ? [tarefa] : [])].some((record: any) => String(record?.empresa_id || "") !== empresaId)) {
+    throw new SafeFunctionError(404, "Não foi possível localizar o contexto do upload.", "CONTEXT_NOT_FOUND");
+  }
+  if (ciclo && String(ciclo.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O ciclo não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+  if (projeto && String(projeto.cliente_id || "") !== clienteId) throw new SafeFunctionError(400, "O projeto não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
+  if (peca && (String(peca.cliente_id || "") !== clienteId || String(peca.ciclo_mensal_id || "") !== cicloId || String(peca.projeto_id || "") !== projetoId)) {
+    throw new SafeFunctionError(400, "O entregável não pertence ao contexto informado.", "INVALID_RELATIONSHIP");
+  }
+  if (tarefa && ((tarefa.cliente_id && String(tarefa.cliente_id) !== clienteId) || String(tarefa.ciclo_mensal_id || "") !== cicloId || String(tarefa.projeto_id || "") !== projetoId)) {
+    throw new SafeFunctionError(400, "A tarefa não pertence ao contexto informado.", "INVALID_RELATIONSHIP");
+  }
+  return { cliente, ciclo, projeto, peca, tarefa };
+}
+
+async function driveAccessToken(entities: any, empresaId: string, fetchImpl: typeof fetch) {
+  try {
+    const googleAccess = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
+    return googleText(googleAccess.accessToken, 5000);
+  } catch (error) {
+    if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
+    throw error;
+  }
+}
+
+async function initiateResumableUpload(options: {
+  base44: any;
+  empresaId: string;
+  fetchImpl: typeof fetch;
+  clienteId: string;
+  cicloId: string;
+  projetoId: string;
+  pecaId: string;
+  tarefaId: string;
+  target: string;
+  uploadId: string;
+  originalFileName: string;
+  mimeType: string;
+  fileSize: number;
+}) {
+  const { base44, empresaId, fetchImpl, clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId, originalFileName, mimeType, fileSize } = options;
+  if (!clienteId || (!cicloId && !projetoId) || (cicloId && projetoId) || !TARGETS.has(target)) {
+    throw new SafeFunctionError(400, "Cliente, contexto operacional e destino do Drive são obrigatórios.", "INVALID_CONTEXT");
+  }
+  if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_RESUMABLE_FILE_BYTES) {
+    throw new SafeFunctionError(400, "Selecione um arquivo válido de até 5 TB.", "INVALID_FILE");
+  }
+  const entities = base44.asServiceRole.entities;
+  const { cliente, ciclo, projeto, peca } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  const folderId = folderForTarget(target, cliente, ciclo, projeto);
+  if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
+  const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
+  const storedName = peca && isFinalTarget(target)
+    ? managedPieceFileName(peca, originalFileName)
+    : sanitizeFileName(originalFileName);
+  const metadata = {
+    name: storedName,
+    mimeType: mimeType || "application/octet-stream",
+    parents: [folderId],
+    appProperties: {
+      nextos_client_id: clienteId,
+      nextos_cycle_id: cicloId,
+      ...(projetoId ? { nextos_project_id: projetoId } : {}),
+      nextos_target: target,
+      ...(pecaId ? { nextos_piece_id: pecaId } : {}),
+      ...(tarefaId ? { nextos_task_id: tarefaId } : {}),
+      ...(uploadId ? { nextos_upload_id: uploadId } : {}),
+    },
+  };
+  const params = new URLSearchParams({
+    uploadType: "resumable",
+    fields: "id,name,mimeType,size,webViewLink,thumbnailLink,parents,appProperties",
+    supportsAllDrives: "true",
+  });
+  const response = await fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json; charset=UTF-8",
+      "x-upload-content-type": mimeType || "application/octet-stream",
+      "x-upload-content-length": String(fileSize),
+    },
+    body: JSON.stringify(metadata),
+  });
+  const payload = await readJson(response);
+  const sessionUrl = String(response.headers.get("location") || "");
+  if (!response.ok || !sessionUrl) {
+    throw new SafeFunctionError(
+      response.status || 503,
+      googleText(payload?.error?.message, 500) || "Não foi possível iniciar o envio ao Google Drive.",
+      "DRIVE_RESUMABLE_INIT_FAILED",
+    );
+  }
+  return { ok: true, sessionUrl, fileName: storedName, folderId, target, uploadId, fileSize };
+}
+
+async function finalizeResumableUpload(options: {
+  base44: any;
+  user: any;
+  empresaId: string;
+  fetchImpl: typeof fetch;
+  now: () => Date;
+  clienteId: string;
+  cicloId: string;
+  projetoId: string;
+  pecaId: string;
+  tarefaId: string;
+  target: string;
+  uploadId: string;
+  fileId: string;
+}) {
+  const { base44, user, empresaId, fetchImpl, now, clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId, fileId } = options;
+  if (!fileId || !clienteId || (!cicloId && !projetoId) || (cicloId && projetoId) || !TARGETS.has(target)) {
+    throw new SafeFunctionError(400, "Não foi possível finalizar o upload por falta de contexto.", "INVALID_CONTEXT");
+  }
+  const entities = base44.asServiceRole.entities;
+  const { cliente, ciclo, projeto, peca, tarefa } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  const folderId = folderForTarget(target, cliente, ciclo, projeto);
+  if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
+  const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
+  const metadataResponse = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink,thumbnailLink,parents,appProperties,trashed&supportsAllDrives=true`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const uploaded = await readJson(metadataResponse);
+  if (!metadataResponse.ok || !uploaded?.id || uploaded?.trashed === true) {
+    throw new SafeFunctionError(404, "O arquivo enviado não foi encontrado no Google Drive.", "DRIVE_FILE_NOT_FOUND");
+  }
+  const props = uploaded.appProperties || {};
+  const validManagedFile = Array.isArray(uploaded.parents)
+    && uploaded.parents.map(String).includes(folderId)
+    && String(props.nextos_client_id || "") === clienteId
+    && String(props.nextos_cycle_id || "") === cicloId
+    && String(props.nextos_project_id || "") === projetoId
+    && String(props.nextos_target || "") === target
+    && (!pecaId || String(props.nextos_piece_id || "") === pecaId)
+    && (!tarefaId || String(props.nextos_task_id || "") === tarefaId)
+    && (!uploadId || String(props.nextos_upload_id || "") === uploadId);
+  if (!validManagedFile) {
+    throw new SafeFunctionError(409, "O arquivo enviado não pertence a este entregável.", "DRIVE_FILE_CONTEXT_MISMATCH");
+  }
+
+  const webViewLink = String(uploaded.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
+  const finalTarget = isFinalTarget(target);
+  let previousFileTrashed = false;
+  let replacementWarning = "";
+  let statusAdvanced = false;
+  let alreadyLinked = false;
+
+  if (peca) {
+    const previousFinalUrl = String(peca.link_do_arquivo || "").trim();
+    const previousRawUrl = String(peca.link_brutos || "").trim();
+    const currentPieceStatus = String(peca.status_da_peca || "producao");
+    const canAdvanceToApproval = finalTarget
+      && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentPieceStatus);
+    alreadyLinked = finalTarget ? previousFinalUrl === webViewLink : previousRawUrl === webViewLink;
+    if (finalTarget) {
+      const timestamp = now();
+      await entities.PecaConteudo.update(peca.id, {
+        link_do_arquivo: webViewLink,
+        ...(canAdvanceToApproval ? {
+          status_da_peca: "aguardando_aprovacao",
+          publicado: false,
+          status_source: "automatico",
+          status_override_ativo: false,
+          status_override_por: "",
+          status_override_em: "",
+          status_automatico_calculado: "aguardando_aprovacao",
+          status_recalculado_em: timestamp.toISOString(),
+          status_recalculo_motivo: "final_file_uploaded",
+        } : {}),
+      });
+      statusAdvanced = canAdvanceToApproval;
+    }
+    if (["raw_video", "raw_photos", "projects", "project_materials"].includes(target)) {
+      await entities.PecaConteudo.update(peca.id, { link_brutos: webViewLink });
+    }
+    if (finalTarget && previousFinalUrl && previousFinalUrl !== webViewLink) {
+      try {
+        const replacement = await trashPreviousManagedPieceItem({
+          fetchImpl,
+          accessToken,
+          previousUrl: previousFinalUrl,
+          newFileId: fileId,
+          pecaId: String(peca.id),
+          clienteId,
+          cicloId,
+          projetoId,
+        });
+        previousFileTrashed = replacement.trashed;
+        if (!replacement.trashed && !replacement.skipped) {
+          replacementWarning = "O novo arquivo foi vinculado, mas o arquivo anterior não pôde ser movido para a lixeira do Drive.";
+        } else if (!replacement.trashed && ["unavailable", "not_managed_by_nextos"].includes(String(replacement.reason || ""))) {
+          replacementWarning = "O novo arquivo foi vinculado. O anterior foi preservado porque não foi possível confirmar que ele foi criado e gerenciado pelo Next OS.";
+        }
+      } catch {
+        replacementWarning = "O novo arquivo foi vinculado, mas não foi possível verificar a remoção do arquivo anterior no Drive.";
+      }
+    }
+    if (!alreadyLinked) {
+      await appendAudit(
+        base44,
+        user,
+        empresaId,
+        "PecaConteudo",
+        peca.id,
+        target,
+        fileId,
+        now(),
+        previousFileTrashed,
+        statusAdvanced ? { from: currentPieceStatus, to: "aguardando_aprovacao" } : null,
+      ).catch(() => undefined);
+    }
+  }
+
+  if (tarefa) {
+    const taskAlreadyLinked = String(tarefa.link_arquivo || "").trim() === webViewLink;
+    await entities.Tarefa.update(tarefa.id, { link_arquivo: webViewLink });
+    if (!taskAlreadyLinked) await appendAudit(base44, user, empresaId, "Tarefa", tarefa.id, target, fileId, now()).catch(() => undefined);
+  }
+
+  return {
+    ok: true,
+    fileId,
+    fileName: String(uploaded.name || "arquivo"),
+    mimeType: String(uploaded.mimeType || "application/octet-stream"),
+    size: Number(uploaded.size || 0),
+    fileCount: 1,
+    itemKind: "file",
+    webViewLink,
+    thumbnailLink: String(uploaded.thumbnailLink || ""),
+    folderId,
+    target,
+    uploadId,
+    deduplicated: alreadyLinked,
+    previousFileTrashed,
+    replacementWarning,
+    statusAdvanced,
+  };
+}
+
 async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date, previousFileTrashed = false, statusChange: { from: string; to: string } | null = null) {
   const timestamp = now.toISOString();
   await base44.asServiceRole.entities.EventoSistema.create({
