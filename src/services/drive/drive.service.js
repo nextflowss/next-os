@@ -68,7 +68,7 @@ function resumableChunkRequest({ sessionUrl, blob, start, total, onProgress }) {
       const percent = Math.min(99, Math.max(1, Math.round((loaded / total) * 100)));
       onProgress?.({ phase: "uploading", percent, loaded, total });
     };
-    xhr.onerror = () => reject(Object.assign(new Error("A conexão foi interrompida durante o envio. Tentando continuar..."), { retryable: true, status: 0 }));
+    xhr.onerror = () => reject(Object.assign(new Error("A conexão foi interrompida durante o envio."), { retryable: true, status: 0 }));
     xhr.onabort = () => reject(Object.assign(new Error("O envio foi interrompido."), { retryable: true, status: 0 }));
     xhr.onload = () => {
       let payload = null;
