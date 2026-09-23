@@ -339,6 +339,114 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   }
 }
 
+function taskText(value: unknown) {
+  return String(value || "").trim();
+}
+
+function scriptablePiece(piece: any) {
+  return ["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"].includes(taskText(piece?.tipo_de_peca));
+}
+
+function publishablePiece(piece: any) {
+  return ["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"].includes(taskText(piece?.tipo_de_peca));
+}
+
+function pieceHasScript(piece: any) {
+  return taskText(piece?.status_roteiro).toLowerCase() === "gerado"
+    || Boolean(taskText(piece?.roteiro_conversa_id))
+    || Boolean(taskText(piece?.roteiros_ia));
+}
+
+async function requireTaskCompletionEvidence(entities: any, current: Record<string, any>, data: Record<string, any>, empresaId: string) {
+  const nextStatus = taskText(data?.status || current?.status);
+  if (nextStatus !== "concluida" || current?.status === "concluida") return;
+
+  const merged = { ...current, ...data };
+  const cycleId = taskText(merged.ciclo_mensal_id);
+  if (!cycleId || taskText(merged.peca_conteudo_id)) return;
+
+  const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+  if (!cycle || String(cycle.empresa_id || "") !== empresaId) return;
+
+  const order = Number(merged.ordem || 0);
+  if (order > 1) {
+    const tasks = await entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 100).catch(() => []);
+    const previous = (Array.isArray(tasks) ? tasks : [])
+      .filter((task: any) => task?.arquivado !== true
+        && !taskText(task?.peca_conteudo_id)
+        && Number(task?.ordem || 0) > 0
+        && Number(task?.ordem || 0) < order
+        && !["concluida", "cancelada"].includes(taskText(task?.status)))
+      .sort((a: any, b: any) => Number(a?.ordem || 0) - Number(b?.ordem || 0))[0];
+    if (previous) {
+      throw new SafeDataError(409, `Conclua primeiro a etapa: ${taskText(previous.titulo) || "anterior"}.`, "TASK_REQUIRED_PREVIOUS_STAGE");
+    }
+  }
+
+  if (merged.tipo === "briefing") {
+    const briefing = taskText(cycle?.briefing_mensal) || taskText(merged?.descricao);
+    if (briefing.length < 20) {
+      throw new SafeDataError(409, "Salve o briefing mensal antes de concluir esta etapa.", "TASK_BRIEFING_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "planejamento") {
+    const planning = taskText(cycle?.pautas_mes) || taskText(merged?.descricao) || taskText(merged?.checklist);
+    if (planning.length < 10) {
+      throw new SafeDataError(409, "Registre ou revise as pautas do mês antes de concluir esta etapa.", "TASK_PLANNING_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "roteiro") {
+    const rows = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
+    const targets = (Array.isArray(rows) ? rows : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && scriptablePiece(piece));
+    const ready = targets.filter(pieceHasScript);
+    if (!targets.length) throw new SafeDataError(409, "Gere os entregáveis do ciclo antes de concluir os roteiros.", "TASK_SCRIPT_DELIVERABLES_REQUIRED");
+    if (ready.length < targets.length) {
+      throw new SafeDataError(409, `Vincule os roteiros a todos os entregáveis antes de concluir (${ready.length}/${targets.length}).`, "TASK_SCRIPTS_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(taskText(merged.titulo))) {
+    const rows = await entities.Agenda.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "-data", 100).catch(() => []);
+    const scheduled = (Array.isArray(rows) ? rows : []).some((event: any) => event?.arquivado !== true
+      && event?.status !== "cancelado"
+      && event?.tipo === "gravacao"
+      && (taskText(event?.tarefa_id) === taskText(merged.id) || !taskText(event?.tarefa_id)));
+    if (!scheduled) {
+      throw new SafeDataError(409, "Agende uma data e horário de gravação antes de concluir esta etapa.", "TASK_RECORDING_SCHEDULE_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "edicao") {
+    const rows = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
+    const targets = (Array.isArray(rows) ? rows : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && publishablePiece(piece));
+    const ready = targets.filter((piece: any) => Boolean(taskText(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(taskText(piece?.status_da_peca)));
+    if (targets.length && ready.length < targets.length) {
+      throw new SafeDataError(409, `Finalize os arquivos dos entregáveis antes de concluir a edição (${ready.length}/${targets.length}).`, "TASK_FINAL_FILES_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "publicacao") {
+    const pieces = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
+    const targets = (Array.isArray(pieces) ? pieces : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && publishablePiece(piece));
+    const publications = typeof entities.SocialPublication?.filter === "function"
+      ? await entities.SocialPublication.filter({ empresa_id: empresaId, client_id: taskText(cycle?.cliente_id) }, "-scheduled_at", 300).catch(() => [])
+      : [];
+    const activeByPiece = new Set((Array.isArray(publications) ? publications : [])
+      .filter((publication: any) => ["scheduled", "processing", "published"].includes(taskText(publication?.status)))
+      .map((publication: any) => taskText(publication?.peca_conteudo_id))
+      .filter(Boolean));
+    const ready = targets.filter((piece: any) => piece?.publicado === true
+      || taskText(piece?.status_da_peca) === "publicado"
+      || activeByPiece.has(taskText(piece?.id)));
+    if (!targets.length) throw new SafeDataError(409, "Gere os entregáveis do ciclo antes de concluir as publicações.", "TASK_PUBLICATION_DELIVERABLES_REQUIRED");
+    if (ready.length < targets.length) {
+      throw new SafeDataError(409, `Programe ou publique todos os entregáveis antes de concluir (${ready.length}/${targets.length}).`, "TASK_PUBLICATIONS_REQUIRED");
+    }
+  }
+}
+
 async function requireContractClientUnchanged(
   entities: any,
   current: Record<string, any>,
@@ -957,6 +1065,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
+        if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         await requireTenantReferences(entities, profile, { ...current, ...data });
         data = await normalizeResponsible(entities, resource, action, data, current);
