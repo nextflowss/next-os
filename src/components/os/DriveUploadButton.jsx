@@ -62,8 +62,12 @@ export function DriveUploadButton({
       toast.error("Selecione apenas um arquivo para este entregável.");
       return;
     }
-    if (files.some((file) => file.size > 250 * 1024 * 1024)) {
-      toast.error("Cada arquivo deve ter no máximo 250 MB.");
+    if (multiple && files.some((file) => file.size > 250 * 1024 * 1024)) {
+      toast.error("No envio múltiplo, cada arquivo deve ter no máximo 250 MB.");
+      return;
+    }
+    if (!multiple && files.some((file) => file.size > 5 * 1024 * 1024 * 1024 * 1024)) {
+      toast.error("O arquivo deve ter no máximo 5 TB.");
       return;
     }
     setUploading(true);
