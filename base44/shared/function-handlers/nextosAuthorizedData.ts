@@ -357,6 +357,18 @@ function pieceHasScript(piece: any) {
     || Boolean(taskText(piece?.roteiros_ia));
 }
 
+function requirePieceWorkflowEvidence(current: Record<string, any>, data: Record<string, any>) {
+  const currentStatus = taskText(current?.status_da_peca || "producao");
+  const nextStatus = taskText(data?.status_da_peca || currentStatus);
+  const merged = { ...current, ...data };
+  if (["aguardando_aprovacao", "aprovado", "publicado"].includes(nextStatus) && !taskText(merged?.link_do_arquivo)) {
+    throw new SafeDataError(409, "Envie o arquivo final do entregável antes de avançar para aprovação ou publicação.", "PIECE_FINAL_FILE_REQUIRED");
+  }
+  if (nextStatus === "publicado" && !["aprovado", "publicado"].includes(currentStatus)) {
+    throw new SafeDataError(409, "O entregável precisa estar aprovado antes de ser marcado como publicado.", "PIECE_APPROVAL_REQUIRED");
+  }
+}
+
 async function requireTaskCompletionEvidence(entities: any, current: Record<string, any>, data: Record<string, any>, empresaId: string) {
   const nextStatus = taskText(data?.status || current?.status);
   if (nextStatus !== "concluida" || current?.status === "concluida") return;
@@ -1060,11 +1072,14 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } else if (action === "restore") {
         record = await entity.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
       } else if (action === "approve" && resource === "PecaConteudo") {
+        requirePieceWorkflowEvidence(current, { status_da_peca: "aprovado" });
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "aprovado", status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else if (action === "publish" && resource === "PecaConteudo") {
+        requirePieceWorkflowEvidence(current, { status_da_peca: "publicado" });
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
+        if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
         if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         await requireTenantReferences(entities, profile, { ...current, ...data });
