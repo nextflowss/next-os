@@ -5,7 +5,7 @@ import { RoteiroIAChat } from "./RoteiroIAChat";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
-export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, activeConversaId, clienteNome, cicloNome, onRoteirosSalvos }) {
+export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, activeConversaId, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", onRoteirosSalvos }) {
   const linkedConversationRef = useRef(peca?.roteiro_conversa_id || "");
   useEffect(() => {
     linkedConversationRef.current = peca?.roteiro_conversa_id || "";
@@ -60,6 +60,8 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
             pecaNome={peca?.nome_peca}
             clienteNome={clienteNome}
             cicloNome={cicloNome}
+            cicloBriefing={cicloBriefing}
+            cicloPautas={cicloPautas}
             canal={peca?.canal}
             tipoPeca={peca?.tipo_de_peca}
             produto={peca?.produto}
