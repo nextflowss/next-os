@@ -137,9 +137,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const productionDriveCards = [
         { key: "selection", folder: selectionFolder, label: projectContext ? "Materiais do projeto" : "Selecionados para edição", description: projectContext ? "Arquivos de referência e materiais usados na execução deste projeto." : "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
-        { key: "final", folder: finalDeliverablesFolder, label: "Entregáveis finalizados", description: "Destino dos arquivos finais enviados pelo editor." },
     ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
-    const currentDriveFolderAlreadyShown = productionDriveCards.some((item) => sameDriveFolder(item.folder, currentDriveFolder));
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
     const stageTasks = useMemo(() => tarefas
         .filter((task) => task.arquivado !== true && task.peca_conteudo_id === peca?.id)
@@ -435,16 +433,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   createLabel="Criar estrutura"
                 />
               ))}
-              {!currentDriveFolderAlreadyShown ? (
-                <DriveFolderLink
-                  url={currentDriveFolder.url}
-                  label={`Destino atual · ${currentDriveFolder.label || "Pasta mensal"}`}
-                  description="Destino calculado conforme o status atual do entregável."
-                  loading={ensureDrive.isPending}
-                  onCreate={!currentDriveFolder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
-                  createLabel={(effectiveCycle?.driveStructureStatus === "error" || effectiveProject?.driveStructureStatus === "error") ? "Tentar novamente" : "Criar estrutura"}
-                />
-              ) : null}
             </div>
             {peca?.id && canSave && currentUploadTarget ? (
               <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
