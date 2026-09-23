@@ -666,9 +666,47 @@ export async function ensureClientDriveStructure(
         if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
       }
 
-      // Estrutura v5: não existe mais pasta de brutos no fluxo operacional.
+      if (ciclo) {
+        const selectedImages = await ensureFolder({
+          name: "Imagens",
+          parentId: childIds.driveProjetosFolderId,
+          appProperties: folderProperties(clienteId, "cycle_selection_images", ciclo.id),
+          accessToken,
+          fetchImpl,
+        });
+        folderExistence.push(selectedImages.alreadyExisted);
+
+        const deliverableImages = await ensureFolder({
+          name: "Imagens",
+          parentId: childIds.driveEntregaveisFolderId,
+          appProperties: folderProperties(clienteId, "cycle_deliverable_images", ciclo.id),
+          accessToken,
+          fetchImpl,
+        });
+        folderExistence.push(deliverableImages.alreadyExisted);
+
+        const recordingCount = await resolveCycleRecordingCount(base44, ciclo);
+        for (let index = 1; index <= recordingCount; index += 1) {
+          const recordingFolder = await ensureFolder({
+            name: `Gravação ${index}`,
+            parentId: childIds.driveProjetosFolderId,
+            appProperties: {
+              ...folderProperties(clienteId, `cycle_recording:${index}`, ciclo.id),
+              nextos_recording_index: String(index),
+            },
+            accessToken,
+            fetchImpl,
+          });
+          folderExistence.push(recordingFolder.alreadyExisted);
+        }
+      }
+
+      // Estrutura v6: não existe pasta de brutos no fluxo operacional.
       // Vídeos e fotos permanecem no dispositivo de captura até a seleção; somente
       // os materiais escolhidos para edição são enviados para 02_SELECIONADOS.
+      // Dentro de 02_SELECIONADOS, cada entregável gravável recebe uma pasta
+      // "Gravação N" e todo ciclo recebe "Imagens". Em 03_ENTREGAVEIS, "Imagens"
+      // separa capas e demais arquivos finais de imagem.
       // Campos legados de brutos permanecem no banco apenas por compatibilidade,
       // mas não são criados, atualizados nem exibidos em novos fluxos.
 
