@@ -24,7 +24,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
   const [channels, setChannels] = useState([]);
   const [publications, setPublications] = useState([]);
   const [channelId, setChannelId] = useState("");
-  const [networks, setNetworks] = useState(["instagram", "facebook"]);
+  const [networks, setNetworks] = useState(["instagram"]);
   const [date, setDate] = useState(() => initialDate(piece));
   const [time, setTime] = useState("18:00");
   const [caption, setCaption] = useState(piece?.legenda_pronta || "");
@@ -60,7 +60,14 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
   const isApproved = piece?.status_da_peca === "aprovado";
 
   useEffect(() => {
-    if (!selectedChannel?.instagramUserId) setNetworks((current) => current.filter((item) => item !== "instagram"));
+    if (!selectedChannel) return;
+    setNetworks((current) => {
+      if (selectedChannel.instagramUserId) {
+        if (current.includes("instagram")) return current;
+        return ["instagram"];
+      }
+      return ["facebook"];
+    });
   }, [selectedChannel?.id, selectedChannel?.instagramUserId]);
 
   const toggleNetwork = (network) => {
@@ -137,7 +144,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><CalendarClock className="h-4 w-4" /></div>
         <div>
           <p className="text-sm font-bold text-foreground">Publicação social</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem das redes vinculadas ao cliente. A equipe só confirma rede, data, hora e arquivo.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem do ativo Meta vinculado ao cliente. Quando houver Instagram profissional, ele é priorizado; a equipe só confirma rede, data, hora e arquivo.</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">Responsável pela publicação: <span className="font-semibold text-foreground">{publicationResponsibles.length ? publicationResponsibles.join(", ") : "não definido na tarefa de publicação"}</span>.</p>
         </div>
       </div>
