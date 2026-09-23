@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, Columns3, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { CalendarDays, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -273,6 +273,17 @@ export default function OSPecas() {
       setStatusUpdatingId("");
     }
   };
+  const handleCopyCaption = async (peca) => {
+    const caption = String(peca?.legenda_pronta || "").trim();
+    if (!caption) return;
+    try {
+      await navigator.clipboard.writeText(caption);
+      toast.success("Legenda copiada.");
+    } catch {
+      toast.error("Não foi possível copiar a legenda.");
+    }
+  };
+
   const handleOpenRoteiro = (peca) => {
     // Se houver roteiro salvo no backend mas não no localStorage, sincronize
     if (peca.roteiros_ia && !getSavedRoteiros(peca.id)) {
@@ -549,6 +560,7 @@ export default function OSPecas() {
                         {pieceStatus === "aprovado" ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500/90 disabled:opacity-70">{isToggling ? "Publicando..." : "Marcar publicado"}</button> : null}
                         {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isResuming} className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50 sm:col-auto" title="Remove a alteração manual de status e devolve o entregável ao cálculo automático pelas tarefas.">{isResuming ? "Retomando..." : "Retomar status automático"}</button> : null}
                         {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
+                        {String(peca.legenda_pronta || "").trim() ? <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan"><Copy className="h-3 w-3" /> Copiar legenda</button> : null}
                       </div>
                       {pieceStatus === "aguardando_aprovacao" ? <p className="mt-2 text-[11px] font-semibold text-amber-300">Aguardando aprovação do cliente no Portal</p> : null}
                     </div>
