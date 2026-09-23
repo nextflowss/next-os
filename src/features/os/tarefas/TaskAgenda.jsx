@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { base44 } from "@/api/base44Client";
-import { criarTarefa } from "@/commands/producao/tarefa.commands";
+import { concluirTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -171,6 +171,13 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           calendarSynced = true;
         } catch {
           calendarSynced = false;
+        }
+      }
+      if (linkedTask?.id && linkedTask?.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(linkedTask?.titulo || ""))) {
+        try {
+          await concluirTarefa(linkedTask.id);
+        } catch (completionError) {
+          toast.warning(completionError?.message || "A data foi salva, mas a tarefa ainda precisa ser concluída.");
         }
       }
       toast.success(`${event?.id ? "Agendamento atualizado" : isStandalone ? "Tarefa e agendamento criados" : "Nova data adicionada à agenda"}.${calendarSynced ? " Google Agenda sincronizado." : ""}`);
