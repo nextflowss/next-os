@@ -446,11 +446,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 />
               ) : null}
             </div>
-            {currentDriveFolderAlreadyShown ? (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Destino atual: <span className="font-semibold text-foreground">{currentDriveFolder.label}</span>. O acesso já está exibido acima, sem repetir o mesmo link.
-              </p>
-            ) : null}
             {peca?.id && canSave && currentUploadTarget ? (
               <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
                 <div className="min-w-0">
