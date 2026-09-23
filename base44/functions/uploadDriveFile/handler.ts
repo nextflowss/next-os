@@ -5,6 +5,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const MAX_FILE_BYTES = 250 * 1024 * 1024;
+const MAX_RESUMABLE_FILE_BYTES = 5 * 1024 * 1024 * 1024 * 1024;
 
 const TARGETS = new Set(["scripts", "raw_video", "raw_photos", "projects", "deliverables", "deliverables_flyer", "deliverables_video", "project_materials", "project_deliverables", "assets"]);
 
@@ -44,6 +45,17 @@ function sanitizeUploadId(value: unknown) {
   return String(value || "")
     .replace(/[^a-zA-Z0-9:_-]/g, "")
     .slice(0, 140);
+}
+
+function fileExtension(value: unknown) {
+  const match = String(value || "").trim().match(/(\.[a-zA-Z0-9]{1,12})$/);
+  return match?.[1] || "";
+}
+
+function managedPieceFileName(peca: any, originalName: unknown, index = 0, total = 1) {
+  const base = sanitizeFileName(peca?.nome_peca || "Entregável").replace(/\.[a-zA-Z0-9]{1,12}$/i, "");
+  const suffix = total > 1 ? ` - ${String(index + 1).padStart(2, "0")}` : "";
+  return sanitizeFileName(`${base}${suffix}${fileExtension(originalName)}`);
 }
 
 function escapeDriveQueryValue(value: string) {
@@ -214,8 +226,9 @@ async function uploadOneFile(options: {
   pecaId?: string;
   tarefaId?: string;
   uploadId?: string;
+  storedName?: string;
 }) {
-  const fileName = sanitizeFileName(options.file.name);
+  const fileName = sanitizeFileName(options.storedName || options.file.name);
   const metadata = {
     name: fileName,
     mimeType: options.file.type || "application/octet-stream",
