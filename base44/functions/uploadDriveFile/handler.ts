@@ -537,7 +537,72 @@ async function finalizeResumableUpload(options: {
     previousFileTrashed,
     replacementWarning,
     statusAdvanced,
+    recovered: false,
   };
+}
+
+async function recoverResumableUpload(options: {
+  base44: any;
+  user: any;
+  empresaId: string;
+  fetchImpl: typeof fetch;
+  now: () => Date;
+  clienteId: string;
+  cicloId: string;
+  projetoId: string;
+  pecaId: string;
+  tarefaId: string;
+  target: string;
+  uploadId: string;
+}) {
+  const { base44, user, empresaId, fetchImpl, now, clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId } = options;
+  if (!uploadId || !clienteId || (!cicloId && !projetoId) || (cicloId && projetoId) || !TARGETS.has(target)) {
+    throw new SafeFunctionError(400, "Não foi possível recuperar o upload por falta de contexto.", "INVALID_CONTEXT");
+  }
+
+  const entities = base44.asServiceRole.entities;
+  const { cliente, ciclo, projeto } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  const folderId = folderForTarget(target, cliente, ciclo, projeto);
+  if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de recuperar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
+
+  const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
+  const existing = await findExistingUpload({
+    fetchImpl,
+    accessToken,
+    parentId: folderId,
+    uploadId,
+    clienteId,
+    cicloId,
+    projetoId,
+    target,
+    pecaId,
+    tarefaId,
+  });
+
+  if (!existing?.id) {
+    throw new SafeFunctionError(
+      409,
+      "O Google Drive ainda não confirmou o arquivo concluído.",
+      "DRIVE_UPLOAD_RECOVERY_PENDING",
+    );
+  }
+
+  const result = await finalizeResumableUpload({
+    base44,
+    user,
+    empresaId,
+    fetchImpl,
+    now,
+    clienteId,
+    cicloId,
+    projetoId,
+    pecaId,
+    tarefaId,
+    target,
+    uploadId,
+    fileId: String(existing.id),
+  });
+  return { ...result, recovered: true, deduplicated: true };
 }
 
 async function appendAudit(base44: any, user: any, empresaId: string, entity: string, recordId: string, target: string, fileId: string, now: Date, previousFileTrashed = false, statusChange: { from: string; to: string } | null = null) {
@@ -610,6 +675,16 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
           now,
           ...common,
           fileId: String(payload?.fileId || "").trim(),
+        }));
+      }
+      if (action === "recover_resumable") {
+        return Response.json(await recoverResumableUpload({
+          base44,
+          user,
+          empresaId,
+          fetchImpl,
+          now,
+          ...common,
         }));
       }
       throw new SafeFunctionError(400, "Ação de upload inválida.", "INVALID_UPLOAD_ACTION");
