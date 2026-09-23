@@ -31,6 +31,7 @@ export function normalizeRoteiroVideosForTitleSync(videos = []) {
       num: scriptVideoNumber(video, index),
       titulo: cleanText(video?.titulo ?? video?.tema_titulo ?? video?.tema),
       legenda: cleanText(video?.legenda ?? video?.legenda_pronta ?? video?.caption),
+      source: video && typeof video === "object" ? video : { titulo: cleanText(video) },
     }))
     .filter((video) => video.titulo || video.legenda);
 }
@@ -59,6 +60,7 @@ export function planRoteiroTitleSync(pieces = [], videos = []) {
   const captionPreserved = [];
   const captionUnchanged = [];
   const captionMissing = [];
+  const associations = [];
 
   for (const video of normalizedVideos) {
     let piece = byNumber.get(video.num);
@@ -85,6 +87,11 @@ export function planRoteiroTitleSync(pieces = [], videos = []) {
       pieceName: cleanText(piece.nome_peca),
       videoNumber: video.num,
     };
+    associations.push({
+      ...baseEntry,
+      script: video.source,
+      currentConversationId: cleanText(piece.roteiro_conversa_id),
+    });
 
     if (video.titulo) {
       const currentTitle = cleanText(piece.tema_titulo);
@@ -122,5 +129,6 @@ export function planRoteiroTitleSync(pieces = [], videos = []) {
     captionPreserved,
     captionUnchanged,
     captionMissing,
+    associations,
   };
 }
