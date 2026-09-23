@@ -494,8 +494,8 @@ export default function OSCiclos() {
                     label="Roteiros"
                     value={roteiroSummary.label}
                     icon={<FileText className="h-4 w-4 text-next-pink" />}
-                    to={!isArchived && roteiroSummary.conversaId ? `/os/roteiros?conversa=${encodeURIComponent(roteiroSummary.conversaId)}` : ""}
-                    title={roteiroSummary.conversaId ? "Abrir conversa de Roteiros deste ciclo" : "Nenhuma conversa de roteiro acessível vinculada a este ciclo"}
+                    to={!isArchived && (roteiroSummary.count > 0 || roteiroSummary.label === "Gerado") ? cycleDeliverablesHref(ciclo.id) : ""}
+                    title={roteiroSummary.count > 0 || roteiroSummary.label === "Gerado" ? "Abrir os entregáveis do ciclo com seus roteiros e legendas" : "Nenhum roteiro vinculado a este ciclo"}
                   />
                   <Info
                     label="Tarefas"
