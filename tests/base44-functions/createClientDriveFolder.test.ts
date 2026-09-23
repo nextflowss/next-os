@@ -86,6 +86,8 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
 function setup(options: {
   cliente?: Record<string, unknown>;
   ciclo?: Record<string, unknown>;
+  product?: Record<string, unknown>;
+  pieces?: Record<string, unknown>[];
   user?: Record<string, unknown> | null;
   connector?: "ok" | "missing";
   parentId?: string;
@@ -120,6 +122,14 @@ function setup(options: {
         CicloMensal: {
           get: async (id: string) => id === ciclo.id ? ciclo : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(ciclo, patch),
+        },
+        Catalogo: {
+          get: async (id: string) => id === String(options.product?.id || "") ? options.product : null,
+        },
+        PecaConteudo: {
+          filter: async (query: Record<string, unknown>) => (options.pieces || []).filter((piece) => (
+            !query.ciclo_mensal_id || String(piece.ciclo_mensal_id || "") === String(query.ciclo_mensal_id)
+          )),
         },
       }, user, accessRole),
       connectors: {
@@ -253,7 +263,7 @@ Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handler
   assertEquals(calls, []);
 });
 
-Deno.test("cria a estrutura v5 simplificada sem pasta de brutos", async () => {
+Deno.test("cria a estrutura v6 simplificada com pastas de imagens", async () => {
   const state = setup();
   const response = await result(await handleRequest(request(), state.dependencies));
 
@@ -262,10 +272,10 @@ Deno.test("cria a estrutura v5 simplificada sem pasta de brutos", async () => {
   assertEquals(response.body.message, "Estrutura do Drive criada com sucesso.");
   assertEquals(state.drive.creates, [
     "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
-    "02_SELECIONADOS", "03_ENTREGAVEIS",
+    "02_SELECIONADOS", "03_ENTREGAVEIS", "Imagens", "Imagens",
   ]);
-  assertEquals(state.cliente.driveStructureVersion, 5);
-  assertEquals(state.ciclo.driveStructureVersion, 5);
+  assertEquals(state.cliente.driveStructureVersion, 6);
+  assertEquals(state.ciclo.driveStructureVersion, 6);
   assertEquals(state.ciclo.driveEntregaveisVideoFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.driveEntregaveisFlyerFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
@@ -289,7 +299,7 @@ Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pa
     nextos_client_id: "cliente-1",
     ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
     nextos_folder_role: role,
-    nextos_structure_version: "5",
+    nextos_structure_version: "6",
   });
   const drive = driveMock([
     { id: "client-root", name: "Cliente Exato", parentId: "parent-root", appProperties: props("client_root") },
