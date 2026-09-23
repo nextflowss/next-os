@@ -338,7 +338,9 @@ export default function OSTarefas() {
       return;
     }
     if (nextStatus === "concluida" && !completion.ready) {
-      toast.error(completion.missing[0] || "Ainda existe uma etapa obrigatória pendente.");
+      toast.warning("Essa tarefa ainda não pode ser concluída.", {
+        description: completion.missing.join(" · ") || "Existe uma etapa obrigatória pendente.",
+      });
       return;
     }
 
@@ -509,10 +511,11 @@ export default function OSTarefas() {
                     {group.stages.flatMap((stage) => {
                       const stageStateKey = `${group.key}:${stage.key}`;
                       const stageOpen = stageOpenState[stageStateKey] === true;
-                      const stageDone = stage.tasks.every((task) => {
+                      const stageValidCompleted = stage.tasks.filter((task) => {
                         const taskCycle = getCiclo(task.ciclo_mensal_id);
                         return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle: taskCycle }).ready;
-                      });
+                      }).length;
+                      const stageDone = stageValidCompleted === stage.tasks.length;
                       return [
                       <button
                         type="button"
@@ -529,7 +532,7 @@ export default function OSTarefas() {
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className={`text-[11px] font-bold ${stageDone ? "text-green-400" : "text-muted-foreground"}`}>{stage.completed}/{stage.tasks.length}</span>
+                          <span className={`text-[11px] font-bold ${stageDone ? "text-green-400" : "text-muted-foreground"}`}>{stageValidCompleted}/{stage.tasks.length}</span>
                           {stageDone ? <CheckSquare className="h-4 w-4 text-green-400" /> : null}
                         </div>
                       </button>,
@@ -615,7 +618,7 @@ export default function OSTarefas() {
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
-                                      <option value="concluida" disabled={blockers.length > 0 || !completion.ready}>Concluída</option>
+                                      <option value="concluida" disabled={blockers.length > 0}>Concluída</option>
                                       <option value="cancelada">Cancelada</option>
                                     </select>
                                   ) : (
@@ -624,17 +627,7 @@ export default function OSTarefas() {
                                 </div>
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
-                              {!completion.ready ? (
-                                <div className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                                  <div className="flex items-start gap-2">
-                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                    <div>
-                                      <p className="font-bold">{completed ? "Conclusão inconsistente" : "Obrigatório antes de concluir"}</p>
-                                      {completion.missing.map((item) => <p key={item} className="mt-0.5">• {item}</p>)}
-                                    </div>
-                                  </div>
-                                </div>
-                              ) : null}
+
                               {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Crie e revise os roteiros no agente. Ao finalizar, salve o PDF no Drive pelo próprio Roteiros IA.</p> : null}
                               {showDrive && !isRoteiroTask(tarefa) ? (
                                 <details className="mt-2" onClick={(event) => event.stopPropagation()}>
