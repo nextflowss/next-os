@@ -358,13 +358,15 @@ function pieceHasScript(piece: any) {
 }
 
 function requirePieceWorkflowEvidence(current: Record<string, any>, data: Record<string, any>) {
+  if (!Object.prototype.hasOwnProperty.call(data || {}, "status_da_peca")) return;
   const currentStatus = taskText(current?.status_da_peca || "producao");
   const nextStatus = taskText(data?.status_da_peca || currentStatus);
+  if (nextStatus === currentStatus) return;
   const merged = { ...current, ...data };
   if (["aguardando_aprovacao", "aprovado", "publicado"].includes(nextStatus) && !taskText(merged?.link_do_arquivo)) {
     throw new SafeDataError(409, "Envie o arquivo final do entregável antes de avançar para aprovação ou publicação.", "PIECE_FINAL_FILE_REQUIRED");
   }
-  if (nextStatus === "publicado" && !["aprovado", "publicado"].includes(currentStatus)) {
+  if (nextStatus === "publicado" && currentStatus !== "aprovado") {
     throw new SafeDataError(409, "O entregável precisa estar aprovado antes de ser marcado como publicado.", "PIECE_APPROVAL_REQUIRED");
   }
 }
