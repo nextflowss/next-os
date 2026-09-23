@@ -48,10 +48,11 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
     patch.status_override_ativo = false;
   }
   const merged = { ...before, ...patch };
-  if (["aguardando_aprovacao", "aprovado", "publicado"].includes(nextStatus) && !String(merged.link_do_arquivo || "").trim()) {
+  const statusTransition = creating || nextStatus !== currentStatus;
+  if (statusTransition && ["aguardando_aprovacao", "aprovado", "publicado"].includes(nextStatus) && !String(merged.link_do_arquivo || "").trim()) {
     throw pieceError("PIECE_FINAL_FILE_REQUIRED", "Envie o arquivo final do entregável antes de avançar para aprovação ou publicação.");
   }
-  if (nextStatus === "publicado" && !["aprovado", "publicado"].includes(currentStatus)) {
+  if (statusTransition && nextStatus === "publicado" && currentStatus !== "aprovado") {
     throw pieceError("PIECE_APPROVAL_REQUIRED", "O entregável precisa estar aprovado antes de ser marcado como publicado.");
   }
   const required = [
