@@ -177,17 +177,39 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
   if (!uploaded?.id) throw new Error("O Google Drive recebeu o arquivo, mas não retornou a identificação final.");
 
   onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
-  const result = await invokeDriveFunction("uploadDriveFile", {
-    action: "finalize_resumable",
-    clienteId,
-    cicloId,
-    projetoId,
-    pecaId,
-    tarefaId,
-    target,
-    uploadId,
-    fileId: uploaded.id,
-  }, "O arquivo foi enviado, mas não foi possível vinculá-lo ao entregável.");
+  let result = null;
+  let finalizeError = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      result = await invokeDriveFunction("uploadDriveFile", {
+        action: "finalize_resumable",
+        clienteId,
+        cicloId,
+        projetoId,
+        pecaId,
+        tarefaId,
+        target,
+        uploadId,
+        fileId: uploaded.id,
+      }, "O arquivo foi enviado, mas não foi possível vinculá-lo ao entregável.");
+      break;
+    } catch (error) {
+      finalizeError = error;
+      const status = Number(error?.status || 0);
+      const code = String(error?.code || "");
+      const retryable = status === 0
+        || status === 404
+        || status === 409
+        || status === 408
+        || status === 429
+        || status >= 500
+        || ["DRIVE_FILE_NOT_FOUND", "DRIVE_FILE_CONTEXT_MISMATCH"].includes(code);
+      if (!retryable || attempt === 3) throw error;
+      await waitForForegroundAndNetwork(5_000);
+      await new Promise((resolve) => setTimeout(resolve, 400 * (2 ** attempt)));
+    }
+  }
+  if (!result) throw finalizeError || new Error("O arquivo foi enviado, mas o vínculo com o entregável não foi confirmado.");
   onProgress?.({ phase: "done", percent: 100, loaded: file.size, total: file.size });
   return result;
 }
