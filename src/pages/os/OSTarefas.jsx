@@ -501,7 +501,10 @@ export default function OSTarefas() {
                     {group.stages.flatMap((stage) => {
                       const stageStateKey = `${group.key}:${stage.key}`;
                       const stageOpen = stageOpenState[stageStateKey] === true;
-                      const stageDone = stage.completed === stage.tasks.length;
+                      const stageDone = stage.tasks.every((task) => {
+                        const taskCycle = getCiclo(task.ciclo_mensal_id);
+                        return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle: taskCycle }).ready;
+                      });
                       return [
                       <button
                         type="button"
@@ -613,12 +616,12 @@ export default function OSTarefas() {
                                 </div>
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
-                              {!completed && !completion.ready ? (
+                              {!completion.ready ? (
                                 <div className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                                   <div className="flex items-start gap-2">
                                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                     <div>
-                                      <p className="font-bold">Obrigatório antes de concluir</p>
+                                      <p className="font-bold">{completed ? "Conclusão inconsistente" : "Obrigatório antes de concluir"}</p>
                                       {completion.missing.map((item) => <p key={item} className="mt-0.5">• {item}</p>)}
                                     </div>
                                   </div>
