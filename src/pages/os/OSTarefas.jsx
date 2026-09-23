@@ -334,7 +334,9 @@ export default function OSTarefas() {
     const cycle = getCiclo(tarefa.ciclo_mensal_id);
     const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, cycle });
     if (nextStatus === "concluida" && blockers.length > 0) {
-      toast.error(`Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`);
+      toast.warning("Essa tarefa ainda não pode ser concluída.", {
+        description: `Conclua primeiro: ${blockers.map((item) => item.titulo || "etapa anterior").join(" · ")}`,
+      });
       return;
     }
     if (nextStatus === "concluida" && !completion.ready) {
@@ -569,7 +571,7 @@ export default function OSTarefas() {
                                 event.stopPropagation();
                                 toggleConcluida(tarefa);
                               }}
-                              disabled={taskBusy || dependencyBusy || (!completed && blockers.length > 0)}
+                              disabled={taskBusy || dependencyBusy}
                               aria-busy={taskBusy}
                               aria-label={taskBusy ? "Atualizando tarefa" : dependencyBusy ? "Aguardando atualização de dependência" : completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
                               className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:opacity-70"
@@ -618,7 +620,7 @@ export default function OSTarefas() {
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
-                                      <option value="concluida" disabled={blockers.length > 0}>Concluída</option>
+                                      <option value="concluida">Concluída</option>
                                       <option value="cancelada">Cancelada</option>
                                     </select>
                                   ) : (
