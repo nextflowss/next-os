@@ -134,6 +134,18 @@ function pieceTaskContext(piece = {}) {
   return title || "Tema ainda não definido";
 }
 
+function macroStageForTask(task = {}) {
+  const order = Number(task?.ordem || 0);
+  if (order === 1 || order === 2 || ["briefing", "planejamento"].includes(String(task?.tipo || ""))) {
+    return { key: "briefing", ordem: 1, titulo: "Briefing e pautas" };
+  }
+  if (order === 3 || task?.tipo === "roteiro") return { key: "roteiros", ordem: 2, titulo: "Roteiros" };
+  if ([4, 5].includes(order) || task?.tipo === "gravacao") return { key: "gravacao", ordem: 3, titulo: "Gravação" };
+  if (order === 6 || task?.tipo === "edicao") return { key: "edicao", ordem: 4, titulo: "Edição" };
+  if (order === 7 || task?.tipo === "publicacao") return { key: "publicacao", ordem: 5, titulo: "Publicação" };
+  return { key: `outro-${order || "x"}`, ordem: order || 99, titulo: String(task?.titulo || "Outras tarefas") };
+}
+
 function taskDriveIsUseful(task = {}) {
   const type = String(task.tipo || "").toLowerCase();
   const title = String(task.titulo || "").toLowerCase();
@@ -266,21 +278,17 @@ export default function OSTarefas() {
       group.tasks.sort((a, b) => Number(a.ordem || 0) - Number(b.ordem || 0) || String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
       const stageMap = new Map();
       for (const task of group.tasks) {
-        const ordem = Number(task.ordem || 999);
-        const stageKey = String(ordem);
-        if (!stageMap.has(stageKey)) stageMap.set(stageKey, { key: stageKey, ordem, tasks: [] });
-        stageMap.get(stageKey).tasks.push(task);
+        const macro = macroStageForTask(task);
+        if (!stageMap.has(macro.key)) stageMap.set(macro.key, { ...macro, tasks: [] });
+        stageMap.get(macro.key).tasks.push(task);
       }
       const stages = [...stageMap.values()].map((stage) => {
-        const standardTask = stage.tasks.find((task) => !task.peca_conteudo_id) || stage.tasks[0];
-        const title = String(standardTask?.titulo || "Tarefa").replace(/^\d+\.\s*/, "").trim();
         const typeLabels = [...new Set(stage.tasks.map((task) => {
           const piece = pieceById.get(String(task.peca_conteudo_id || ""));
           return piece?.id ? pieceTypeMeta(piece).label : "";
         }).filter(Boolean))];
         return {
           ...stage,
-          titulo: title,
           completed: stage.tasks.filter(isTaskComplete).length,
           typeLabels,
         };
@@ -629,15 +637,18 @@ export default function OSTarefas() {
                               ) : null}
                               {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Crie e revise os roteiros no agente. Ao finalizar, salve o PDF no Drive pelo próprio Roteiros IA.</p> : null}
                               {showDrive && !isRoteiroTask(tarefa) ? (
-                                <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" onClick={(event) => event.stopPropagation()}>
-                                  {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
-                                    <DriveFolderLink key={shortcut.key} url={shortcut.url} label={shortcut.label} />
-                                  )) : driveFolder.url ? (
-                                    <DriveFolderLink url={driveFolder.url} label={`Pasta da tarefa · ${driveFolder.label}`} />
-                                  ) : (
-                                    <p className="text-xs text-muted-foreground">Pasta de destino: <span className="font-medium text-foreground">{driveFolder.label}</span> · crie a estrutura pelo ciclo.</p>
-                                  )}
-                                </div>
+                                <details className="mt-2" onClick={(event) => event.stopPropagation()}>
+                                  <summary className="w-fit cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">Arquivos</summary>
+                                  <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
+                                      <DriveFolderLink key={shortcut.key} url={shortcut.url} label={shortcut.label} />
+                                    )) : driveFolder.url ? (
+                                      <DriveFolderLink url={driveFolder.url} label={`Pasta da tarefa · ${driveFolder.label}`} />
+                                    ) : (
+                                      <p className="text-xs text-muted-foreground">Pasta de destino: <span className="font-medium text-foreground">{driveFolder.label}</span> · crie a estrutura pelo ciclo.</p>
+                                    )}
+                                  </div>
+                                </details>
                               ) : null}
                             </div>
                           </div>
