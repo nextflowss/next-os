@@ -60,7 +60,7 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
       const escaped = parentId.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
       const params = new URLSearchParams({
         q: `'${escaped}' in parents and trashed = false`,
-        fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime)",
+        fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime,appProperties)",
         orderBy: "folder,name_natural",
         pageSize: "100",
         spaces: "drive",
@@ -77,12 +77,16 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
     for (const item of rootItems) {
       const isFolder = String(item?.mimeType || "") === "application/vnd.google-apps.folder";
       if (!isFolder) {
-        files.push({ ...item, category: "" });
+        files.push({ ...item, category: "", parentFolderUrl: "", parentFolderId: "" });
         continue;
       }
-      const category = googleText(item?.name, 80).toUpperCase();
-      for (const child of await listChildren(googleText(item?.id, 200))) {
-        if (String(child?.mimeType || "") !== "application/vnd.google-apps.folder") files.push({ ...child, category });
+      const category = googleText(item?.name, 120);
+      const parentFolderId = googleText(item?.id, 200);
+      const parentFolderUrl = googleText(item?.webViewLink, 5000) || driveUrl(parentFolderId);
+      for (const child of await listChildren(parentFolderId)) {
+        if (String(child?.mimeType || "") !== "application/vnd.google-apps.folder") {
+          files.push({ ...child, category, parentFolderUrl, parentFolderId });
+        }
       }
     }
     return files.map((item: any) => ({
@@ -93,7 +97,12 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
       url: safeText(item?.webViewLink, 5000),
       thumbnailUrl: safeText(item?.thumbnailLink, 5000),
       modifiedTime: safeText(item?.modifiedTime, 80),
-      category: safeText(item?.category, 80),
+      category: safeText(item?.category, 160),
+      parentFolderUrl: safeText(item?.parentFolderUrl, 5000),
+      parentFolderId: safeText(item?.parentFolderId, 200),
+      pieceId: safeText(item?.appProperties?.nextos_piece_id, 120),
+      target: safeText(item?.appProperties?.nextos_target, 80),
+      uploadId: safeText(item?.appProperties?.nextos_upload_id, 160),
       isFolder: false,
     }));
   } catch {
