@@ -112,6 +112,36 @@ function queryResumableOffset(sessionUrl, total) {
   });
 }
 
+async function recoverCompletedResumableUpload({ clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId, fileSize, onProgress }) {
+  onProgress?.({ phase: "recovering", percent: 99, loaded: fileSize, total: fileSize });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      return await invokeDriveFunction("uploadDriveFile", {
+        action: "recover_resumable",
+        clienteId,
+        cicloId,
+        projetoId,
+        pecaId,
+        tarefaId,
+        target,
+        uploadId,
+      }, "Não foi possível confirmar o arquivo que já chegou ao Google Drive.");
+    } catch (error) {
+      const code = String(error?.code || "");
+      const status = Number(error?.status || 0);
+      const retryable = code === "DRIVE_UPLOAD_RECOVERY_PENDING"
+        || status === 0
+        || status === 408
+        || status === 409
+        || status === 429
+        || status >= 500;
+      if (!retryable || attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, 350 * (2 ** attempt)));
+    }
+  }
+  return null;
+}
+
 async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress }) {
   const uploadId = createUploadId();
   onProgress?.({ phase: "processing", percent: 0, loaded: 0, total: file.size });
