@@ -595,6 +595,8 @@ export default function OSPecas() {
         onRoteirosSalvos={() => void refetchAll()}
         clienteNome={selectedPecaForRoteiro ? (getClienteById(selectedPecaForRoteiro.cliente_id || getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.cliente_id || getProjetoById(selectedPecaForRoteiro.projeto_id)?.cliente_id)?.nome || "") : ""}
         cicloNome={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.nome_ciclo || getProjetoById(selectedPecaForRoteiro.projeto_id)?.nome_projeto || "") : ""}
+        cicloBriefing={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.briefing_mensal || "") : ""}
+        cicloPautas={selectedPecaForRoteiro ? (getCicloById(selectedPecaForRoteiro.ciclo_mensal_id)?.pautas_mes || "") : ""}
       />
     </div>
   );
