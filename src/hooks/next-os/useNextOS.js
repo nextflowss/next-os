@@ -403,7 +403,7 @@ export function useEnsureDriveStructureMutation() {
                 )));
             }
             await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
-            toast.success(result?.message || (result?.alreadyExisted ? "A estrutura do Drive já estava criada." : "Estrutura do Drive criada."));
+            if (!result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
