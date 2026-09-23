@@ -24,6 +24,7 @@ import { humanMonthRef } from "@/lib/nextos";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { getTaskCompletionRequirements } from "@/services/producao/task-completion-rules";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -322,8 +323,14 @@ export default function OSTarefas() {
     if (pendingTaskIdsRef.current.has(taskId) || currentStatus === nextStatus) return;
 
     const blockers = getTaskBlockers(tarefa, tarefas);
+    const cycle = getCiclo(tarefa.ciclo_mensal_id);
+    const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, cycle });
     if (nextStatus === "concluida" && blockers.length > 0) {
       toast.error(`Conclua primeiro ${blockers.length} dependência(s) bloqueante(s).`);
+      return;
+    }
+    if (nextStatus === "concluida" && !completion.ready) {
+      toast.error(completion.missing[0] || "Ainda existe uma etapa obrigatória pendente.");
       return;
     }
 
@@ -525,6 +532,7 @@ export default function OSTarefas() {
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
+                      const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, cycle: ciclo });
                       const completed = isTaskComplete(tarefa);
                       const taskBusy = pendingTaskIds.has(String(tarefa.id));
                       const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));
@@ -596,7 +604,7 @@ export default function OSTarefas() {
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
-                                      <option value="concluida" disabled={blockers.length > 0}>Concluída</option>
+                                      <option value="concluida" disabled={blockers.length > 0 || !completion.ready}>Concluída</option>
                                       <option value="cancelada">Cancelada</option>
                                     </select>
                                   ) : (
@@ -605,6 +613,17 @@ export default function OSTarefas() {
                                 </div>
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
+                              {!completed && !completion.ready ? (
+                                <div className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                                  <div className="flex items-start gap-2">
+                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                    <div>
+                                      <p className="font-bold">Obrigatório antes de concluir</p>
+                                      {completion.missing.map((item) => <p key={item} className="mt-0.5">• {item}</p>)}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : null}
                               {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Crie e revise os roteiros no agente. Ao finalizar, salve o PDF no Drive pelo próprio Roteiros IA.</p> : null}
                               {showDrive && !isRoteiroTask(tarefa) ? (
                                 <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" onClick={(event) => event.stopPropagation()}>
