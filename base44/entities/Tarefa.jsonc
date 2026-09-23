@@ -95,6 +95,7 @@
       "title": "Tipo",
       "enum": [
         "onboarding",
+        "briefing",
         "planejamento",
         "roteiro",
         "gravacao",
