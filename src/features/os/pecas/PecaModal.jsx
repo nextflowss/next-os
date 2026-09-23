@@ -455,7 +455,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Destino: <span className="font-semibold text-foreground">04_ENTREGAVEIS</span>. {multiFileDelivery ? "Os arquivos ficam agrupados em uma pasta própria deste entregável." : "O arquivo fica vinculado diretamente a este entregável."}</p>
                 </div>
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
@@ -476,7 +475,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
                     if (result.statusAdvanced) {
                       setValue("status_da_peca", "aguardando_aprovacao", { shouldDirty: false });
-                      toast.success("Arquivo final enviado. O entregável avançou para Aguardando aprovação.");
+                      toast.success("Arquivo final enviado. O entregável avançou para Aguardando cliente.");
                     }
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
                       ? current.map((item) => item.id === peca.id
