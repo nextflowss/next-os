@@ -790,8 +790,27 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
       if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
       const result = form.id ? await atualizarTarefa(form.id, payload) : await criarTarefa(payload);
-      unwrapCommandResult(result);
+      const savedTask = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
+
+      if (selectedCycle?.id && isBriefingContactTask({ ...form, ...payload }) && String(payload.descricao || "").trim()) {
+        await authorizedDataService.command("CicloMensal", "update", {
+          id: selectedCycle.id,
+          data: {
+            briefing_mensal: payload.descricao,
+            briefing_atualizado_em: new Date().toISOString(),
+          },
+        });
+        if (savedTask?.id && savedTask.status !== "concluida") {
+          try { await concluirTarefa(savedTask.id); } catch (error) { toast.warning(error?.message || "Briefing salvo, mas a tarefa não foi concluída automaticamente."); }
+        }
+      } else if (selectedCycle?.id && payload.tipo === "planejamento" && String(payload.descricao || payload.checklist || "").trim()) {
+        await authorizedDataService.command("CicloMensal", "update", {
+          id: selectedCycle.id,
+          data: { pautas_mes: payload.descricao || payload.checklist },
+        });
+      }
+
       await onSave();
       onClose();
     } catch (error) {
