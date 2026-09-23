@@ -186,6 +186,8 @@ export default function OSRoteiros() {
             pecaId={activeContext.pecaId}
             clienteNome={selectedCliente?.nome || ""}
             cicloNome={selectedCiclo?.nome_ciclo || ""}
+            cicloBriefing={selectedCiclo?.briefing_mensal || ""}
+            cicloPautas={selectedCiclo?.pautas_mes || ""}
             activeConversaId={activeConversaId}
             onConversaChange={handleConversaChange}
             showHeader={false}
