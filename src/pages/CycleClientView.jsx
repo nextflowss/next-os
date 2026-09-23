@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CheckCircle2, Eye, EyeOff, Loader2, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
