@@ -104,7 +104,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
   it("mantém o campo de mensagem habilitado em conversa avulsa", async () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     expect(input.disabled).toBe(false);
     expect(screen.getByText(/Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive/i)).toBeTruthy();
   });
@@ -126,7 +126,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat showHeader={false} onConversaChange={mocks.onConversaChange} />);
 
     await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({}));
-    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     expect(input.disabled).toBe(false);
     expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-avulsa", expect.objectContaining({ id: "conversa-avulsa" }));
   });
@@ -171,7 +171,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "refaz o roteiro, ficou ruim e muito longo" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
@@ -190,7 +190,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere 1 roteiro de reels" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
@@ -213,7 +213,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere 2 roteiros de reels" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
@@ -243,7 +243,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
-    const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere mais 3 roteiros de reels" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
@@ -269,7 +269,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
-    const input = screen.getByPlaceholderText("Descreva o vídeo que quer criar... (Enter para enviar)");
+    const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "refaz os dois roteiros, ficaram muito longos" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
