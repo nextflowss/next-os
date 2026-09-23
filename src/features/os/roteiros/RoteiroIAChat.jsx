@@ -83,7 +83,7 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
+export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
   // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -257,7 +257,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     if (canal) parts.push(`Canal: ${canal}`);
     if (tipoPeca) parts.push(`Tipo de entregável: ${tipoPeca}`);
     if (produto) parts.push(`Produto: ${produto}`);
-    return parts.join(" | ");
+    const operationalContext = parts.join(" | ");
+    const briefing = String(cicloBriefing || "").trim();
+    const pautas = String(cicloPautas || "").trim();
+    if (!briefing && !pautas) return operationalContext;
+    return [
+      operationalContext,
+      briefing ? `BRIEFING MENSAL DO CICLO:\n${briefing}` : "",
+      pautas ? `PAUTAS / PLANO DO MÊS:\n${pautas}` : "",
+      "Use este briefing como fonte de verdade. Não invente informações ausentes e respeite as restrições registradas.",
+    ].filter(Boolean).join("\n\n");
   };
 
   const hasStrongNewGenerationIntent = (text = "") => {
