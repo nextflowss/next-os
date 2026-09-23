@@ -21,6 +21,7 @@ export function DriveUploadButton({
 }) {
   const inputRef = useRef(null);
   const checkedUrlRef = useRef("");
+  const orphanRecoveryKeyRef = useRef("");
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -54,6 +55,34 @@ export function DriveUploadButton({
       })
       .finally(() => setChecking(false));
   }, [existingUrl, pecaId, onRemoved]);
+
+  useEffect(() => {
+    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(String(target || ""));
+    if (!pecaId || !clienteId || (!cicloId && !projetoId) || existingUrl || uploading || checking || !finalTarget) return;
+    const key = [pecaId, target, cicloId || projetoId].join(":");
+    if (orphanRecoveryKeyRef.current === key) return;
+    orphanRecoveryKeyRef.current = key;
+    setChecking(true);
+    void driveService.recoverPieceFinal({ clienteId, cicloId, projetoId, pecaId, tarefaId, target })
+      .then(async (result) => {
+        if (!result?.webViewLink) return;
+        await onUploaded?.(result);
+        setUploadedFile({
+          name: result?.fileName || existingLabel || "Arquivo final",
+          url: result.webViewLink,
+          replaced: false,
+          fileCount: Number(result?.fileCount || 1),
+          itemKind: result?.itemKind || "file",
+        });
+        toast.info("Arquivo já enviado ao Drive foi recuperado e vinculado ao entregável.");
+      })
+      .catch((error) => {
+        if (!["DRIVE_MANAGED_FILE_NOT_FOUND", "DRIVE_STRUCTURE_REQUIRED"].includes(String(error?.code || ""))) {
+          toast.warning(error?.message || "Não foi possível verificar se já havia um arquivo enviado.");
+        }
+      })
+      .finally(() => setChecking(false));
+  }, [clienteId, cicloId, projetoId, pecaId, tarefaId, target, existingUrl, uploading, checking, onUploaded, existingLabel]);
 
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []).filter((file) => file instanceof File && file.size > 0);
