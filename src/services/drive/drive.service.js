@@ -169,7 +169,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
     let lastError = null;
     for (let attempt = 0; attempt < 3 && !sent; attempt += 1) {
       if (attempt > 0) {
-        await waitForForegroundAndNetwork();
+        await waitForForegroundAndNetwork(6_000);
         try {
           const state = await queryResumableOffset(sessionUrl, file.size);
           if (state.complete) {
@@ -194,7 +194,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
       } catch (error) {
         lastError = error;
         const status = Number(error?.status || 0);
-        if (!(error?.retryable === true || status === 0 || status === 408 || status === 429 || status >= 500)) throw error;
+        if (!(error?.retryable === true || status === 0 || status === 404 || status === 410 || status === 408 || status === 429 || status >= 500)) throw error;
       }
     }
     if (!sent && lastError) {
