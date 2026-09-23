@@ -82,6 +82,19 @@
       "type": "string",
       "title": "Descri\u00e7\u00e3o do Ciclo"
     },
+    "briefing_mensal": {
+      "type": "string",
+      "title": "Briefing mensal estruturado"
+    },
+    "pautas_mes": {
+      "type": "string",
+      "title": "Pautas / plano de conte\u00fado do m\u00eas"
+    },
+    "briefing_atualizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Briefing atualizado em"
+    },
     "orcamento": {
       "type": "number",
       "title": "Or\u00e7amento do Ciclo (R$)"
