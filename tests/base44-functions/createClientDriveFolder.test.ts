@@ -282,6 +282,42 @@ Deno.test("cria a estrutura v6 simplificada com pastas de imagens", async () => 
   assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
 });
 
+Deno.test("cria Gravação N conforme entregáveis graváveis do produto do ciclo", async () => {
+  const state = setup({
+    ciclo: { produto_id: "produto-1" },
+    product: {
+      id: "produto-1",
+      entregaveis: [
+        { tipo: "reels", nome: "Reel", quantidade: 2 },
+        { tipo: "stories", nome: "Story", quantidade: 2 },
+        { tipo: "carrossel", nome: "Carrossel", quantidade: 1 },
+      ],
+    },
+  });
+
+  const response = await result(await handleRequest(request(), state.dependencies));
+
+  assertEquals(response.status, 200);
+  for (const name of ["Gravação 1", "Gravação 2", "Gravação 3", "Gravação 4"]) {
+    assert(state.drive.creates.includes(name), `Pasta ${name} não foi criada`);
+  }
+  assert(!state.drive.creates.includes("Gravação 5"));
+
+  const selectedFolderId = String(state.ciclo.driveProjetosFolderId || "");
+  const deliverablesFolderId = String(state.ciclo.driveEntregaveisFolderId || "");
+  const folders = [...state.drive.folders.values()];
+  const selectedImages = folders.find((folder) => folder.parentId === selectedFolderId && folder.name === "Imagens");
+  const deliverableImages = folders.find((folder) => folder.parentId === deliverablesFolderId && folder.name === "Imagens");
+  assert(selectedImages, "Pasta Imagens de selecionados não foi criada");
+  assert(deliverableImages, "Pasta Imagens de entregáveis não foi criada");
+
+  const recordings = folders
+    .filter((folder) => folder.parentId === selectedFolderId && folder.name.startsWith("Gravação "))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  assertEquals(recordings.map((folder) => folder.name), ["Gravação 1", "Gravação 2", "Gravação 3", "Gravação 4"]);
+  assertEquals(recordings.map((folder) => folder.appProperties.nextos_recording_index), ["1", "2", "3", "4"]);
+});
+
 Deno.test("é idempotente e a repetição não cria pastas duplicadas", async () => {
   const state = setup();
   await handleRequest(request(), state.dependencies);
