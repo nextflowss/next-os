@@ -4,7 +4,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 5;
+const STRUCTURE_VERSION = 6;
 
 type DriveFile = {
   id: string;
@@ -383,6 +383,45 @@ function folderProperties(clientId: string, role: string, cycleId?: string) {
     nextos_folder_role: role,
     nextos_structure_version: String(STRUCTURE_VERSION),
   };
+}
+
+const RECORDING_DELIVERABLE_TYPES = new Set([
+  "video_curto",
+  "reels",
+  "storytelling",
+  "criativo_campanha",
+  "video_institucional",
+  "stories",
+]);
+
+function countPlannedRecordings(product: any) {
+  if (!product) return 0;
+  if (Array.isArray(product.entregaveis) && product.entregaveis.length > 0) {
+    return product.entregaveis.reduce((total: number, item: any) => {
+      if (!RECORDING_DELIVERABLE_TYPES.has(String(item?.tipo || ""))) return total;
+      return total + Math.max(0, Number(item?.quantidade || 0));
+    }, 0);
+  }
+  return Math.max(0, Number(product.qtd_videos || 0))
+    + Math.max(0, Number(product.qtd_stories || 0))
+    + (product.inclui_story_sazonal ? 1 : 0);
+}
+
+async function resolveCycleRecordingCount(base44: any, ciclo: any) {
+  if (!ciclo?.id) return 0;
+  const entities = base44.asServiceRole.entities;
+  const pieces = await entities.PecaConteudo
+    ?.filter?.({ ciclo_mensal_id: ciclo.id }, "ordem_da_peca", 500)
+    .catch(() => []);
+  const actual = (Array.isArray(pieces) ? pieces : [])
+    .filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado")
+    .filter((piece: any) => RECORDING_DELIVERABLE_TYPES.has(String(piece?.tipo_de_peca || "")))
+    .length;
+
+  const product = ciclo.produto_id
+    ? await entities.Catalogo?.get?.(ciclo.produto_id).catch(() => null)
+    : null;
+  return Math.max(actual, countPlannedRecordings(product));
 }
 
 function validMonthReference(value: unknown): value is string {
