@@ -347,7 +347,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
             if (cicloId && Array.isArray(data.ideias) && data.ideias.length > 0) {
-              await sincronizarTitulosRoteiroDoCiclo(cicloId, data.ideias);
+              await sincronizarTitulosRoteiroDoCiclo(cicloId, data.ideias, conversaId);
             }
           } catch (e) {
             console.error("Erro ao salvar/sincronizar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
@@ -396,7 +396,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const parsedTextVideos = parseRoteirosFromText(responseText);
         if (cicloId && parsedTextVideos.length > 0) {
           try {
-            await sincronizarTitulosRoteiroDoCiclo(cicloId, parsedTextVideos);
+            await sincronizarTitulosRoteiroDoCiclo(cicloId, parsedTextVideos, conversaId);
             onRoteirosSalvos?.();
           } catch (syncError) {
             console.error("Erro ao sincronizar roteiro textual com entregáveis", safeErrorLog(syncError, "Sincronizacao de roteiro indisponivel."));
@@ -497,7 +497,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData, conversaId));
             if (cicloId && updatedData.ideias.length > 0) {
-              await sincronizarTitulosRoteiroDoCiclo(cicloId, updatedData.ideias);
+              await sincronizarTitulosRoteiroDoCiclo(cicloId, updatedData.ideias, conversaId);
             }
           } catch (e) {
             console.error("Erro ao atualizar/sincronizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
@@ -589,7 +589,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       await saveMessage(conversaId, "assistant", revised, aiOrder);
       const syncCycleId = conversa?.ciclo_mensal_id || cicloId;
       if (syncCycleId && parsed.length > 0) {
-        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed);
+        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed, conversaId);
       }
       let nextGenerationHistory = generationHistory;
       if (generationHistory.length > 0) {
@@ -688,7 +688,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         try {
           const scriptVideos = getRoteiroVideosForTitleSync();
           if (scriptVideos.length > 0) {
-            titleSync = await sincronizarTitulosRoteiroDoCiclo(selectedCycleId, scriptVideos);
+            titleSync = await sincronizarTitulosRoteiroDoCiclo(selectedCycleId, scriptVideos, conversaId);
             if (titleSync?.updated > 0) onRoteirosSalvos?.();
           }
         } catch (syncError) {
