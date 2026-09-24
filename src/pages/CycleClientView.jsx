@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
+import { CalendarClock, Eye, EyeOff, MapPin, Video, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -8,14 +8,6 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
-
-const STATUS_CLASS = {
-  aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
-  publicado: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan",
-  aguardando_aprovacao: "border-amber-400/20 bg-amber-400/10 text-amber-300",
-  producao: "border-next-pink/20 bg-next-pink/10 text-next-pink",
-  cancelado: "border-border bg-secondary text-muted-foreground",
-};
 
 function humanMonth(value) {
   const [year, month] = String(value || "").split("-");
@@ -44,22 +36,6 @@ function formatBrazilDocument(value) {
   return { label: "CNPJ/CPF", value: String(value || "").trim() };
 }
 
-function deliverableGroupLabel(item) {
-  const type = String(item?.type || "").toLowerCase();
-  const name = String(item?.name || "").toLowerCase();
-  if (type === "storytelling" || name.includes("storytelling")) return "Storytelling";
-  if (type === "reels") return "Reels";
-  if (["video_curto", "video_institucional"].includes(type)) return "Vídeos";
-  if (type === "carrossel") return "Carrosséis";
-  if (type === "arte_estatica") return "Artes estáticas";
-  if (type === "stories") return "Stories";
-  if (type === "foto") return "Fotos";
-  if (type === "criativo_campanha") return "Criativos de campanha";
-  return "Outros entregáveis";
-}
-
-const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes estáticas", "Stories", "Fotos", "Criativos de campanha", "Outros entregáveis"];
-
 function compactScheduleTitle(item, clientName = "") {
   const title = String(item?.title || "").trim();
   if (!title) return "";
@@ -74,11 +50,6 @@ function compactScheduleTitle(item, clientName = "") {
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
-  const [feedbackPieceId, setFeedbackPieceId] = useState("");
-  const [feedbackText, setFeedbackText] = useState("");
-  const [actionPieceId, setActionPieceId] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [actionErrorPieceId, setActionErrorPieceId] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -101,25 +72,13 @@ export default function CycleClientView() {
   });
 
   const runClientAction = async (operation, pieceId, comment = "") => {
-    setActionPieceId(pieceId);
-    setActionError("");
-    setActionErrorPieceId("");
-    try {
-      await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
-        operation,
-        token,
-        pieceId,
-        ...(comment ? { comment } : {}),
-      }));
-      setFeedbackPieceId("");
-      setFeedbackText("");
-      await query.refetch();
-    } catch (error) {
-      setActionError(error?.message || "Não foi possível concluir esta ação agora.");
-      setActionErrorPieceId(pieceId);
-    } finally {
-      setActionPieceId("");
-    }
+    await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+      operation,
+      token,
+      pieceId,
+      ...(comment ? { comment } : {}),
+    }));
+    await query.refetch();
   };
 
   if (query.isLoading) {
@@ -141,12 +100,6 @@ export default function CycleClientView() {
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
-  const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
-    const label = deliverableGroupLabel(item);
-    if (!groups[label]) groups[label] = [];
-    groups[label].push(item);
-    return groups;
-  }, {})).sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right));
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   return (
     <main className="cycle-client-portal min-h-screen bg-background text-foreground">
@@ -203,7 +156,13 @@ export default function CycleClientView() {
         </section>
 
         {cycle.deliverablesFolderUrl ? (
-          <CycleClientFileGallery files={files} deliverables={deliverables} folderUrl={cycle.deliverablesFolderUrl} loading={filesQuery.isLoading || filesQuery.isFetching} />
+          <CycleClientFileGallery
+            files={files}
+            deliverables={deliverables}
+            folderUrl={cycle.deliverablesFolderUrl}
+            loading={filesQuery.isLoading || filesQuery.isFetching}
+            onClientAction={runClientAction}
+          />
         ) : null}
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
