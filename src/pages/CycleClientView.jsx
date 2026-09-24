@@ -199,6 +199,7 @@ export default function CycleClientView() {
           deliverables={deliverables}
           folderUrl={cycle.deliverablesFolderUrl}
           loading={filesQuery.isLoading || filesQuery.isFetching}
+          portalToken={token}
           onClientAction={runClientAction}
         />
 
