@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
+import { appParams } from "@/lib/app-params";
 
 const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
@@ -69,12 +70,19 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
-function directVideoUrl(file = {}) {
-  const provided = String(file?.contentUrl || "").trim();
-  if (provided) return provided;
+function directVideoUrl(file = {}, portalToken = "") {
   const id = driveFileId(file);
-  if (!id) return "";
-  return "https://drive.usercontent.google.com/download?id=" + encodeURIComponent(id) + "&export=download&confirm=t";
+  const appId = String(appParams.appId || "").trim();
+  const token = String(portalToken || "").trim();
+  if (id && appId && token) {
+    const params = new URLSearchParams({
+      operation: "public_media",
+      token,
+      fileId: id,
+    });
+    return `/api/apps/${encodeURIComponent(appId)}/functions/cycleShare?${params.toString()}`;
+  }
+  return "";
 }
 
 function buildFileCollections(files = [], deliverables = []) {
@@ -183,9 +191,9 @@ function formatPlayerTime(value) {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function InlineVideoPlayer({ file, onFallback }) {
+function InlineVideoPlayer({ file, portalToken, onFallback }) {
   const videoRef = useRef(null);
-  const mediaUrl = directVideoUrl(file);
+  const mediaUrl = directVideoUrl(file, portalToken);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -198,23 +206,12 @@ function InlineVideoPlayer({ file, onFallback }) {
     let cancelled = false;
     const start = async () => {
       try {
-        video.muted = false;
+        video.muted = true;
+        setMuted(true);
         await video.play();
-        if (!cancelled) {
-          setPlaying(true);
-          setMuted(false);
-        }
+        if (!cancelled) setPlaying(true);
       } catch {
-        try {
-          video.muted = true;
-          await video.play();
-          if (!cancelled) {
-            setPlaying(true);
-            setMuted(true);
-          }
-        } catch {
-          if (!cancelled) setPlaying(false);
-        }
+        if (!cancelled) setPlaying(false);
       }
     };
     void start();
@@ -303,7 +300,7 @@ function InlineVideoPlayer({ file, onFallback }) {
   );
 }
 
-function Viewer({ piece, files = [], onClose }) {
+function Viewer({ piece, files = [], portalToken = "", onClose }) {
   const fallback = pieceFallbackFile(piece);
   const items = files.length ? files : fallback ? [fallback] : [];
   const [index, setIndex] = useState(0);
@@ -328,8 +325,8 @@ function Viewer({ piece, files = [], onClose }) {
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black px-0 py-0 sm:px-4 sm:py-4">
           {selected ? (
             <div className={`relative w-full overflow-hidden bg-black sm:rounded-xl ${selectedIsVideo ? "mx-auto h-[calc(100dvh-65px)] max-w-[460px] sm:h-[76vh] sm:max-h-[820px]" : "h-full min-h-[70vh] sm:h-[76vh]"}`}>
-              {selectedIsVideo && directVideoUrl(selected) && !nativeVideoFailed ? (
-                <InlineVideoPlayer file={selected} onFallback={() => setNativeVideoFailed(true)} />
+              {selectedIsVideo && directVideoUrl(selected, portalToken) && !nativeVideoFailed ? (
+                <InlineVideoPlayer file={selected} portalToken={portalToken} onFallback={() => setNativeVideoFailed(true)} />
               ) : (
                 <iframe
                   key={selected.id || selected.url}
@@ -368,7 +365,7 @@ function Viewer({ piece, files = [], onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, onClientAction }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, portalToken = "", onClientAction }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -527,7 +524,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
         </div>
       </section>
 
-      {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} onClose={() => setViewerPieceId("")} /> : null}
+      {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} portalToken={portalToken} onClose={() => setViewerPieceId("")} /> : null}
     </>
   );
 }
