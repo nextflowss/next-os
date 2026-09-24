@@ -277,6 +277,28 @@ export async function handleRequest(request: Request) {
       return Response.json({ ok: true, status: pieceWorkflowStatus(updated.status_da_peca), taskCreated });
     }
 
+    if (operation === "public_files") {
+      const token = safeText(body?.token, 200);
+      if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+
+      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+      const empresaId = safeText(share.empresa_id, 120);
+      if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) {
+        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      }
+
+      const files = await listDeliverableFiles(base44, empresaId, cycle.driveEntregaveisFolderId);
+      return Response.json({
+        files,
+        folderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+      }, {
+        headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },
+      });
+    }
+
     if (operation === "public_view") {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
@@ -349,7 +371,6 @@ export async function handleRequest(request: Request) {
         }));
       const schedule = [...agendaItems, ...plannedPublications]
         .sort((left: any, right: any) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
-      const deliverableFiles = await listDeliverableFiles(base44, empresaId, cycle.driveEntregaveisFolderId);
       const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
       const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
@@ -428,7 +449,7 @@ export async function handleRequest(request: Request) {
             status: financialStatus(item.status_pagamento),
           })),
         },
-        files: deliverableFiles,
+        files: [],
         deliverables: activePieces.map((item: any) => ({
           id: safeText(item.id, 120),
           name: safeText(item.nome_peca, 240),
