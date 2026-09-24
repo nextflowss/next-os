@@ -238,7 +238,8 @@ export async function handleRequest(request: Request) {
       const relatedTasks = await entities.Tarefa.filter({ peca_conteudo_id: pieceId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
       const existingAdjustment = (Array.isArray(relatedTasks) ? relatedTasks : []).find((task: any) => task.arquivado !== true && task.tipo === "revisao" && !["concluida", "cancelada"].includes(String(task.status || "")));
       let taskCreated = false;
-      if (!existingAdjustment && safeText(piece.responsavel_id, 120)) {
+      const adjustmentOwner = safeText(piece.responsavel_id || cycle.responsavel_id, 120);
+      if (!existingAdjustment) {
         await entities.Tarefa.create({
           empresa_id: empresaId,
           titulo: `Ajustar ${safeText(piece.tema_titulo || piece.nome_peca || "entregável", 180)}`,
@@ -247,9 +248,9 @@ export async function handleRequest(request: Request) {
           peca_conteudo_id: pieceId,
           concluida: false,
           prazo: safeText(piece.prazo || cycle.prazo_do_mes, 30),
-          prioridade: "normal",
-          responsavel_id: safeText(piece.responsavel_id, 120),
-          responsaveis_ids: [safeText(piece.responsavel_id, 120)],
+          prioridade: "alta",
+          responsavel_id: adjustmentOwner,
+          responsaveis_ids: adjustmentOwner ? [adjustmentOwner] : [],
           status: "pendente",
           tipo: "revisao",
           descricao: `Ajuste solicitado pelo cliente no Portal: ${comment}`,
