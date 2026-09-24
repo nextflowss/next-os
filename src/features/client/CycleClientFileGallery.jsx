@@ -248,7 +248,6 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
             <h2 className="mt-1 text-xl font-black">Entregáveis</h2>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded-full border border-border bg-card/60 px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">{deliverables.length}</span>
             {folderUrl ? (
               <a href={folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-[11px] font-bold text-white">
                 Abrir pasta <ExternalLink className="h-3 w-3" />
