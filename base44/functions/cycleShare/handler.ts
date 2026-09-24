@@ -245,6 +245,16 @@ async function publicMediaResponse(request: Request, base44: any, token: string,
 export async function handleRequest(request: Request) {
   const requestUrl = new URL(request.url);
   const isPublicMedia = ["GET", "HEAD"].includes(request.method) && requestUrl.searchParams.get("operation") === "public_media";
+
+  if (isPublicMedia && requestUrl.searchParams.get("debug") === "headers") {
+    return Response.json({
+      hasXAppId: Boolean(request.headers.get("X-App-Id")),
+      hasBase44AppId: Boolean(request.headers.get("Base44-App-Id")),
+      hasServiceAuthorization: Boolean(request.headers.get("Base44-Service-Authorization")),
+      hasFunctionsVersion: Boolean(request.headers.get("Base44-Functions-Version")),
+    });
+  }
+
   let sdkRequest = request;
 
   if (isPublicMedia) {
