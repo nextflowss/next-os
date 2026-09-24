@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, CalendarDays } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, MessageSquareWarning } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -383,6 +383,20 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </> : null}
             <input type="hidden" {...register("link_do_arquivo")} />
           </div>
+
+          {peca?.id && String(peca?.comentario_cliente || "").trim() ? (
+            <section className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/20 bg-amber-400/10 text-amber-300">
+                  <MessageSquareWarning className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-amber-200">Ajuste solicitado pelo cliente</p>
+                  <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-foreground/80">{peca.comentario_cliente}</p>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           {peca?.id ? (
             <section className="rounded-2xl border border-border bg-secondary/40 p-4">
