@@ -8,6 +8,7 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
+import { appParams } from "@/lib/app-params";
 
 function humanMonth(value) {
   const [year, month] = String(value || "").split("-");
@@ -53,6 +54,38 @@ export default function CycleClientView() {
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
+  }, []);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return undefined;
+    let cancelled = false;
+
+    const mediaAuthToken = String(
+      appParams.token
+      || window.localStorage.getItem("base44_access_token")
+      || window.localStorage.getItem("token")
+      || "",
+    );
+
+    const sendMediaAuth = (worker) => {
+      if (!worker || cancelled) return;
+      worker.postMessage({ type: "portal-media-auth", token: mediaAuthToken });
+    };
+
+    const sendToController = () => sendMediaAuth(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener("controllerchange", sendToController);
+    sendToController();
+
+    navigator.serviceWorker.ready
+      .then((registration) => {
+        sendMediaAuth(navigator.serviceWorker.controller || registration.active);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      navigator.serviceWorker.removeEventListener("controllerchange", sendToController);
+    };
   }, []);
 
   const query = useQuery({
