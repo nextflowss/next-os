@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
 
 const STATUS_CLASS = {
@@ -160,12 +160,125 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen }) {
   );
 }
 
+function formatPlayerTime(value) {
+  const seconds = Math.max(0, Math.floor(Number(value || 0)));
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function InlineVideoPlayer({ file, onFallback }) {
+  const videoRef = useRef(null);
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const tryPlay = async () => {
+      try {
+        video.muted = false;
+        await video.play();
+        setPlaying(true);
+        setMuted(false);
+      } catch {
+        try {
+          video.muted = true;
+          setMuted(true);
+          await video.play();
+          setPlaying(true);
+        } catch {
+          setPlaying(false);
+        }
+      }
+    };
+    void tryPlay();
+  }, [file?.contentUrl]);
+
+  const togglePlayback = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      try {
+        await video.play();
+        setPlaying(true);
+      } catch {
+        setPlaying(false);
+      }
+    } else {
+      video.pause();
+      setPlaying(false);
+    }
+  };
+
+  const toggleMuted = (event) => {
+    event.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    setMuted(video.muted);
+  };
+
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  return (
+    <div className="relative h-full w-full bg-black" onClick={() => void togglePlayback()}>
+      <video
+        ref={videoRef}
+        src={file.contentUrl}
+        poster={file.thumbnailUrl || undefined}
+        autoPlay
+        playsInline
+        preload="metadata"
+        controls={false}
+        className="h-full w-full object-contain"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
+        onError={() => onFallback?.()}
+      />
+
+      {!playing ? (
+        <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm">
+          <Play className="ml-1 h-6 w-6 fill-current" />
+        </span>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={toggleMuted}
+        className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/90 backdrop-blur-sm"
+        aria-label={muted ? "Ativar som" : "Silenciar"}
+      >
+        {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+      </button>
+
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-xl bg-black/38 px-3 py-2 backdrop-blur-sm">
+        <div className="h-1 overflow-hidden rounded-full bg-white/25">
+          <div className="h-full rounded-full bg-white" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold text-white/80">
+          <span className="inline-flex items-center gap-1.5">{playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 fill-current" />}{playing ? "Reproduzindo" : "Pausado"}</span>
+          <span>{formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Viewer({ piece, files = [], onClose }) {
   const fallback = pieceFallbackFile(piece);
   const items = files.length ? files : fallback ? [fallback] : [];
   const [index, setIndex] = useState(0);
   const selected = items[index] || null;
   const selectedIsVideo = selected ? fileKind(selected) === "video" : false;
+  const [nativeVideoFailed, setNativeVideoFailed] = useState(false);
+
+  useEffect(() => {
+    setNativeVideoFailed(false);
+  }, [selected?.id, selected?.url]);
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
@@ -180,14 +293,18 @@ function Viewer({ piece, files = [], onClose }) {
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black px-0 py-0 sm:px-4 sm:py-4">
           {selected ? (
             <div className={`relative w-full overflow-hidden bg-black sm:rounded-xl ${selectedIsVideo ? "mx-auto h-[calc(100dvh-65px)] max-w-[460px] sm:h-[76vh] sm:max-h-[820px]" : "h-full min-h-[70vh] sm:h-[76vh]"}`}>
-              <iframe
-                key={selected.id || selected.url}
-                title={selected.name || piece?.name || "Conteúdo"}
-                src={drivePreviewUrl(selected.url, { autoplay: selectedIsVideo })}
-                className="absolute inset-0 h-full w-full border-0"
-                allow="autoplay; fullscreen; picture-in-picture"
-                allowFullScreen
-              />
+              {selectedIsVideo && selected.contentUrl && !nativeVideoFailed ? (
+                <InlineVideoPlayer file={selected} onFallback={() => setNativeVideoFailed(true)} />
+              ) : (
+                <iframe
+                  key={selected.id || selected.url}
+                  title={selected.name || piece?.name || "Conteúdo"}
+                  src={drivePreviewUrl(selected.url, { autoplay: selectedIsVideo })}
+                  className="absolute inset-0 h-full w-full border-0"
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                />
+              )}
             </div>
           ) : (
             <div className="flex h-full min-h-[70vh] items-center justify-center px-6 text-center text-sm text-white/55">
