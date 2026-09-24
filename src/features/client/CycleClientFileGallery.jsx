@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
 
@@ -49,6 +49,15 @@ function normalizeContentName(value = "") {
     .trim();
 }
 
+function driveFileId(file = {}) {
+  const explicit = String(file?.id || "");
+  if (explicit && !explicit.startsWith("piece:")) return explicit;
+  const url = String(file?.url || "");
+  return url.match(/\/file\/d\/([^/?#]+)/i)?.[1]
+    || url.match(/[?&]id=([^&#]+)/i)?.[1]
+    || "";
+}
+
 function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   const url = String(value || "");
   const match = url.match(/\/file\/d\/([^/?#]+)/i);
@@ -58,6 +67,14 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   params.set("rm", "minimal");
   const query = params.toString();
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
+}
+
+function directVideoUrl(file = {}) {
+  const provided = String(file?.contentUrl || "").trim();
+  if (provided) return provided;
+  const id = driveFileId(file);
+  if (!id) return "";
+  return "https://drive.usercontent.google.com/download?id=" + encodeURIComponent(id) + "&export=download&confirm=t";
 }
 
 function buildFileCollections(files = [], deliverables = []) {
@@ -168,33 +185,41 @@ function formatPlayerTime(value) {
 
 function InlineVideoPlayer({ file, onFallback }) {
   const videoRef = useRef(null);
-  const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(false);
+  const mediaUrl = directVideoUrl(file);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    const tryPlay = async () => {
+    if (!video || !mediaUrl) return;
+    let cancelled = false;
+    const start = async () => {
       try {
         video.muted = false;
         await video.play();
-        setPlaying(true);
-        setMuted(false);
+        if (!cancelled) {
+          setPlaying(true);
+          setMuted(false);
+        }
       } catch {
         try {
           video.muted = true;
-          setMuted(true);
           await video.play();
-          setPlaying(true);
+          if (!cancelled) {
+            setPlaying(true);
+            setMuted(true);
+          }
         } catch {
-          setPlaying(false);
+          if (!cancelled) setPlaying(false);
         }
       }
     };
-    void tryPlay();
-  }, [file?.contentUrl]);
+    void start();
+    return () => { cancelled = true; };
+  }, [mediaUrl]);
 
   const togglePlayback = async () => {
     const video = videoRef.current;
@@ -226,13 +251,16 @@ function InlineVideoPlayer({ file, onFallback }) {
     <div className="relative h-full w-full bg-black" onClick={() => void togglePlayback()}>
       <video
         ref={videoRef}
-        src={file.contentUrl}
+        src={mediaUrl}
         poster={file.thumbnailUrl || undefined}
         autoPlay
+        muted={muted}
         playsInline
-        preload="metadata"
+        preload="auto"
         controls={false}
         className="h-full w-full object-contain"
+        onCanPlay={() => setReady(true)}
+        onPlaying={() => { setPlaying(true); setReady(true); }}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
@@ -240,7 +268,14 @@ function InlineVideoPlayer({ file, onFallback }) {
         onError={() => onFallback?.()}
       />
 
-      {!playing ? (
+      {!ready && file.thumbnailUrl ? (
+        <div className="pointer-events-none absolute inset-0 bg-black">
+          <img src={file.thumbnailUrl} alt="" className="h-full w-full object-contain opacity-95" />
+          <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+        </div>
+      ) : null}
+
+      {!playing && ready ? (
         <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm">
           <Play className="ml-1 h-6 w-6 fill-current" />
         </span>
@@ -293,7 +328,7 @@ function Viewer({ piece, files = [], onClose }) {
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black px-0 py-0 sm:px-4 sm:py-4">
           {selected ? (
             <div className={`relative w-full overflow-hidden bg-black sm:rounded-xl ${selectedIsVideo ? "mx-auto h-[calc(100dvh-65px)] max-w-[460px] sm:h-[76vh] sm:max-h-[820px]" : "h-full min-h-[70vh] sm:h-[76vh]"}`}>
-              {selectedIsVideo && selected.contentUrl && !nativeVideoFailed ? (
+              {selectedIsVideo && directVideoUrl(selected) && !nativeVideoFailed ? (
                 <InlineVideoPlayer file={selected} onFallback={() => setNativeVideoFailed(true)} />
               ) : (
                 <iframe
