@@ -74,17 +74,10 @@ function directVideoUrl(file = {}, portalToken = "") {
   const id = driveFileId(file);
   const appId = String(appParams.appId || "").trim();
   const token = String(portalToken || "").trim();
-  if (id && appId && token) {
-    const params = new URLSearchParams({
-      operation: "public_media",
-      token,
-      fileId: id,
-      appId,
-    });
-    if (appParams.functionsVersion) params.set("functionsVersion", String(appParams.functionsVersion));
-    return `/api/apps/${encodeURIComponent(appId)}/functions/cycleShare?${params.toString()}`;
-  }
-  return "";
+  if (!id || !appId || !token) return "";
+  const params = new URLSearchParams({ token, fileId: id, appId });
+  if (appParams.functionsVersion) params.set("functionsVersion", String(appParams.functionsVersion));
+  return `/portal-media-stream?${params.toString()}`;
 }
 
 function buildFileCollections(files = [], deliverables = []) {
