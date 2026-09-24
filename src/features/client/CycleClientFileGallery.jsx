@@ -1,12 +1,30 @@
 import { useMemo, useState } from "react";
-import { ExternalLink, FileImage, FolderOpen, Images, Layers3, Play, Video, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, X } from "lucide-react";
+import { formatDateBR } from "@/lib/date-format";
 
 const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
   publicado: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan",
   aguardando_aprovacao: "border-amber-400/20 bg-amber-400/10 text-amber-300",
   producao: "border-next-pink/20 bg-next-pink/10 text-next-pink",
+  cancelado: "border-border bg-secondary text-muted-foreground",
 };
+
+const GROUP_ORDER = ["Reels", "Storytelling", "Vídeos", "Carrosséis", "Artes estáticas", "Stories", "Fotos", "Criativos de campanha", "Outros entregáveis"];
+
+function deliverableGroupLabel(item) {
+  const type = String(item?.type || "").toLowerCase();
+  const name = String(item?.name || "").toLowerCase();
+  if (type === "storytelling" || name.includes("storytelling")) return "Storytelling";
+  if (type === "reels") return "Reels";
+  if (["video_curto", "video_institucional"].includes(type)) return "Vídeos";
+  if (type === "carrossel") return "Carrosséis";
+  if (type === "arte_estatica") return "Artes estáticas";
+  if (type === "stories") return "Stories";
+  if (type === "foto") return "Fotos";
+  if (type === "criativo_campanha") return "Criativos de campanha";
+  return "Outros entregáveis";
+}
 
 function fileKind(file = {}) {
   const mime = String(file?.mimeType || "").toLowerCase();
@@ -31,13 +49,6 @@ function normalizeContentName(value = "") {
     .trim();
 }
 
-function formatFileSize(value) {
-  const bytes = Number(value || 0);
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
-  return (bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " MB";
-}
-
 function drivePreviewUrl(value = "") {
   const url = String(value || "");
   const match = url.match(/\/file\/d\/([^/?#]+)/i);
@@ -46,250 +57,316 @@ function drivePreviewUrl(value = "") {
 
 function buildFileCollections(files = [], deliverables = []) {
   const pieces = Array.isArray(deliverables) ? deliverables : [];
-  const pieceById = new Map(pieces.map((piece, index) => [String(piece.id || ""), { piece, index }]));
-  const normalizedPieces = pieces.map((piece, index) => ({ piece, index, normalized: normalizeContentName(piece.name) }));
+  const byId = new Map(pieces.map((piece, index) => [String(piece.id || ""), { piece, index }]));
+  const normalized = pieces.map((piece, index) => ({ piece, index, key: normalizeContentName(piece.name) }));
   const collections = new Map();
 
   const matchPiece = (file) => {
-    const direct = pieceById.get(String(file?.pieceId || ""));
+    const direct = byId.get(String(file?.pieceId || ""));
     if (direct) return direct;
     const candidates = [file?.category, fileBaseName(file?.name)].map(normalizeContentName).filter(Boolean);
-    return normalizedPieces.find(({ normalized }) => normalized && candidates.some((candidate) => candidate === normalized || candidate.startsWith(normalized) || normalized.startsWith(candidate))) || null;
+    return normalized.find((entry) => entry.key && candidates.some((candidate) => candidate === entry.key || candidate.startsWith(entry.key) || entry.key.startsWith(candidate))) || null;
   };
 
   for (const file of Array.isArray(files) ? files : []) {
     const matched = matchPiece(file);
-    const kind = fileKind(file);
-    const category = String(file?.category || "").trim();
-    let key = "";
-    let label = "";
-    let type = "";
-    let index = 9999;
-    let piece = null;
-
-    if (matched?.piece) {
-      piece = matched.piece;
-      index = matched.index;
-      key = "piece:" + piece.id;
-      label = piece.name || category || fileBaseName(file.name);
-      type = piece.type || kind;
-    } else if (category) {
-      key = "folder:" + (normalizeContentName(category) || category);
-      label = category;
-      type = /carrossel/i.test(category) ? "carrossel" : kind === "image" ? "images" : kind;
-    } else if (kind === "video") {
-      key = "file:" + file.id;
-      label = fileBaseName(file.name);
-      type = "video";
-    } else if (kind === "image") {
-      key = "loose-images";
-      label = "Imagens";
-      type = "images";
-    } else {
-      key = "other-files";
-      label = "Outros arquivos";
-      type = "file";
-    }
-
-    if (!collections.has(key)) {
-      collections.set(key, {
-        key,
-        label,
-        type,
-        piece,
-        index,
+    if (!matched?.piece?.id) continue;
+    const pieceId = String(matched.piece.id);
+    if (!collections.has(pieceId)) {
+      collections.set(pieceId, {
+        piece: matched.piece,
         files: [],
-        folderUrl: file?.parentFolderUrl || (piece?.type === "carrossel" ? piece?.finalUrl : ""),
+        folderUrl: file?.parentFolderUrl || "",
       });
     }
-    const collection = collections.get(key);
+    const collection = collections.get(pieceId);
     collection.files.push(file);
     if (!collection.folderUrl && file?.parentFolderUrl) collection.folderUrl = file.parentFolderUrl;
   }
 
-  return [...collections.values()].sort((left, right) => left.index - right.index || left.label.localeCompare(right.label, "pt-BR", { numeric: true }));
+  return collections;
 }
 
-function mediaLabel(collection) {
-  const count = collection.files.length;
-  const type = String(collection.type || "");
-  if (type === "carrossel") return "Carrossel · " + count + " " + (count === 1 ? "página" : "páginas");
-  if (type === "images") return count + " " + (count === 1 ? "imagem" : "imagens");
-  if (collection.files.some((file) => fileKind(file) === "video")) return "Vídeo";
-  return count + " " + (count === 1 ? "arquivo" : "arquivos");
+function pieceFallbackFile(piece = {}) {
+  if (!piece?.finalUrl) return null;
+  const video = ["reels", "video_curto", "storytelling", "video_institucional", "criativo_campanha", "stories"].includes(String(piece.type || ""));
+  return {
+    id: "piece:" + piece.id,
+    name: piece.title || piece.name || "Conteúdo",
+    url: piece.finalUrl,
+    mimeType: video ? "video/mp4" : "application/octet-stream",
+    thumbnailUrl: "",
+  };
 }
 
-function CollectionIcon({ collection }) {
-  if (collection.type === "carrossel") return <Layers3 className="h-4 w-4" />;
-  if (collection.type === "images") return <Images className="h-4 w-4" />;
-  if (collection.files.some((file) => fileKind(file) === "video")) return <Video className="h-4 w-4" />;
-  return <FileImage className="h-4 w-4" />;
-}
+function PreviewThumb({ piece, files = [], loading = false, onOpen }) {
+  const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
+  const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
-function Thumb({ file, index, onOpen, large = false }) {
-  const kind = fileKind(file);
+  if (loading && !first) {
+    return <div className="h-[74px] w-[100px] shrink-0 animate-pulse rounded-xl bg-foreground/[0.06] sm:h-20 sm:w-28" />;
+  }
+
+  if (!first) {
+    return (
+      <div className="flex h-[74px] w-[100px] shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/45 text-muted-foreground/55 sm:h-20 sm:w-28">
+        <FileImage className="h-5 w-5" />
+      </div>
+    );
+  }
+
+  const carousel = piece?.type === "carrossel" && visualFiles.length > 1;
+  if (carousel) {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={"Visualizar " + (piece.title || piece.name || "carrossel")}
+        className="grid h-[74px] w-[100px] shrink-0 grid-cols-2 gap-1 overflow-hidden rounded-xl border border-border/70 bg-background/50 p-1 sm:h-20 sm:w-28"
+      >
+        {visualFiles.slice(0, 4).map((file, index) => (
+          <span key={file.id || index} className="relative overflow-hidden rounded-md bg-foreground/[0.05]">
+            {file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center"><FileImage className="h-3 w-3 text-muted-foreground" /></span>}
+            <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[7px] font-bold text-white">{index + 1}</span>
+          </span>
+        ))}
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
-      onClick={() => onOpen(file)}
-      className={"group relative overflow-hidden rounded-xl border border-border/70 bg-background/60 text-left " + (large ? "aspect-video w-full" : "aspect-[4/5] min-h-24")}
-      title={"Abrir " + (file.name || "arquivo")}
+      onClick={onOpen}
+      aria-label={"Visualizar " + (piece.title || piece.name || "conteúdo")}
+      className="group relative h-[74px] w-[100px] shrink-0 overflow-hidden rounded-xl border border-border/70 bg-background/50 sm:h-20 sm:w-28"
     >
-      <div className="absolute inset-0 flex items-center justify-center text-muted-foreground/60">
-        {kind === "video" ? <Video className={large ? "h-10 w-10" : "h-6 w-6"} /> : <FileImage className={large ? "h-10 w-10" : "h-6 w-6"} />}
+      <div className="absolute inset-0 flex items-center justify-center text-muted-foreground/55">
+        <FileImage className="h-5 w-5" />
       </div>
-      {file.thumbnailUrl ? (
-        <img
-          src={file.thumbnailUrl}
-          alt=""
-          loading="lazy"
-          onError={(event) => { event.currentTarget.style.display = "none"; }}
-          className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.025]"
-        />
-      ) : null}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
-      {kind === "video" ? (
-        <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-black/55 text-white backdrop-blur">
-          <Play className="ml-0.5 h-4 w-4 fill-current" />
+      {first.thumbnailUrl ? <img src={first.thumbnailUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+      {fileKind(first) === "video" ? (
+        <span className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white">
+          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
         </span>
-      ) : (
-        <span className="absolute bottom-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-black/65 px-1.5 text-[10px] font-black text-white">{index + 1}</span>
-      )}
+      ) : null}
     </button>
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false }) {
-  const [previewFile, setPreviewFile] = useState(null);
+function Viewer({ piece, files = [], onClose }) {
+  const fallback = pieceFallbackFile(piece);
+  const items = files.length ? files : fallback ? [fallback] : [];
+  const [index, setIndex] = useState(0);
+  const selected = items[index] || null;
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[#09090b] sm:h-auto sm:max-h-[94vh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-white/10">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+          <p className="line-clamp-1 text-sm font-black text-white">{piece?.title || piece?.name || "Conteúdo"}</p>
+          <button type="button" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/70" aria-label="Fechar visualização">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 bg-black">
+          {selected ? (
+            <iframe
+              title={selected.name || piece?.name || "Conteúdo"}
+              src={drivePreviewUrl(selected.url)}
+              className="h-full min-h-[72vh] w-full border-0 sm:min-h-[68vh]"
+              allow="autoplay; fullscreen"
+            />
+          ) : (
+            <div className="flex h-full min-h-[70vh] items-center justify-center px-6 text-center text-sm text-white/55">
+              Este conteúdo ainda não possui arquivo final disponível.
+            </div>
+          )}
+        </div>
+
+        {items.length > 1 ? (
+          <div className="flex gap-2 overflow-x-auto border-t border-white/10 p-3">
+            {items.map((file, itemIndex) => (
+              <button
+                type="button"
+                key={file.id || itemIndex}
+                onClick={() => setIndex(itemIndex)}
+                className={"relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border " + (index === itemIndex ? "border-next-pink" : "border-white/10")}
+              >
+                {file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center"><FileImage className="h-4 w-4 text-white/45" /></span>}
+                <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[8px] font-bold text-white">{itemIndex + 1}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, onClientAction }) {
+  const [viewerPieceId, setViewerPieceId] = useState("");
+  const [feedbackPieceId, setFeedbackPieceId] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
+  const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
+    const label = deliverableGroupLabel(piece);
+    if (!acc[label]) acc[label] = [];
+    acc[label].push(piece);
+    return acc;
+  }, {})).sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right)), [deliverables]);
+
+  const viewerPiece = deliverables.find((piece) => String(piece.id) === viewerPieceId) || null;
+  const viewerFiles = viewerPiece ? (collections.get(String(viewerPiece.id))?.files || []) : [];
+
+  const executeAction = async (operation, pieceId, comment = "") => {
+    if (typeof onClientAction !== "function") return;
+    setBusyId(pieceId);
+    setActionError("");
+    try {
+      await onClientAction(operation, pieceId, comment);
+      setFeedbackPieceId("");
+      setFeedbackText("");
+    } catch (error) {
+      setActionError(error?.message || "Não foi possível concluir esta ação agora.");
+    } finally {
+      setBusyId("");
+    }
+  };
 
   return (
     <>
-      <section className="cycle-client-filebar mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.68] backdrop-blur">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink">
-              <FolderOpen className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-black text-foreground">Conteúdos finais</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Vídeos, carrosséis e imagens organizados por entrega.</p>
-            </div>
+      <section className="mb-6">
+        <div className="mb-3 flex items-center justify-between gap-3 px-1">
+          <div className="min-w-0">
+            <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-pink">Produção</p>
+            <h2 className="mt-1 text-xl font-black">Entregáveis</h2>
           </div>
-          <div className="flex items-center gap-2">
-            {collections.length > 0 ? <span className="rounded-full border border-border bg-background/50 px-3 py-1.5 text-[10px] font-bold text-muted-foreground">{collections.length} {collections.length === 1 ? "conteúdo" : "conteúdos"}</span> : null}
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-full border border-border bg-card/60 px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">{deliverables.length}</span>
             {folderUrl ? (
-              <a href={folderUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-next-pink/90">
-                Abrir pasta <ExternalLink className="h-3.5 w-3.5" />
+              <a href={folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-[11px] font-bold text-white">
+                Abrir pasta <ExternalLink className="h-3 w-3" />
               </a>
             ) : null}
           </div>
         </div>
 
-        <div className="border-t border-border/70 p-4 sm:p-5">
-          {loading ? (
-            <div className="grid gap-4 md:grid-cols-2">
-              {[0, 1, 2, 3].map((item) => (
-                <div key={item} className="overflow-hidden rounded-2xl border border-border/70 bg-background/[0.3] p-3">
-                  <div className="aspect-video animate-pulse rounded-xl bg-foreground/[0.06]" />
-                  <div className="mt-3 h-3 w-24 animate-pulse rounded bg-foreground/[0.06]" />
-                  <div className="mt-2 h-4 w-40 animate-pulse rounded bg-foreground/[0.06]" />
+        <div className="space-y-4">
+          {groups.map(([groupLabel, items]) => {
+            const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
+            return (
+              <div key={groupLabel} className="rounded-2xl border border-border/70 bg-card/[0.58] p-3 sm:p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black">{groupLabel}</h3>
+                  <span className="text-[10px] font-semibold text-muted-foreground">{completed}/{items.length}</span>
                 </div>
-              ))}
-            </div>
-          ) : collections.length ? (
-            <div className="grid gap-4 md:grid-cols-2">
-              {collections.map((collection) => {
-                const first = collection.files[0];
-                const videoCollection = collection.files.length === 1 && fileKind(first) === "video";
-                const visualFiles = collection.files.filter((file) => ["image", "video"].includes(fileKind(file)));
-                const actionUrl = collection.folderUrl || collection.piece?.finalUrl || first?.url || "";
-                const totalSize = collection.files.reduce((sum, file) => sum + Number(file.size || 0), 0);
-                const statusKey = collection.piece?.statusKey || "";
-                return (
-                  <article key={collection.key} className="overflow-hidden rounded-2xl border border-border/80 bg-background/[0.38]">
-                    <div className="p-3">
-                      {videoCollection ? (
-                        <Thumb file={first} index={0} onOpen={setPreviewFile} large />
-                      ) : visualFiles.length ? (
-                        <div className={"grid gap-2 " + (visualFiles.length === 1 ? "grid-cols-1" : visualFiles.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
-                          {visualFiles.slice(0, 6).map((file, index) => <Thumb key={file.id} file={file} index={index} onOpen={setPreviewFile} />)}
-                        </div>
-                      ) : (
-                        <div className="flex aspect-video items-center justify-center rounded-xl border border-border/70 bg-background/50 text-muted-foreground">
-                          <CollectionIcon collection={collection} />
-                        </div>
-                      )}
-                    </div>
 
-                    <div className="border-t border-border/70 px-4 pb-4 pt-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-next-cyan">
-                            <CollectionIcon collection={collection} />
-                            <span className="text-[10px] font-black uppercase tracking-[0.14em]">{mediaLabel(collection)}</span>
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                  {items.map((piece) => {
+                    const collection = collections.get(String(piece.id)) || null;
+                    const pieceFiles = collection?.files || [];
+                    const hasContent = Boolean(pieceFiles.length || piece.finalUrl);
+                    const waiting = piece.statusKey === "aguardando_aprovacao";
+                    const published = piece.statusKey === "publicado";
+
+                    return (
+                      <article key={piece.id} className="overflow-hidden rounded-xl border border-border/80 bg-background/[0.34]">
+                        <div className="flex min-w-0 gap-3 p-3">
+                          <PreviewThumb piece={piece} files={pieceFiles} loading={loading} onOpen={() => hasContent && setViewerPieceId(String(piece.id))} />
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <h4 className="line-clamp-2 text-sm font-black leading-5 text-foreground">{piece.title || piece.name}</h4>
+                              <span className={"shrink-0 rounded-full border px-2 py-1 text-[9px] font-semibold " + (STATUS_CLASS[piece.statusKey] || "border-border text-muted-foreground")}>{piece.status}</span>
+                            </div>
+
+                            {published ? (
+                              <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+                                {piece.channel ? <span>{piece.channel}</span> : null}
+                                {piece.publicationDate ? <span>Publicado: {formatDateBR(piece.publicationDate)}</span> : null}
+                              </div>
+                            ) : null}
                           </div>
-                          <h3 className="mt-1.5 truncate text-base font-black text-foreground">{collection.label}</h3>
-                          {collection.piece?.title ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{collection.piece.title}</p> : null}
                         </div>
-                        {statusKey ? <span className={"shrink-0 rounded-full border px-2 py-1 text-[9px] font-semibold " + (STATUS_CLASS[statusKey] || "border-border text-muted-foreground")}>{collection.piece?.status}</span> : null}
-                      </div>
 
-                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
-                        {collection.files.length > 1 ? <span>{collection.files.length} arquivos</span> : null}
-                        {totalSize > 0 ? <span>{formatFileSize(totalSize)}</span> : null}
-                      </div>
+                        {waiting ? (
+                          <div className="border-t border-border/70 p-3 pt-2.5">
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                disabled={busyId === piece.id || !hasContent}
+                                onClick={() => void executeAction("client_approve", piece.id)}
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white transition disabled:opacity-50"
+                              >
+                                {busyId === piece.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                                Aprovar
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === piece.id || !hasContent}
+                                onClick={() => { setFeedbackPieceId(piece.id); setFeedbackText(""); setActionError(""); }}
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground transition disabled:opacity-50"
+                              >
+                                <MessageSquareText className="h-4 w-4" />
+                                Solicitar ajuste
+                              </button>
+                            </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        {first ? (
-                          <button type="button" onClick={() => setPreviewFile(first)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-bold text-next-cyan transition hover:bg-next-cyan/15">
-                            {videoCollection ? <><Play className="h-3.5 w-3.5 fill-current" /> Assistir</> : <><EyeIcon /> Visualizar</>}
-                          </button>
-                        ) : <span />}
-                        {actionUrl ? (
-                          <a href={actionUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground/80 transition hover:border-next-pink/30 hover:text-next-pink">
-                            {collection.type === "carrossel" ? "Abrir carrossel" : "Abrir no Drive"} <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
+                            {feedbackPieceId === piece.id ? (
+                              <div className="mt-2.5 rounded-xl border border-border bg-card p-3">
+                                <div className="mb-2 flex items-center justify-between gap-2">
+                                  <p className="text-xs font-bold">O que precisa ser ajustado?</p>
+                                  <button type="button" onClick={() => { setFeedbackPieceId(""); setFeedbackText(""); }} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground" aria-label="Cancelar solicitação">
+                                    <X className="h-4 w-4" />
+                                  </button>
+                                </div>
+                                <textarea
+                                  value={feedbackText}
+                                  onChange={(event) => setFeedbackText(event.target.value)}
+                                  rows={3}
+                                  maxLength={2000}
+                                  placeholder="Descreva o ajuste."
+                                  className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/40"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busyId === piece.id || feedbackText.trim().length < 3}
+                                  onClick={() => void executeAction("client_request_changes", piece.id, feedbackText.trim())}
+                                  className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                                >
+                                  {busyId === piece.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4" />}
+                                  Enviar ajuste
+                                </button>
+                              </div>
+                            ) : null}
+
+                            {actionError && feedbackPieceId === piece.id ? <p className="mt-2 text-xs text-red-300">{actionError}</p> : null}
+                          </div>
                         ) : null}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-border bg-background/25 px-4 py-6 text-center">
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {!groups.length ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card/[0.4] px-5 py-7 text-center">
               <FolderOpen className="mx-auto h-5 w-5 text-muted-foreground" />
-              <p className="mt-2 text-sm font-semibold text-foreground/80">Os conteúdos finais aparecerão aqui.</p>
-              <p className="mt-1 text-xs text-muted-foreground">Quando um arquivo for enviado para um entregável, ele será organizado automaticamente.</p>
+              <p className="mt-2 text-sm font-semibold">Os entregáveis aparecerão aqui.</p>
             </div>
-          )}
+          ) : null}
         </div>
       </section>
 
-      {previewFile ? (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true">
-          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0d] shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">{fileBaseName(previewFile.name) || "Visualização"}</p>
-                <p className="mt-0.5 text-[10px] text-white/50">{fileKind(previewFile) === "video" ? "Vídeo" : fileKind(previewFile) === "image" ? "Imagem" : "Arquivo"}</p>
-              </div>
-              <button type="button" onClick={() => setPreviewFile(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Fechar visualização"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="min-h-0 flex-1 bg-black">
-              <iframe title={previewFile.name || "Arquivo"} src={drivePreviewUrl(previewFile.url)} className="h-[72vh] w-full border-0" allow="autoplay; fullscreen" />
-            </div>
-            <div className="flex justify-end border-t border-white/10 px-4 py-3">
-              <a href={previewFile.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-xs font-bold text-white">Abrir no Drive <ExternalLink className="h-3.5 w-3.5" /></a>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} onClose={() => setViewerPieceId("")} /> : null}
     </>
   );
-}
-
-function EyeIcon() {
-  return <FileImage className="h-3.5 w-3.5" />;
 }
