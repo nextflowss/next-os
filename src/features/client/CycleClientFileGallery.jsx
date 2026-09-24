@@ -159,7 +159,7 @@ function Thumb({ file, index, onOpen, large = false }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "" }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false }) {
   const [previewFile, setPreviewFile] = useState(null);
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
 
@@ -187,7 +187,17 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
         </div>
 
         <div className="border-t border-border/70 p-4 sm:p-5">
-          {collections.length ? (
+          {loading ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="overflow-hidden rounded-2xl border border-border/70 bg-background/[0.3] p-3">
+                  <div className="aspect-video animate-pulse rounded-xl bg-foreground/[0.06]" />
+                  <div className="mt-3 h-3 w-24 animate-pulse rounded bg-foreground/[0.06]" />
+                  <div className="mt-2 h-4 w-40 animate-pulse rounded bg-foreground/[0.06]" />
+                </div>
+              ))}
+            </div>
+          ) : collections.length ? (
             <div className="grid gap-4 md:grid-cols-2">
               {collections.map((collection) => {
                 const first = collection.files[0];
