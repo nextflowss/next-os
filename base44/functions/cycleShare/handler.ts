@@ -243,12 +243,24 @@ async function publicMediaResponse(request: Request, base44: any, token: string,
 }
 
 export async function handleRequest(request: Request) {
-  const base44 = createClientFromRequest(request);
+  const requestUrl = new URL(request.url);
+  const isPublicMedia = ["GET", "HEAD"].includes(request.method) && requestUrl.searchParams.get("operation") === "public_media";
+  let sdkRequest = request;
+
+  if (isPublicMedia) {
+    const headers = new Headers(request.headers);
+    const requestedAppId = safeText(requestUrl.searchParams.get("appId"), 120);
+    const requestedFunctionsVersion = safeText(requestUrl.searchParams.get("functionsVersion"), 240);
+    if (!headers.get("Base44-App-Id") && requestedAppId) headers.set("Base44-App-Id", requestedAppId);
+    if (!headers.get("Base44-Functions-Version") && requestedFunctionsVersion) headers.set("Base44-Functions-Version", requestedFunctionsVersion);
+    sdkRequest = new Request(request.url, { method: request.method, headers });
+  }
+
+  const base44 = createClientFromRequest(sdkRequest);
   try {
-    const requestUrl = new URL(request.url);
-    if (["GET", "HEAD"].includes(request.method) && requestUrl.searchParams.get("operation") === "public_media") {
+    if (isPublicMedia) {
       return await publicMediaResponse(
-        request,
+        sdkRequest,
         base44,
         safeText(requestUrl.searchParams.get("token"), 200),
         safeText(requestUrl.searchParams.get("fileId"), 200),
