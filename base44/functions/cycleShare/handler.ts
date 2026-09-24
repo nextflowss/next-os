@@ -157,11 +157,12 @@ function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: stri
 }
 
 async function publicMediaResponse(request: Request, base44: any, token: string, fileId: string) {
-  if (!token || !fileId || !/^[A-Za-z0-9_-]{8,200}$/.test(fileId)) {
-    return Response.json({ error: "Mídia inválida." }, { status: 400 });
-  }
+  try {
+    if (!token || !fileId || !/^[A-Za-z0-9_-]{8,200}$/.test(fileId)) {
+      return Response.json({ error: "Mídia inválida." }, { status: 400 });
+    }
 
-  const entities = base44.asServiceRole.entities;
+    const entities = base44.asServiceRole.entities;
   const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
   const share = Array.isArray(shares) ? shares[0] : null;
   if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
@@ -229,10 +230,16 @@ async function publicMediaResponse(request: Request, base44: any, token: string,
   }
   responseHeaders.set("cache-control", "private, max-age=60");
 
-  return new Response(mediaResponse.body, {
-    status: mediaResponse.status,
-    headers: responseHeaders,
-  });
+    return new Response(mediaResponse.body, {
+      status: mediaResponse.status,
+      headers: responseHeaders,
+    });
+  } catch (error) {
+    return Response.json({
+      error: "Não foi possível preparar a mídia.",
+      code: safeText((error as any)?.code || (error as Error)?.name || "PUBLIC_MEDIA_FAILED", 120),
+    }, { status: 502 });
+  }
 }
 
 export async function handleRequest(request: Request) {
