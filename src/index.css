@@ -1604,15 +1604,55 @@
 
 @media (max-width: 639px) {
   .cycle-client-brandbar {
-    border-radius: 1rem;
+    border-radius: 0.8rem;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+  }
+
+  .dark .cycle-client-brandbar {
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.2);
   }
 
   .cycle-client-hero {
-    border-radius: 1.4rem;
+    border-radius: 1rem;
+    box-shadow: 0 14px 42px rgba(0, 0, 0, 0.08);
+  }
+
+  .dark .cycle-client-hero {
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+  }
+
+  .cycle-client-hero::before {
+    width: 2px;
+  }
+
+  .cycle-client-hero-grid {
+    opacity: 0.11;
+    background-size: 26px 26px;
   }
 
   .cycle-client-mini-metric {
     min-width: 0;
+  }
+
+  .cycle-client-mini-metric--compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-radius: 0.7rem;
+    padding: 0.5rem 0.65rem;
+    background: hsl(var(--background) / 0.34);
+  }
+
+  .cycle-client-mini-metric--compact span {
+    font-size: 0.58rem;
+    line-height: 0.9rem;
+  }
+
+  .cycle-client-mini-metric--compact strong {
+    margin-top: 0;
+    font-size: 0.88rem;
+    line-height: 1rem;
   }
 
   .cycle-client-filebar a {
@@ -1620,9 +1660,10 @@
   }
 
   .cycle-client-glow {
-    width: 16rem;
-    height: 16rem;
-    filter: blur(72px);
+    width: 14rem;
+    height: 14rem;
+    filter: blur(66px);
+    opacity: 0.12;
   }
 }
 
