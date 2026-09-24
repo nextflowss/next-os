@@ -79,7 +79,9 @@ function directVideoUrl(file = {}, portalToken = "") {
       operation: "public_media",
       token,
       fileId: id,
+      appId,
     });
+    if (appParams.functionsVersion) params.set("functionsVersion", String(appParams.functionsVersion));
     return `/api/apps/${encodeURIComponent(appId)}/functions/cycleShare?${params.toString()}`;
   }
   return "";
