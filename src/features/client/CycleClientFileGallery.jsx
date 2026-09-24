@@ -49,10 +49,15 @@ function normalizeContentName(value = "") {
     .trim();
 }
 
-function drivePreviewUrl(value = "") {
+function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   const url = String(value || "");
   const match = url.match(/\/file\/d\/([^/?#]+)/i);
-  return match?.[1] ? "https://drive.google.com/file/d/" + match[1] + "/preview" : url;
+  if (!match?.[1]) return url;
+  const params = new URLSearchParams();
+  if (autoplay) params.set("autoplay", "1");
+  params.set("rm", "minimal");
+  const query = params.toString();
+  return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
 function buildFileCollections(files = [], deliverables = []) {
@@ -160,10 +165,11 @@ function Viewer({ piece, files = [], onClose }) {
   const items = files.length ? files : fallback ? [fallback] : [];
   const [index, setIndex] = useState(0);
   const selected = items[index] || null;
+  const selectedIsVideo = selected ? fileKind(selected) === "video" : false;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[#09090b] sm:h-auto sm:max-h-[94vh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-white/10">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[#09090b] sm:h-auto sm:max-h-[94vh] sm:max-w-4xl sm:rounded-2xl sm:border sm:border-white/10">
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
           <p className="line-clamp-1 text-sm font-black text-white">{piece?.title || piece?.name || "Conteúdo"}</p>
           <button type="button" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/70" aria-label="Fechar visualização">
@@ -171,14 +177,18 @@ function Viewer({ piece, files = [], onClose }) {
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 bg-black">
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-black px-0 py-0 sm:px-4 sm:py-4">
           {selected ? (
-            <iframe
-              title={selected.name || piece?.name || "Conteúdo"}
-              src={drivePreviewUrl(selected.url)}
-              className="h-full min-h-[72vh] w-full border-0 sm:min-h-[68vh]"
-              allow="autoplay; fullscreen"
-            />
+            <div className={`relative w-full overflow-hidden bg-black sm:rounded-xl ${selectedIsVideo ? "mx-auto h-[calc(100dvh-65px)] max-w-[460px] sm:h-[76vh] sm:max-h-[820px]" : "h-full min-h-[70vh] sm:h-[76vh]"}`}>
+              <iframe
+                key={selected.id || selected.url}
+                title={selected.name || piece?.name || "Conteúdo"}
+                src={drivePreviewUrl(selected.url, { autoplay: selectedIsVideo })}
+                className="absolute inset-0 h-full w-full border-0"
+                allow="autoplay; fullscreen; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
           ) : (
             <div className="flex h-full min-h-[70vh] items-center justify-center px-6 text-center text-sm text-white/55">
               Este conteúdo ainda não possui arquivo final disponível.
