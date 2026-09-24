@@ -15,5 +15,41 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+
+  const url = new URL(event.request.url);
+  if (url.origin === self.location.origin && url.pathname === "/portal-media-stream") {
+    event.respondWith((async () => {
+      const appId = String(url.searchParams.get("appId") || "");
+      const token = String(url.searchParams.get("token") || "");
+      const fileId = String(url.searchParams.get("fileId") || "");
+      const functionsVersion = String(url.searchParams.get("functionsVersion") || "");
+
+      if (!appId || !token || !fileId) {
+        return new Response("Mídia inválida.", { status: 400 });
+      }
+
+      const headers = new Headers({
+        "Content-Type": "application/json",
+        "X-App-Id": appId,
+      });
+      if (functionsVersion) headers.set("Base44-Functions-Version", functionsVersion);
+
+      const range = event.request.headers.get("Range");
+      if (range) headers.set("Range", range);
+
+      return fetch(`/api/apps/${encodeURIComponent(appId)}/functions/cycleShare`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          operation: "public_media_stream",
+          token,
+          fileId,
+        }),
+        credentials: "same-origin",
+      });
+    })());
+    return;
+  }
+
   event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
 });
