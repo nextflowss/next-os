@@ -60,7 +60,7 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
       const escaped = parentId.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
       const params = new URLSearchParams({
         q: `'${escaped}' in parents and trashed = false`,
-        fields: "files(id,name,mimeType,size,webViewLink,thumbnailLink,modifiedTime,appProperties)",
+        fields: "files(id,name,mimeType,size,webViewLink,webContentLink,thumbnailLink,modifiedTime,appProperties)",
         orderBy: "folder,name_natural",
         pageSize: "100",
         spaces: "drive",
@@ -96,6 +96,7 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
       size: Number(item?.size || 0),
       url: safeText(item?.webViewLink, 5000),
       thumbnailUrl: safeText(item?.thumbnailLink, 5000),
+      contentUrl: safeText(item?.webContentLink, 5000),
       modifiedTime: safeText(item?.modifiedTime, 80),
       category: safeText(item?.category, 160),
       parentFolderUrl: safeText(item?.parentFolderUrl, 5000),
