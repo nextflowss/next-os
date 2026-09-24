@@ -92,6 +92,14 @@ export default function CycleClientView() {
     retry: 1,
   });
 
+  const filesQuery = useQuery({
+    queryKey: ["cycle-client-files", token],
+    enabled: Boolean(token && query.data?.cycle),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_files", token })),
+    staleTime: 15_000,
+    retry: 1,
+  });
+
   const runClientAction = async (operation, pieceId, comment = "") => {
     setActionPieceId(pieceId);
     setActionError("");
@@ -129,7 +137,8 @@ export default function CycleClientView() {
     );
   }
 
-  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, files = [], deliverables = [] } = query.data;
+  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", receivedCompetencies: [], items: [] }, deliverables = [] } = query.data;
+  const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const deliverableGroups = Object.entries(deliverables.reduce((groups, item) => {
@@ -194,7 +203,7 @@ export default function CycleClientView() {
         </section>
 
         {cycle.deliverablesFolderUrl ? (
-          <CycleClientFileGallery files={files} deliverables={deliverables} folderUrl={cycle.deliverablesFolderUrl} />
+          <CycleClientFileGallery files={files} deliverables={deliverables} folderUrl={cycle.deliverablesFolderUrl} loading={filesQuery.isLoading || filesQuery.isFetching} />
         ) : null}
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
