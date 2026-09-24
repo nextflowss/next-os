@@ -155,15 +155,13 @@ export default function CycleClientView() {
           </div>
         </section>
 
-        {cycle.deliverablesFolderUrl ? (
-          <CycleClientFileGallery
-            files={files}
-            deliverables={deliverables}
-            folderUrl={cycle.deliverablesFolderUrl}
-            loading={filesQuery.isLoading || filesQuery.isFetching}
-            onClientAction={runClientAction}
-          />
-        ) : null}
+        <CycleClientFileGallery
+          files={files}
+          deliverables={deliverables}
+          folderUrl={cycle.deliverablesFolderUrl}
+          loading={filesQuery.isLoading || filesQuery.isFetching}
+          onClientAction={runClientAction}
+        />
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
           <section className="cycle-client-section cycle-client-section--agenda mt-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
