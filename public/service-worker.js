@@ -16,6 +16,10 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   const data = event.data || {};
+  if (data.type === "portal-media-ping") {
+    event.ports?.[0]?.postMessage({ ready: true, version: 5 });
+    return;
+  }
   if (data.type === "portal-media-auth") {
     portalMediaAuthToken = typeof data.token === "string" ? data.token : "";
   }
