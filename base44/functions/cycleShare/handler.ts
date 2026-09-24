@@ -243,43 +243,20 @@ async function publicMediaResponse(request: Request, base44: any, token: string,
 }
 
 export async function handleRequest(request: Request) {
-  const requestUrl = new URL(request.url);
-  const isPublicMedia = ["GET", "HEAD"].includes(request.method) && requestUrl.searchParams.get("operation") === "public_media";
-
-  if (isPublicMedia && requestUrl.searchParams.get("debug") === "headers") {
-    return Response.json({
-      hasXAppId: Boolean(request.headers.get("X-App-Id")),
-      hasBase44AppId: Boolean(request.headers.get("Base44-App-Id")),
-      hasServiceAuthorization: Boolean(request.headers.get("Base44-Service-Authorization")),
-      hasFunctionsVersion: Boolean(request.headers.get("Base44-Functions-Version")),
-    });
-  }
-
-  let sdkRequest = request;
-
-  if (isPublicMedia) {
-    const headers = new Headers(request.headers);
-    const requestedAppId = safeText(requestUrl.searchParams.get("appId"), 120);
-    const requestedFunctionsVersion = safeText(requestUrl.searchParams.get("functionsVersion"), 240);
-    if (!headers.get("Base44-App-Id") && requestedAppId) headers.set("Base44-App-Id", requestedAppId);
-    if (!headers.get("Base44-Functions-Version") && requestedFunctionsVersion) headers.set("Base44-Functions-Version", requestedFunctionsVersion);
-    sdkRequest = new Request(request.url, { method: request.method, headers });
-  }
-
-  const base44 = createClientFromRequest(sdkRequest);
+  const base44 = createClientFromRequest(request);
   try {
-    if (isPublicMedia) {
-      return await publicMediaResponse(
-        sdkRequest,
-        base44,
-        safeText(requestUrl.searchParams.get("token"), 200),
-        safeText(requestUrl.searchParams.get("fileId"), 200),
-      );
-    }
-
     const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
+
+    if (operation === "public_media_stream") {
+      return await publicMediaResponse(
+        request,
+        base44,
+        safeText(body?.token, 200),
+        safeText(body?.fileId, 200),
+      );
+    }
 
     if (["client_approve", "client_request_changes"].includes(operation)) {
       const token = safeText(body?.token, 200);
