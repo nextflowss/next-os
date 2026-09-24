@@ -1,5 +1,6 @@
-const CACHE = "next-os-shell-v4";
+const CACHE = "next-os-shell-v5";
 const SHELL = ["/next-os/entrar", "/manifest.json?v=4", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
+let portalMediaAuthToken = "";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => undefined));
@@ -11,6 +12,13 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
   );
   self.clients.claim();
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (data.type === "portal-media-auth") {
+    portalMediaAuthToken = typeof data.token === "string" ? data.token : "";
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -31,7 +39,10 @@ self.addEventListener("fetch", (event) => {
       const headers = new Headers({
         "Content-Type": "application/json",
         "X-App-Id": appId,
+        "X-Origin-URL": self.location.origin + "/",
+        "X-Base44-Anonymous-Id": "portal-media",
       });
+      if (portalMediaAuthToken) headers.set("Authorization", `Bearer ${portalMediaAuthToken}`);
       if (functionsVersion) headers.set("Base44-Functions-Version", functionsVersion);
 
       const range = event.request.headers.get("Range");
