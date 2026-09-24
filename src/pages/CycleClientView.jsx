@@ -157,40 +157,39 @@ export default function CycleClientView() {
             </div>
           </div>
 
-          <div className="relative z-10 hidden px-7 py-8 sm:block">
-            <div className="flex items-start justify-between gap-3">
-              <p className="pt-0.5 text-[10px] font-black uppercase tracking-[0.22em] text-next-cyan">Acompanhamento</p>
-              <span className="shrink-0 rounded-full border border-next-cyan/20 bg-next-cyan/10 px-3 py-1.5 text-xs font-bold text-next-cyan">{cycle.status}</span>
-            </div>
-
-            <h1 className="mt-3 text-4xl font-black leading-[1.02] tracking-[-0.04em] text-foreground lg:text-5xl">{cycle.clientName}</h1>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-3 py-1.5 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
-              {cycle.dueDate ? <span>Prazo {formatDateBR(cycle.dueDate)}</span> : null}
-            </div>
-
-            {cycle.planName ? <p className="mt-3 truncate text-sm text-muted-foreground/80">{cycle.planName}</p> : null}
-
-            <div className="mt-7">
-              <div className="mb-1.5 flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-muted-foreground">Progresso</span>
-                <strong className="text-base font-black text-foreground">{cycle.progress}%</strong>
+          <div className="relative z-10 hidden sm:grid sm:grid-cols-[minmax(0,1.15fr)_minmax(240px,0.85fr)_auto] sm:items-center sm:gap-6 sm:px-6 sm:py-5 lg:px-7 lg:py-6">
+            <div className="min-w-0">
+              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Acompanhamento</p>
+              <h1 className="mt-2 truncate text-3xl font-black leading-none tracking-[-0.04em] text-foreground lg:text-4xl">{cycle.clientName}</h1>
+              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-2.5 py-1 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
+                {cycle.dueDate ? <span>Prazo {formatDateBR(cycle.dueDate)}</span> : null}
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-foreground/10">
+              {cycle.planName ? <p className="mt-2 truncate text-xs text-muted-foreground/75">{cycle.planName}</p> : null}
+            </div>
+
+            <div className="min-w-0">
+              <div className="mb-1.5 flex items-center justify-between gap-3">
+                <span className="text-[10px] font-semibold text-muted-foreground">Progresso</span>
+                <strong className="text-sm font-black text-foreground">{cycle.progress}%</strong>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
                 <div className="h-full rounded-full bg-gradient-to-r from-next-pink via-next-purple to-next-cyan" style={{ width: `${cycle.progress}%` }} />
               </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="flex items-center justify-between rounded-xl border border-border/70 bg-background/35 px-3 py-2">
+                  <span className="text-[10px] text-muted-foreground">Tarefas</span>
+                  <strong className="text-sm font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-border/70 bg-background/35 px-3 py-2">
+                  <span className="text-[10px] text-muted-foreground">Entregáveis</span>
+                  <strong className="text-sm font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-3 flex justify-end gap-2">
-              <div className="cycle-client-mini-metric">
-                <span>Tarefas</span>
-                <strong>{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
-              </div>
-              <div className="cycle-client-mini-metric">
-                <span>Entregáveis</span>
-                <strong>{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
-              </div>
+            <div className="flex min-w-[112px] flex-col items-end gap-2 self-start">
+              <span className="shrink-0 rounded-full border border-next-cyan/20 bg-next-cyan/10 px-3 py-1.5 text-[10px] font-bold text-next-cyan">{cycle.status}</span>
             </div>
           </div>
         </section>
