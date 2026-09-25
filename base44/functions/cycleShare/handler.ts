@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
-import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
+import { googleText } from "../../shared/google-workspace.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
