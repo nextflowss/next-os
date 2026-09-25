@@ -1,7 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
-import { appParams } from "@/lib/app-params";
 
 const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
@@ -70,14 +69,12 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
-function directVideoUrl(file = {}, portalToken = "") {
-  const id = driveFileId(file);
-  const appId = String(appParams.appId || "").trim();
+function directVideoUrl(pieceId = "", portalToken = "") {
+  const id = String(pieceId || "").trim();
   const token = String(portalToken || "").trim();
-  if (!id || !appId || !token) return "";
-  const params = new URLSearchParams({ token, fileId: id, appId });
-  if (appParams.functionsVersion) params.set("functionsVersion", String(appParams.functionsVersion));
-  return `/portal-media-stream?${params.toString()}`;
+  if (!id || !token) return "";
+  const params = new URLSearchParams({ token, pieceId: id });
+  return `/functions/cycleMedia?${params.toString()}`;
 }
 
 function buildFileCollections(files = [], deliverables = []) {
