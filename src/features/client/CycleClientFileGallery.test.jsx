@@ -56,6 +56,7 @@ describe("CycleClientFileGallery video player", () => {
 
   it("stops indefinite loading and offers recovery after 8 seconds", async () => {
     vi.useFakeTimers();
+    HTMLMediaElement.prototype.play.mockImplementation(() => new Promise(() => {}));
     render(
       <CycleClientFileGallery
         files={[file]}
