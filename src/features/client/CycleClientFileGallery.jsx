@@ -295,7 +295,7 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
         src={mediaUrl}
         poster={file.thumbnailUrl || undefined}
         autoPlay
-        muted
+        muted={muted}
         playsInline
         preload="metadata"
         controls={false}
@@ -382,17 +382,12 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
   );
 }
 
-function Viewer({ piece, files = [], portalToken = "", mediaProxyReady = false, onClose }) {
+function Viewer({ piece, files = [], portalToken = "", onClose }) {
   const fallback = pieceFallbackFile(piece);
   const items = files.length ? files : fallback ? [fallback] : [];
   const [index, setIndex] = useState(0);
   const selected = items[index] || null;
   const selectedIsVideo = selected ? fileKind(selected) === "video" : false;
-  const [nativeVideoFailed, setNativeVideoFailed] = useState(false);
-
-  useEffect(() => {
-    setNativeVideoFailed(false);
-  }, [selected?.id, selected?.url]);
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/92 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
@@ -407,23 +402,15 @@ function Viewer({ piece, files = [], portalToken = "", mediaProxyReady = false, 
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black px-0 py-0 sm:px-4 sm:py-4">
           {selected ? (
             <div className={`relative w-full overflow-hidden bg-black sm:rounded-xl ${selectedIsVideo ? "mx-auto h-[calc(100dvh-65px)] max-w-[460px] sm:h-[76vh] sm:max-h-[820px]" : "h-full min-h-[70vh] sm:h-[76vh]"}`}>
-              {selectedIsVideo && !mediaProxyReady ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-black">
-                  {selected.thumbnailUrl ? <img src={selected.thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-contain opacity-80" /> : null}
-                  <div className="relative z-10 flex flex-col items-center gap-3 rounded-2xl bg-black/55 px-5 py-4 text-white backdrop-blur-sm">
-                    <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/25 border-t-white" />
-                    <p className="text-xs font-semibold">Preparando vídeo...</p>
-                  </div>
-                </div>
-              ) : selectedIsVideo && directVideoUrl(selected, portalToken) && !nativeVideoFailed ? (
-                <InlineVideoPlayer file={selected} portalToken={portalToken} onFallback={() => setNativeVideoFailed(true)} />
+              {selectedIsVideo ? (
+                <InlineVideoPlayer file={selected} pieceId={piece?.id} portalToken={portalToken} />
               ) : (
                 <iframe
                   key={selected.id || selected.url}
                   title={selected.name || piece?.name || "Conteúdo"}
-                  src={drivePreviewUrl(selected.url, { autoplay: selectedIsVideo })}
+                  src={drivePreviewUrl(selected.url)}
                   className="absolute inset-0 h-full w-full border-0"
-                  allow="autoplay; fullscreen; picture-in-picture"
+                  allow="fullscreen"
                   allowFullScreen
                 />
               )}
@@ -455,7 +442,7 @@ function Viewer({ piece, files = [], portalToken = "", mediaProxyReady = false, 
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, portalToken = "", mediaProxyReady = false, onClientAction }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, portalToken = "", onClientAction }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -614,7 +601,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
         </div>
       </section>
 
-      {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} portalToken={portalToken} mediaProxyReady={mediaProxyReady} onClose={() => setViewerPieceId("")} /> : null}
+      {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} portalToken={portalToken} onClose={() => setViewerPieceId("")} /> : null}
     </>
   );
 }
