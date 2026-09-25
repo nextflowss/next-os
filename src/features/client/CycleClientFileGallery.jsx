@@ -246,13 +246,15 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
     if (video.paused) {
       try {
         await video.play();
-        setPlaying(true);
-      } catch {
-        setPlaying(false);
+        setPlayerState("playing");
+        setErrorMessage("");
+      } catch (error) {
+        setPlayerState("blocked");
+        setErrorMessage(error?.name === "NotAllowedError" ? "Toque novamente para iniciar." : "Não foi possível iniciar o vídeo.");
       }
     } else {
       video.pause();
-      setPlaying(false);
+      setPlayerState("paused");
     }
   };
 
@@ -264,37 +266,85 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
     setMuted(video.muted);
   };
 
-  const progress = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const seek = (event) => {
+    event.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+    const next = Number(event.target.value || 0);
+    video.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  const retry = (event) => {
+    event.stopPropagation();
+    setErrorMessage("");
+    setCurrentTime(0);
+    setDuration(0);
+    setPlayerState("loading");
+    setRetryKey((value) => value + 1);
+  };
+
+  const playing = playerState === "playing";
+  const loading = playerState === "loading";
 
   return (
     <div className="relative h-full w-full bg-black" onClick={() => void togglePlayback()}>
       <video
+        key={retryKey}
         ref={videoRef}
         src={mediaUrl}
         poster={file.thumbnailUrl || undefined}
         autoPlay
-        muted={muted}
+        muted
         playsInline
-        preload="auto"
+        preload="metadata"
         controls={false}
         className="h-full w-full object-contain"
-        onCanPlay={() => setReady(true)}
-        onPlaying={() => { setPlaying(true); setReady(true); }}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
-        onError={() => onFallback?.()}
+        onCanPlay={() => {
+          setErrorMessage("");
+          setPlayerState((state) => state === "playing" ? state : "ready");
+        }}
+        onPlaying={() => {
+          setPlayerState("playing");
+          setErrorMessage("");
+        }}
+        onPlay={() => setPlayerState("playing")}
+        onPause={() => setPlayerState((state) => state === "ended" ? state : "paused")}
+        onEnded={() => setPlayerState("ended")}
+        onWaiting={() => setPlayerState((state) => state === "error" ? state : "loading")}
+        onTimeUpdate={(event) => {
+          const next = event.currentTarget.currentTime || 0;
+          setCurrentTime(next);
+          if (next > 0 && !event.currentTarget.paused) setPlayerState("playing");
+        }}
+        onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+        onError={(event) => {
+          const code = event.currentTarget.error?.code;
+          setPlayerState("error");
+          setErrorMessage(code === 4 ? "Formato de vídeo não suportado neste navegador." : "Não foi possível carregar este vídeo.");
+        }}
       />
 
-      {!ready && file.thumbnailUrl ? (
-        <div className="pointer-events-none absolute inset-0 bg-black">
-          <img src={file.thumbnailUrl} alt="" className="h-full w-full object-contain opacity-95" />
-          <span className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+      {loading ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
+          {file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-contain opacity-85" /> : null}
+          <span className="relative z-10 h-8 w-8 animate-spin rounded-full border-2 border-white/25 border-t-white" />
         </div>
       ) : null}
 
-      {!playing && ready ? (
+      {playerState === "error" ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/70 px-5 text-center">
+          <div className="max-w-xs rounded-2xl border border-white/10 bg-black/65 px-5 py-4 text-white backdrop-blur-sm">
+            <p className="text-sm font-bold">Não foi possível reproduzir agora.</p>
+            <p className="mt-1 text-xs leading-5 text-white/65">{errorMessage}</p>
+            <button type="button" onClick={retry} className="mt-3 min-h-10 rounded-xl bg-white px-4 py-2 text-xs font-black text-black">
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {!playing && !loading && playerState !== "error" ? (
         <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm">
           <Play className="ml-1 h-6 w-6 fill-current" />
         </span>
@@ -309,15 +359,25 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
         {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
       </button>
 
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-xl bg-black/38 px-3 py-2 backdrop-blur-sm">
-        <div className="h-1 overflow-hidden rounded-full bg-white/25">
-          <div className="h-full rounded-full bg-white" style={{ width: `${progress}%` }} />
+      {playerState !== "error" ? (
+        <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/38 px-3 py-2 backdrop-blur-sm" onClick={(event) => event.stopPropagation()}>
+          <input
+            type="range"
+            min="0"
+            max={duration || 0}
+            step="0.05"
+            value={Math.min(currentTime, duration || 0)}
+            onChange={seek}
+            onPointerDown={(event) => event.stopPropagation()}
+            className="h-1 w-full cursor-pointer accent-white"
+            aria-label="Posição do vídeo"
+          />
+          <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold text-white/80">
+            <span className="inline-flex items-center gap-1.5">{playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 fill-current" />}{playing ? "Reproduzindo" : "Pausado"}</span>
+            <span>{formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}</span>
+          </div>
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold text-white/80">
-          <span className="inline-flex items-center gap-1.5">{playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 fill-current" />}{playing ? "Reproduzindo" : "Pausado"}</span>
-          <span>{formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}</span>
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }
