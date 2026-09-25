@@ -8,7 +8,6 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
-import { appParams } from "@/lib/app-params";
 
 function humanMonth(value) {
   const [year, month] = String(value || "").split("-");
@@ -51,61 +50,9 @@ function compactScheduleTitle(item, clientName = "") {
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
-  const [mediaProxyReady, setMediaProxyReady] = useState(false);
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
-  }, []);
-
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return undefined;
-    let cancelled = false;
-
-    const mediaAuthToken = String(
-      appParams.token
-      || window.localStorage.getItem("base44_access_token")
-      || window.localStorage.getItem("token")
-      || "",
-    );
-
-    const configureWorker = async (worker) => {
-      if (!worker || cancelled) return;
-      worker.postMessage({ type: "portal-media-auth", token: mediaAuthToken });
-
-      if (typeof MessageChannel === "undefined") {
-        if (!cancelled) setMediaProxyReady(true);
-        return;
-      }
-
-      await new Promise((resolve) => {
-        const channel = new MessageChannel();
-        const timer = window.setTimeout(() => resolve(false), 1200);
-        channel.port1.onmessage = (event) => {
-          window.clearTimeout(timer);
-          resolve(Boolean(event.data?.ready && Number(event.data?.version || 0) >= 5));
-        };
-        worker.postMessage({ type: "portal-media-ping" }, [channel.port2]);
-      }).then((ready) => {
-        if (!cancelled) setMediaProxyReady(Boolean(ready));
-      });
-    };
-
-    const refreshWorker = () => {
-      setMediaProxyReady(false);
-      void configureWorker(navigator.serviceWorker.controller);
-    };
-
-    navigator.serviceWorker.addEventListener("controllerchange", refreshWorker);
-    refreshWorker();
-
-    navigator.serviceWorker.ready
-      .then((registration) => configureWorker(navigator.serviceWorker.controller || registration.active))
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-      navigator.serviceWorker.removeEventListener("controllerchange", refreshWorker);
-    };
   }, []);
 
   const query = useQuery({
@@ -253,7 +200,6 @@ export default function CycleClientView() {
           folderUrl={cycle.deliverablesFolderUrl}
           loading={filesQuery.isLoading || filesQuery.isFetching}
           portalToken={token}
-          mediaProxyReady={mediaProxyReady}
           onClientAction={runClientAction}
         />
 
