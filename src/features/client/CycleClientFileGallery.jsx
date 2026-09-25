@@ -183,32 +183,62 @@ function formatPlayerTime(value) {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function InlineVideoPlayer({ file, portalToken, onFallback }) {
+function InlineVideoPlayer({ file, pieceId, portalToken }) {
   const videoRef = useRef(null);
-  const mediaUrl = directVideoUrl(file, portalToken);
-  const [playing, setPlaying] = useState(false);
+  const mediaUrl = directVideoUrl(pieceId, portalToken);
+  const [playerState, setPlayerState] = useState("loading");
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [ready, setReady] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const video = videoRef.current;
-    if (!video || !mediaUrl) return;
+    if (!video || !mediaUrl) return undefined;
     let cancelled = false;
+    const startedAt = performance.now();
+
+    setErrorMessage("");
+    setPlayerState("loading");
+    video.muted = true;
+    setMuted(true);
+
+    const timeout = window.setTimeout(() => {
+      if (!cancelled && video.currentTime <= 0 && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        setPlayerState("error");
+        setErrorMessage("O vídeo demorou mais que o esperado para começar.");
+      }
+    }, 8000);
+
     const start = async () => {
       try {
-        video.muted = true;
-        setMuted(true);
         await video.play();
-        if (!cancelled) setPlaying(true);
-      } catch {
-        if (!cancelled) setPlaying(false);
+        if (!cancelled) setPlayerState("playing");
+      } catch (error) {
+        if (cancelled) return;
+        if (error?.name === "NotAllowedError") {
+          setPlayerState("blocked");
+          setErrorMessage("Toque no vídeo para iniciar.");
+        } else if (performance.now() - startedAt > 750) {
+          setPlayerState("loading");
+        }
       }
     };
     void start();
-    return () => { cancelled = true; };
-  }, [mediaUrl]);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch {
+        // Cleanup best effort.
+      }
+    };
+  }, [mediaUrl, retryKey]);
 
   const togglePlayback = async () => {
     const video = videoRef.current;
