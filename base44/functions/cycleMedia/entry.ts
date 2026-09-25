@@ -22,6 +22,15 @@ function jsonError(status: number, error: string, code: string) {
   });
 }
 
+const MEDIA_CACHE_TTL_MS = 30_000;
+const mediaCache = new Map<string, {
+  expiresAt: number;
+  link: string;
+  fileId: string;
+  accessToken: string;
+  metadata: any;
+}>();
+
 function mediaHeaders(metadata: any) {
   const headers = new Headers({
     "content-type": safeText(metadata?.mimeType, 200) || "application/octet-stream",
@@ -76,24 +85,49 @@ export default async function (request: Request): Promise<Response> {
       return jsonError(404, "Entregável não encontrado neste ciclo.", "MEDIA_PIECE_NOT_FOUND");
     }
 
-    const fileId = parseDriveFileId(piece.link_do_arquivo);
-    if (!fileId) return jsonError(404, "Arquivo final indisponível.", "MEDIA_FILE_LINK_MISSING");
+    const link = safeText(piece.link_do_arquivo, 5000);
+    const cacheKey = `${empresaId}:${cycleId}:${pieceId}`;
+    const cached = mediaCache.get(cacheKey);
+    let fileId = "";
+    let accessToken = "";
+    let metadata: any = null;
 
-    const { accessToken } = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive" });
-    const metadataFields = "id,name,mimeType,size,trashed,modifiedTime,capabilities(canDownload)";
-    const metadataUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(metadataFields)}&supportsAllDrives=true`;
-    const metadataResponse = await fetch(metadataUrl, {
-      headers: { authorization: `Bearer ${accessToken}` },
-      signal: request.signal,
-    });
-    if (!metadataResponse.ok) return jsonError(404, "Arquivo final não encontrado.", "MEDIA_FILE_NOT_FOUND");
+    if (cached && cached.expiresAt > Date.now() && cached.link === link) {
+      ({ fileId, accessToken, metadata } = cached);
+    } else {
+      fileId = parseDriveFileId(link);
+      if (!fileId) return jsonError(404, "Arquivo final indisponível.", "MEDIA_FILE_LINK_MISSING");
 
-    const metadata = await metadataResponse.json().catch(() => ({}));
-    if (metadata?.trashed === true || String(metadata?.id || "") !== fileId) {
-      return jsonError(404, "Arquivo final não encontrado.", "MEDIA_FILE_NOT_FOUND");
-    }
-    if (metadata?.capabilities?.canDownload === false) {
-      return jsonError(403, "Este arquivo não permite reprodução.", "MEDIA_DOWNLOAD_DISABLED");
+      ({ accessToken } = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive" }));
+      const metadataFields = "id,name,mimeType,size,trashed,modifiedTime,capabilities(canDownload)";
+      const metadataUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(metadataFields)}&supportsAllDrives=true`;
+      const metadataResponse = await fetch(metadataUrl, {
+        headers: { authorization: `Bearer ${accessToken}` },
+        signal: request.signal,
+      });
+      if (!metadataResponse.ok) return jsonError(404, "Arquivo final não encontrado.", "MEDIA_FILE_NOT_FOUND");
+
+      metadata = await metadataResponse.json().catch(() => ({}));
+      if (metadata?.trashed === true || String(metadata?.id || "") !== fileId) {
+        return jsonError(404, "Arquivo final não encontrado.", "MEDIA_FILE_NOT_FOUND");
+      }
+      if (metadata?.capabilities?.canDownload === false) {
+        return jsonError(403, "Este arquivo não permite reprodução.", "MEDIA_DOWNLOAD_DISABLED");
+      }
+
+      mediaCache.set(cacheKey, {
+        expiresAt: Date.now() + MEDIA_CACHE_TTL_MS,
+        link,
+        fileId,
+        accessToken,
+        metadata,
+      });
+      if (mediaCache.size > 200) {
+        const now = Date.now();
+        for (const [key, value] of mediaCache) {
+          if (value.expiresAt <= now) mediaCache.delete(key);
+        }
+      }
     }
 
     const headers = mediaHeaders(metadata);
