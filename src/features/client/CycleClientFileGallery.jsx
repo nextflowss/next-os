@@ -49,15 +49,6 @@ function normalizeContentName(value = "") {
     .trim();
 }
 
-function driveFileId(file = {}) {
-  const explicit = String(file?.id || "");
-  if (explicit && !explicit.startsWith("piece:")) return explicit;
-  const url = String(file?.url || "");
-  return url.match(/\/file\/d\/([^/?#]+)/i)?.[1]
-    || url.match(/[?&]id=([^&#]+)/i)?.[1]
-    || "";
-}
-
 function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   const url = String(value || "");
   const match = url.match(/\/file\/d\/([^/?#]+)/i);
