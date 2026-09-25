@@ -249,15 +249,6 @@ export async function handleRequest(request: Request) {
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
 
-    if (operation === "public_media_stream") {
-      return await publicMediaResponse(
-        request,
-        base44,
-        safeText(body?.token, 200),
-        safeText(body?.fileId, 200),
-      );
-    }
-
     if (["client_approve", "client_request_changes"].includes(operation)) {
       const token = safeText(body?.token, 200);
       const pieceId = safeText(body?.pieceId, 120);
