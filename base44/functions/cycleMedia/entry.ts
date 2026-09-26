@@ -22,7 +22,16 @@ function jsonError(status: number, error: string, code: string) {
   });
 }
 
-const MEDIA_CACHE_TTL_MS = 30_000;
+const CONTEXT_CACHE_TTL_MS = 15_000;
+const MEDIA_CACHE_TTL_MS = 120_000;
+
+const contextCache = new Map<string, {
+  expiresAt: number;
+  empresaId: string;
+  cycleId: string;
+  link: string;
+}>();
+
 const mediaCache = new Map<string, {
   expiresAt: number;
   link: string;
@@ -63,30 +72,47 @@ export default async function (request: Request): Promise<Response> {
     const base44 = createClientFromRequest(request);
     const entities = base44.asServiceRole.entities;
 
-    const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
-    const share = Array.isArray(shares) ? shares[0] : null;
-    if (!share) return jsonError(404, "Este link não está mais disponível.", "MEDIA_SHARE_NOT_FOUND");
+    const contextKey = `${token}:${pieceId}`;
+    const cachedContext = contextCache.get(contextKey);
+    let empresaId = "";
+    let cycleId = "";
+    let link = "";
 
-    const empresaId = safeText(share.empresa_id, 120);
-    const cycleId = safeText(share.cycle_id, 120);
-    const [cycle, piece] = await Promise.all([
-      entities.CicloMensal.get(cycleId).catch(() => null),
-      entities.PecaConteudo.get(pieceId).catch(() => null),
-    ]);
+    if (cachedContext && cachedContext.expiresAt > Date.now()) {
+      ({ empresaId, cycleId, link } = cachedContext);
+    } else {
+      const [shares, piece] = await Promise.all([
+        entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []),
+        entities.PecaConteudo.get(pieceId).catch(() => null),
+      ]);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return jsonError(404, "Este link não está mais disponível.", "MEDIA_SHARE_NOT_FOUND");
 
-    if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
-      return jsonError(404, "Este acompanhamento não está disponível.", "MEDIA_CYCLE_NOT_FOUND");
+      empresaId = safeText(share.empresa_id, 120);
+      cycleId = safeText(share.cycle_id, 120);
+      if (
+        !piece
+        || piece.arquivado === true
+        || String(piece.empresa_id || "") !== empresaId
+        || String(piece.ciclo_mensal_id || "") !== cycleId
+      ) {
+        return jsonError(404, "Entregável não encontrado neste ciclo.", "MEDIA_PIECE_NOT_FOUND");
+      }
+
+      link = safeText(piece.link_do_arquivo, 5000);
+      contextCache.set(contextKey, {
+        expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS,
+        empresaId,
+        cycleId,
+        link,
+      });
+      if (contextCache.size > 300) {
+        const now = Date.now();
+        for (const [key, value] of contextCache) {
+          if (value.expiresAt <= now) contextCache.delete(key);
+        }
+      }
     }
-    if (
-      !piece
-      || piece.arquivado === true
-      || String(piece.empresa_id || "") !== empresaId
-      || String(piece.ciclo_mensal_id || "") !== cycleId
-    ) {
-      return jsonError(404, "Entregável não encontrado neste ciclo.", "MEDIA_PIECE_NOT_FOUND");
-    }
-
-    const link = safeText(piece.link_do_arquivo, 5000);
     const cacheKey = `${empresaId}:${cycleId}:${pieceId}`;
     const cached = mediaCache.get(cacheKey);
     let fileId = "";
