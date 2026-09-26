@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
-import { googleText } from "../../shared/google-workspace.ts";
+import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
+import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -44,6 +45,25 @@ function cycleStatus(value: unknown) {
 
 function randomToken() {
   return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
+}
+
+async function portalCredential(entities: any, empresaId: string, clientId: string) {
+  const rows = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function requirePortalSession(entities: any, body: any, share: any, cycle: any) {
+  const token = safeText(body?.token, 200);
+  const clientId = safeText(cycle?.cliente_id, 120);
+  const cycleId = safeText(cycle?.id || share?.cycle_id, 120);
+  const empresaId = safeText(share?.empresa_id, 120);
+  const credential = await portalCredential(entities, empresaId, clientId);
+  if (!credential?.pin_hash || !credential?.pin_updated_at) return { ok: false, response: Response.json({ error: "O acesso por PIN ainda não foi configurado para este cliente.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 }) };
+  const secret = portalPinSecret();
+  if (!secret) return { ok: false, response: Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 }) };
+  const valid = await verifyPortalSession(safeText(body?.session, 2000), { token, clientId, cycleId, pinUpdatedAt: credential.pin_updated_at }, secret);
+  if (!valid) return { ok: false, response: Response.json({ error: "Informe o PIN para acessar o portal.", code: "PORTAL_PIN_REQUIRED" }, { status: 401 }) };
+  return { ok: true, credential };
 }
 
 function driveUrl(id: unknown) {
@@ -163,6 +183,35 @@ export async function handleRequest(request: Request) {
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
 
+    if (operation === "verify_pin") {
+      const token = safeText(body?.token, 200);
+      const pin = safeText(body?.pin, 10);
+      if (!token || !validPortalPin(pin)) return Response.json({ error: "Digite os 4 números do PIN.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível.", code: "PORTAL_SHARE_NOT_FOUND" }, { status: 404 });
+      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+      const empresaId = safeText(share.empresa_id, 120);
+      if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível.", code: "PORTAL_CYCLE_NOT_FOUND" }, { status: 404 });
+      const clientId = safeText(cycle.cliente_id, 120);
+      const credential = await portalCredential(entities, empresaId, clientId);
+      if (!credential?.pin_hash) return Response.json({ error: "O PIN deste cliente ainda não foi configurado.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 });
+      const lockedUntil = Date.parse(safeText(credential.locked_until, 80));
+      if (Number.isFinite(lockedUntil) && lockedUntil > Date.now()) return Response.json({ error: "Muitas tentativas. Aguarde alguns minutos e tente novamente.", code: "PORTAL_PIN_LOCKED" }, { status: 429 });
+      const secret = portalPinSecret();
+      if (!secret) return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+      const matches = await verifyPortalPin(pin, clientId, credential.pin_hash, secret);
+      if (!matches) {
+        const attempts = Math.max(0, Number(credential.failed_attempts || 0)) + 1;
+        const lock = attempts >= 5 ? new Date(Date.now() + 10 * 60_000).toISOString() : "";
+        await entities.ClientPortalCredential.update(credential.id, { failed_attempts: attempts >= 5 ? 0 : attempts, last_failed_at: new Date().toISOString(), locked_until: lock });
+        return Response.json({ error: attempts >= 5 ? "Muitas tentativas. Aguarde 10 minutos." : "PIN incorreto.", code: attempts >= 5 ? "PORTAL_PIN_LOCKED" : "PORTAL_PIN_INCORRECT", attemptsRemaining: Math.max(0, 5 - attempts) }, { status: attempts >= 5 ? 429 : 401 });
+      }
+      await entities.ClientPortalCredential.update(credential.id, { failed_attempts: 0, last_failed_at: "", locked_until: "" });
+      const session = await issuePortalSession({ token, clientId, cycleId: safeText(cycle.id, 120), pinUpdatedAt: credential.pin_updated_at, secret });
+      return Response.json({ ok: true, session, expiresIn: 43200 }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
+
     if (["client_approve", "client_request_changes"].includes(operation)) {
       const token = safeText(body?.token, 200);
       const pieceId = safeText(body?.pieceId, 120);
@@ -179,6 +228,8 @@ export async function handleRequest(request: Request) {
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
         return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       }
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
       if (!piece || piece.arquivado === true || String(piece.empresa_id || "") !== empresaId || String(piece.ciclo_mensal_id || "") !== cycleId) {
         return Response.json({ error: "Entregável não encontrado neste ciclo." }, { status: 404 });
       }
@@ -291,6 +342,8 @@ export async function handleRequest(request: Request) {
       if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) {
         return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       }
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
 
       const files = await listDeliverableFiles(base44, empresaId, cycle.driveEntregaveisFolderId);
       return Response.json({
@@ -311,6 +364,8 @@ export async function handleRequest(request: Request) {
       const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
       const empresaId = safeText(share.empresa_id, 120);
       if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
       const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
@@ -483,6 +538,18 @@ export async function handleRequest(request: Request) {
     if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
 
     if (operation === "get_or_create") {
+      const clientId = safeText(cycle.cliente_id, 120);
+      const client = clientId ? await entities.Cliente.get(clientId).catch(() => null) : null;
+      if (!client || String(client.empresa_id || "") !== empresaId) return Response.json({ error: "Cliente não encontrado." }, { status: 404 });
+      let credential = await portalCredential(entities, empresaId, clientId);
+      let initialPin = "";
+      if (!credential?.pin_hash) {
+        const secret = portalPinSecret();
+        if (!secret) return Response.json({ error: "Configure a chave de segurança do Portal do Cliente antes de compartilhar.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+        initialPin = generatePortalPin();
+        const timestamp = new Date().toISOString();
+        credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "" });
+      }
       const existing = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "-created_date", 10);
       let share = Array.isArray(existing) ? existing[0] : null;
       if (!share) {
@@ -495,7 +562,7 @@ export async function handleRequest(request: Request) {
           created_by_user_id: safeText(user.id, 160),
         });
       }
-      return Response.json({ token: share.token, enabled: true });
+      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true });
     }
 
     if (operation === "revoke") {
