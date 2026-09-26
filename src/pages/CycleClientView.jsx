@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, Eye, EyeOff, MapPin, Video, WalletCards } from "lucide-react";
+import { CalendarClock, Eye, EyeOff, LockKeyhole, MapPin, Video, WalletCards } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -50,23 +50,28 @@ function compactScheduleTitle(item, clientName = "") {
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
+  const sessionKey = `nextos:portal-session:${token || ""}`;
+  const [portalSession, setPortalSession] = useState(() => token ? sessionStorage.getItem(`nextos:portal-session:${token}`) || "" : "");
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [pinLoading, setPinLoading] = useState(false);
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
   }, []);
 
   const query = useQuery({
-    queryKey: ["cycle-client-view", token],
-    enabled: Boolean(token),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_view", token })),
+    queryKey: ["cycle-client-view", token, portalSession],
+    enabled: Boolean(token && portalSession),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_view", token, session: portalSession })),
     staleTime: 15_000,
     retry: 1,
   });
 
   const filesQuery = useQuery({
-    queryKey: ["cycle-client-files", token],
-    enabled: Boolean(token && query.data?.cycle),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_files", token })),
+    queryKey: ["cycle-client-files", token, portalSession],
+    enabled: Boolean(token && portalSession && query.data?.cycle),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_files", token, session: portalSession })),
     staleTime: 15_000,
     retry: 1,
   });
@@ -75,11 +80,50 @@ export default function CycleClientView() {
     await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
       operation,
       token,
+      session: portalSession,
       pieceId,
       ...(comment ? { comment } : {}),
     }));
     await query.refetch();
   };
+
+  const verifyPin = async (event) => {
+    event.preventDefault();
+    const normalized = String(pin || "").replace(/\D/g, "").slice(0, 4);
+    if (!/^\d{4}$/.test(normalized)) {
+      setPinError("Digite os 4 números do PIN.");
+      return;
+    }
+    setPinLoading(true);
+    setPinError("");
+    try {
+      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "verify_pin", token, pin: normalized }));
+      if (!result?.session) throw new Error("Não foi possível liberar o acesso.");
+      sessionStorage.setItem(sessionKey, result.session);
+      setPortalSession(result.session);
+      setPin("");
+    } catch (error) {
+      setPinError(error?.message || "PIN incorreto.");
+    } finally {
+      setPinLoading(false);
+    }
+  };
+
+  if (!portalSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background p-5 text-foreground">
+        <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><LockKeyhole className="h-5 w-5" /></div>
+          <div className="mt-4 text-center"><NextLogo size="lg" className="mx-auto max-w-[9rem]" /><h1 className="mt-5 text-xl font-black">Portal do Cliente</h1><p className="mt-2 text-sm text-muted-foreground">Digite o PIN de 4 números enviado pela Next.</p></div>
+          <form onSubmit={verifyPin} className="mt-5">
+            <input value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setPinError(""); }} inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" maxLength={4} autoFocus aria-label="PIN de acesso" placeholder="••••" className="h-14 w-full rounded-2xl border border-border bg-background px-4 text-center text-2xl font-black tracking-[0.45em] outline-none focus:border-next-purple/60" />
+            {pinError ? <p role="alert" className="mt-2 text-center text-xs text-red-400">{pinError}</p> : null}
+            <button type="submit" disabled={pinLoading || pin.length !== 4} className="mt-4 min-h-12 w-full rounded-2xl bg-next-purple px-4 py-3 text-sm font-black text-white disabled:opacity-50">{pinLoading ? "Verificando..." : "Acessar portal"}</button>
+          </form>
+        </div>
+      </main>
+    );
+  }
 
   if (query.isLoading) {
     return <div className="flex min-h-screen items-center justify-center bg-background"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div>;
