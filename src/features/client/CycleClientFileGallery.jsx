@@ -60,12 +60,17 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
-function directVideoUrl(pieceId = "", portalToken = "") {
+function directVideoUrl(pieceId = "", portalToken = "", mode = "media") {
   const id = String(pieceId || "").trim();
   const token = String(portalToken || "").trim();
   if (!id || !token) return "";
   const params = new URLSearchParams({ token, pieceId: id });
+  if (mode && mode !== "media") params.set("mode", mode);
   return `/functions/cycleMedia?${params.toString()}`;
+}
+
+function secureThumbnailUrl(pieceId = "", portalToken = "") {
+  return directVideoUrl(pieceId, portalToken, "thumbnail");
 }
 
 function buildFileCollections(files = [], deliverables = []) {
@@ -112,7 +117,7 @@ function pieceFallbackFile(piece = {}) {
   };
 }
 
-function PreviewThumb({ piece, files = [], loading = false, onOpen }) {
+function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "" }) {
   const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
   const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
@@ -157,7 +162,7 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen }) {
       <div className="absolute inset-0 flex items-center justify-center text-muted-foreground/55">
         <FileImage className="h-5 w-5" />
       </div>
-      {first.thumbnailUrl ? <img src={first.thumbnailUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      <img src={secureThumbnailUrl(piece?.id, portalToken) || first.thumbnailUrl || ""} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { if (first.thumbnailUrl && event.currentTarget.src !== first.thumbnailUrl) event.currentTarget.src = first.thumbnailUrl; else event.currentTarget.style.display = "none"; }} />
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
       {fileKind(first) === "video" ? (
         <span className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white">
@@ -177,6 +182,7 @@ function formatPlayerTime(value) {
 function InlineVideoPlayer({ file, pieceId, portalToken }) {
   const videoRef = useRef(null);
   const mediaUrl = directVideoUrl(pieceId, portalToken);
+  const posterUrl = secureThumbnailUrl(pieceId, portalToken) || file.thumbnailUrl || "";
   const [playerState, setPlayerState] = useState("loading");
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -300,11 +306,11 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
         key={retryKey}
         ref={videoRef}
         src={mediaUrl}
-        poster={file.thumbnailUrl || undefined}
+        poster={posterUrl || undefined}
         autoPlay
         muted={muted}
         playsInline
-        preload="metadata"
+        preload="auto"
         controls={false}
         className="h-full w-full object-contain"
         onCanPlay={() => {
@@ -334,7 +340,7 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
 
       {loading ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
-          {file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-contain opacity-85" /> : null}
+          {posterUrl ? <img src={posterUrl} alt="" className="absolute inset-0 h-full w-full object-contain opacity-85" /> : null}
           <div className="relative z-10 flex flex-col items-center gap-2 rounded-xl bg-black/45 px-3 py-2.5 backdrop-blur-sm">
             <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/25 border-t-white" />
             {errorMessage ? <span className="text-[10px] font-semibold text-white/80">{errorMessage}</span> : null}
@@ -523,7 +529,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                     return (
                       <article key={piece.id} className="overflow-hidden rounded-xl border border-border/80 bg-background/[0.34]">
                         <div className="flex min-w-0 gap-3 p-3">
-                          <PreviewThumb piece={piece} files={pieceFiles} loading={loading} onOpen={() => hasContent && setViewerPieceId(String(piece.id))} />
+                          <PreviewThumb piece={piece} files={pieceFiles} loading={loading} portalToken={portalToken} onOpen={() => hasContent && setViewerPieceId(String(piece.id))} />
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
