@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
+import { driveFileViewUrl } from "./drive-file-url";
 
 const STATUS_CLASS = {
   aprovado: "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
@@ -60,17 +61,12 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
-function directVideoUrl(pieceId = "", portalToken = "", mode = "media") {
+function secureThumbnailUrl(pieceId = "", portalToken = "") {
   const id = String(pieceId || "").trim();
   const token = String(portalToken || "").trim();
   if (!id || !token) return "";
-  const params = new URLSearchParams({ token, pieceId: id });
-  if (mode && mode !== "media") params.set("mode", mode);
+  const params = new URLSearchParams({ token, pieceId: id, mode: "thumbnail" });
   return `/functions/cycleMedia?${params.toString()}`;
-}
-
-function secureThumbnailUrl(pieceId = "", portalToken = "") {
-  return directVideoUrl(pieceId, portalToken, "thumbnail");
 }
 
 function buildFileCollections(files = [], deliverables = []) {
@@ -118,11 +114,6 @@ function pieceFallbackFile(piece = {}) {
 }
 
 function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "" }) {
-  const warmMedia = () => {
-    const url = directVideoUrl(piece?.id, portalToken);
-    if (!url || typeof fetch !== "function") return;
-    void fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" }).catch(() => undefined);
-  };
   const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
   const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
@@ -157,26 +148,28 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken 
     );
   }
 
+  const isVideo = fileKind(first) === "video";
+  const videoHref = isVideo ? driveFileViewUrl(piece?.finalUrl || first?.url) : "";
+  const PreviewElement = videoHref ? "a" : "button";
+  const thumbnailUrl = secureThumbnailUrl(piece?.id, portalToken) || first.thumbnailUrl || "";
+
   return (
-    <button
-      type="button"
-      onPointerDown={warmMedia}
-      onPointerEnter={warmMedia}
-      onClick={onOpen}
-      aria-label={"Visualizar " + (piece.title || piece.name || "conteúdo")}
+    <PreviewElement
+      {...(videoHref ? { href: videoHref, target: "_blank", rel: "noopener noreferrer", referrerPolicy: "no-referrer" } : { type: "button", onClick: isVideo ? undefined : onOpen, disabled: isVideo })}
+      aria-label={(isVideo ? "Abrir " : "Visualizar ") + (piece.title || piece.name || "conteúdo") + (isVideo ? " no Drive" : "")}
       className="group relative h-[74px] w-[100px] shrink-0 overflow-hidden rounded-xl border border-border/70 bg-background/50 sm:h-20 sm:w-28"
     >
       <div className="absolute inset-0 flex items-center justify-center text-muted-foreground/55">
         <FileImage className="h-5 w-5" />
       </div>
-      <img src={secureThumbnailUrl(piece?.id, portalToken) || first.thumbnailUrl || ""} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { if (first.thumbnailUrl && event.currentTarget.src !== first.thumbnailUrl) event.currentTarget.src = first.thumbnailUrl; else event.currentTarget.style.display = "none"; }} />
+      {thumbnailUrl ? <img src={thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { if (first.thumbnailUrl && event.currentTarget.src !== first.thumbnailUrl) event.currentTarget.src = first.thumbnailUrl; else event.currentTarget.style.display = "none"; }} /> : null}
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-      {fileKind(first) === "video" ? (
+      {isVideo ? (
         <span className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white">
           <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
         </span>
       ) : null}
-    </button>
+    </PreviewElement>
   );
 }
 
