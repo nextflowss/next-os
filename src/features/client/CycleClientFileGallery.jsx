@@ -195,24 +195,40 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
     video.muted = true;
     setMuted(true);
 
-    const timeout = window.setTimeout(() => {
+    const slowLoadTimer = window.setTimeout(() => {
       if (!cancelled && video.currentTime <= 0 && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-        setPlayerState("error");
-        setErrorMessage("O vídeo demorou mais que o esperado para começar.");
+        setPlayerState("loading");
+        setErrorMessage("Ainda carregando o vídeo...");
       }
     }, 8000);
 
     const start = async () => {
       try {
+        video.muted = false;
+        setMuted(false);
         await video.play();
-        if (!cancelled) setPlayerState("playing");
+        if (!cancelled) {
+          setPlayerState("playing");
+          setErrorMessage("");
+        }
       } catch (error) {
         if (cancelled) return;
-        if (error?.name === "NotAllowedError") {
-          setPlayerState("blocked");
-          setErrorMessage("Toque no vídeo para iniciar.");
-        } else if (performance.now() - startedAt > 750) {
-          setPlayerState("loading");
+        try {
+          video.muted = true;
+          setMuted(true);
+          await video.play();
+          if (!cancelled) {
+            setPlayerState("playing");
+            setErrorMessage("");
+          }
+        } catch (fallbackError) {
+          if (cancelled) return;
+          if (fallbackError?.name === "NotAllowedError" || error?.name === "NotAllowedError") {
+            setPlayerState("blocked");
+            setErrorMessage("Toque no vídeo para iniciar.");
+          } else if (performance.now() - startedAt > 750) {
+            setPlayerState("loading");
+          }
         }
       }
     };
@@ -220,7 +236,7 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timeout);
+      window.clearTimeout(slowLoadTimer);
       try {
         video.pause();
         video.removeAttribute("src");
@@ -319,7 +335,10 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
       {loading ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
           {file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-contain opacity-85" /> : null}
-          <span className="relative z-10 h-8 w-8 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+          <div className="relative z-10 flex flex-col items-center gap-2 rounded-xl bg-black/45 px-3 py-2.5 backdrop-blur-sm">
+            <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+            {errorMessage ? <span className="text-[10px] font-semibold text-white/80">{errorMessage}</span> : null}
+          </div>
         </div>
       ) : null}
 
