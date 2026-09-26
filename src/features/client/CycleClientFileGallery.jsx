@@ -61,11 +61,12 @@ function drivePreviewUrl(value = "", { autoplay = false } = {}) {
   return "https://drive.google.com/file/d/" + match[1] + "/preview" + (query ? "?" + query : "");
 }
 
-function secureThumbnailUrl(pieceId = "", portalToken = "") {
+function secureThumbnailUrl(pieceId = "", portalToken = "", portalSession = "") {
   const id = String(pieceId || "").trim();
   const token = String(portalToken || "").trim();
-  if (!id || !token) return "";
-  const params = new URLSearchParams({ token, pieceId: id, mode: "thumbnail" });
+  const session = String(portalSession || "").trim();
+  if (!id || !token || !session) return "";
+  const params = new URLSearchParams({ token, pieceId: id, mode: "thumbnail", session });
   return `/functions/cycleMedia?${params.toString()}`;
 }
 
@@ -113,7 +114,7 @@ function pieceFallbackFile(piece = {}) {
   };
 }
 
-function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "" }) {
+function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "", portalSession = "" }) {
   const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
   const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
@@ -151,7 +152,7 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken 
   const isVideo = fileKind(first) === "video";
   const videoHref = isVideo ? driveFileViewUrl(piece?.finalUrl || first?.url) : "";
   const PreviewElement = videoHref ? "a" : "button";
-  const thumbnailUrl = secureThumbnailUrl(piece?.id, portalToken) || first.thumbnailUrl || "";
+  const thumbnailUrl = secureThumbnailUrl(piece?.id, portalToken, portalSession) || first.thumbnailUrl || "";
 
   return (
     <PreviewElement
@@ -228,7 +229,7 @@ function Viewer({ piece, files = [], portalToken = "", onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, portalToken = "", onClientAction }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", loading = false, portalToken = "", portalSession = "", onClientAction }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -299,7 +300,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                     return (
                       <article key={piece.id} className="overflow-hidden rounded-xl border border-border/80 bg-background/[0.34]">
                         <div className="flex min-w-0 gap-3 p-3">
-                          <PreviewThumb piece={piece} files={pieceFiles} loading={loading} portalToken={portalToken} onOpen={() => hasContent && setViewerPieceId(String(piece.id))} />
+                          <PreviewThumb piece={piece} files={pieceFiles} loading={loading} portalToken={portalToken} portalSession={portalSession} onOpen={() => hasContent && setViewerPieceId(String(piece.id))} />
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
