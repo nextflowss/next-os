@@ -531,9 +531,32 @@ export async function handleRequest(request: Request) {
       return Response.json({ error: "Acesso negado." }, { status: 403 });
     }
 
+    const empresaId = String(access.rawProfile.empresa_id || "");
+    if (operation === "set_client_pin") {
+      const clientId = safeText(body?.clientId, 120);
+      const pin = safeText(body?.pin, 10);
+      if (!clientId || !validPortalPin(pin)) return Response.json({ error: "O PIN deve ter exatamente 4 números.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
+      const client = await entities.Cliente.get(clientId).catch(() => null);
+      if (!client || String(client.empresa_id || "") !== empresaId) return Response.json({ error: "Cliente não encontrado." }, { status: 404 });
+      const secret = portalPinSecret();
+      if (!secret) return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+      const timestamp = new Date().toISOString();
+      const current = await portalCredential(entities, empresaId, clientId);
+      const data = { pin_hash: await hashPortalPin(pin, clientId, secret), pin_updated_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "" };
+      if (current?.id) await entities.ClientPortalCredential.update(current.id, data);
+      else await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, created_at: timestamp, ...data });
+      await entities.EventoSistema.create({
+        empresa_id: empresaId, entidade: "ClientPortalCredential", registro_id: clientId, acao: current?.id ? "update" : "create",
+        dados_anteriores: "{}", dados_posteriores: JSON.stringify({ pin_changed: true }),
+        usuario_id: safeText(user.id || user.email, 180), origem: "usuario", comando: "client_portal_pin_set",
+        correlation_id: crypto.randomUUID(), causation_id: "", status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false, erro_processamento: "", data_evento: timestamp,
+      }).catch(() => undefined);
+      return Response.json({ ok: true, changedAt: timestamp });
+    }
+
     const cycleId = safeText(body?.cycleId, 120);
     if (!cycleId) return Response.json({ error: "Ciclo não informado." }, { status: 400 });
-    const empresaId = String(access.rawProfile.empresa_id || "");
     const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
     if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
 
