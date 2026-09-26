@@ -21,16 +21,16 @@ const GENERIC_FIELDS = [
 
 const MONTHLY_FIELDS = [
   { key: "resumo_cliente", label: "Resumo do mês" },
-  { key: "objetivos_mes", label: "Objetivo principal" },
-  { key: "ofertas_campanhas", label: "Campanha, oferta ou novidade" },
-  { key: "temas_prioritarios", label: "O que precisa aparecer" },
-  { key: "sinais_publico", label: "Dúvidas, dores, desejos e objeções do público" },
-  { key: "provas_diferenciais", label: "Provas, histórias e diferenciais reais" },
-  { key: "referencias", label: "Referências" },
-  { key: "restricoes", label: "O que evitar" },
-  { key: "estrategia_mes", label: "Direção estratégica do mês" },
+  { key: "objetivos_mes", label: "Principal prioridade" },
+  { key: "temas_prioritarios", label: "Produtos, serviços e assuntos prioritários" },
+  { key: "ofertas_campanhas", label: "Promoções, lançamentos ou eventos" },
+  { key: "sinais_publico", label: "Situações reais do atendimento" },
+  { key: "provas_diferenciais", label: "O que pode ser mostrado na gravação" },
+  { key: "referencias", label: "Referências enviadas" },
+  { key: "restricoes", label: "O que não pode ser falado ou mostrado" },
+  { key: "estrategia_mes", label: "Direção estratégica da Next" },
   { key: "pautas_sugeridas", label: "Oportunidades de conteúdo" },
-  { key: "observacoes", label: "O que ainda falta saber" },
+  { key: "observacoes", label: "Informações que ainda precisam ser confirmadas" },
 ];
 
 function nonEmpty(data, key) {
@@ -97,16 +97,21 @@ ${rawText}
 
 REGRAS:
 1. Não invente preço, promoção, data, produto, evento, resultado, depoimento, prova ou informação factual que não esteja no texto.
-2. Organize a resposta para que o roteirista entenda rapidamente: o que o cliente quer alcançar, o que precisa divulgar e quais sinais reais do público podem virar conteúdo.
-3. Em "objetivos_mes", identifique o objetivo dominante com linguagem simples, priorizando quando couber: Alcance/Seguidores, Autoridade, Conversão/Vendas, Conexão ou Campanha/Comunicado. Explique em uma frase.
-4. Em "sinais_publico", reúna somente dúvidas, dores, desejos e objeções realmente citados ou claramente sustentados pela resposta. Não complete com clichês do nicho.
-5. Em "provas_diferenciais", registre casos, resultados, histórias, bastidores, processo, experiência, depoimentos ou diferenciais factuais que possam sustentar conteúdo.
-6. Em "estrategia_mes", proponha uma direção curta para o conjunto: qual objetivo priorizar, quais assuntos explorar e qual equilíbrio faz sentido entre Alcance, Autoridade, Conexão e Conversão. Isso é recomendação da Next/IA, não fala do cliente.
-7. Em "pautas_sugeridas", crie de 4 a 8 oportunidades fortes, não uma obrigação de calendário. Cada linha: "Tema/Gancho — objetivo — por que pode funcionar". Prefira qualidade a quantidade.
-8. Pense segundo o Next Growth Content: ideia forte → gancho → retenção → recompensa → compartilhamento → follow/CTA quando fizer sentido. A pauta ainda não é o roteiro; não escreva takes aqui.
-9. Campanha/oferta não deve dominar todo o mês automaticamente. Distribua conteúdos de crescimento, autoridade/conexão e conversão conforme o objetivo informado.
-10. Se faltar informação que realmente impeça um bom roteiro, escreva em "observacoes" no máximo 3 perguntas simples que a equipe ainda precisa fazer. Não crie um segundo briefing longo.
-11. Escreva em português do Brasil, direto, simples e fácil para qualquer pessoa da equipe entender.
+2. Organize a resposta para que o roteirista entenda rapidamente cinco pontos: prioridade principal do mês, produtos/serviços/assuntos que o cliente quer destacar, situações reais do atendimento, o que é possível mostrar na gravação e restrições.
+3. Em "objetivos_mes", registre a prioridade real informada pelo cliente em linguagem simples. Você pode classificar internamente quando fizer sentido como Alcance/Seguidores, Autoridade, Conversão/Vendas, Conexão ou Campanha/Comunicado, mas não invente um objetivo ausente.
+4. Em "temas_prioritarios", registre os produtos, serviços ou assuntos citados como prioridade. Se o cliente disser mais de três, preserve todos, mas deixe claro quais parecem mais importantes apenas quando isso tiver sido explicitado.
+5. Em "ofertas_campanhas", registre somente promoções, lançamentos, eventos, preços, condições e datas realmente informados. Informação comercial ausente deve permanecer ausente.
+6. Em "sinais_publico", transforme as situações reais citadas no atendimento em material útil para roteiro: perguntas frequentes, reclamações, objeções, desejos e motivos de desistência. Sempre preserve o sentido original da fala do cliente.
+7. Em "provas_diferenciais", registre o que pode efetivamente aparecer em cena: produto funcionando, bastidor, processo, resultado real, história de cliente, depoimento, ambiente ou pessoa disponível para participar. Não invente recursos de gravação.
+8. Em "referencias", registre apenas links, perfis, vídeos, tendências ou ideias enviados pelo cliente.
+9. Em "restricoes", registre preços, pessoas, assuntos, informações, promessas ou abordagens que não podem ser falados ou mostrados.
+10. Em "estrategia_mes", proponha uma direção curta da Next separada dos fatos do cliente: qual objetivo priorizar, quais assuntos explorar e qual equilíbrio faz sentido entre Alcance, Autoridade, Conexão e Conversão.
+11. Em "pautas_sugeridas", crie de 4 a 8 oportunidades fortes, não uma obrigação de calendário. Cada linha: "Tema/Gancho — objetivo — por que pode funcionar". Prefira qualidade a quantidade.
+12. Pense segundo o Next Growth Content: ideia forte → gancho → retenção → recompensa → compartilhamento → follow/CTA quando fizer sentido. A pauta ainda não é o roteiro; não escreva takes aqui.
+13. Campanha/oferta não deve dominar todo o mês automaticamente. Distribua conteúdos de crescimento, autoridade/conexão e conversão conforme o objetivo informado.
+14. Se o cliente disser "preciso de sugestão", trate isso como autorização para a Next sugerir estratégia ou pauta, mas não como autorização para inventar preço, fato, prova, resultado, disponibilidade de pessoa ou condição comercial.
+15. Se faltar informação factual realmente necessária para um bom roteiro, escreva em "observacoes" no máximo 3 perguntas simples que a equipe ainda precisa confirmar. Não crie um segundo briefing longo.
+16. Escreva em português do Brasil, direto, simples e fácil para qualquer pessoa da equipe entender.
 
 Retorne APENAS o JSON solicitado pelo schema, sem texto adicional.`
         : `Você é um assistente de produção de uma empresa de crescimento, marketing e tecnologia.
@@ -182,7 +187,7 @@ Retorne APENAS o JSON, sem texto adicional.`;
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 {monthly
-                  ? "Cole ou transcreva a resposta do cliente. A IA transforma a conversa em uma direção simples para campanhas, objetivos e oportunidades de vídeos do mês."
+                  ? "Cole ou transcreva a resposta do cliente. A IA separa o que ele informou, o que pode ser mostrado na gravação e o que a Next deve transformar em estratégia e pautas."
                   : "Cole abaixo a mensagem do cliente ou qualquer texto bagunçado. A IA vai organizar em um briefing estruturado."}
               </p>
               {monthly ? (
