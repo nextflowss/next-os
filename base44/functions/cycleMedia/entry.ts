@@ -12,14 +12,60 @@ function parseDriveFileId(value: unknown) {
     || "";
 }
 
+const mediaRateBuckets = new Map<string, { windowStartedAt: number; count: number }>();
+
+function securityHeaders(extra: Record<string, string> = {}) {
+  return {
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cross-origin-resource-policy": "same-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    ...extra,
+  };
+}
+
 function jsonError(status: number, error: string, code: string) {
   return Response.json({ error, code }, {
     status,
-    headers: {
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-    },
+    headers: securityHeaders(),
   });
+}
+
+function validPortalToken(value: string) {
+  return /^[A-Za-z0-9_-]{40,160}$/.test(value);
+}
+
+function validRecordId(value: string) {
+  return /^[A-Za-z0-9_-]{8,160}$/.test(value);
+}
+
+function requestIp(request: Request) {
+  return safeText(
+    request.headers.get("cf-connecting-ip")
+      || request.headers.get("x-real-ip")
+      || request.headers.get("x-forwarded-for")?.split(",")[0],
+    80,
+  ) || "unknown";
+}
+
+function allowMediaRequest(request: Request, token: string, pieceId: string, mode: string) {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const limit = mode === "thumbnail" ? 180 : 900;
+  const key = `${requestIp(request)}:${token.slice(0, 16)}:${pieceId}:${mode}`;
+  const current = mediaRateBuckets.get(key);
+  if (!current || now - current.windowStartedAt >= windowMs) {
+    mediaRateBuckets.set(key, { windowStartedAt: now, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  if (mediaRateBuckets.size > 5000) {
+    for (const [bucketKey, bucket] of mediaRateBuckets) {
+      if (now - bucket.windowStartedAt >= windowMs) mediaRateBuckets.delete(bucketKey);
+    }
+  }
+  return current.count <= limit;
 }
 
 const CONTEXT_CACHE_TTL_MS = 15_000;
@@ -41,14 +87,12 @@ const mediaCache = new Map<string, {
 }>();
 
 function mediaHeaders(metadata: any) {
-  const headers = new Headers({
+  const headers = new Headers(securityHeaders({
     "content-type": safeText(metadata?.mimeType, 200) || "application/octet-stream",
     "accept-ranges": "bytes",
     "cache-control": "private, max-age=60, no-transform",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
     "vary": "Range",
-  });
+  }));
   const size = Number(metadata?.size || 0);
   if (Number.isFinite(size) && size >= 0) headers.set("content-length", String(size));
   const fileName = safeText(metadata?.name, 300);
@@ -67,7 +111,12 @@ export default async function (request: Request): Promise<Response> {
     const token = safeText(requestUrl.searchParams.get("token"), 200);
     const pieceId = safeText(requestUrl.searchParams.get("pieceId"), 120);
     const mode = safeText(requestUrl.searchParams.get("mode"), 20) || "media";
-    if (!token || !pieceId) return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
+    if (!token || !pieceId || !validPortalToken(token) || !validRecordId(pieceId)) {
+      return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
+    }
+    if (!allowMediaRequest(request, token, pieceId, mode)) {
+      return jsonError(429, "Muitas solicitações. Tente novamente em instantes.", "MEDIA_RATE_LIMITED");
+    }
 
     const base44 = createClientFromRequest(request);
     const entities = base44.asServiceRole.entities;
@@ -97,6 +146,11 @@ export default async function (request: Request): Promise<Response> {
         || String(piece.ciclo_mensal_id || "") !== cycleId
       ) {
         return jsonError(404, "Entregável não encontrado neste ciclo.", "MEDIA_PIECE_NOT_FOUND");
+      }
+
+      const pieceStatus = safeText(piece.status_da_peca, 80);
+      if (!["aprovacao", "aprovado", "publicado"].includes(pieceStatus)) {
+        return jsonError(404, "Mídia indisponível para este entregável.", "MEDIA_NOT_RELEASED");
       }
 
       link = safeText(piece.link_do_arquivo, 5000);
@@ -168,13 +222,11 @@ export default async function (request: Request): Promise<Response> {
         signal: request.signal,
       });
       if (!thumbnail.ok) return jsonError(thumbnail.status || 502, "Miniatura indisponível.", "MEDIA_THUMBNAIL_FAILED");
-      const thumbnailHeaders = new Headers({
+      const thumbnailHeaders = new Headers(securityHeaders({
         "content-type": thumbnail.headers.get("content-type") || "image/jpeg",
         "cache-control": "private, max-age=300",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
         "server-timing": `auth;dur=${Math.max(0, thumbStartedAt - startedAt)}, drive;dur=${Math.max(0, Date.now() - thumbStartedAt)}`,
-      });
+      }));
       const thumbnailLength = thumbnail.headers.get("content-length");
       if (thumbnailLength) thumbnailHeaders.set("content-length", thumbnailLength);
       return new Response(request.method === "HEAD" ? null : thumbnail.body, { status: 200, headers: thumbnailHeaders });
