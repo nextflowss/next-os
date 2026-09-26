@@ -89,7 +89,7 @@ function normalizeWhatsAppNumber(value) {
   return digits;
 }
 
-function buildClientPortalMessage(cliente, ciclo, url) {
+function buildClientPortalMessage(cliente, ciclo, url, initialPin = "") {
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
   const competencia = humanMonthRef(ciclo?.mes_referencia || "");
   return [
@@ -106,6 +106,7 @@ function buildClientPortalMessage(cliente, ciclo, url) {
     "",
     "Acesse seu portal:",
     url,
+    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde este PIN: ele será o mesmo nos próximos ciclos."] : ["", "Use o PIN do Portal que você já recebeu."]),
     "",
     "Esse link é exclusivo para acompanhamento do seu ciclo.",
   ].join("\n");
@@ -279,10 +280,10 @@ export default function OSCiclos() {
       }));
       if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
       const url = `${window.location.origin}/acompanhar/${result.token}`;
-      const message = buildClientPortalMessage(cliente, ciclo, url);
+      const message = buildClientPortalMessage(cliente, ciclo, url, result.initialPin || "");
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
       try {
-        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token, portalUrl: url }));
+        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token, portalUrl: url, initialPin: result.initialPin || "" }));
         whatsappWindow?.close();
         toast.success("Portal enviado ao cliente pelo WhatsApp.");
         return;
