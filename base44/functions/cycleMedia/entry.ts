@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { getCompanyGoogleAccess } from "../../shared/google-workspace.ts";
+import { portalPinSecret, verifyPortalSession } from "../../shared/client-portal-security.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -110,8 +111,9 @@ export default async function (request: Request): Promise<Response> {
     const requestUrl = new URL(request.url);
     const token = safeText(requestUrl.searchParams.get("token"), 200);
     const pieceId = safeText(requestUrl.searchParams.get("pieceId"), 120);
+    const session = safeText(requestUrl.searchParams.get("session"), 2000);
     const mode = safeText(requestUrl.searchParams.get("mode"), 20) || "media";
-    if (!token || !pieceId || !validPortalToken(token) || !validRecordId(pieceId)) {
+    if (!token || !pieceId || !session || !validPortalToken(token) || !validRecordId(pieceId)) {
       return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
     }
     if (!allowMediaRequest(request, token, pieceId, mode)) {
@@ -153,6 +155,14 @@ export default async function (request: Request): Promise<Response> {
         return jsonError(404, "Mídia indisponível para este entregável.", "MEDIA_NOT_RELEASED");
       }
 
+      const credentials = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: safeText(piece.cliente_id, 120) }, "-pin_updated_at", 2).catch(() => []);
+      const credential = Array.isArray(credentials) ? credentials[0] : null;
+      const securitySecret = portalPinSecret();
+      const sessionValid = credential?.pin_updated_at && securitySecret
+        ? await verifyPortalSession(session, { token, clientId: safeText(piece.cliente_id, 120), cycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
+        : false;
+      if (!sessionValid) return jsonError(401, "Informe o PIN para acessar esta mídia.", "MEDIA_PIN_REQUIRED");
+
       link = safeText(piece.link_do_arquivo, 5000);
       contextCache.set(contextKey, {
         expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS,
@@ -167,6 +177,17 @@ export default async function (request: Request): Promise<Response> {
         }
       }
     }
+    if (cachedContext && cachedContext.expiresAt > Date.now()) {
+      const piece = await entities.PecaConteudo.get(pieceId).catch(() => null);
+      const credentials = piece ? await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: safeText(piece.cliente_id, 120) }, "-pin_updated_at", 2).catch(() => []) : [];
+      const credential = Array.isArray(credentials) ? credentials[0] : null;
+      const securitySecret = portalPinSecret();
+      const sessionValid = piece && credential?.pin_updated_at && securitySecret
+        ? await verifyPortalSession(session, { token, clientId: safeText(piece.cliente_id, 120), cycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
+        : false;
+      if (!sessionValid) return jsonError(401, "Informe o PIN para acessar esta mídia.", "MEDIA_PIN_REQUIRED");
+    }
+
     const cacheKey = `${empresaId}:${cycleId}:${pieceId}`;
     const cached = mediaCache.get(cacheKey);
     let fileId = "";
