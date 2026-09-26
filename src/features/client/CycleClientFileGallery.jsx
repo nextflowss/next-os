@@ -215,25 +215,45 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
       }
     }, 8000);
 
+    let frameRequestId = 0;
+
+    const confirmRealPlayback = () => {
+      if (cancelled) return;
+      const mediaTime = Number(video.currentTime || 0);
+      if (mediaTime > 0.03 && !video.paused && !video.ended) {
+        setCurrentTime(mediaTime);
+        setPlayerState("playing");
+        setErrorMessage("");
+        return;
+      }
+
+      if (typeof video.requestVideoFrameCallback === "function") {
+        frameRequestId = video.requestVideoFrameCallback((_now, metadata) => {
+          const presentedTime = Number(metadata?.mediaTime || video.currentTime || 0);
+          if (!cancelled && presentedTime > 0.03 && !video.paused && !video.ended) {
+            setCurrentTime(presentedTime);
+            setPlayerState("playing");
+            setErrorMessage("");
+          } else if (!cancelled && !video.paused && !video.ended) {
+            confirmRealPlayback();
+          }
+        });
+      }
+    };
+
     const start = async () => {
       try {
         video.muted = false;
         setMuted(false);
         await video.play();
-        if (!cancelled) {
-          setPlayerState("playing");
-          setErrorMessage("");
-        }
+        if (!cancelled) confirmRealPlayback();
       } catch (error) {
         if (cancelled) return;
         try {
           video.muted = true;
           setMuted(true);
           await video.play();
-          if (!cancelled) {
-            setPlayerState("playing");
-            setErrorMessage("");
-          }
+          if (!cancelled) confirmRealPlayback();
         } catch (fallbackError) {
           if (cancelled) return;
           if (fallbackError?.name === "NotAllowedError" || error?.name === "NotAllowedError") {
@@ -250,6 +270,9 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
     return () => {
       cancelled = true;
       window.clearTimeout(slowLoadTimer);
+      if (frameRequestId && typeof video.cancelVideoFrameCallback === "function") {
+        video.cancelVideoFrameCallback(frameRequestId);
+      }
       try {
         video.pause();
         video.removeAttribute("src");
@@ -265,8 +288,8 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
     if (!video) return;
     if (video.paused) {
       try {
+        setPlayerState("loading");
         await video.play();
-        setPlayerState("playing");
         setErrorMessage("");
       } catch (error) {
         setPlayerState("blocked");
@@ -324,17 +347,22 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
           setErrorMessage("");
         }}
         onPlaying={() => {
-          setPlayerState("playing");
           setErrorMessage("");
+          if ((videoRef.current?.currentTime || 0) <= 0.03) setPlayerState("loading");
         }}
-        onPlay={() => setPlayerState("playing")}
+        onPlay={() => {
+          if ((videoRef.current?.currentTime || 0) <= 0.03) setPlayerState("loading");
+        }}
         onPause={() => setPlayerState((state) => state === "ended" ? state : "paused")}
         onEnded={() => setPlayerState("ended")}
         onWaiting={() => setPlayerState((state) => state === "error" ? state : "loading")}
         onTimeUpdate={(event) => {
           const next = event.currentTarget.currentTime || 0;
           setCurrentTime(next);
-          if (next > 0 && !event.currentTarget.paused) setPlayerState("playing");
+          if (next > 0.03 && !event.currentTarget.paused && !event.currentTarget.ended) {
+            setPlayerState("playing");
+            setErrorMessage("");
+          }
         }}
         onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
         onError={(event) => {
