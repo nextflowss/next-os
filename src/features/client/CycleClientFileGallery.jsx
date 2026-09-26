@@ -118,6 +118,11 @@ function pieceFallbackFile(piece = {}) {
 }
 
 function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "" }) {
+  const warmMedia = () => {
+    const url = directVideoUrl(piece?.id, portalToken);
+    if (!url || typeof fetch !== "function") return;
+    void fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" }).catch(() => undefined);
+  };
   const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
   const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
@@ -155,6 +160,8 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken 
   return (
     <button
       type="button"
+      onPointerDown={warmMedia}
+      onPointerEnter={warmMedia}
       onClick={onOpen}
       aria-label={"Visualizar " + (piece.title || piece.name || "conteúdo")}
       className="group relative h-[74px] w-[100px] shrink-0 overflow-hidden rounded-xl border border-border/70 bg-background/50 sm:h-20 sm:w-28"
@@ -310,12 +317,11 @@ function InlineVideoPlayer({ file, pieceId, portalToken }) {
         autoPlay
         muted={muted}
         playsInline
-        preload="auto"
+        preload="metadata"
         controls={false}
         className="h-full w-full object-contain"
         onCanPlay={() => {
           setErrorMessage("");
-          setPlayerState((state) => state === "playing" ? state : "ready");
         }}
         onPlaying={() => {
           setPlayerState("playing");
