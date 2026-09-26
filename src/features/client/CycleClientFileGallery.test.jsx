@@ -1,6 +1,6 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { CycleClientFileGallery } from "./CycleClientFileGallery";
 
 const piece = {
@@ -22,73 +22,30 @@ const file = {
   thumbnailUrl: "https://example.com/thumb.jpg",
 };
 
-describe("CycleClientFileGallery video player", () => {
-  beforeEach(() => {
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
-    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.useRealTimers();
-  });
-
-  it("mounts a native video directly without depending on a service worker", async () => {
+describe("CycleClientFileGallery Drive playback", () => {
+  it("opens the matching video directly on Google Drive instead of mounting the Next streaming player", () => {
     const { container } = render(
-      <CycleClientFileGallery
-        files={[file]}
-        deliverables={[piece]}
-        portalToken="portal-token"
-      />,
+      <CycleClientFileGallery files={[file]} deliverables={[piece]} portalToken="portal-token" />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Visualizar Reel 01" }));
-
-    const video = container.querySelector("video");
-    expect(video).toBeTruthy();
-    expect(video.getAttribute("src")).toContain("/functions/cycleMedia?");
-    expect(video.getAttribute("src")).toContain("pieceId=piece-1");
-    expect(video.getAttribute("src")).toContain("token=portal-token");
-    expect(video.autoplay).toBe(true);
-    expect(video.playsInline).toBe(true);
+    const link = screen.getByRole("link", { name: "Abrir Reel 01 no Drive" });
+    expect(link.getAttribute("href")).toBe("https://drive.google.com/file/d/file-1/view");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(container.querySelector("video")).toBeNull();
   });
 
-  it("keeps slow startup in loading state instead of showing a false error after 8 seconds", async () => {
-    vi.useFakeTimers();
-    HTMLMediaElement.prototype.play.mockImplementation(() => new Promise(() => {}));
-    render(
-      <CycleClientFileGallery
-        files={[file]}
-        deliverables={[piece]}
-        portalToken="portal-token"
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Visualizar Reel 01" }));
-
-    await act(async () => {
-      vi.advanceTimersByTime(8100);
-    });
-
-    expect(screen.getByText("Ainda carregando o vídeo...")).toBeTruthy();
-    expect(screen.queryByText("Não foi possível reproduzir agora.")).toBeNull();
+  it("does not expose the portal token in the Drive playback URL", () => {
+    render(<CycleClientFileGallery files={[file]} deliverables={[piece]} portalToken="secret-portal-token" />);
+    const href = screen.getByRole("link", { name: "Abrir Reel 01 no Drive" }).getAttribute("href");
+    expect(href).not.toContain("secret-portal-token");
+    expect(href).not.toContain("/functions/cycleMedia");
   });
 
-  it("surfaces a play affordance when the browser rejects autoplay", async () => {
-    HTMLMediaElement.prototype.play.mockRejectedValueOnce(Object.assign(new Error("blocked"), { name: "NotAllowedError" }));
-
-    render(
-      <CycleClientFileGallery
-        files={[file]}
-        deliverables={[piece]}
-        portalToken="portal-token"
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Visualizar Reel 01" }));
-
-    await act(async () => Promise.resolve());
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+  it("does not turn a non-Drive video URL into an external playback target", () => {
+    const unsafePiece = { ...piece, finalUrl: "https://example.com/video.mp4" };
+    const unsafeFile = { ...file, url: "https://example.com/video.mp4" };
+    render(<CycleClientFileGallery files={[unsafeFile]} deliverables={[unsafePiece]} portalToken="portal-token" />);
+    expect(screen.queryByRole("link", { name: "Abrir Reel 01 no Drive" })).toBeNull();
   });
 });
