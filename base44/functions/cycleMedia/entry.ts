@@ -57,6 +57,7 @@ export default async function (request: Request): Promise<Response> {
     const requestUrl = new URL(request.url);
     const token = safeText(requestUrl.searchParams.get("token"), 200);
     const pieceId = safeText(requestUrl.searchParams.get("pieceId"), 120);
+    const mode = safeText(requestUrl.searchParams.get("mode"), 20) || "media";
     if (!token || !pieceId) return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
 
     const base44 = createClientFromRequest(request);
@@ -99,7 +100,7 @@ export default async function (request: Request): Promise<Response> {
       if (!fileId) return jsonError(404, "Arquivo final indisponível.", "MEDIA_FILE_LINK_MISSING");
 
       ({ accessToken } = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive" }));
-      const metadataFields = "id,name,mimeType,size,trashed,modifiedTime,capabilities(canDownload)";
+      const metadataFields = "id,name,mimeType,size,trashed,modifiedTime,thumbnailLink,capabilities(canDownload)";
       const metadataUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(metadataFields)}&supportsAllDrives=true`;
       const metadataResponse = await fetch(metadataUrl, {
         headers: { authorization: `Bearer ${accessToken}` },
@@ -128,6 +129,29 @@ export default async function (request: Request): Promise<Response> {
           if (value.expiresAt <= now) mediaCache.delete(key);
         }
       }
+    }
+
+    if (mode === "thumbnail") {
+      const thumbnailLink = safeText(metadata?.thumbnailLink, 5000);
+      if (!thumbnailLink) return jsonError(404, "Miniatura indisponível.", "MEDIA_THUMBNAIL_MISSING");
+      const thumbnailUrl = new URL(thumbnailLink);
+      thumbnailUrl.searchParams.set("sz", "w640");
+      const thumbStartedAt = Date.now();
+      const thumbnail = await fetch(thumbnailUrl, {
+        headers: { authorization: `Bearer ${accessToken}` },
+        signal: request.signal,
+      });
+      if (!thumbnail.ok) return jsonError(thumbnail.status || 502, "Miniatura indisponível.", "MEDIA_THUMBNAIL_FAILED");
+      const thumbnailHeaders = new Headers({
+        "content-type": thumbnail.headers.get("content-type") || "image/jpeg",
+        "cache-control": "private, max-age=300",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "server-timing": `auth;dur=${Math.max(0, thumbStartedAt - startedAt)}, drive;dur=${Math.max(0, Date.now() - thumbStartedAt)}`,
+      });
+      const thumbnailLength = thumbnail.headers.get("content-length");
+      if (thumbnailLength) thumbnailHeaders.set("content-length", thumbnailLength);
+      return new Response(request.method === "HEAD" ? null : thumbnail.body, { status: 200, headers: thumbnailHeaders });
     }
 
     const headers = mediaHeaders(metadata);
