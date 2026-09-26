@@ -54,7 +54,7 @@ describe("CycleClientFileGallery video player", () => {
     expect(video.playsInline).toBe(true);
   });
 
-  it("stops indefinite loading and offers recovery after 8 seconds", async () => {
+  it("keeps slow startup in loading state instead of showing a false error after 8 seconds", async () => {
     vi.useFakeTimers();
     HTMLMediaElement.prototype.play.mockImplementation(() => new Promise(() => {}));
     render(
@@ -71,8 +71,8 @@ describe("CycleClientFileGallery video player", () => {
       vi.advanceTimersByTime(8100);
     });
 
-    expect(screen.getByText("Não foi possível reproduzir agora.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+    expect(screen.getByText("Ainda carregando o vídeo...")).toBeTruthy();
+    expect(screen.queryByText("Não foi possível reproduzir agora.")).toBeNull();
   });
 
   it("surfaces a play affordance when the browser rejects autoplay", async () => {
