@@ -10,6 +10,8 @@ import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClien
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
 import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
+import { base44 } from "@/api/base44Client";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform } = useAuth();
@@ -26,6 +28,9 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     }));
     const [cepLoading, setCepLoading] = useState(false);
     const [cepError, setCepError] = useState("");
+    const [portalPin, setPortalPin] = useState("");
+    const [portalPinSaving, setPortalPinSaving] = useState(false);
+    const [portalPinMessage, setPortalPinMessage] = useState("");
     const lastFetchedCep = useRef("");
 
     const saveCliente = useSaveClienteMutation();
@@ -76,6 +81,8 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
         lastFetchedCep.current = "";
         setCepError("");
         setDriveError("");
+        setPortalPin("");
+        setPortalPinMessage("");
         setDriveState({
             driveFolderId: cliente?.driveFolderId || "",
             driveFolderUrl: cliente?.driveFolderUrl || "",
@@ -101,7 +108,29 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
         onOpenChange(false);
     };
 
-    const isBusy = saveCliente.isPending || deleteCliente.isPending;
+    const isBusy = saveCliente.isPending || deleteCliente.isPending || portalPinSaving;
+
+    const handleSetPortalPin = async () => {
+        if (!cliente?.id) return;
+        const pin = String(portalPin || "").replace(/\D/g, "").slice(0, 4);
+        if (!/^\d{4}$/.test(pin)) {
+            setPortalPinMessage("Digite exatamente 4 números.");
+            return;
+        }
+        setPortalPinSaving(true);
+        setPortalPinMessage("");
+        try {
+            await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+                operation: "set_client_pin", clientId: cliente.id, pin,
+            }));
+            setPortalPin("");
+            setPortalPinMessage("PIN do Portal atualizado. A senha anterior deixou de funcionar.");
+        } catch (error) {
+            setPortalPinMessage(error?.message || "Não foi possível atualizar o PIN agora.");
+        } finally {
+            setPortalPinSaving(false);
+        }
+    };
 
     const handleCreateDriveFolder = async () => {
         if (!cliente?.id) return;
@@ -231,6 +260,20 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
             </div>
 
             {cliente?.id ? <ClientSocialChannelsPanel clientId={cliente.id} /> : null}
+
+            {cliente?.id ? (
+              <div className="rounded-2xl border border-border bg-secondary/50 p-4">
+                <p className="text-sm font-semibold text-foreground">PIN do Portal do Cliente</p>
+                <p className="mt-1 text-xs text-muted-foreground">Senha de 4 números, única para este cliente e válida em todos os ciclos. Por segurança, o PIN atual não é exibido.</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input value={portalPin} onChange={(event) => setPortalPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="new-password" pattern="[0-9]*" maxLength={4} placeholder="0000" aria-label="Novo PIN do Portal do Cliente" className={formControlClassName + " sm:max-w-36"} />
+                  <button type="button" disabled={!canSave || portalPinSaving || portalPin.length !== 4} onClick={() => void handleSetPortalPin()} className="min-h-11 rounded-xl bg-next-purple px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                    {portalPinSaving ? "Salvando..." : "Definir novo PIN"}
+                  </button>
+                </div>
+                {portalPinMessage ? <p className="mt-2 text-xs text-muted-foreground">{portalPinMessage}</p> : null}
+              </div>
+            ) : null}
 
             {cliente?.id ? (
               <div className="space-y-2">
