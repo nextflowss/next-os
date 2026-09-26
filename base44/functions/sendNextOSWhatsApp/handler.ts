@@ -24,7 +24,7 @@ function humanMonthRef(value: unknown) {
   return `${months[Number(match[2]) - 1] || match[2]} de ${match[1]}`;
 }
 
-function portalMessage(client: any, cycle: any, url: string) {
+function portalMessage(client: any, cycle: any, url: string, initialPin = "") {
   const firstName = text(client?.nome, 160).split(/\s+/)[0] || "cliente";
   return [
     `Olá, ${firstName}!`,
@@ -35,6 +35,7 @@ function portalMessage(client: any, cycle: any, url: string) {
     "",
     "Acesse:",
     url,
+    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde este PIN: ele será o mesmo nos próximos ciclos."] : ["", "Use o PIN do Portal que você já recebeu."]),
   ].join("\n");
 }
 
@@ -82,6 +83,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     } catch {
       throw new WhatsAppRelayError(400, "URL do Portal do Cliente inválida.", "PORTAL_URL_INVALID");
     }
+    const initialPin = /^\d{4}$/.test(text(body?.initialPin, 10)) ? text(body?.initialPin, 10) : "";
     const payload = {
       event: "client_portal_share",
       empresa_id: empresaId,
@@ -90,7 +92,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       client_name: text(client.nome, 180),
       phone,
       portal_url: portalUrl,
-      message: portalMessage(client, cycle, portalUrl),
+      message: portalMessage(client, cycle, portalUrl, initialPin),
       competence: text(cycle.mes_referencia, 7),
     };
     const response = await (deps.fetchImpl || fetch)(webhookUrl, {
