@@ -160,12 +160,13 @@ export default function CycleClientView() {
     );
   }
 
-  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
+  const { company = {}, cycle, metrics, schedule = [], finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
-  const overdueItems = hasFinancialData ? finance.items.filter((item) => item.statusKey === "atrasado") : [];
+  const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "atrasado"].includes(item.statusKey)) : [];
+  const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado");
   const nextRecording = Array.isArray(schedule)
     ? schedule.filter((item) => item.type === "gravacao" && item.status !== "realizado" && item.date).sort((a, b) => `${a.date} ${a.startTime || ""}`.localeCompare(`${b.date} ${b.startTime || ""}`))[0]
     : null;
@@ -185,14 +186,14 @@ export default function CycleClientView() {
           </div>
         </header>
 
-        {(hasFinancialData && debtNoticeVisible) || (nextRecording && recordingNoticeVisible) ? (
+        {(openFinanceItems.length > 0 && debtNoticeVisible) || (nextRecording && recordingNoticeVisible) ? (
           <div className="mb-4 space-y-2">
-            {hasFinancialData && debtNoticeVisible ? (
+            {openFinanceItems.length > 0 && debtNoticeVisible ? (
               <div role="status" className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 ${overdueItems.length ? "border-red-400/25 bg-red-400/[0.08]" : "border-amber-400/25 bg-amber-400/[0.07]"}`}>
                 <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${overdueItems.length ? "text-red-300" : "text-amber-300"}`} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-black">{overdueItems.length ? "Você possui cobrança vencida" : "Você possui cobrança em aberto"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{overdueItems.length ? `${overdueItems.length} cobrança(s) vencida(s). Consulte o Financeiro abaixo.` : `${finance.items.length} cobrança(s) em aberto. Próximo vencimento: ${finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "a confirmar"}.`}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{overdueItems.length ? `${overdueItems.length} cobrança(s) vencida(s). Consulte o Financeiro abaixo.` : `${openFinanceItems.length} cobrança(s) em aberto. Próximo vencimento: ${finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "a confirmar"}.`}</p>
                 </div>
                 <button type="button" onClick={() => setDebtNoticeVisible(false)} aria-label="Fechar aviso financeiro" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><X className="h-4 w-4" /></button>
               </div>
@@ -336,7 +337,7 @@ export default function CycleClientView() {
                 const displayTitle = compactScheduleTitle(item, cycle.clientName);
                 return (
                   <article key={item.id} className={`cycle-client-agenda-card rounded-2xl border p-4 ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/[0.045]" : "border-border/80 bg-background/[0.35]"}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-sm font-semibold">
                           {isRecording ? <Video className="h-4 w-4 text-next-pink" /> : <CalendarClock className="h-4 w-4 text-next-cyan" />}
@@ -348,7 +349,7 @@ export default function CycleClientView() {
                         </p>
                         {item.location ? <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="h-3.5 w-3.5" /> {item.location}</p> : null}
                       </div>
-                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-next-cyan/20 bg-next-cyan/10 text-next-cyan"}`}>
+                      <span className={`shrink-0 self-start rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.status === "realizado" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-next-cyan/20 bg-next-cyan/10 text-next-cyan"}`}>
                         {item.status === "realizado" ? "Realizado" : "Agendado"}
                       </span>
                     </div>
@@ -375,7 +376,7 @@ export default function CycleClientView() {
                 <div>
                   <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Visão financeira</p>
                   <h2 className="mt-1 text-lg font-black">Financeiro</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Somente cobranças em aberto deste ciclo/contrato." : "Valores ocultos. Toque no olho para visualizar."}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Cobranças deste ciclo: pagas, a vencer ou vencidas." : "Valores ocultos. Toque no olho para visualizar."}</p>
                 </div>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
@@ -385,10 +386,14 @@ export default function CycleClientView() {
 
             {financeVisible ? (
               <div id="cycle-client-finance" className="border-t border-border px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Total em aberto</div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Em aberto</div>
                     <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-background/40 p-4">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-emerald-300" /> Pago no ciclo</div>
+                    <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
                   </div>
                   <div className="rounded-2xl border border-border bg-background/40 p-4">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
@@ -402,9 +407,9 @@ export default function CycleClientView() {
                       <div>
                         <p className="font-semibold">{formatCurrency(item.amount)}</p>
                         <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Vencimento {formatDateBR(item.dueDate)}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)} · vencimento ${formatDateBR(item.dueDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}</p>
                       </div>
-                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
+                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
                         {item.status}
                       </span>
                     </div>
