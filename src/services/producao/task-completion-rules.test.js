@@ -7,7 +7,7 @@ import {
 describe("task completion rules", () => {
   it("automatiza somente etapas com evidência objetiva no ciclo", () => {
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "briefing" })).toBe(true);
-    expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "roteiro" })).toBe(true);
+    expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "roteiro" })).toBe(false);
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "gravacao", titulo: "Agendar gravação" })).toBe(true);
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "edicao" })).toBe(true);
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", tipo: "publicacao", titulo: "Agendar publicações" })).toBe(true);
