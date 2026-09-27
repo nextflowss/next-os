@@ -30,7 +30,7 @@ vi.mock("./exportRoteirosPDF", () => ({
   parseRoteirosFromText: mocks.parseRoteirosFromText,
 }));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
-vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn() }));
+vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn(), sincronizarTitulosRoteiroDoCiclo: vi.fn(async () => ({ linked: 0, updated: 0 })) }));
 vi.mock("./RoteiroCard", () => ({
   IdeiaCard: () => null, printRoteiroCliente: vi.fn(), printRoteiroVideomaker: vi.fn(),
 }));
@@ -173,7 +173,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "refaz o roteiro, ficou ruim e muito longo" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalled());
     const history = mocks.sendMessageToAgent.mock.calls[0][0];
@@ -192,7 +192,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere 1 roteiro de reels" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("ROTEIRO_UNICO")).toBeTruthy();
@@ -215,7 +215,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere 2 roteiros de reels" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => expect(mocks.updateConversa).toHaveBeenCalledWith(
       "conversa-avulsa",
@@ -245,7 +245,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "gere mais 3 roteiros de reels" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => expect(mocks.updateConversa).toHaveBeenCalledWith(
       "conversa-avulsa",
@@ -271,7 +271,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
     fireEvent.change(input, { target: { value: "refaz os dois roteiros, ficaram muito longos" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => expect(mocks.registerLatestRoteiroRevision).toHaveBeenCalledWith("conversa-avulsa"));
     expect(mocks.registerRoteiroGeneration).not.toHaveBeenCalled();
