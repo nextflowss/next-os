@@ -291,8 +291,8 @@ export function OperationalCycleTaskModal({
           <div className="space-y-4">
             <div className="flex items-center justify-between rounded-xl border border-next-pink/20 bg-next-pink/5 px-4 py-3">
               <div>
-                <p className="text-sm font-semibold text-foreground">Roteiros vinculados</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Gere todos de uma vez. O Next associa pela ordem aos entregáveis do ciclo.</p>
+                <p className="text-sm font-semibold text-foreground">Pacote de produção</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Trabalhe os roteiros juntos. Ao aprovar o pacote, o Next organiza cada vídeo internamente e a equipe usa um único PDF de Produção.</p>
               </div>
               <span className={`text-lg font-black ${readyScripts.length === scriptPieces.length && scriptPieces.length ? "text-green-400" : "text-next-pink"}`}>{readyScripts.length}/{scriptPieces.length}</span>
             </div>
@@ -309,10 +309,10 @@ export function OperationalCycleTaskModal({
                     detail={published
                       ? "Já publicado · preservado fora do novo pacote"
                       : external
-                        ? "PDF externo vinculado"
+                        ? "PDF de roteiro disponível"
                         : hasPieceScript(piece)
-                          ? "Roteiro associado"
-                          : "Aguardando roteiro"}
+                          ? "Conteúdo resolvido"
+                          : "Pendente no pacote"}
                   />
                 );
               })}
@@ -321,10 +321,10 @@ export function OperationalCycleTaskModal({
 
             <Link to={`/os/roteiros?cliente=${cliente?.id || ""}&ciclo=${ciclo?.id || ""}`} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4" /> {pendingScripts.length
-                ? `Gerar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
-                : "Abrir Roteiros IA"}
+                ? `Trabalhar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
+                : "Abrir pacote de roteiros"}
             </Link>
-            <p className="text-xs leading-relaxed text-muted-foreground">Quando todos estiverem vinculados, esta tarefa será concluída automaticamente. Não é necessário abrir um vídeo por vez.</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. A associação é interna e automática após a aprovação do pacote; o documento operacional da equipe é o PDF de Produção.</p>
           </div>
         ) : null}
 
