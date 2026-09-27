@@ -26,6 +26,22 @@ function isVideoDeliverable(piece) {
   return VIDEO_PIECE_TYPES.has(cleanText(piece.tipo_de_peca).toLowerCase()) || pieceVideoNumber(piece) > 0;
 }
 
+export function isAvailableRoteiroTarget(piece, conversationId = "") {
+  if (!isVideoDeliverable(piece)) return false;
+  if (piece?.publicado === true || cleanText(piece?.status_da_peca).toLowerCase() === "publicado") return false;
+  if (cleanText(piece?.status_da_peca).toLowerCase() === "cancelado") return false;
+
+  const currentConversationId = cleanText(piece?.roteiro_conversa_id);
+  const normalizedConversationId = cleanText(conversationId);
+  if (currentConversationId && normalizedConversationId && currentConversationId === normalizedConversationId) return true;
+
+  const alreadyHasScript = cleanText(piece?.status_roteiro).toLowerCase() === "gerado"
+    || Boolean(currentConversationId)
+    || Boolean(cleanText(piece?.roteiros_ia))
+    || Boolean(cleanText(piece?.roteiro_drive_url));
+  return !alreadyHasScript;
+}
+
 export function normalizeRoteiroVideosForTitleSync(videos = []) {
   return (Array.isArray(videos) ? videos : [])
     .map((video, index) => ({
