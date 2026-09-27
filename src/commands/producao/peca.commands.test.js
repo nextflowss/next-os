@@ -9,6 +9,7 @@ vi.mock("@/services/auditoria/auditoria.service", () => ({
 vi.mock("@/services/producao/peca.service", () => ({
   pecaService: {
     getById: vi.fn(async () => state.piece),
+    listByCycle: vi.fn(async () => [state.piece]),
     update: vi.fn(async (_id, patch) => { state.piece = { ...state.piece, ...patch }; return state.piece; }),
     create: vi.fn(),
   },
@@ -17,7 +18,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
   attachProductionRecalculation: vi.fn(async (result) => result),
 }));
 
-import { atualizarPeca, confirmarAprovacaoPeca } from "./peca.commands";
+import { atualizarPeca, confirmarAprovacaoPeca, vincularPdfProducaoRoteiroAoPacote } from "./peca.commands";
 
 describe("status manual da peça", () => {
   beforeEach(() => {
@@ -51,5 +52,26 @@ describe("status manual da peça", () => {
     expect(result.success).toBe(false);
     expect(result.error.code).toBe("HUMAN_CONFIRMATION_REQUIRED");
     expect(state.piece.status_da_peca).toBe("briefing");
+  });
+
+  it("vincula o PDF de Produção do pacote ao entregável já associado internamente", async () => {
+    state.piece = {
+      ...state.piece,
+      status_da_peca: "producao",
+      roteiro_conversa_id: "chat-package",
+    };
+
+    const result = await vincularPdfProducaoRoteiroAoPacote("cycle-1", "chat-package", {
+      webViewLink: "https://drive.google.com/file/d/pdf-production/view",
+      fileId: "pdf-production",
+      savedAt: "2026-09-27T19:00:00.000Z",
+    });
+
+    expect(result).toEqual({ updated: 1 });
+    expect(state.piece).toMatchObject({
+      roteiro_drive_url: "https://drive.google.com/file/d/pdf-production/view",
+      roteiro_drive_file_id: "pdf-production",
+      roteiro_drive_saved_at: "2026-09-27T19:00:00.000Z",
+    });
   });
 });
