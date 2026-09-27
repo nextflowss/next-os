@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   associateRoteiroGenerationContext: vi.fn(),
   linkLatestRoteiroGenerationPdf: vi.fn(),
   sincronizarTitulosRoteiroDoCiclo: vi.fn(),
+  vincularPdfProducaoRoteiroAoPacote: vi.fn(),
 }));
 
 vi.mock("./roteiroAgent", () => ({
@@ -31,7 +32,7 @@ vi.mock("./exportRoteirosPDF", () => ({
   parseRoteirosFromText: mocks.parseRoteirosFromText,
 }));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
-vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn(), sincronizarTitulosRoteiroDoCiclo: mocks.sincronizarTitulosRoteiroDoCiclo }));
+vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn(), sincronizarTitulosRoteiroDoCiclo: mocks.sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote: mocks.vincularPdfProducaoRoteiroAoPacote }));
 vi.mock("./RoteiroCard", () => ({
   IdeiaCard: () => null, printRoteiroCliente: vi.fn(), printRoteiroVideomaker: vi.fn(),
 }));
@@ -100,6 +101,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.associateRoteiroGenerationContext.mockResolvedValue([]);
     mocks.linkLatestRoteiroGenerationPdf.mockResolvedValue({ generation: null, generations: [] });
     mocks.sincronizarTitulosRoteiroDoCiclo.mockResolvedValue({ linked: 1, updated: 1 });
+    mocks.vincularPdfProducaoRoteiroAoPacote.mockResolvedValue({ updated: 1 });
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
