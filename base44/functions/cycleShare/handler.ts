@@ -71,6 +71,18 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
+function scriptClientPdfUrl(item: any) {
+  const clientUrl = safeText(item?.drive_cliente_pdf_url, 5000);
+  if (clientUrl) return clientUrl;
+  const productionUrl = safeText(item?.drive_producao_pdf_url, 5000);
+  return productionUrl ? "" : safeText(item?.drive_pdf_url, 5000);
+}
+
+function scriptApprovalStatus(value: unknown) {
+  const status = safeText(value, 80);
+  return ["aguardando_cliente", "ajuste_solicitado", "aprovado"].includes(status) ? status : "aguardando_cliente";
+}
+
 async function listDeliverableFiles(base44: any, empresaId: string, folderId: unknown) {
   const id = safeText(folderId, 200);
   if (!id || !empresaId) return [];
