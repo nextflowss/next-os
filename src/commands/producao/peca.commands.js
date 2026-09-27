@@ -195,6 +195,39 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversa
   };
 }
 
+export async function vincularPdfProducaoRoteiroAoPacote(cicloId, conversaId, pdf = {}, auditOptions = {}) {
+  const normalizedCycleId = String(cicloId || "").trim();
+  const normalizedConversationId = String(conversaId || "").trim();
+  const pdfUrl = String(pdf?.webViewLink || pdf?.url || "").trim();
+  const pdfFileId = String(pdf?.fileId || "").trim();
+  const savedAt = String(pdf?.savedAt || new Date().toISOString()).trim();
+
+  if (!normalizedCycleId || !normalizedConversationId || !pdfUrl) {
+    return { updated: 0 };
+  }
+
+  const pieces = await pecaService.listByCycle(normalizedCycleId);
+  const targets = pieces.filter((piece) => piece?.arquivado !== true
+    && piece?.status_da_peca !== "cancelado"
+    && String(piece?.roteiro_conversa_id || "").trim() === normalizedConversationId);
+
+  for (const piece of targets) {
+    await atualizarPecaAuditoria(
+      "VincularPdfProducaoRoteiroPacote",
+      piece.id,
+      {
+        roteiro_drive_url: pdfUrl,
+        roteiro_drive_file_id: pdfFileId,
+        roteiro_drive_saved_at: savedAt,
+      },
+      { ...auditOptions, deferProductionSync: true },
+      { reason: "script_production_pdf_linked" },
+    );
+  }
+
+  return { updated: targets.length };
+}
+
 export async function salvarRoteirosGeradosPeca(id, roteiros, conversaId = "", auditOptions = {}) {
   let before;
   const result = await executePecaCommand("SalvarRoteirosGeradosPeca", "update", id, auditOptions, async () => {
