@@ -27,8 +27,10 @@ export function activeCyclePieces(pieces = [], cycleId = "") {
 }
 
 export function hasPieceScript(piece = {}) {
+  const status = text(piece?.status_da_peca).toLowerCase();
   return piece?.publicado === true
-    || text(piece?.status_da_peca).toLowerCase() === "publicado"
+    || ["aguardando_aprovacao", "aprovado", "publicado"].includes(status)
+    || Boolean(text(piece?.link_do_arquivo))
     || text(piece?.status_roteiro).toLowerCase() === "gerado"
     || Boolean(text(piece?.roteiro_conversa_id))
     || Boolean(text(piece?.roteiros_ia))
