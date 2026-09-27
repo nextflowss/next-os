@@ -85,6 +85,7 @@ export default function CycleClientView() {
   const [scriptFeedbackId, setScriptFeedbackId] = useState("");
   const [scriptFeedbackText, setScriptFeedbackText] = useState("");
   const [scriptActionError, setScriptActionError] = useState("");
+  const [scriptErrorId, setScriptErrorId] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -120,6 +121,7 @@ export default function CycleClientView() {
   const runScriptAction = async (operation, scriptId, comment = "") => {
     setScriptBusyId(scriptId);
     setScriptActionError("");
+    setScriptErrorId("");
     try {
       await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
         operation,
@@ -132,6 +134,7 @@ export default function CycleClientView() {
       setScriptFeedbackText("");
       await query.refetch();
     } catch (error) {
+      setScriptErrorId(scriptId);
       setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
     } finally {
       setScriptBusyId("");
