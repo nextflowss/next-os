@@ -895,6 +895,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       },
     } : undefined,
   };
+  const draftPdfPreviewOptions = { ...pdfPreviewOptions, driveSave: undefined };
 
   return (
     <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
