@@ -716,6 +716,94 @@ export default function CycleClientView() {
 
         <footer className="py-9 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
       </div>
+
+      {contractModalOpen ? (
+        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Aceite eletrônico do contrato">
+          <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-5 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
+                  <ShieldCheck className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-300">Aceite eletrônico</p>
+                  <h2 className="mt-1 text-lg font-black">Aceitar contrato</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">{contractSummary.number}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setContractModalOpen(false); setContractActionError(""); setContractPin(""); setContractConfirmed(false); }}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground"
+                aria-label="Fechar aceite do contrato"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <label className="block">
+                <span className="text-xs font-bold text-foreground">Nome completo de quem está aceitando</span>
+                <input
+                  value={contractSignerName}
+                  onChange={(event) => setContractSignerName(event.target.value)}
+                  maxLength={240}
+                  autoComplete="name"
+                  className="mt-2 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-emerald-500/50"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-xs font-bold text-foreground">Confirme o PIN do portal</span>
+                <input
+                  value={contractPin}
+                  onChange={(event) => setContractPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="one-time-code"
+                  maxLength={4}
+                  placeholder="••••"
+                  className="mt-2 h-12 w-full rounded-xl border border-border bg-background px-3 text-center text-lg font-black tracking-[0.35em] text-foreground outline-none focus:border-emerald-500/50"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/40 p-3">
+                <input
+                  type="checkbox"
+                  checked={contractConfirmed}
+                  onChange={(event) => setContractConfirmed(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+                />
+                <span className="text-xs leading-relaxed text-muted-foreground">
+                  {contractQuery.data?.term || "Declaro que li o contrato apresentado e concordo com seus termos."}
+                </span>
+              </label>
+
+              {contractActionError ? <p role="alert" className="text-xs text-red-300">{contractActionError}</p> : null}
+
+              <div className="grid grid-cols-[0.8fr_1.2fr] gap-2">
+                <button
+                  type="button"
+                  disabled={contractAccepting}
+                  onClick={() => { setContractModalOpen(false); setContractActionError(""); setContractPin(""); setContractConfirmed(false); }}
+                  className="min-h-12 rounded-xl border border-border bg-background px-3 text-sm font-bold text-foreground disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={contractAccepting || contractSignerName.trim().length < 3 || contractPin.length !== 4 || !contractConfirmed}
+                  onClick={() => void acceptPortalContract()}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 text-sm font-black text-white disabled:opacity-50"
+                >
+                  {contractAccepting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                  Confirmar aceite
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
