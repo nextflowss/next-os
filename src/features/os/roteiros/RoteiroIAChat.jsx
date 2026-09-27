@@ -749,7 +749,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
 
   const hasApiKey = configured === true;
+  const expectedPackageQuantity = packageMode
+    ? Number(generationHistory.at(-1)?.quantidade_roteiros || conversa?.quantidade_roteiros || draftPackage.length || 0)
+    : 0;
+  const packageComplete = Boolean(packageMode && draftPackage.length > 0
+    && (!expectedPackageQuantity || draftPackage.length === expectedPackageQuantity));
+  const packageApproved = Boolean(packageComplete && approvedPackage.length === draftPackage.length
+    && JSON.stringify(approvedPackage) === JSON.stringify(draftPackage));
+  const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
+  const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
+
   const getRoteiroVideosForTitleSync = () => {
+    if (packageMode && approvedPackage.length) return approvedPackage;
     if (hasTextRoteiros) return parseRoteirosFromText(normalizeAIContent(lastRoteiroText));
     return (Array.isArray(roteiros) ? roteiros : []).map((video, index) => ({
       num: Number(video?.num ?? video?.numero ?? index + 1),
