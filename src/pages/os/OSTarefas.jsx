@@ -22,9 +22,10 @@ import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/respo
 import { formatDateBR } from "@/lib/date-format";
 import { humanMonthRef } from "@/lib/nextos";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
+import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os/tarefas/OperationalCycleTaskModal";
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
-import { getTaskCompletionRequirements } from "@/services/producao/task-completion-rules";
+import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -181,6 +182,7 @@ export default function OSTarefas() {
   const [agendaModal, setAgendaModal] = useState(null);
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
   const pendingTaskIdsRef = useRef(new Set());
+  const autoCompletingTaskRef = useRef(false);
   const ensureDrive = useEnsureDriveStructureMutation();
   const pieceFilter = searchParams.get("peca") || "";
 
@@ -211,6 +213,31 @@ export default function OSTarefas() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (loading || autoCompletingTaskRef.current) return;
+    const candidate = [...tarefas]
+      .filter((task) => task?.arquivado !== true
+        && !["concluida", "cancelada"].includes(String(task?.status || ""))
+        && isAutoCompletableOperationalTask(task))
+      .sort((left, right) => Number(left?.ordem || 0) - Number(right?.ordem || 0))
+      .find((task) => {
+        const cycle = ciclos.find((item) => item.id === task.ciclo_mensal_id);
+        if (!cycle || getTaskBlockers(task, tarefas).length > 0) return false;
+        return getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle }).ready;
+      });
+    if (!candidate) return;
+
+    autoCompletingTaskRef.current = true;
+    void concluirTarefa(candidate.id)
+      .then(() => load())
+      .catch((error) => {
+        console.warn("[Tarefas] conclusão automática pendente", error?.message || error);
+      })
+      .finally(() => {
+        autoCompletingTaskRef.current = false;
+      });
+  }, [loading, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
@@ -675,17 +702,33 @@ export default function OSTarefas() {
       /> : null}
 
       {modal && (
-        <TarefaModal
-          tarefa={modal.id ? modal : null}
-          clientes={clientes}
-          ciclos={ciclos}
-          projetos={projetos}
-          pecas={pecas}
-          tarefas={tarefas}
-          ensureDrive={ensureDrive}
-          onClose={() => setModal(null)}
-          onSave={load}
-        />
+        modal.id && !modal.__advanced && isOperationalCycleTask(modal) ? (
+          <OperationalCycleTaskModal
+            task={modal}
+            cliente={getCliente(modal.cliente_id || getCiclo(modal.ciclo_mensal_id)?.cliente_id)}
+            ciclo={getCiclo(modal.ciclo_mensal_id)}
+            pecas={pecas}
+            tarefas={tarefas}
+            agenda={agenda}
+            ensureDrive={ensureDrive}
+            onClose={() => setModal(null)}
+            onSaved={load}
+            onOpenAgenda={(payload) => setAgendaModal(payload)}
+            onOpenAdvanced={() => setModal((current) => current ? { ...current, __advanced: true } : current)}
+          />
+        ) : (
+          <TarefaModal
+            tarefa={modal.id ? modal : null}
+            clientes={clientes}
+            ciclos={ciclos}
+            projetos={projetos}
+            pecas={pecas}
+            tarefas={tarefas}
+            ensureDrive={ensureDrive}
+            onClose={() => setModal(null)}
+            onSave={load}
+          />
+        )
       )}
     </div>
   );
