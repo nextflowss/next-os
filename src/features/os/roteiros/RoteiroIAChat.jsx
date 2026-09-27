@@ -342,15 +342,21 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore roteiros, numeração e ideias anteriores. Comece em **Vídeo 1**. Priorize ideia forte, gancho em 0–2s, retenção, recompensa e motivo natural para compartilhar. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas; para Stories/Storytelling curto, use 1–2 takes. CTA/follow é opcional e só entra quando houver uma próxima ação coerente. Use cenas simples e graváveis e não invente atributos, provas ou diferenciais.`;
   };
 
-  const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
+  const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
 
-  const buildRejectedRevisionHistory = (apiBase = []) => {
+  const buildRejectedRevisionHistory = (apiBase = [], revisionPlan = { preserved: [], targets: [] }) => {
     const contextPrefix = getContextMessage();
     const userBrief = apiBase
       .filter((message) => message.role === "user")
       .map((message, index) => `Pedido/correção ${index + 1}: ${message.content}`)
       .join("\n\n");
-    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}BRIEFING E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões anteriores do assistente foram REJEITADAS. Não reutilize títulos, ganchos, frases, estrutura narrativa ou justificativas dessas versões. Preserve somente os fatos do briefing e as correções explícitas do usuário. Crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
+    const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
+    const preserved = revisionPlan.preserved?.length ? revisionPlan.preserved.map((number) => `V${number}`).join(", ") : "nenhum";
+    const targets = revisionPlan.targets?.length ? revisionPlan.targets.map((number) => `V${number}`).join(", ") : "todos os roteiros não preservados";
+    const packageInstruction = packageMode && currentPackageText
+      ? `\n\nPACOTE ATUAL EM REVISÃO:\n${currentPackageText}\n\nREGRAS DE REVISÃO DO PACOTE:\n- PRESERVE SEM ALTERAÇÃO: ${preserved}.\n- REESCREVA SOMENTE: ${targets}.\n- Mesmo que apenas alguns vídeos mudem, devolva O PACOTE COMPLETO, com todos os vídeos, na numeração original.\n- Nunca obrigue o usuário a pedir para juntar um roteiro aprovado com os revisados.`
+      : "";
+    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}BRIEFING E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões rejeitadas não devem ser recicladas. Preserve apenas fatos, correções explícitas e os vídeos marcados como preservados. Para os alvos de revisão, crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
     return [{ role: "user", content }];
   };
 
