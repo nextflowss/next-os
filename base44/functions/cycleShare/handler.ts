@@ -338,6 +338,164 @@ export async function handleRequest(request: Request) {
       return Response.json({ ok: true, session, expiresIn: 43200 }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
+    if (["public_contract_document", "public_contract_accept"].includes(operation)) {
+      const token = safeText(body?.token, 200);
+      if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+
+      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+      const empresaId = safeText(share.empresa_id, 120);
+      if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
+        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      }
+
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
+
+      const document = await latestIssuedContractDocument(entities, empresaId, cycle);
+      if (!document) {
+        return Response.json({ error: "O contrato emitido ainda não está disponível para este ciclo.", code: "PORTAL_CONTRACT_NOT_AVAILABLE" }, { status: 404 });
+      }
+      const existingAcceptance = await activeContractAcceptance(entities, empresaId, safeText(document.id, 120));
+
+      if (operation === "public_contract_document") {
+        return Response.json({
+          contract: publicContractDocument(document, existingAcceptance),
+          term: CONTRACT_ACCEPTANCE_TERM,
+        }, {
+          headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },
+        });
+      }
+
+      if (existingAcceptance) {
+        return Response.json({
+          ok: true,
+          idempotent: true,
+          contract: publicContractSummary(document, existingAcceptance),
+          acceptance: publicAcceptance(existingAcceptance),
+        }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      }
+
+      const signerName = safeText(body?.signerName, 240);
+      const pin = safeText(body?.pin, 10);
+      const confirmed = body?.confirmed === true;
+      if (signerName.length < 3) {
+        return Response.json({ error: "Informe o nome completo de quem está aceitando o contrato.", code: "PORTAL_CONTRACT_SIGNER_REQUIRED" }, { status: 400 });
+      }
+      if (!confirmed) {
+        return Response.json({ error: "Confirme que leu e concorda com o contrato antes de continuar.", code: "PORTAL_CONTRACT_CONFIRMATION_REQUIRED" }, { status: 400 });
+      }
+      if (!validPortalPin(pin)) {
+        return Response.json({ error: "Digite novamente os 4 números do PIN para confirmar o aceite.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
+      }
+
+      const credential = access.credential;
+      const clientId = safeText(cycle.cliente_id, 120);
+      const lockedUntil = Date.parse(safeText(credential?.locked_until, 80));
+      if (Number.isFinite(lockedUntil) && lockedUntil > Date.now()) {
+        return Response.json({ error: "Muitas tentativas. Aguarde alguns minutos e tente novamente.", code: "PORTAL_PIN_LOCKED" }, { status: 429 });
+      }
+      const secret = portalPinSecret();
+      if (!secret) {
+        return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+      }
+      const matches = await verifyPortalPin(pin, clientId, credential.pin_hash, secret);
+      if (!matches) {
+        const attempts = Math.max(0, Number(credential.failed_attempts || 0)) + 1;
+        const lock = attempts >= 5 ? new Date(Date.now() + 10 * 60_000).toISOString() : "";
+        await entities.ClientPortalCredential.update(credential.id, {
+          failed_attempts: attempts >= 5 ? 0 : attempts,
+          last_failed_at: new Date().toISOString(),
+          locked_until: lock,
+        });
+        return Response.json({
+          error: attempts >= 5 ? "Muitas tentativas. Aguarde 10 minutos." : "PIN incorreto.",
+          code: attempts >= 5 ? "PORTAL_PIN_LOCKED" : "PORTAL_PIN_INCORRECT",
+          attemptsRemaining: Math.max(0, 5 - attempts),
+        }, { status: attempts >= 5 ? 429 : 401 });
+      }
+      await entities.ClientPortalCredential.update(credential.id, { failed_attempts: 0, last_failed_at: "", locked_until: "" });
+
+      const acceptedAt = new Date().toISOString();
+      const session = safeText(body?.session, 2000);
+      const forwardedIp = safeText(
+        request.headers.get("cf-connecting-ip")
+          || request.headers.get("x-forwarded-for")?.split(",")[0]
+          || request.headers.get("x-real-ip")
+          || "",
+        120,
+      );
+      const userAgent = safeText(request.headers.get("user-agent"), 500);
+      const signerDocument = safeText(document?.contratante_snapshot?.cpf_cnpj, 80);
+      const signerEmail = safeText(document?.contratante_snapshot?.email, 240);
+      const portalTokenHash = await hmacSha256Hex(secret, token);
+      const sessionHash = await hmacSha256Hex(secret, session);
+      const ipHash = forwardedIp ? await hmacSha256Hex(secret, forwardedIp) : "";
+      const evidencePayload = {
+        empresa_id: empresaId,
+        contrato_id: safeText(document.contrato_id, 120),
+        contrato_documento_id: safeText(document.id, 120),
+        cliente_id: clientId,
+        ciclo_mensal_id: safeText(cycle.id, 120),
+        numero_contrato: safeText(document.numero_contrato, 180),
+        document_version: safeText(document.document_version, 180),
+        document_hash: safeText(document.document_hash, 120),
+        signatario_nome: signerName,
+        signatario_documento: signerDocument,
+        aceito_em: acceptedAt,
+        auth_method: "portal_pin_v1",
+        portal_token_hash: portalTokenHash,
+        session_hash: sessionHash,
+        ip_hash: ipHash,
+        termo_aceite: CONTRACT_ACCEPTANCE_TERM,
+      };
+      const evidenceHash = await hmacSha256Hex(secret, JSON.stringify(evidencePayload));
+      const acceptance = await entities.ContratoAceiteEletronico.create({
+        ...evidencePayload,
+        cycle_share_id: safeText(share.id, 120),
+        signatario_email: signerEmail,
+        status: "aceito",
+        tipo_aceite: "portal_pin",
+        user_agent: userAgent,
+        evidence_hash: evidenceHash,
+        created_at: acceptedAt,
+      });
+
+      await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: "ContratoAceiteEletronico",
+        registro_id: safeText(acceptance?.id, 120),
+        acao: "create",
+        dados_anteriores: "{}",
+        dados_posteriores: JSON.stringify({
+          contrato_documento_id: safeText(document.id, 120),
+          numero_contrato: safeText(document.numero_contrato, 180),
+          document_hash: safeText(document.document_hash, 120),
+          signatario_nome: signerName,
+          aceito_em: acceptedAt,
+          auth_method: "portal_pin_v1",
+          evidence_hash: evidenceHash,
+        }),
+        usuario_id: "portal_cliente",
+        origem: "portal_cliente",
+        comando: "client_portal_accept_contract",
+        correlation_id: crypto.randomUUID(),
+        causation_id: "",
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: acceptedAt,
+      }).catch(() => undefined);
+
+      return Response.json({
+        ok: true,
+        contract: publicContractSummary(document, acceptance),
+        acceptance: publicAcceptance(acceptance),
+      }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
+
     if (["client_approve_script", "client_request_script_changes"].includes(operation)) {
       const token = safeText(body?.token, 200);
       const scriptId = safeText(body?.scriptId, 120);
