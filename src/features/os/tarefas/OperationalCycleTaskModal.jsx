@@ -140,6 +140,9 @@ export function OperationalCycleTaskModal({
   const publishPieces = useMemo(() => cyclePieces.filter((piece) => PUBLISHABLE_TYPES.has(String(piece?.tipo_de_peca || ""))), [cyclePieces]);
   const readyScripts = scriptPieces.filter(hasPieceScript);
   const pendingScripts = scriptPieces.filter((piece) => !hasPieceScript(piece));
+  const latestScriptAdjustment = kind === "roteiro"
+    ? String(task?.descricao || "").split("\n").filter((line) => line.includes("Ajuste de roteiro:")).at(-1) || ""
+    : "";
   const readyEdits = publishPieces.filter((piece) => Boolean(String(piece?.link_do_arquivo || "").trim()) || ["aprovado", "publicado"].includes(String(piece?.status_da_peca || "")));
   const readyPublications = publishPieces.filter((piece) => piece?.publicado === true || piece?.status_da_peca === "publicado" || Boolean(piece?.data_publicacao_prevista));
   const scheduleEvent = agenda
@@ -289,6 +292,12 @@ export function OperationalCycleTaskModal({
 
         {kind === "roteiro" ? (
           <div className="space-y-4">
+            {latestScriptAdjustment ? (
+              <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3">
+                <p className="text-xs font-bold text-amber-200">Último ajuste solicitado pelo cliente</p>
+                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-foreground/80">{latestScriptAdjustment.replace(/^.*Ajuste de roteiro:\s*/i, "")}</p>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between rounded-xl border border-next-pink/20 bg-next-pink/5 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-foreground">Pacote de produção</p>
