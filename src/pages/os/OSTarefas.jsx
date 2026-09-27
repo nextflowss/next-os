@@ -615,15 +615,19 @@ export default function OSTarefas() {
                                   </div>
                                   {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
                                 </div>
-                                <div className="flex min-w-0 max-w-[9.5rem] flex-wrap items-center justify-end gap-1.5 sm:max-w-[22rem] sm:gap-2" onClick={(event) => event.stopPropagation()}>
+                                <div className="flex shrink-0 items-center justify-end gap-1.5" onClick={(event) => event.stopPropagation()}>
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
                                     <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
                                       <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
                                     </a>
                                   ) : null}
                                   {isRoteiroTask(tarefa) ? (
-                                    <a href={roteiroWorkspaceHref(cliente, ciclo)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15">
-                                      <Sparkles className="h-3.5 w-3.5" /> Abrir pacote de roteiros
+                                    <a
+                                      href={roteiroWorkspaceHref(cliente, ciclo)}
+                                      title="Abrir roteiros"
+                                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-next-pink/20 bg-next-pink/5 px-2.5 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
+                                    >
+                                      <Sparkles className="h-3 w-3" /> Roteiros
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
@@ -644,7 +648,7 @@ export default function OSTarefas() {
                                       disabled={taskBusy || dependencyBusy}
                                       aria-label={`Alterar status de ${tarefa.titulo}`}
                                       title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`h-7 w-auto max-w-[8.5rem] rounded-full border bg-card px-2 py-1 text-[11px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[9.5rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                      className={`h-7 w-auto max-w-[7.5rem] rounded-full border bg-card px-2 text-[10px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[8rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
@@ -658,7 +662,6 @@ export default function OSTarefas() {
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
 
-                              {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Trabalhe os roteiros em conjunto. Ao aprovar o pacote, gere o PDF de Produção para a equipe. O Next organiza os entregáveis internamente.</p> : null}
                               {showDrive && !isRoteiroTask(tarefa) ? (
                                 <details className="mt-2" onClick={(event) => event.stopPropagation()}>
                                   <summary className="w-fit cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">Arquivos</summary>
