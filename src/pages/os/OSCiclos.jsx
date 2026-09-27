@@ -579,6 +579,16 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   const selectedContract = contratos.find((item) => item.id === (form.contractId || form.contrato_id));
   const selectedClient = clientes.find((item) => item.id === (selectedContract?.cliente_id || form.cliente_id));
   const selectedProduct = catalogo.find((item) => item.id === (selectedContract?.produto_catalogo_id || form.produto_id));
+  const requestedMonthRef = modal.mode === "edit" ? form.mes_referencia : form.monthRef;
+  const contractEndMonth = String(selectedContract?.data_fim || "").slice(0, 7);
+  const hasAutomaticRenewal = selectedContract?.renovacao === true || selectedContract?.regra_renovacao === "automatica";
+  const needsContractRenewal = Boolean(
+    selectedContract
+    && requestedMonthRef
+    && contractEndMonth
+    && requestedMonthRef > contractEndMonth
+    && !hasAutomaticRenewal,
+  );
 
   const contractOptions = contratos
     .filter((item) => item.arquivado !== true && item.status_contrato !== "encerrado")
@@ -597,7 +607,6 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       if (modal.mode === "edit") {
         const editableData = {
           nome_ciclo: form.nome_ciclo,
-          mes_referencia: form.mes_referencia,
           prazo_do_mes: form.prazo_do_mes,
           status_do_ciclo: form.status_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
@@ -607,6 +616,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
         };
         if (papel === "admin") {
           Object.assign(editableData, {
+            mes_referencia: form.mes_referencia,
             cliente_id: form.cliente_id,
             contrato_id: form.contrato_id,
             produto_id: form.produto_id,
@@ -700,7 +710,30 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Field label="Mês referência">
-                <input value={form.mes_referencia || ""} onChange={(event) => setForm((current) => ({ ...current, mes_referencia: event.target.value }))} className={inputClass} />
+                <input
+                  type="month"
+                  value={form.mes_referencia || ""}
+                  onChange={(event) => {
+                    const nextMonth = event.target.value;
+                    setForm((current) => {
+                      const previousDefaultDeadline = getLastDayOfMonth(current.mes_referencia);
+                      const generatedName = `Ciclo ${humanMonthRef(current.mes_referencia)} - ${selectedClient?.nome || selectedContract?.nome_contrato || "Cliente"}`;
+                      const shouldRefreshName = String(current.nome_ciclo || "").trim() === generatedName;
+                      return {
+                        ...current,
+                        mes_referencia: nextMonth,
+                        nome_ciclo: shouldRefreshName
+                          ? `Ciclo ${humanMonthRef(nextMonth)} - ${selectedClient?.nome || selectedContract?.nome_contrato || "Cliente"}`
+                          : current.nome_ciclo,
+                        prazo_do_mes: current.prazo_do_mes === previousDefaultDeadline
+                          ? (getLastDayOfMonth(nextMonth) || current.prazo_do_mes)
+                          : current.prazo_do_mes,
+                      };
+                    });
+                  }}
+                  disabled={papel !== "admin"}
+                  className={`${inputClass} ${papel !== "admin" ? "cursor-default opacity-70" : ""}`}
+                />
               </Field>
               <Field label="Data limite do ciclo">
                 <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
@@ -736,7 +769,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Field label="Mês referência">
-                <input value={form.monthRef || ""} onChange={(event) => setForm((current) => ({ ...current, monthRef: event.target.value, dueDate: getLastDayOfMonth(event.target.value) || current.dueDate }))} placeholder="2026-04" className={inputClass} />
+                <input type="month" value={form.monthRef || ""} onChange={(event) => setForm((current) => ({ ...current, monthRef: event.target.value, dueDate: getLastDayOfMonth(event.target.value) || current.dueDate }))} className={inputClass} />
               </Field>
               <Field label="Data limite do ciclo">
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
@@ -750,6 +783,19 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             </div>
           </div>
         )}
+
+        {needsContractRenewal ? (
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-yellow-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold">Contrato fora da vigência deste ciclo</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                O contrato terminou em {formatDateBR(selectedContract.data_fim)} e está sem renovação automática.
+                O ciclo pode continuar operacionalmente, mas novas cobranças não serão geradas até o contrato ser regularizado ou renovado.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         <div className="mt-4">
           <CycleResponsibilityFields
