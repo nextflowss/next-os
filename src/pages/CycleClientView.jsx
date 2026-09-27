@@ -36,6 +36,24 @@ function formatBrazilDocument(value) {
   return { label: "CNPJ/CPF", value: String(value || "").trim() };
 }
 
+function RecordingNotice({ item, onClose }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onClose, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [item?.id, onClose]);
+
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-2xl border border-next-cyan/25 bg-next-cyan/[0.07] p-3.5 sm:p-4">
+      <Video className="mt-0.5 h-5 w-5 shrink-0 text-next-cyan" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-black">Gravação agendada</p>
+        <p className="mt-1 text-xs text-muted-foreground">{formatDateBR(item.date)}{item.startTime ? ` às ${item.startTime}` : ""}{item.location ? ` · ${item.location}` : ""}</p>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Fechar aviso de gravação" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><X className="h-4 w-4" /></button>
+    </div>
+  );
+}
+
 function compactScheduleTitle(item, clientName = "") {
   const title = String(item?.title || "").trim();
   if (!title) return "";
