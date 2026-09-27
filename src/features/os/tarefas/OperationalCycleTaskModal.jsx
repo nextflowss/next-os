@@ -297,14 +297,24 @@ export function OperationalCycleTaskModal({
             </div>
 
             <div className="space-y-2">
-              {scriptPieces.map((piece, index) => (
-                <StatusLine
-                  key={piece.id}
-                  done={hasPieceScript(piece)}
-                  title={piece.tema_titulo || piece.nome_peca || `Vídeo ${index + 1}`}
-                  detail={hasPieceScript(piece) ? "Roteiro associado" : "Aguardando roteiro"}
-                />
-              ))}
+              {scriptPieces.map((piece, index) => {
+                const published = piece?.publicado === true || piece?.status_da_peca === "publicado";
+                const external = Boolean(String(piece?.roteiro_drive_url || "").trim()) && !piece?.roteiro_conversa_id;
+                return (
+                  <StatusLine
+                    key={piece.id}
+                    done={hasPieceScript(piece)}
+                    title={piece.tema_titulo || piece.nome_peca || `Vídeo ${index + 1}`}
+                    detail={published
+                      ? "Já publicado · preservado fora do novo pacote"
+                      : external
+                        ? "PDF externo vinculado"
+                        : hasPieceScript(piece)
+                          ? "Roteiro associado"
+                          : "Aguardando roteiro"}
+                  />
+                );
+              })}
               {!scriptPieces.length ? <p className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-3 text-xs text-yellow-300">O ciclo ainda não possui entregáveis de vídeo para receber roteiro.</p> : null}
             </div>
 
