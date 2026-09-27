@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, CalendarDays, MessageSquareWarning } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, Link2, MessageSquareWarning } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +30,7 @@ import { toast } from "sonner";
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
 const editableControlClassName = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+const SCRIPTABLE_PIECE_TYPES = new Set(["video_curto", "reels", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
 
 function PrettyDateInput({ value, registration, ariaLabel }) {
     const displayValue = value ? formatDateBR(value) : "Selecionar";
@@ -95,6 +96,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [tasksDialogOpen, setTasksDialogOpen] = useState(false);
     const [formatDialogOpen, setFormatDialogOpen] = useState(false);
     const [pendingFormat, setPendingFormat] = useState("");
+    const [externalRoteiroUrl, setExternalRoteiroUrl] = useState(peca?.roteiro_drive_url || "");
+    const [linkingExternalRoteiro, setLinkingExternalRoteiro] = useState(false);
     const [syncedCycle, setSyncedCycle] = useState(null);
     const [syncedProject, setSyncedProject] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
@@ -112,7 +115,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         reset(getPecaDefaultValues(peca));
-    }, [peca?.id, peca?.data_publicacao_prevista, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+        setExternalRoteiroUrl(peca?.roteiro_drive_url || "");
+    }, [peca?.id, peca?.data_publicacao_prevista, peca?.roteiro_drive_url, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     const cicloId = watch("ciclo_mensal_id");
     const projetoId = watch("projeto_id");
     const clienteId = watch("cliente_id");
