@@ -1057,7 +1057,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                   className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
                 >
                   {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} roteiros`}
+                  {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
                 </button>
               </div>
             ) : null}
