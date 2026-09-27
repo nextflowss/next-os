@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planRoteiroTitleSync } from "./roteiro-title-sync.service";
+import { isAvailableRoteiroTarget, planRoteiroTitleSync } from "./roteiro-title-sync.service";
 
 function piece(id, number, title = "", extra = {}) {
   return {
@@ -103,5 +103,19 @@ describe("planRoteiroTitleSync", () => {
     expect(result.updates).toEqual([
       expect.objectContaining({ pieceId: "p1", title: "Story de apoio" }),
     ]);
+  });
+
+  it("não usa publicado nem roteiro externo como alvo de novo pacote", () => {
+    expect(isAvailableRoteiroTarget(piece("published", 1, "", { status_da_peca: "publicado", publicado: true }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("external", 2, "", { status_roteiro: "gerado", roteiro_drive_url: "https://drive.google.com/file/d/x/view" }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("free", 3), "chat-new")).toBe(true);
+  });
+
+  it("permite atualizar um roteiro já vinculado à mesma conversa enquanto não foi publicado", () => {
+    expect(isAvailableRoteiroTarget(piece("same", 1, "", {
+      status_roteiro: "gerado",
+      roteiro_conversa_id: "chat-1",
+      status_da_peca: "producao",
+    }), "chat-1")).toBe(true);
   });
 });
