@@ -182,6 +182,35 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
         if (result?.projeto) setSyncedProject({ ...selectedProject, id: selectedProject.id, ...result.projeto });
     };
+
+    const handleLinkExternalRoteiro = async () => {
+        const url = String(externalRoteiroUrl || "").trim();
+        if (!peca?.id || !url) {
+            toast.warning("Cole o link do PDF do roteiro no Drive.");
+            return;
+        }
+        try {
+            new URL(url);
+        } catch {
+            toast.warning("Informe um link válido para o PDF do roteiro.");
+            return;
+        }
+
+        setLinkingExternalRoteiro(true);
+        try {
+            unwrapCommandResult(await atualizarPeca(peca.id, {
+                roteiro_drive_url: url,
+                roteiro_drive_saved_at: new Date().toISOString(),
+                status_roteiro: "gerado",
+            }, { deferProductionSync: true }));
+            await queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+            toast.success("Roteiro externo vinculado a este entregável.");
+        } catch (error) {
+            toast.error(error?.message || "Não foi possível vincular o roteiro externo.");
+        } finally {
+            setLinkingExternalRoteiro(false);
+        }
+    };
     useEffect(() => {
         const context = selectedCycle || selectedProject;
         const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 5 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= 5;
