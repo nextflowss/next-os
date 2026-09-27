@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -8,6 +8,8 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
+import { buildPdfBlobFromHtml, previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { contractDocumentWithAcceptanceToHtml } from "@/features/os/contratos/contractPdfTemplate";
 
 function humanMonth(value) {
   const [year, month] = String(value || "").split("-");
@@ -86,6 +88,13 @@ export default function CycleClientView() {
   const [scriptFeedbackText, setScriptFeedbackText] = useState("");
   const [scriptActionError, setScriptActionError] = useState("");
   const [scriptErrorId, setScriptErrorId] = useState("");
+  const [contractModalOpen, setContractModalOpen] = useState(false);
+  const [contractSignerName, setContractSignerName] = useState("");
+  const [contractPin, setContractPin] = useState("");
+  const [contractConfirmed, setContractConfirmed] = useState(false);
+  const [contractAccepting, setContractAccepting] = useState(false);
+  const [contractPdfBusy, setContractPdfBusy] = useState("");
+  const [contractActionError, setContractActionError] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
