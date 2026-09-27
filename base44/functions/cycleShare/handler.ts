@@ -479,7 +479,7 @@ export async function handleRequest(request: Request) {
           evidence_hash: evidenceHash,
         }),
         usuario_id: "portal_cliente",
-        origem: "portal_cliente",
+        origem: "funcao_backend",
         comando: "client_portal_accept_contract",
         correlation_id: crypto.randomUUID(),
         causation_id: "",
