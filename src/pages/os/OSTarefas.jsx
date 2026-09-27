@@ -224,6 +224,7 @@ export default function OSTarefas() {
       .find((task) => {
         const cycle = ciclos.find((item) => item.id === task.ciclo_mensal_id);
         if (!cycle || getTaskBlockers(task, tarefas).length > 0) return false;
+        if (task.tipo === "briefing" && String(cycle.briefing_mensal || "").trim().length < 20) return false;
         return getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle }).ready;
       });
     if (!candidate) return;
@@ -905,25 +906,28 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           </div>
         ) : null}
 
-        {/* IA contextual da tarefa */}
-        <div className="mb-5">
-          <div className="flex flex-wrap gap-2">
-            {isBriefingContactTask(form) ? <button
-              type="button"
-              onClick={() => setBriefingModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
-            >
-              <Wand2 className="h-4 w-4" /> Organizar briefing e pautas com IA
-            </button> : null}
-            <button
-              type="button"
-              onClick={() => setRevisarModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20 transition-colors"
-            >
-              <Bot className="h-4 w-4" /> Revisar tarefa com IA
-            </button>
+        {/* IA contextual fica apenas em tarefas manuais. Nas etapas operacionais do ciclo,
+            a ação principal já aparece no modal simplificado e não deve virar uma obrigação extra. */}
+        {!isOperationalCycleTask(form) ? (
+          <div className="mb-5">
+            <div className="flex flex-wrap gap-2">
+              {isBriefingContactTask(form) ? <button
+                type="button"
+                onClick={() => setBriefingModalOpen(true)}
+                className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
+              >
+                <Wand2 className="h-4 w-4" /> Organizar briefing e pautas com IA
+              </button> : null}
+              <button
+                type="button"
+                onClick={() => setRevisarModalOpen(true)}
+                className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20 transition-colors"
+              >
+                <Bot className="h-4 w-4" /> Revisar tarefa com IA
+              </button>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Field label="Título *">
