@@ -772,6 +772,51 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
   const conversationPieceId = conversa?.peca_conteudo_id || "";
   const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
+
+  const handleApprovePackage = async () => {
+    if (!packageMode || !draftPackage.length) return;
+    if (!packageComplete) {
+      toast.warning("O pacote ainda não está completo.", {
+        description: expectedPackageQuantity ? `Esperado: ${expectedPackageQuantity}. Atual: ${draftPackage.length}.` : "Revise a quantidade antes de aprovar.",
+      });
+      return;
+    }
+    const syncCycleId = conversationCycleId || cicloId;
+    if (!syncCycleId || !conversaId) {
+      toast.error("Não foi possível identificar o ciclo deste pacote.");
+      return;
+    }
+
+    setApprovingPackage(true);
+    try {
+      const approvalOrder = msgOrder + 1;
+      const sourceMessageId = generationHistory.at(-1)?.mensagem_assistente_id || "";
+      const marker = makePackageApprovalMarker({ videos: draftPackage, sourceMessageId });
+      const savedMarker = await saveMessage(conversaId, "system", marker, approvalOrder);
+      const syncResult = await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
+      const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
+        possui_roteiros: true,
+        quantidade_roteiros: draftPackage.length,
+      });
+      const approvedSnapshot = JSON.parse(JSON.stringify(draftPackage));
+      setApprovedPackage(approvedSnapshot);
+      setApprovedPackageMessageId(sourceMessageId || savedMarker?.id || "");
+      setPreservedPackageNumbers([]);
+      setMsgOrder(approvalOrder);
+      setConversa((current) => ({ ...current, ...updated }));
+      onConversaChange?.(conversaId, updated);
+      onRoteirosSalvos?.();
+      const linkedCount = Number(syncResult?.linked || 0);
+      toast.success(`Pacote aprovado: ${draftPackage.length} roteiro(s).`, {
+        description: linkedCount > 0 ? `${linkedCount} entregável(is) receberam o roteiro automaticamente.` : "Pacote final liberado para PDF e Drive.",
+      });
+    } catch (approvalError) {
+      toast.error(approvalError?.message || "Não foi possível aprovar o pacote.");
+    } finally {
+      setApprovingPackage(false);
+    }
+  };
+
   const pdfPreviewOptions = {
     clientName: clienteNome || clientes.find((client) => client.id === conversationClientId)?.nome || clientes.find((client) => client.id === conversationClientId)?.nome_fantasia || "",
     branding: companyBranding,
