@@ -987,6 +987,67 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
+      {packageMode && draftPackage.length > 0 && (
+        <div className={`rounded-xl border px-3 py-3 ${packageApproved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                {packageApproved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
+                <p className="text-sm font-bold text-foreground">{packageApproved ? "Pacote final aprovado" : "Pacote em revisão"}</p>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
+                {!packageApproved ? " PDF e Drive finais ficam bloqueados até a aprovação." : " As ações finais estão liberadas."}
+              </p>
+              {preservedPackageNumbers.length > 0 && !packageApproved ? (
+                <p className="mt-1 text-[11px] font-semibold text-next-cyan">
+                  Preservados: {preservedPackageNumbers.map((number) => `V${number}`).join(", ")}
+                </p>
+              ) : null}
+            </div>
+
+            {!packageApproved ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground"
+                >
+                  <Eye className="h-3.5 w-3.5" /> Prévia PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleApprovePackage()}
+                  disabled={!packageComplete || approvingPackage}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} roteiros`}
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {!packageApproved ? (
+            <p className="mt-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              A prévia abre o documento para conferência, mas não salva nada no Drive e ainda não vincula os roteiros aos entregáveis.
+            </p>
+          ) : (
+            <div className="mt-3 border-t border-green-500/15 pt-3" title={approvedPackageMessageId || undefined}>
+              <MessageActions
+                content={approvedPackageText}
+                clienteNome={clienteNome}
+                canal={canal}
+                copiedId={copiedId}
+                msgId="approved-package"
+                onCopy={handleCopy}
+                pdfPreviewOptions={pdfPreviewOptions}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {!packageMode && generationHistory.length > 0 && (
         <div className="rounded-xl border border-border bg-card/80 px-3 py-3">
           <div className="flex items-center justify-between gap-3">
