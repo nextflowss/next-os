@@ -8,7 +8,7 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
-import { buildPdfBlobFromHtml, previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { downloadPdfHtmlDirect, previewPdfHtml } from "@/services/pdf/pdfDownload";
 import { contractDocumentWithAcceptanceToHtml } from "@/features/os/contratos/contractPdfTemplate";
 
 function humanMonth(value) {
