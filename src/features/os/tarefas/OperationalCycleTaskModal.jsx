@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, CheckCircle2, ChevronRight, Circle, ExternalLink, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, ExternalLink, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
@@ -32,6 +32,15 @@ function whatsappHref(value = "", message = "") {
   if ([10, 11].includes(digits.length)) digits = `55${digits}`;
   if (!digits) return "";
   return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+}
+
+function monthlyBriefingMessage(cliente, ciclo) {
+  const month = String(ciclo?.mes_referencia || "").match(/^(\d{4})-(\d{2})$/);
+  const monthLabel = month
+    ? new Date(Number(month[1]), Number(month[2]) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : "próximo mês";
+  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
+  return `Olá, ${firstName}! 👋\n\nVamos preparar os vídeos de *${monthLabel}*. Conta pra gente o que está acontecendo no seu negócio:\n\n*1. Qual é a sua principal prioridade neste mês?*\nPor exemplo: fazer mais pessoas conhecerem a empresa, trazer clientes para a loja ou receber mais contatos no WhatsApp. Escolha o que é mais importante agora.\n\n*2. O que você quer destacar nos vídeos?*\nPode indicar até 3 produtos, serviços ou assuntos. Se tiver promoção, lançamento ou evento, mande os detalhes, incluindo valores e datas quando houver.\n\n*3. O que os clientes mais perguntam ou comentam no atendimento?*\nConte 1 ou 2 situações reais. Pode ser uma dúvida, reclamação ou algo que faz a pessoa desistir da compra. Vale contar do jeito que o cliente falou.\n\n*4. O que conseguimos mostrar na gravação?*\nPode ser um produto funcionando, um bastidor, um resultado real ou uma história de cliente. Diga também quem pode participar.\n\n*5. Tem algo que não podemos falar ou mostrar?*\nAlgum preço, pessoa, informação ou assunto que devemos evitar?\n\nPode responder por número, em *texto ou áudio*. Se não souber algum ponto, pode dizer “preciso de sugestão”.\n\nSe tiver algum vídeo que gostou, mande também. *Você conta o que acontece no negócio; a Next organiza as ideias e prepara os roteiros.* 🙌`;
 }
 
 function recordingSchedulingMessage(cliente, event) {
@@ -227,7 +236,7 @@ export function OperationalCycleTaskModal({
     onOpenAgenda?.({ task, event: scheduleEvent });
   };
 
-  const briefingWhatsapp = whatsappHref(cliente?.telefone_whatsapp, "");
+  const briefingWhatsapp = whatsappHref(cliente?.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo));
   const scheduleWhatsapp = whatsappHref(cliente?.telefone_whatsapp, recordingSchedulingMessage(cliente, scheduleEvent));
 
   return (
@@ -239,7 +248,7 @@ export function OperationalCycleTaskModal({
               <p className="text-sm font-semibold text-foreground">1. Solicite o briefing</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Envie as perguntas pelo WhatsApp. Quando o cliente responder, cole a resposta abaixo ou use áudio no organizador com IA.</p>
               {briefingWhatsapp ? (
-                <a href={whatsappHref(cliente?.telefone_whatsapp, "")} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400">
+                <a href={briefingWhatsapp} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400">
                   <MessageCircle className="h-4 w-4" /> Abrir WhatsApp
                 </a>
               ) : null}
