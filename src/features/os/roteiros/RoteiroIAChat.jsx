@@ -913,7 +913,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           </div>
           <div className="os-ai-chat-header-actions os-ai-action-strip flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {/* PDF export — formato texto (novo) */}
-            {hasTextRoteiros && (
+            {!packageMode && hasTextRoteiros && (
               <>
                 <button type="button" onClick={openRoteiroEditor}
                   className="flex h-8 items-center gap-1.5 rounded-lg border border-next-cyan/25 bg-next-cyan/10 px-2.5 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15">
@@ -932,7 +932,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               </>
             )}
             {/* PDF export — formato JSON estruturado (contexto de Peça) */}
-            {roteiros && !hasTextRoteiros && (
+            {!packageMode && roteiros && !hasTextRoteiros && (
               <>
                 <button type="button" onClick={() => printRoteiroCliente(roteiros, briefing, pdfPreviewOptions)}
                   className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 text-[11px] font-semibold text-foreground hover:bg-secondary/80">
@@ -987,7 +987,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
-      {generationHistory.length > 0 && (
+      {!packageMode && generationHistory.length > 0 && (
         <div className="rounded-xl border border-border bg-card/80 px-3 py-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -1022,7 +1022,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
-      {!showHeader && hasTextRoteiros && (
+      {!showHeader && !packageMode && hasTextRoteiros && (
         <div className="os-ai-current-version flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card px-3 py-2">
           <span className="mr-auto text-xs text-muted-foreground">Versão atual do roteiro</span>
           <button type="button" onClick={openRoteiroEditor}
