@@ -2,7 +2,7 @@ import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-comm
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { ServiceError } from "@/services/core/service-error";
 import { pecaService } from "@/services/producao/peca.service";
-import { planRoteiroTitleSync } from "@/services/producao/roteiro-title-sync.service";
+import { isAvailableRoteiroTarget, planRoteiroTitleSync } from "@/services/producao/roteiro-title-sync.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
@@ -133,8 +133,10 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversa
   }
 
   const pieces = await pecaService.listByCycle(cicloId);
-  const plan = planRoteiroTitleSync(pieces, videos);
-  const piecesById = new Map(pieces.map((piece) => [piece.id, piece]));
+  const normalizedConversationId = String(conversaId || "").trim();
+  const eligiblePieces = pieces.filter((piece) => isAvailableRoteiroTarget(piece, normalizedConversationId));
+  const plan = planRoteiroTitleSync(eligiblePieces, videos);
+  const piecesById = new Map(eligiblePieces.map((piece) => [piece.id, piece]));
   const patchesByPiece = new Map();
 
   for (const update of plan.updates) {
@@ -146,7 +148,6 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversa
 
   let linked = 0;
   let linkPreserved = 0;
-  const normalizedConversationId = String(conversaId || "").trim();
   if (normalizedConversationId) {
     for (const association of plan.associations || []) {
       const currentPiece = piecesById.get(association.pieceId);
