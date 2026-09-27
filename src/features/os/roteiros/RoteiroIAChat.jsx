@@ -17,6 +17,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
+import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
 import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
 
@@ -654,6 +655,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setRoteiros(null);
       setBriefing("");
       setGenerationHistory([]);
+      setDraftPackage([]);
+      setApprovedPackage([]);
+      setApprovedPackageMessageId("");
+      setPreservedPackageNumbers([]);
       onConversaChange?.(next.id);
     } catch (clearError) {
       setError(clearError.message || "Não foi possível iniciar uma nova conversa.");
