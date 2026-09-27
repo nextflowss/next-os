@@ -444,9 +444,7 @@ export async function handleRequest(request: Request) {
           if (String(item.natureza || "") !== "conta_receber") return false;
           if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
           if (!["pendente", "atrasado"].includes(String(item.status_pagamento || ""))) return false;
-          if (String(item.ciclo_mensal_id || "") === String(cycle.id || "")) return true;
-          if (!item.ciclo_mensal_id && cycle.contrato_id && String(item.contrato_id || "") === String(cycle.contrato_id)) return true;
-          return false;
+          return String(item.ciclo_mensal_id || "") === String(cycle.id || "");
         })
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
       const openItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
