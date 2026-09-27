@@ -66,7 +66,7 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
     const targets = activeCyclePieces(pieces, cycleId).filter((piece) => SCRIPTABLE_TYPES.has(text(piece?.tipo_de_peca)));
     const ready = targets.filter(hasPieceScript);
     if (!targets.length) missing.push("Gerar os entregáveis do ciclo antes dos roteiros");
-    else if (ready.length < targets.length) missing.push(`Vincular roteiros aos entregáveis (${ready.length}/${targets.length})`);
+    else if (ready.length < targets.length) missing.push(`Resolver o pacote de roteiros (${ready.length}/${targets.length})`);
   }
 
   if (isRecordingScheduleTask(task)) {
