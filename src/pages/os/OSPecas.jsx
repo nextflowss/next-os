@@ -487,6 +487,22 @@ export default function OSPecas() {
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{compactBundleContext(selectedBundle)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
+                {selectedBundleRoteiroPdfs.length === 1 ? (
+                  <a href={selectedBundleRoteiroPdfs[0].url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                    <FileText className="h-4 w-4" /> PDF de Produção
+                  </a>
+                ) : selectedBundleRoteiroPdfs.length > 1 ? (
+                  <details className="mt-3 w-fit rounded-xl border border-border bg-secondary/60">
+                    <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-foreground">PDFs de Produção ({selectedBundleRoteiroPdfs.length})</summary>
+                    <div className="space-y-1 border-t border-border p-2">
+                      {selectedBundleRoteiroPdfs.map((item, index) => (
+                        <a key={item.url} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-next-cyan hover:bg-card">
+                          <FileText className="h-3.5 w-3.5" /> Pacote {index + 1} · {item.pieces.join(", ")}
+                        </a>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
               </div>
               <button type="button" onClick={closeSelectedBundle} className="rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label="Fechar grupo de entregáveis">
                 <X className="h-5 w-5" />
@@ -510,6 +526,8 @@ export default function OSPecas() {
                     {group.pieces.map((peca) => {
                 const linkedConversation = getConversaById(peca.roteiro_conversa_id) || getConversaByPecaId(peca.id);
                 const hasRoteiro = hasExistingRoteiro(peca, linkedConversation);
+                const roteiroPdfUrl = safeExternalHref(peca.roteiro_drive_url);
+                const hasIndividualRoteiro = Boolean(hasRoteiro && linkedConversation?.peca_conteudo_id === peca.id);
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
                 const progress = getDeliverableProgress(peca);
                 const rawMaterialUrl = safeExternalHref(peca.link_brutos);
@@ -575,7 +593,15 @@ export default function OSPecas() {
                         <button type="button" onClick={() => handleEdit(peca)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground transition hover:border-next-pink/30 hover:text-next-pink">Editar</button>
                         {pieceStatus === "aprovado" ? <button type="button" onClick={() => void handleTogglePublished(peca)} disabled={isToggling} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500/90 disabled:opacity-70">{isToggling ? "Publicando..." : "Marcar publicado"}</button> : null}
                         {peca.status_override_ativo ? <button type="button" onClick={() => resumeAutomaticStatus.mutate(peca.id)} disabled={isResuming} className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50 sm:col-auto" title="Remove a alteração manual de status e devolve o entregável ao cálculo automático pelas tarefas.">{isResuming ? "Retomando..." : "Retomar status automático"}</button> : null}
-                        {hasRoteiro ? <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"><Sparkles className="h-3 w-3" /> Abrir roteiro</button> : null}
+                        {roteiroPdfUrl ? (
+                          <a href={roteiroPdfUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                            <FileText className="h-3.5 w-3.5" /> PDF Produção
+                          </a>
+                        ) : hasIndividualRoteiro ? (
+                          <button type="button" onClick={() => handleOpenRoteiro(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-next-pink">
+                            <Sparkles className="h-3 w-3" /> Roteiro individual
+                          </button>
+                        ) : null}
                         {String(peca.legenda_pronta || "").trim() ? <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan"><Copy className="h-3 w-3" /> Copiar legenda</button> : null}
                       </div>
                       {pieceStatus === "aguardando_aprovacao" ? <p className="mt-2 text-[11px] font-semibold text-amber-300">Aguardando aprovação do cliente no Portal</p> : null}
