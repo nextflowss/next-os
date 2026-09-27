@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, Eye, EyeOff, FileText, FolderOpen, LockKeyhole, MapPin, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -75,6 +75,10 @@ export default function CycleClientView() {
   const [pinLoading, setPinLoading] = useState(false);
   const [debtNoticeVisible, setDebtNoticeVisible] = useState(true);
   const [recordingNoticeVisible, setRecordingNoticeVisible] = useState(true);
+  const [scriptBusyId, setScriptBusyId] = useState("");
+  const [scriptFeedbackId, setScriptFeedbackId] = useState("");
+  const [scriptFeedbackText, setScriptFeedbackText] = useState("");
+  const [scriptActionError, setScriptActionError] = useState("");
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -105,6 +109,27 @@ export default function CycleClientView() {
       ...(comment ? { comment } : {}),
     }));
     await query.refetch();
+  };
+
+  const runScriptAction = async (operation, scriptId, comment = "") => {
+    setScriptBusyId(scriptId);
+    setScriptActionError("");
+    try {
+      await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+        operation,
+        token,
+        session: portalSession,
+        scriptId,
+        ...(comment ? { comment } : {}),
+      }));
+      setScriptFeedbackId("");
+      setScriptFeedbackText("");
+      await query.refetch();
+    } catch (error) {
+      setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
+    } finally {
+      setScriptBusyId("");
+    }
   };
 
   const verifyPin = async (event) => {
