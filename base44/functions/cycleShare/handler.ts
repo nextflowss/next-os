@@ -609,19 +609,28 @@ export async function handleRequest(request: Request) {
       const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
 
-      const scriptTaskDone = activeTasks.some((item: any) => item.tipo === "roteiro" && (item.concluida === true || item.status === "concluida"));
       const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
       const scriptRows = (Array.isArray(roteiroRows) ? roteiroRows : [])
         .filter((item: any) => String(item.ciclo_mensal_id || "") === String(cycle.id || ""))
         .filter((item: any) => !item.peca_conteudo_id || validPieceIds.has(String(item.peca_conteudo_id || "")))
-        .filter((item: any) => item.drive_cliente_pdf_url || item.drive_pdf_url);
-      const scriptItems = scriptTaskDone ? scriptRows.map((item: any) => ({
-        id: safeText(item.id, 120),
-        pieceId: safeText(item.peca_conteudo_id, 120),
-        title: Array.isArray(item.titulos) && item.titulos.length ? safeText(item.titulos[0], 240) : "Roteiro",
-        pdfUrl: safeText(item.drive_cliente_pdf_url || item.drive_pdf_url, 5000),
-        savedAt: safeText(item.drive_cliente_pdf_saved_at || item.drive_pdf_saved_at || item.gerado_em, 80),
-      })) : [];
+        .filter((item: any) => Boolean(scriptClientPdfUrl(item)));
+      const scriptItems = scriptRows.map((item: any) => {
+        const titles = Array.isArray(item.titulos) ? item.titulos.map((title: any) => safeText(title, 240)).filter(Boolean) : [];
+        const quantity = Math.max(1, Number(item.quantidade_roteiros || titles.length || 1));
+        return {
+          id: safeText(item.id, 120),
+          pieceId: safeText(item.peca_conteudo_id, 120),
+          title: quantity > 1 ? `${quantity} roteiros do ciclo` : (titles[0] || "Roteiro"),
+          titles,
+          quantity,
+          pdfUrl: scriptClientPdfUrl(item),
+          savedAt: safeText(item.drive_cliente_pdf_saved_at || item.drive_pdf_saved_at || item.gerado_em, 80),
+          approvalStatus: scriptApprovalStatus(item.aprovacao_cliente_status),
+          approvalComment: safeText(item.aprovacao_cliente_comentario, 5000),
+          approvedAt: safeText(item.aprovacao_cliente_em, 80),
+          adjustmentRequestedAt: safeText(item.ajuste_cliente_solicitado_em, 80),
+        };
+      });
 
       return Response.json({
         company: {
@@ -639,7 +648,7 @@ export async function handleRequest(request: Request) {
           clientName: safeText(client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
-          scriptsFolderUrl: scriptTaskDone ? driveUrl(cycle.driveRoteirosFolderId) : "",
+          scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
           tasksCompleted: taskDone,
@@ -663,8 +672,8 @@ export async function handleRequest(request: Request) {
           })),
         },
         scripts: {
-          available: scriptTaskDone && scriptItems.length > 0,
-          folderUrl: scriptTaskDone ? driveUrl(cycle.driveRoteirosFolderId) : "",
+          available: scriptItems.length > 0,
+          folderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
           items: scriptItems,
         },
         files: [],
