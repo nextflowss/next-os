@@ -28,8 +28,9 @@ function isVideoDeliverable(piece) {
 
 export function isAvailableRoteiroTarget(piece, conversationId = "") {
   if (!isVideoDeliverable(piece)) return false;
-  if (piece?.publicado === true || cleanText(piece?.status_da_peca).toLowerCase() === "publicado") return false;
-  if (cleanText(piece?.status_da_peca).toLowerCase() === "cancelado") return false;
+  const status = cleanText(piece?.status_da_peca).toLowerCase();
+  if (piece?.publicado === true || ["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(status)) return false;
+  if (cleanText(piece?.link_do_arquivo)) return false;
 
   const currentConversationId = cleanText(piece?.roteiro_conversa_id);
   const normalizedConversationId = cleanText(conversationId);
