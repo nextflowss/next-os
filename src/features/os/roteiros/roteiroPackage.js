@@ -35,8 +35,8 @@ export function resolveRevisionTargets(text = "", current = []) {
 
   const preserved = [];
   const preservePatterns = [
-    /(?:gostei|aprov[eiado]+|mant[eé]m|preserv[ae]|fica|deixa)\s+(?:do|o|a)?\s*V\s*(\d+)/gi,
-    /V\s*(\d+)\s+(?:ficou|est[aá])\s+(?:bom|boa|ótimo|otimo|aprovado)/gi,
+    /(?:gostei|aprovei|aprovado|aprovada|mant[eé]m|preserv[ae]|fica|deixa)\s+(?:do|o|a)?\s*V\s*(\d+)/gi,
+    /V\s*(\d+)\s+(?:ficou|est[aá])\s+(?:bom|boa|ótimo|otimo|aprovado|aprovada)/gi,
   ];
   for (const pattern of preservePatterns) {
     for (const match of source.matchAll(pattern)) {
@@ -53,11 +53,17 @@ export function resolveRevisionTargets(text = "", current = []) {
     };
   }
 
-  const revisionVerb = /(refaz|refaça|refaca|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva)/i.test(source);
+  const revisionVerb = /(não gostei|nao gostei|refaz|refaça|refaca|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva|faz outra|faça outra|faca outra|gera outra|gere outra)/i.test(source);
   if (revisionVerb && mentioned.length) {
     return {
       preserved,
       targets: mentioned.filter((number) => !preserved.includes(number)),
+    };
+  }
+  if (revisionVerb && allNumbers.length) {
+    return {
+      preserved,
+      targets: allNumbers.filter((number) => !preserved.includes(number)),
     };
   }
 
