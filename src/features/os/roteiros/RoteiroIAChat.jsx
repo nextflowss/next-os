@@ -794,15 +794,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
   const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
 
-  const getRoteiroVideosForTitleSync = () => {
-    if (packageMode && approvedPackage.length) return approvedPackage;
-    if (hasTextRoteiros) return parseRoteirosFromText(normalizeAIContent(lastRoteiroText));
-    return (Array.isArray(roteiros) ? roteiros : []).map((video, index) => ({
-      num: Number(video?.num ?? video?.numero ?? index + 1),
-      titulo: video?.titulo ?? video?.tema_titulo ?? video?.tema ?? "",
-      legenda: video?.legenda ?? video?.legenda_pronta ?? video?.caption ?? "",
-    }));
-  };
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
   const conversationPieceId = conversa?.peca_conteudo_id || "";
