@@ -392,7 +392,29 @@ export async function handleRequest(
         [`${rolePrefix}_file_id`]: fileId,
         [`${rolePrefix}_url`]: webViewLink,
         [`${rolePrefix}_saved_at`]: savedAt,
+        ...(fileRole === "cliente" ? {
+          aprovacao_cliente_status: "aguardando_cliente",
+          aprovacao_cliente_em: "",
+          ajuste_cliente_solicitado_em: "",
+          aprovacao_cliente_atualizado_em: savedAt,
+        } : {}),
       });
+
+      if (fileRole === "cliente" && !pecaId) {
+        const taskRows = await entities.Tarefa.filter({ ciclo_mensal_id: cicloId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
+        const scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
+          task?.arquivado !== true
+          && String(task?.tipo || "") === "roteiro"
+          && !String(task?.peca_conteudo_id || "").trim(),
+        );
+        if (scriptTask?.id && (scriptTask.concluida === true || String(scriptTask.status || "") === "concluida")) {
+          await entities.Tarefa.update(scriptTask.id, {
+            concluida: false,
+            status: "em_andamento",
+            data_conclusao: "",
+          }).catch(() => undefined);
+        }
+      }
     }
 
     await appendSanitizedAudit(base44, user, empresaId, conversaId, fileId, savedAt).catch(() => {
