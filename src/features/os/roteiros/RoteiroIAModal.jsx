@@ -44,9 +44,9 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3 sm:px-5 sm:py-4">
           <div>
-            <h2 className="font-black text-foreground">🎬 Gerar Roteiro IA</h2>
+            <h2 className="font-black text-foreground">🎬 Roteiro individual com IA</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {peca?.nome_peca} {clienteNome ? `· ${clienteNome}` : ""} {cicloNome ? `· ${cicloNome}` : ""}
+              Exceção do pacote · {peca?.nome_peca} {clienteNome ? `· ${clienteNome}` : ""} {cicloNome ? `· ${cicloNome}` : ""}
             </p>
           </div>
           <button
