@@ -623,7 +623,7 @@ export default function OSTarefas() {
                                   ) : null}
                                   {isRoteiroTask(tarefa) ? (
                                     <a href={roteiroWorkspaceHref(cliente, ciclo)} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15">
-                                      <Sparkles className="h-3.5 w-3.5" /> Abrir Roteiros IA
+                                      <Sparkles className="h-3.5 w-3.5" /> Abrir pacote de roteiros
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
@@ -658,7 +658,7 @@ export default function OSTarefas() {
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
 
-                              {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Crie e revise os roteiros no agente. Ao finalizar, salve o PDF no Drive pelo próprio Roteiros IA.</p> : null}
+                              {isRoteiroTask(tarefa) ? <p className="mt-2 text-xs text-muted-foreground">Trabalhe os roteiros em conjunto. Ao aprovar o pacote, gere o PDF de Produção para a equipe. O Next organiza os entregáveis internamente.</p> : null}
                               {showDrive && !isRoteiroTask(tarefa) ? (
                                 <details className="mt-2" onClick={(event) => event.stopPropagation()}>
                                   <summary className="w-fit cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">Arquivos</summary>
