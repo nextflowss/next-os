@@ -6,7 +6,7 @@ import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
-import { useCiclosMensais, useClientes } from "@/hooks/next-os/useNextOS";
+import { useCiclosMensais, useClientes, usePecas } from "@/hooks/next-os/useNextOS";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
@@ -27,7 +27,8 @@ export default function OSRoteiros() {
   const requestedConversaId = searchParams.get("conversa") || "";
   const requestedClienteId = searchParams.get("cliente") || "";
   const requestedCicloId = searchParams.get("ciclo") || "";
-  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || (requestedClienteId || requestedCicloId ? null : getStoredActiveConversaId()));
+  const requestedPecaId = searchParams.get("peca") || "";
+  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || (requestedClienteId || requestedCicloId || requestedPecaId ? null : getStoredActiveConversaId()));
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -37,6 +38,7 @@ export default function OSRoteiros() {
   const [newChatError, setNewChatError] = useState("");
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
+  const pecas = usePecas().data || [];
 
   const selectedCliente = clientes.find((item) => item.id === activeContext.clienteId);
   const selectedCiclo = ciclos.find((item) => item.id === activeContext.cicloId);
@@ -51,13 +53,19 @@ export default function OSRoteiros() {
   }, [requestedConversaId]);
 
   useEffect(() => {
-    if (requestedConversaId || (!requestedClienteId && !requestedCicloId)) return;
+    if (requestedConversaId || (!requestedClienteId && !requestedCicloId && !requestedPecaId)) return;
     let cancelled = false;
     const openContextualChat = async () => {
       setCreatingChat(true);
       setNewChatError("");
       try {
-        const conversa = await getOrCreateConversa({ clienteId: requestedClienteId, cicloId: requestedCicloId });
+        const requestedPiece = requestedPecaId ? pecas.find((piece) => piece.id === requestedPecaId) : null;
+        const resolvedCycleId = requestedCicloId || requestedPiece?.ciclo_mensal_id || "";
+        const resolvedClientId = requestedClienteId
+          || requestedPiece?.cliente_id
+          || ciclos.find((cycle) => cycle.id === resolvedCycleId)?.cliente_id
+          || "";
+        const conversa = await getOrCreateConversa({ clienteId: resolvedClientId, cicloId: resolvedCycleId, pecaId: requestedPecaId });
         if (cancelled) return;
         setActiveContext(contextFromConversation(conversa));
         setActiveConversaId(conversa.id);
@@ -67,6 +75,7 @@ export default function OSRoteiros() {
         const next = new URLSearchParams(searchParams);
         next.delete("cliente");
         next.delete("ciclo");
+        next.delete("peca");
         next.set("conversa", conversa.id);
         setSearchParams(next, { replace: true });
       } catch (error) {
@@ -77,7 +86,7 @@ export default function OSRoteiros() {
     };
     void openContextualChat();
     return () => { cancelled = true; };
-  }, [requestedConversaId, requestedClienteId, requestedCicloId]);
+  }, [requestedConversaId, requestedClienteId, requestedCicloId, requestedPecaId, pecas, ciclos]);
 
   const contextFromConversation = (conversa) => ({
     clienteId: conversa?.cliente_id || "",
