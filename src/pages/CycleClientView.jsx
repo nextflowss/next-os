@@ -323,19 +323,113 @@ export default function CycleClientView() {
                 <div>
                   <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-pink">Conteúdo do ciclo</p>
                   <h2 className="mt-1 text-lg font-black">Roteiros</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Roteiros finalizados deste ciclo, em PDF.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Confira o PDF e aprove ou solicite um ajuste.</p>
                 </div>
               </div>
-              {scripts.folderUrl ? <a href={scripts.folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/20 bg-next-pink/10 px-3 py-2 text-xs font-bold text-next-pink"><FolderOpen className="h-4 w-4" /> Abrir pasta de roteiros</a> : null}
+              {Array.isArray(scripts.items) && scripts.items.length === 1 ? (
+                <a href={scripts.items[0].pdfUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/20 bg-next-pink/10 px-3 py-2 text-xs font-bold text-next-pink">
+                  <FileText className="h-4 w-4" /> Abrir roteiro <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : scripts.folderUrl ? (
+                <a href={scripts.folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/20 bg-next-pink/10 px-3 py-2 text-xs font-bold text-next-pink">
+                  <FolderOpen className="h-4 w-4" /> Abrir pasta de roteiros
+                </a>
+              ) : null}
             </div>
+
             {Array.isArray(scripts.items) && scripts.items.length > 0 ? (
-              <div className="mt-4 grid gap-2 md:grid-cols-2">
-                {scripts.items.map((script, index) => (
-                  <a key={script.id || index} href={script.pdfUrl} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/35 px-3.5 py-3 transition hover:border-next-pink/30">
-                    <div className="min-w-0"><p className="truncate text-sm font-bold">{script.title || `Roteiro ${index + 1}`}</p><p className="mt-0.5 text-[11px] text-muted-foreground">Abrir PDF no Drive</p></div>
-                    <FileText className="h-4 w-4 shrink-0 text-next-pink" />
-                  </a>
-                ))}
+              <div className="mt-4 space-y-3">
+                {scripts.items.map((script, index) => {
+                  const approval = scriptApprovalMeta(script.approvalStatus);
+                  const waiting = script.approvalStatus !== "aprovado" && script.approvalStatus !== "ajuste_solicitado";
+                  const adjustmentRequested = script.approvalStatus === "ajuste_solicitado";
+                  const approved = script.approvalStatus === "aprovado";
+                  return (
+                    <article key={script.id || index} className="rounded-2xl border border-border bg-background/35 p-3.5 sm:p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-black">{script.title || `Roteiro ${index + 1}`}</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            {script.savedAt ? `Atualizado em ${formatDateBR(String(script.savedAt).slice(0, 10))}` : "PDF disponível para conferência"}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${approval.className}`}>{approval.label}</span>
+                      </div>
+
+                      {scripts.items.length > 1 ? (
+                        <a href={script.pdfUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground">
+                          <FileText className="h-4 w-4 text-next-pink" /> Abrir PDF <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      ) : null}
+
+                      {waiting ? (
+                        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border/70 pt-3">
+                          <button
+                            type="button"
+                            disabled={scriptBusyId === script.id}
+                            onClick={() => void runScriptAction("client_approve_script", script.id)}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {scriptBusyId === script.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                            Aprovar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={scriptBusyId === script.id}
+                            onClick={() => { setScriptFeedbackId(script.id); setScriptFeedbackText(""); setScriptActionError(""); setScriptErrorId(""); }}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground disabled:opacity-50"
+                          >
+                            <MessageSquareText className="h-4 w-4" /> Solicitar ajuste
+                          </button>
+                        </div>
+                      ) : null}
+
+                      {scriptFeedbackId === script.id && waiting ? (
+                        <div className="mt-3 rounded-xl border border-border bg-card p-3">
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold">O que precisa ser ajustado?</p>
+                            <button type="button" onClick={() => { setScriptFeedbackId(""); setScriptFeedbackText(""); setScriptActionError(""); setScriptErrorId(""); }} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground" aria-label="Cancelar solicitação de ajuste do roteiro">
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <textarea
+                            value={scriptFeedbackText}
+                            onChange={(event) => setScriptFeedbackText(event.target.value)}
+                            rows={3}
+                            maxLength={2000}
+                            placeholder="Ex.: mudar o gancho do vídeo 2 e deixar o fechamento mais direto."
+                            className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/40"
+                          />
+                          <button
+                            type="button"
+                            disabled={scriptBusyId === script.id || scriptFeedbackText.trim().length < 3}
+                            onClick={() => void runScriptAction("client_request_script_changes", script.id, scriptFeedbackText.trim())}
+                            className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                          >
+                            {scriptBusyId === script.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4" />}
+                            Enviar ajuste
+                          </button>
+                        </div>
+                      ) : null}
+
+                      {adjustmentRequested ? (
+                        <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5">
+                          <p className="text-xs font-bold text-amber-200">Ajuste enviado</p>
+                          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">A equipe vai revisar o roteiro. Quando a nova versão for publicada, a aprovação será liberada novamente.</p>
+                        </div>
+                      ) : null}
+
+                      {approved ? (
+                        <div className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-3 py-2.5">
+                          <p className="text-xs font-bold text-emerald-300">Roteiro aprovado</p>
+                          {script.approvedAt ? <p className="mt-1 text-[11px] text-muted-foreground">Aprovado em {formatDateBR(String(script.approvedAt).slice(0, 10))}</p> : null}
+                        </div>
+                      ) : null}
+
+                      {scriptActionError && scriptErrorId === script.id ? <p className="mt-2 text-xs text-red-300">{scriptActionError}</p> : null}
+                    </article>
+                  );
+                })}
               </div>
             ) : null}
           </section>
