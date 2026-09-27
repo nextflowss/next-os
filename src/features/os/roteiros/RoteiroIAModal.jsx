@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { RoteiroIAChat } from "./RoteiroIAChat";
+import { getConversaById } from "./conversaIAService";
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -14,8 +15,15 @@ export function RoteiroIAModal({ open, onOpenChange, peca, clienteId, cicloId, a
 
   const handleConversaChange = async (conversaId) => {
     if (!peca?.id || !conversaId || linkedConversationRef.current === conversaId) return;
-    linkedConversationRef.current = conversaId;
     try {
+      const conversa = await getConversaById(conversaId);
+      const conversaPieceId = String(conversa?.peca_conteudo_id || "").trim();
+
+      // Chat de ciclo/pacote não pertence a um entregável individual.
+      // Só grava o vínculo quando a conversa foi criada especificamente para esta peça.
+      if (conversaPieceId !== String(peca.id)) return;
+
+      linkedConversationRef.current = conversaId;
       unwrapCommandResult(await atualizarPeca(peca.id, { roteiro_conversa_id: conversaId }));
       onRoteirosSalvos?.();
     } catch {
