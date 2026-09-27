@@ -19,7 +19,15 @@ export const financeiroService = {
   },
 
   update(id, payload) {
-    return executeFinanceiroWrite("update", () => authorizedDataService.command("Financeiro", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
+    return executeFinanceiroWrite("update", () => authorizedDataService.command("Financeiro", "update", { id, data: payload }));
+  },
+
+  archive(id, motivo = "") {
+    return executeFinanceiroWrite("archive", () => authorizedDataService.command("Financeiro", "archive", { id, reason: motivo }));
+  },
+
+  restore(id) {
+    return executeFinanceiroWrite("restore", () => authorizedDataService.command("Financeiro", "restore", { id }));
   },
 
   hardDelete(id) {
