@@ -22,11 +22,16 @@ const STATUS_CLASSES = {
   proposta: "border-next-purple/20 bg-next-purple/10 text-next-purple",
 };
 
+function isContractTermEnded(contrato) {
+  if (!contrato?.data_fim) return false;
+  return String(contrato.data_fim) < new Date().toISOString().slice(0, 10);
+}
+
 function hasCompleteGeneratedSchedule(contrato, cliente, financeiro = []) {
   if (!contrato?.id) return false;
   const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente });
   if (!schedule.automatic || !schedule.installments?.length) return false;
-  const related = financeiro.filter((item) => item.contrato_id === contrato.id);
+  const related = financeiro.filter((item) => item.contrato_id === contrato.id && item.status_pagamento !== "cancelado");
   return schedule.installments.every((installment) => related.some((item) => (
     (installment.chave_idempotencia && item.chave_idempotencia === installment.chave_idempotencia)
     || item.registro_financeiro === installment.registro_financeiro
@@ -200,6 +205,7 @@ export default function OSContratos() {
               const currentCycle = getCurrentCycleByContractId(contrato.id);
               const financeiroResumo = getFinanceiroByContratoId(contrato.id);
               const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
+              const vigenciaEncerrada = isContractTermEnded(contrato);
               return (
                 <article
                   key={contrato.id}
@@ -255,11 +261,11 @@ export default function OSContratos() {
                     {canCreateFinance ? <button
                       type="button"
                       onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
-                      disabled={contrato.status_contrato === "encerrado" || cobrancasGeradas}
+                      disabled={contrato.status_contrato === "encerrado" || vigenciaEncerrada || cobrancasGeradas}
                       className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${cobrancasGeradas ? "border border-green-500/20 bg-green-500/5 text-green-400/70" : "bg-green-500/15 text-green-400 disabled:opacity-50"}`}
                     >
                       {cobrancasGeradas ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
-                      {cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
+                      {vigenciaEncerrada ? "Vigência encerrada" : cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
                     </button> : null}
                     {canCreateCycle ? <button
                       type="button"
@@ -363,8 +369,8 @@ export default function OSContratos() {
                           {canCreateFinance ? <button
                             type="button"
                             onClick={(e) => handleAbrirCobrancasDialog(e, contrato)}
-                            disabled={contrato.status_contrato === "encerrado" || cobrancasGeradas}
-                            title={cobrancasGeradas ? "O cronograma financeiro deste contrato já foi gerado." : "Gerar cronograma financeiro do contrato"}
+                            disabled={contrato.status_contrato === "encerrado" || vigenciaEncerrada || cobrancasGeradas}
+                            title={vigenciaEncerrada ? "A vigência deste contrato terminou. Crie um novo contrato para gerar novas cobranças." : cobrancasGeradas ? "O cronograma financeiro deste contrato já foi gerado." : "Gerar cronograma financeiro do contrato"}
                             className={`inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                               cobrancasGeradas
                                 ? "cursor-not-allowed border border-green-500/20 bg-green-500/5 text-green-400/70"
