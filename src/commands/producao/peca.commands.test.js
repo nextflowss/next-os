@@ -24,7 +24,7 @@ describe("status manual da peça", () => {
     state.piece = {
       id: "piece-1", nome_peca: "Peça", cliente_id: "client-1", ciclo_mensal_id: "cycle-1",
       tipo_de_peca: "reels", prazo: "2027-04-30", responsavel_id: "access-1",
-      status_da_peca: "briefing", publicado: false,
+      status_da_peca: "briefing", publicado: false, link_do_arquivo: "https://drive.example/final.mp4",
     };
   });
 
