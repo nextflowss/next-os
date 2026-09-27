@@ -27,9 +27,12 @@ export function activeCyclePieces(pieces = [], cycleId = "") {
 }
 
 export function hasPieceScript(piece = {}) {
-  return text(piece?.status_roteiro).toLowerCase() === "gerado"
+  return piece?.publicado === true
+    || text(piece?.status_da_peca).toLowerCase() === "publicado"
+    || text(piece?.status_roteiro).toLowerCase() === "gerado"
     || Boolean(text(piece?.roteiro_conversa_id))
-    || Boolean(text(piece?.roteiros_ia));
+    || Boolean(text(piece?.roteiros_ia))
+    || Boolean(text(piece?.roteiro_drive_url));
 }
 
 export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = [], pieces = [], cycle = null } = {}) {
