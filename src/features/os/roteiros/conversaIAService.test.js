@@ -90,10 +90,54 @@ describe("histórico de ConversaIA", () => {
     expect(mocks.atualizarConversaIA).not.toHaveBeenCalled();
   });
 
+  it("ao abrir pelo ciclo ignora conversa presa a uma peça e reutiliza o chat do ciclo", async () => {
+    const pieceConversation = {
+      id: "chat-piece",
+      tipo: "roteiro",
+      status: "ativa",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "peca-6",
+    };
+    const cycleConversation = {
+      id: "chat-cycle",
+      tipo: "roteiro",
+      status: "ativa",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+    };
+    mocks.filter.mockResolvedValue([pieceConversation, cycleConversation]);
+
+    await expect(getOrCreateConversa({ clienteId: "cliente-1", cicloId: "ciclo-1" })).resolves.toBe(cycleConversation);
+    expect(mocks.filter).toHaveBeenCalledWith(
+      { tipo: "roteiro", status: "ativa", ciclo_mensal_id: "ciclo-1" },
+      "-data_ultima_interacao",
+      100,
+    );
+    expect(mocks.criarConversaIA).not.toHaveBeenCalled();
+  });
+
   it("associação explícita bloqueia alteração de cliente existente", async () => {
     mocks.getById.mockResolvedValue({ id: "existing", cliente_id: "cliente-original" });
 
     await expect(associateConversaContext("existing", { clienteId: "cliente-novo" })).rejects.toThrow("outro cliente");
+    expect(mocks.atualizarConversaIA).not.toHaveBeenCalled();
+  });
+
+  it("não transforma conversa do ciclo inteiro em conversa de um entregável", async () => {
+    mocks.getById.mockResolvedValue({
+      id: "chat-cycle",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+    });
+
+    await expect(associateConversaContext("chat-cycle", {
+      clienteId: "cliente-1",
+      cicloId: "ciclo-1",
+      pecaId: "peca-6",
+    })).rejects.toThrow("ciclo inteiro");
     expect(mocks.atualizarConversaIA).not.toHaveBeenCalled();
   });
 });
