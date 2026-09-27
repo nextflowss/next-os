@@ -86,7 +86,7 @@ export default function OSRoteiros() {
     };
     void openContextualChat();
     return () => { cancelled = true; };
-  }, [requestedConversaId, requestedClienteId, requestedCicloId, requestedPecaId, pecas, ciclos]);
+  }, [requestedConversaId, requestedClienteId, requestedCicloId, requestedPecaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contextFromConversation = (conversa) => ({
     clienteId: conversa?.cliente_id || "",
