@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -582,6 +582,7 @@ export default function OSTarefas() {
                       const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id || projeto?.id);
+                      const driveActionUrl = driveShortcuts[0]?.url || driveFolder.url || "";
                       const schedulingEvents = isSchedulingTask(tarefa)
                         ? agenda.filter((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado").sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`))
                         : [];
@@ -615,31 +616,45 @@ export default function OSTarefas() {
                                   </div>
                                   {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
                                 </div>
-                                <div className="flex shrink-0 items-center justify-end gap-1.5" onClick={(event) => event.stopPropagation()}>
+                                <div
+                                  className="flex min-w-0 max-w-[58vw] flex-nowrap items-center justify-end gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:max-w-none"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                    <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
-                                      <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
+                                    <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
+                                      <MessageCircle className="h-3 w-3" /> Briefing
                                     </a>
                                   ) : null}
                                   {isRoteiroTask(tarefa) ? (
                                     <a
                                       href={roteiroWorkspaceHref(cliente, ciclo)}
                                       title="Abrir roteiros"
-                                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-next-pink/20 bg-next-pink/5 px-2.5 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
+                                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
                                     >
                                       <Sparkles className="h-3 w-3" /> Roteiros
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                    <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
-                                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                                    <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
+                                      <MessageCircle className="h-3 w-3" /> WhatsApp
                                     </a>
                                   ) : null}
                                   {isSchedulingTask(tarefa) ? (
                                     <>
-                                      <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1 text-[11px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3.5 w-3.5" /> {agendaSummary(schedulingEvent)}</button>
-                                      {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/20 bg-next-pink/10 px-2.5 py-1 text-[11px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3.5 w-3.5" /> Nova data</button> : null}
+                                      <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3 w-3" /> {agendaSummary(schedulingEvent)}</button>
+                                      {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3 w-3" /> Nova data</button> : null}
                                     </>
+                                  ) : null}
+                                  {showDrive && driveActionUrl ? (
+                                    <a
+                                      href={driveActionUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title={driveShortcuts[0]?.label || driveFolder.label || "Abrir arquivos"}
+                                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+                                    >
+                                      <FolderOpen className="h-3 w-3" /> Arquivos
+                                    </a>
                                   ) : null}
                                   {canPerform("update", "Tarefa") ? (
                                     <select
@@ -648,7 +663,7 @@ export default function OSTarefas() {
                                       disabled={taskBusy || dependencyBusy}
                                       aria-label={`Alterar status de ${tarefa.titulo}`}
                                       title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`h-7 w-auto max-w-[7.5rem] rounded-full border bg-card px-2 text-[10px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[8rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                      className={`h-7 w-auto max-w-[7.5rem] shrink-0 rounded-full border bg-card px-2 text-[10px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[8rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
@@ -662,20 +677,7 @@ export default function OSTarefas() {
                               </div>
                               {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
 
-                              {showDrive && !isRoteiroTask(tarefa) ? (
-                                <details className="mt-2" onClick={(event) => event.stopPropagation()}>
-                                  <summary className="w-fit cursor-pointer rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">Arquivos</summary>
-                                  <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                    {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
-                                      <DriveFolderLink key={shortcut.key} url={shortcut.url} label={shortcut.label} />
-                                    )) : driveFolder.url ? (
-                                      <DriveFolderLink url={driveFolder.url} label={`Pasta da tarefa · ${driveFolder.label}`} />
-                                    ) : (
-                                      <p className="text-xs text-muted-foreground">Pasta de destino: <span className="font-medium text-foreground">{driveFolder.label}</span> · crie a estrutura pelo ciclo.</p>
-                                    )}
-                                  </div>
-                                </details>
-                              ) : null}
+
                             </div>
                           </div>
                         </div>
