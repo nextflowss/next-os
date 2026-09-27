@@ -712,7 +712,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const aiOrder = msgOrder + 1;
       await saveMessage(conversaId, "assistant", revised, aiOrder);
       const syncCycleId = conversa?.ciclo_mensal_id || cicloId;
-      if (syncCycleId && parsed.length > 0) {
+      if (!packageMode && syncCycleId && parsed.length > 0) {
         await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed, conversaId);
       }
       let nextGenerationHistory = generationHistory;
@@ -721,18 +721,25 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         nextGenerationHistory = revisedGeneration.generations;
         setGenerationHistory(nextGenerationHistory);
       }
-      const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
-        || Number(conversa?.quantidade_roteiros || 0)
-        || Number(parsed.length || 0);
+      const currentTotal = packageMode
+        ? parsed.length
+        : totalRoteirosFromGenerations(nextGenerationHistory)
+          || Number(conversa?.quantidade_roteiros || 0)
+          || Number(parsed.length || 0);
       const updated = await updateConversa(conversaId, revised, {
         possui_roteiros: true,
-        quantidade_roteiros: cumulativeTotal,
+        quantidade_roteiros: currentTotal,
       });
+      if (packageMode) {
+        setDraftPackage(parsed);
+        setApprovedPackage([]);
+        setApprovedPackageMessageId("");
+      }
       setMsgOrder(aiOrder);
       setMessages((prev) => [...prev, { role: "assistant", content: revised }]);
       setConversa((current) => ({ ...current, ...updated }));
       onConversaChange?.(conversaId, updated);
-      onRoteirosSalvos?.();
+      if (!packageMode) onRoteirosSalvos?.();
       setRoteiroEditorOpen(false);
     } catch (revisionError) {
       setRoteiroEditorError(revisionError?.message || "Não foi possível salvar a versão revisada.");
