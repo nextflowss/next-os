@@ -284,6 +284,75 @@ describe("RoteiroIAChat com contexto opcional", () => {
     );
   });
 
+  it("só vincula o pacote do ciclo aos entregáveis depois da aprovação final", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+      quantidade_roteiros: 0,
+    });
+    mocks.updateConversa.mockImplementation(async (id, ultimaMensagem, fields = {}) => ({
+      id,
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+      ultima_mensagem: ultimaMensagem,
+      ...fields,
+    }));
+    mocks.sendMessageToAgent.mockResolvedValueOnce("PACOTE_UM_ROTEIRO");
+    mocks.parseAgentResponse.mockReturnValueOnce({
+      type: "roteiros",
+      data: {
+        resumo_briefing: "Briefing",
+        ideias: [{
+          num: 1,
+          titulo: "Roteiro final",
+          formato: "Reels",
+          objetivo: "Alcance",
+          duracao_alvo: "20s",
+          gancho: "Gancho",
+          takes: [{ fala: "Fala principal", imagem: "Cena simples" }],
+          cta: { fala: "CTA final" },
+          legenda: "Legenda pronta",
+        }],
+      },
+    });
+
+    render(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo"
+        clienteId="cliente-1"
+        cicloId="ciclo-1"
+        clienteNome="Cliente"
+        cicloNome="Março"
+        showHeader={false}
+      />,
+    );
+
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    fireEvent.change(input, { target: { value: "gere 1 roteiro restante" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
+    expect(screen.getByText(/PDF e Drive finais ficam bloqueados/i)).toBeTruthy();
+    expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar 1 roteiro" }));
+
+    await waitFor(() => expect(mocks.sincronizarTitulosRoteiroDoCiclo).toHaveBeenCalledWith(
+      "ciclo-1",
+      expect.arrayContaining([expect.objectContaining({ num: 1, titulo: "Roteiro final" })]),
+      "conversa-ciclo",
+    ));
+    expect(mocks.saveMessage).toHaveBeenCalledWith(
+      "conversa-ciclo",
+      "system",
+      expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
+      expect.any(Number),
+    );
+  });
+
   it("salva edição manual como nova versão e preserva a conversa", async () => {
     const original = "**Vídeo 1**\n**Título do vídeo:** Original\n**Take 1:**\n- Fala/narração: Fala: versão original\n**CTA final:** N/A";
     const revised = "**Vídeo 1**\n**Título do vídeo:** Revisado\n**Take 1:**\n- Fala/narração: Fala: versão revisada\n**CTA final:** N/A";
