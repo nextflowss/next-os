@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   registerLatestRoteiroRevision: vi.fn(),
   associateRoteiroGenerationContext: vi.fn(),
   linkLatestRoteiroGenerationPdf: vi.fn(),
+  sincronizarTitulosRoteiroDoCiclo: vi.fn(),
 }));
 
 vi.mock("./roteiroAgent", () => ({
@@ -30,7 +31,7 @@ vi.mock("./exportRoteirosPDF", () => ({
   parseRoteirosFromText: mocks.parseRoteirosFromText,
 }));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
-vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn(), sincronizarTitulosRoteiroDoCiclo: vi.fn(async () => ({ linked: 0, updated: 0 })) }));
+vi.mock("@/commands/producao/peca.commands", () => ({ salvarRoteirosGeradosPeca: vi.fn(), sincronizarTitulosRoteiroDoCiclo: mocks.sincronizarTitulosRoteiroDoCiclo }));
 vi.mock("./RoteiroCard", () => ({
   IdeiaCard: () => null, printRoteiroCliente: vi.fn(), printRoteiroVideomaker: vi.fn(),
 }));
@@ -53,7 +54,7 @@ vi.mock("@/services/ai/aiResponse", () => ({ normalizeAIContent: (value) => Stri
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
   useCiclosMensais: () => ({ data: [{ id: "ciclo-1", cliente_id: "cliente-1", nome_ciclo: "Março" }] }),
-  usePecas: () => ({ data: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça" }] }),
+  usePecas: () => ({ data: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Vídeo 01", tipo_de_peca: "reels", status_da_peca: "producao" }] }),
   useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/services/drive/drive.service", () => ({ driveService: { saveRoteiroPdf: vi.fn() } }));
@@ -98,6 +99,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.registerLatestRoteiroRevision.mockResolvedValue({ generation: null, generations: [] });
     mocks.associateRoteiroGenerationContext.mockResolvedValue([]);
     mocks.linkLatestRoteiroGenerationPdf.mockResolvedValue({ generation: null, generations: [] });
+    mocks.sincronizarTitulosRoteiroDoCiclo.mockResolvedValue({ linked: 1, updated: 1 });
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
@@ -182,7 +184,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(history[0].content).toContain("Briefing original do sorteio");
     expect(history[0].content).toContain("refaz o roteiro, ficou ruim e muito longo");
     expect(history[0].content).not.toContain("FRASE_REJEITADA");
-    expect(history[0].content).toContain("versões anteriores do assistente foram REJEITADAS");
+    expect(history[0].content).toContain("As versões rejeitadas não devem ser recicladas");
   });
 
   it("faz uma única chamada mesmo quando a resposta precisa de ajuste", async () => {
