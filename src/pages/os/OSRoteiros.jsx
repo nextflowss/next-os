@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
-import { createNewConversa, getConversaById } from "@/features/os/roteiros/conversaIAService";
+import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { useCiclosMensais, useClientes } from "@/hooks/next-os/useNextOS";
 
@@ -57,7 +57,7 @@ export default function OSRoteiros() {
       setCreatingChat(true);
       setNewChatError("");
       try {
-        const conversa = await createNewConversa("roteiro", { clienteId: requestedClienteId, cicloId: requestedCicloId });
+        const conversa = await getOrCreateConversa({ clienteId: requestedClienteId, cicloId: requestedCicloId });
         if (cancelled) return;
         setActiveContext(contextFromConversation(conversa));
         setActiveConversaId(conversa.id);
