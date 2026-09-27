@@ -1,0 +1,145 @@
+const APPROVAL_PREFIX = "__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:";
+
+function clean(value) {
+  return String(value ?? "").trim();
+}
+
+function asNumber(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
+
+export function roteiroVideoNumber(video, index = 0) {
+  return asNumber(video?.num ?? video?.numero, index + 1);
+}
+
+export function extractRequestedVideoNumbers(text = "") {
+  const source = String(text || "");
+  const numbers = [];
+  const push = (value) => {
+    const number = Number(value);
+    if (Number.isFinite(number) && number > 0 && !numbers.includes(number)) numbers.push(number);
+  };
+
+  for (const match of source.matchAll(/\bV\s*(\d+)\b/gi)) push(match[1]);
+  for (const match of source.matchAll(/\b(?:v[ií]deo|video)\s*(\d+)\b/gi)) push(match[1]);
+  return numbers;
+}
+
+export function mergeRoteiroPackage(current = [], incoming = [], requestedNumbers = []) {
+  const base = Array.isArray(current) ? current : [];
+  const patch = Array.isArray(incoming) ? incoming : [];
+  if (!base.length) {
+    return patch.map((video, index) => ({ ...video, num: roteiroVideoNumber(video, index) }));
+  }
+  if (!patch.length) return base;
+
+  const normalizedRequested = [...new Set((requestedNumbers || []).map(Number).filter((value) => Number.isFinite(value) && value > 0))];
+  const normalizedPatch = patch.map((video, index) => ({
+    ...video,
+    num: normalizedRequested.length === patch.length
+      ? normalizedRequested[index]
+      : roteiroVideoNumber(video, index),
+  }));
+
+  const map = new Map(base.map((video, index) => [roteiroVideoNumber(video, index), { ...video, num: roteiroVideoNumber(video, index) }]));
+  for (const video of normalizedPatch) map.set(Number(video.num), video);
+
+  return [...map.values()].sort((left, right) => Number(left.num || 0) - Number(right.num || 0));
+}
+
+function takeText(take, index) {
+  if (!take) return "";
+  return [
+    `**Take ${index + 1}:**`,
+    `- Imagem: ${clean(take.imagem) || "N/A"}`,
+    `- Enquadramento: ${clean(take.enquadramento) || "N/A"}`,
+    `- Áudio: ${clean(take.audio) || "Fala"}`,
+    `- Fala/narração: ${clean(take.fala) || "N/A"}`,
+    `- Tempo: ${clean(take.tempo) || "N/A"}`,
+  ].join("\n");
+}
+
+function ctaText(cta) {
+  if (!cta) return "**CTA final:** N/A";
+  const spoken = clean(cta.fala || cta.cta);
+  return `**CTA final:** ${spoken || "N/A"}`;
+}
+
+export function roteiroPackageToText(videos = []) {
+  return (Array.isArray(videos) ? videos : [])
+    .map((video, index) => {
+      const num = roteiroVideoNumber(video, index);
+      const takes = Array.isArray(video?.takes) && video.takes.length
+        ? video.takes
+        : [video?.take1, video?.take2, video?.take3].filter(Boolean);
+      const screenLines = takes.map((take, takeIndex) => `- Take ${takeIndex + 1}: ${clean(take?.texto_tela) || "N/A"}`).join("\n");
+      const ctaScreen = clean(video?.cta?.texto_tela);
+      return [
+        "---",
+        "",
+        `**Vídeo ${num}**`,
+        "",
+        `**Título do vídeo:** ${clean(video?.titulo) || `Vídeo ${num}`}`,
+        `**Formato:** ${clean(video?.formato) || "Reels"}`,
+        `**Objetivo:** ${clean(video?.objetivo) || "Alcance"}`,
+        `**Duração alvo:** ${clean(video?.duracao_alvo) || "até 40s"}`,
+        `**Gancho:** ${clean(video?.gancho) || "N/A"}`,
+        `**Ideia central:** ${clean(video?.ideia) || clean(video?.objetivo) || "N/A"}`,
+        clean(video?.mecanismo_retencao) ? `**Mecanismo de retenção:** ${clean(video.mecanismo_retencao)}` : "",
+        clean(video?.motivo_compartilhar) ? `**Motivo para compartilhar:** ${clean(video.motivo_compartilhar)}` : "",
+        "",
+        "### Gravação",
+        "",
+        ...takes.map(takeText),
+        "",
+        ctaText(video?.cta),
+        "",
+        "### Edição",
+        "",
+        "**Textos na tela:**",
+        screenLines || "- Take 1: N/A",
+        ctaScreen ? `- CTA: ${ctaScreen}` : "- CTA: N/A",
+        "",
+        `**Orientação de edição:** ${clean(video?.edicao) || "Cortes limpos, priorizando a fala e as melhores imagens."}`,
+        `**Trilha:** ${clean(video?.musica) || "N/A"}`,
+        "",
+        "### Publicação",
+        "",
+        "**Legenda para publicação:**",
+        clean(video?.legenda) || "N/A",
+        "",
+        `**Versão resumida para o cliente:** ${clean(video?.versao_cliente) || clean(video?.ideia) || clean(video?.titulo) || "N/A"}`,
+        "",
+      ].filter((line) => line !== "").join("\n");
+    })
+    .join("\n\n");
+}
+
+export function makePackageApprovalMarker({ videos = [], sourceMessageId = "", approvedAt = new Date().toISOString() } = {}) {
+  return APPROVAL_PREFIX + JSON.stringify({
+    sourceMessageId: String(sourceMessageId || ""),
+    approvedAt,
+    videos: Array.isArray(videos) ? videos : [],
+  });
+}
+
+export function parsePackageApprovalMarker(content = "") {
+  const text = String(content || "");
+  if (!text.startsWith(APPROVAL_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(text.slice(APPROVAL_PREFIX.length));
+    return parsed && Array.isArray(parsed.videos) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function latestPackageApproval(messages = []) {
+  const markers = (Array.isArray(messages) ? messages : [])
+    .filter((message) => message?.role === "system")
+    .map((message) => ({ message, approval: parsePackageApprovalMarker(message.conteudo ?? message.content) }))
+    .filter((item) => item.approval)
+    .sort((left, right) => Number(left.message?.ordem || 0) - Number(right.message?.ordem || 0));
+  return markers.at(-1) || null;
+}
