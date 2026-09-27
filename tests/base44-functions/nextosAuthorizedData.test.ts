@@ -167,6 +167,50 @@ Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", asyn
   assertEquals(state.updates, 0);
 });
 
+Deno.test("somente ADMIN altera a competencia de um ciclo existente", async () => {
+  const productionState = setup({ role: "producao" });
+  const forbidden = await result(await handleRequest(request({
+    operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { mes_referencia: "2027-02" },
+  }), productionState.deps));
+  assertEquals(forbidden.status, 403);
+  assertEquals(forbidden.body.code, "SENSITIVE_FIELD_FORBIDDEN");
+  assertEquals(productionState.stores.CicloMensal[0].mes_referencia, "2027-01");
+
+  const adminState = setup({ role: "admin" });
+  const allowed = await result(await handleRequest(request({
+    operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { mes_referencia: "2027-02" },
+  }), adminState.deps));
+  assertEquals(allowed.status, 200);
+  assertEquals(adminState.stores.CicloMensal[0].mes_referencia, "2027-02");
+});
+
+Deno.test("somente ADMIN altera o vencimento de uma conta existente", async () => {
+  const financeState = setup({ role: "financeiro" });
+  financeState.stores.Financeiro.push({
+    id: "finance-1", empresa_id: "empresa-a", registro_financeiro: "Mensalidade",
+    tipo_movimento: "entrada", natureza: "conta_receber", status_pagamento: "pendente",
+    data_vencimento: "2027-01-15", total_previsto: 1000,
+  });
+  const forbidden = await result(await handleRequest(request({
+    operation: "command", resource: "Financeiro", action: "update", id: "finance-1", data: { data_vencimento: "2027-01-25" },
+  }), financeState.deps));
+  assertEquals(forbidden.status, 403);
+  assertEquals(forbidden.body.code, "SENSITIVE_FIELD_FORBIDDEN");
+  assertEquals(financeState.stores.Financeiro[0].data_vencimento, "2027-01-15");
+
+  const adminState = setup({ role: "admin" });
+  adminState.stores.Financeiro.push({
+    id: "finance-1", empresa_id: "empresa-a", registro_financeiro: "Mensalidade",
+    tipo_movimento: "entrada", natureza: "conta_receber", status_pagamento: "pendente",
+    data_vencimento: "2027-01-15", total_previsto: 1000,
+  });
+  const allowed = await result(await handleRequest(request({
+    operation: "command", resource: "Financeiro", action: "update", id: "finance-1", data: { data_vencimento: "2027-01-25" },
+  }), adminState.deps));
+  assertEquals(allowed.status, 200);
+  assertEquals(adminState.stores.Financeiro[0].data_vencimento, "2027-01-25");
+});
+
 Deno.test("criacao operacional de ciclo deriva cliente e produto do contrato", async () => {
   const state = setup();
   const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02", responsavel_id: "access-1" } }), state.deps));
