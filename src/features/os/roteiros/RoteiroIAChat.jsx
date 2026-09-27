@@ -264,8 +264,21 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         setConversa(current);
         const msgs = await loadMessages(current.id);
         if (msgs.length > 0) {
-          setMessages(msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
+          const approvalEntry = latestPackageApproval(msgs);
+          const visibleMessages = msgs.filter((message) => message.role !== "system");
+          setMessages(visibleMessages.map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo })));
           setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
+
+          const latestScriptMessage = [...visibleMessages].reverse().find((message) => {
+            if (message.role !== "assistant") return false;
+            return parseRoteirosFromText(normalizeAIContent(message.conteudo)).length > 0;
+          });
+          const latestDraft = latestScriptMessage
+            ? parseRoteirosFromText(normalizeAIContent(latestScriptMessage.conteudo))
+            : approvalEntry?.approval?.videos || [];
+          setDraftPackage(latestDraft);
+          setApprovedPackage(approvalEntry?.approval?.videos || []);
+          setApprovedPackageMessageId(approvalEntry?.approval?.sourceMessageId || "");
         }
         onConversaChange?.(current.id, current);
       } catch (e) {
