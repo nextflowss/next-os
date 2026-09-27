@@ -253,6 +253,21 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
 
         if (!current) return;
+
+        // Nunca transforma silenciosamente um chat do ciclo em chat de um entregável
+        // nem reutiliza um chat de peça quando a tela pediu o pacote do ciclo.
+        const currentPieceId = String(current?.peca_conteudo_id || "").trim();
+        const currentCycleId = String(current?.ciclo_mensal_id || "").trim();
+        const requestedPieceId = String(pecaId || "").trim();
+        const requestedCycleId = String(cicloId || "").trim();
+        const scopeMismatch = (requestedPieceId && currentCycleId && currentPieceId !== requestedPieceId)
+          || (!requestedPieceId && requestedCycleId && currentPieceId);
+
+        if (scopeMismatch) {
+          current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+          setConversaId(current.id);
+        }
+
         const shouldAssociateKnownContext = Boolean(clienteId) && (
           !current.cliente_id
           || (cicloId && !current.ciclo_mensal_id)
@@ -481,10 +496,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         if (pecaId) {
           saveRoteiros(pecaId, data);
           try {
+            // Em modo de entregável, salva somente no próprio entregável.
+            // Associação em lote do ciclo só ocorre após aprovação explícita do pacote.
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
-            if (cicloId && Array.isArray(data.ideias) && data.ideias.length > 0) {
-              await sincronizarTitulosRoteiroDoCiclo(cicloId, data.ideias, conversaId);
-            }
           } catch (e) {
             console.error("Erro ao salvar/sincronizar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
           }
@@ -546,13 +560,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           setApprovedPackage([]);
           setApprovedPackageMessageId("");
           if (isNewGeneration) setPreservedPackageNumbers([]);
-        } else if (cicloId && parsedTextVideos.length > 0) {
-          try {
-            await sincronizarTitulosRoteiroDoCiclo(cicloId, parsedTextVideos, conversaId);
-            onRoteirosSalvos?.();
-          } catch (syncError) {
-            console.error("Erro ao sincronizar roteiro textual com entregáveis", safeErrorLog(syncError, "Sincronizacao de roteiro indisponivel."));
-          }
         }
 
         const aiOrder = userOrder + 1;
@@ -651,9 +658,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           saveRoteiros(pecaId, updatedData);
           try {
             unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, updatedData, conversaId));
-            if (cicloId && updatedData.ideias.length > 0) {
-              await sincronizarTitulosRoteiroDoCiclo(cicloId, updatedData.ideias, conversaId);
-            }
           } catch (e) {
             console.error("Erro ao atualizar/sincronizar roteiros no backend", safeErrorLog(e, "Atualizacao de roteiros indisponivel."));
           }
@@ -746,10 +750,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     try {
       const aiOrder = msgOrder + 1;
       await saveMessage(conversaId, "assistant", revised, aiOrder);
-      const syncCycleId = conversa?.ciclo_mensal_id || cicloId;
-      if (!packageMode && syncCycleId && parsed.length > 0) {
-        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, parsed, conversaId);
-      }
       let nextGenerationHistory = generationHistory;
       if (generationHistory.length > 0) {
         const revisedGeneration = await registerLatestRoteiroRevision(conversaId);
@@ -905,18 +905,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           fileRole: selectedContext?.fileRole || undefined,
         });
 
-        let titleSync = null;
-        let titleSyncWarning = "";
-        try {
-          const scriptVideos = getRoteiroVideosForTitleSync();
-          if (scriptVideos.length > 0) {
-            titleSync = await sincronizarTitulosRoteiroDoCiclo(selectedCycleId, scriptVideos, conversaId);
-            if (titleSync?.updated > 0) onRoteirosSalvos?.();
-          }
-        } catch (syncError) {
-          titleSyncWarning = "O PDF foi salvo, mas os títulos não puderam ser sincronizados com os entregáveis.";
-          console.error("Erro ao sincronizar títulos do roteiro", safeErrorLog(syncError, "Sincronização de títulos indisponível."));
-        }
+        // Salvar PDF nunca altera título, legenda ou vínculo dos entregáveis.
+        // A associação em lote acontece somente em handleApprovePackage.
+        const titleSync = null;
+        const titleSyncWarning = "";
 
         setConversa((value) => ({
           ...value,
