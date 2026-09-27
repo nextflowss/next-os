@@ -417,6 +417,70 @@ export default function CycleClientView() {
           </div>
         </section>
 
+        {contractSummary.available ? (
+          <section className="cycle-client-section mb-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
+                  <FileCheck2 className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Documento</p>
+                  <h2 className="mt-1 text-lg font-black">Contrato</h2>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">{contractSummary.number}</p>
+                </div>
+              </div>
+              <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
+                {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}
+              </span>
+            </div>
+
+            <div className={`mt-4 grid gap-2 ${contractSummary.accepted ? "grid-cols-2" : "grid-cols-3"}`}>
+              <button
+                type="button"
+                onClick={() => void previewPortalContract()}
+                disabled={Boolean(contractPdfBusy)}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
+              >
+                {contractPdfBusy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4 text-next-cyan" />}
+                Prévia
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadPortalContract()}
+                disabled={Boolean(contractPdfBusy)}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
+              >
+                {contractPdfBusy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-next-purple" />}
+                Baixar
+              </button>
+              {!contractSummary.accepted ? (
+                <button
+                  type="button"
+                  onClick={() => void openContractAcceptance()}
+                  disabled={Boolean(contractPdfBusy)}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-2 text-xs font-black text-white disabled:opacity-50"
+                >
+                  {contractPdfBusy === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                  Aceitar
+                </button>
+              ) : null}
+            </div>
+
+            {contractSummary.accepted && contractSummary.acceptance ? (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-3 py-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Aceito por <strong className="text-foreground">{contractSummary.acceptance.signerName}</strong>
+                  {contractSummary.acceptance.acceptedAt ? ` em ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}.
+                </p>
+              </div>
+            ) : null}
+
+            {contractActionError && !contractModalOpen ? <p className="mt-3 text-xs text-red-300">{contractActionError}</p> : null}
+          </section>
+        ) : null}
+
         {scripts.available ? (
           <section className="cycle-client-section mb-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
