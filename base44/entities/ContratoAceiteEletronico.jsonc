@@ -1,0 +1,130 @@
+{
+  "name": "ContratoAceiteEletronico",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "contrato_id": {
+      "type": "string",
+      "title": "Contrato ID"
+    },
+    "contrato_documento_id": {
+      "type": "string",
+      "title": "Documento emitido ID"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "ciclo_mensal_id": {
+      "type": "string",
+      "title": "Ciclo mensal ID"
+    },
+    "cycle_share_id": {
+      "type": "string",
+      "title": "Compartilhamento do portal ID"
+    },
+    "numero_contrato": {
+      "type": "string",
+      "title": "N\u00famero do contrato"
+    },
+    "document_version": {
+      "type": "string",
+      "title": "Vers\u00e3o do documento"
+    },
+    "document_hash": {
+      "type": "string",
+      "title": "Hash do documento aceito"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "aceito",
+        "revogado"
+      ],
+      "default": "aceito"
+    },
+    "tipo_aceite": {
+      "type": "string",
+      "title": "Tipo de aceite",
+      "enum": [
+        "portal_pin"
+      ],
+      "default": "portal_pin"
+    },
+    "signatario_nome": {
+      "type": "string",
+      "title": "Nome do signat\u00e1rio"
+    },
+    "signatario_documento": {
+      "type": "string",
+      "title": "Documento do signat\u00e1rio/contratante"
+    },
+    "signatario_email": {
+      "type": "string",
+      "title": "E-mail do signat\u00e1rio"
+    },
+    "aceito_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Aceito em"
+    },
+    "auth_method": {
+      "type": "string",
+      "title": "M\u00e9todo de autentica\u00e7\u00e3o"
+    },
+    "portal_token_hash": {
+      "type": "string",
+      "title": "Hash do token do portal"
+    },
+    "session_hash": {
+      "type": "string",
+      "title": "Hash da sess\u00e3o do portal"
+    },
+    "ip_hash": {
+      "type": "string",
+      "title": "Hash do IP"
+    },
+    "user_agent": {
+      "type": "string",
+      "title": "User agent"
+    },
+    "evidence_hash": {
+      "type": "string",
+      "title": "Hash da evid\u00eancia"
+    },
+    "termo_aceite": {
+      "type": "string",
+      "title": "Termo de aceite apresentado"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    }
+  },
+  "required": [
+    "empresa_id",
+    "contrato_id",
+    "contrato_documento_id",
+    "cliente_id",
+    "numero_contrato",
+    "document_version",
+    "document_hash",
+    "status",
+    "tipo_aceite",
+    "signatario_nome",
+    "aceito_em",
+    "auth_method",
+    "evidence_hash"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
