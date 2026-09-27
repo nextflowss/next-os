@@ -158,6 +158,91 @@ export default function CycleClientView() {
     }
   };
 
+  const contractDocumentPayload = async () => {
+    if (contractQuery.data?.contract) return contractQuery.data;
+    const refreshed = await contractQuery.refetch();
+    if (!refreshed.data?.contract) throw new Error("O contrato não está disponível agora.");
+    return refreshed.data;
+  };
+
+  const previewPortalContract = async () => {
+    setContractPdfBusy("preview");
+    setContractActionError("");
+    try {
+      const payload = await contractDocumentPayload();
+      const snapshot = payload.contract;
+      await previewPdfHtml({
+        title: `Contrato-${snapshot.numero_contrato}-${snapshot.document_version}`,
+        html: contractDocumentWithAcceptanceToHtml(snapshot, snapshot.acceptance),
+      });
+    } catch (error) {
+      setContractActionError(error?.message || "Não foi possível abrir a prévia do contrato.");
+    } finally {
+      setContractPdfBusy("");
+    }
+  };
+
+  const downloadPortalContract = async () => {
+    setContractPdfBusy("download");
+    setContractActionError("");
+    try {
+      const payload = await contractDocumentPayload();
+      const snapshot = payload.contract;
+      const title = `Contrato-${snapshot.numero_contrato}-${snapshot.document_version}`;
+      await downloadPdfHtmlDirect({
+        title,
+        fileName: `${title}.pdf`,
+        html: contractDocumentWithAcceptanceToHtml(snapshot, snapshot.acceptance),
+      });
+    } catch (error) {
+      setContractActionError(error?.message || "Não foi possível baixar o contrato.");
+    } finally {
+      setContractPdfBusy("");
+    }
+  };
+
+  const openContractAcceptance = async () => {
+    setContractPdfBusy("accept");
+    setContractActionError("");
+    try {
+      const payload = await contractDocumentPayload();
+      const snapshot = payload.contract;
+      const party = snapshot.contratante_snapshot || {};
+      setContractSignerName(String(party.representante_legal_nome || party.nome_legal || "").trim());
+      setContractPin("");
+      setContractConfirmed(false);
+      setContractModalOpen(true);
+    } catch (error) {
+      setContractActionError(error?.message || "Não foi possível preparar o aceite do contrato.");
+    } finally {
+      setContractPdfBusy("");
+    }
+  };
+
+  const acceptPortalContract = async () => {
+    if (contractSignerName.trim().length < 3 || contractPin.length !== 4 || !contractConfirmed) return;
+    setContractAccepting(true);
+    setContractActionError("");
+    try {
+      await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+        operation: "public_contract_accept",
+        token,
+        session: portalSession,
+        signerName: contractSignerName.trim(),
+        pin: contractPin,
+        confirmed: true,
+      }));
+      await Promise.all([query.refetch(), contractQuery.refetch()]);
+      setContractModalOpen(false);
+      setContractPin("");
+      setContractConfirmed(false);
+    } catch (error) {
+      setContractActionError(error?.message || "Não foi possível registrar o aceite do contrato.");
+    } finally {
+      setContractAccepting(false);
+    }
+  };
+
   const verifyPin = async (event) => {
     event.preventDefault();
     const normalized = String(pin || "").replace(/\D/g, "").slice(0, 4);
