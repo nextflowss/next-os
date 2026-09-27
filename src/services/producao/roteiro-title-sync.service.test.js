@@ -90,4 +90,18 @@ describe("planRoteiroTitleSync", () => {
       expect.objectContaining({ pieceId: "p1", currentCaption: "Legenda revisada pela equipe", caption: "Nova legenda da IA" }),
     ]);
   });
+
+  it("inclui Stories na associação em lote de roteiros", () => {
+    const result = planRoteiroTitleSync(
+      [piece("p1", 1, "", { tipo_de_peca: "stories", nome_peca: "Story 01" })],
+      [{ num: 1, titulo: "Story de apoio" }],
+    );
+
+    expect(result.associations).toEqual([
+      expect.objectContaining({ pieceId: "p1", videoNumber: 1 }),
+    ]);
+    expect(result.updates).toEqual([
+      expect.objectContaining({ pieceId: "p1", title: "Story de apoio" }),
+    ]);
+  });
 });
