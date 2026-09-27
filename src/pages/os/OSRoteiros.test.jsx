@@ -4,15 +4,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createNewConversa: vi.fn(),
   getConversaById: vi.fn(),
+  getOrCreateConversa: vi.fn(),
 }));
 
 vi.mock("@/features/os/roteiros/conversaIAService", () => ({
   createNewConversa: mocks.createNewConversa,
   getConversaById: mocks.getConversaById,
+  getOrCreateConversa: mocks.getOrCreateConversa,
 }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
   useCiclosMensais: () => ({ data: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1" }] }),
+  usePecas: () => ({ data: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }] }),
 }));
 vi.mock("@/features/os/roteiros/RoteiroIAChat", () => ({
   RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId }) => (
@@ -55,6 +58,12 @@ describe("OSRoteiros", () => {
       ciclo_mensal_id: "",
       peca_conteudo_id: "",
     });
+    mocks.getOrCreateConversa.mockImplementation(async (context = {}) => ({
+      id: context.pecaId ? "conversa-peca" : "conversa-ciclo",
+      cliente_id: context.clienteId || "",
+      ciclo_mensal_id: context.cicloId || "",
+      peca_conteudo_id: context.pecaId || "",
+    }));
   });
 
   it("Novo chat cria e abre imediatamente uma conversa sem seletor", async () => {
@@ -89,6 +98,20 @@ describe("OSRoteiros", () => {
     render(<OSRoteiros />);
 
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|vazio|vazio|vazio");
+  });
+
+  it("abre roteiro individual pela URL somente como exceção do pacote", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1&peca=peca-1");
+
+    render(<OSRoteiros />);
+
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
+      clienteId: "cliente-1",
+      cicloId: "ciclo-1",
+      pecaId: "peca-1",
+    });
+    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-peca|cliente-1|ciclo-1|peca-1");
   });
 
   it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
