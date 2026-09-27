@@ -116,6 +116,14 @@ export default function CycleClientView() {
     retry: 1,
   });
 
+  const contractQuery = useQuery({
+    queryKey: ["cycle-client-contract", token, portalSession, query.data?.contract?.documentId || ""],
+    enabled: Boolean(token && portalSession && query.data?.contract?.available),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_contract_document", token, session: portalSession })),
+    staleTime: 15_000,
+    retry: 1,
+  });
+
   const runClientAction = async (operation, pieceId, comment = "") => {
     await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
       operation,
