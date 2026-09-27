@@ -607,15 +607,15 @@ export default function OSTarefas() {
                               {taskBusy ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
                             </button>
                             <div className="flex-1 min-w-0">
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="min-w-0 flex-1">
+                              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 sm:gap-x-3">
+                                <div className="min-w-0">
                                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                                     <p className={`min-w-0 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
                                     {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
                                   </div>
                                   {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
                                 </div>
-                                <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:max-w-[62%] sm:shrink-0 sm:justify-end" onClick={(event) => event.stopPropagation()}>
+                                <div className="flex min-w-0 max-w-[9.5rem] flex-wrap items-center justify-end gap-1.5 sm:max-w-[22rem] sm:gap-2" onClick={(event) => event.stopPropagation()}>
                                   {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
                                     <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1 text-[11px] font-semibold text-green-400 hover:bg-green-500/15">
                                       <MessageCircle className="h-3.5 w-3.5" /> Solicitar briefing
@@ -644,7 +644,7 @@ export default function OSTarefas() {
                                       disabled={taskBusy || dependencyBusy}
                                       aria-label={`Alterar status de ${tarefa.titulo}`}
                                       title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`rounded-full border bg-card px-2 py-1 text-[11px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                      className={`h-7 w-auto max-w-[8.5rem] rounded-full border bg-card px-2 py-1 text-[11px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[9.5rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
