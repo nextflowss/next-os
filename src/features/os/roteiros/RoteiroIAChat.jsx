@@ -4,7 +4,7 @@ import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
-import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
@@ -834,7 +834,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       onRoteirosSalvos?.();
       const linkedCount = Number(syncResult?.linked || 0);
       toast.success(`Pacote aprovado: ${draftPackage.length} roteiro(s).`, {
-        description: linkedCount > 0 ? `${linkedCount} entregável(is) receberam o roteiro automaticamente.` : "Pacote final liberado para PDF e Drive.",
+        description: linkedCount > 0
+          ? `O Next organizou ${linkedCount} entregável(is) internamente. Agora gere o PDF de Produção — ele é o documento da equipe.`
+          : "Pacote final liberado. Agora gere o PDF de Produção para a equipe.",
       });
     } catch (approvalError) {
       toast.error(approvalError?.message || "Não foi possível aprovar o pacote.");
@@ -896,8 +898,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           fileRole: selectedContext?.fileRole || undefined,
         });
 
-        // Salvar PDF nunca altera título, legenda ou vínculo dos entregáveis.
-        // A associação em lote acontece somente em handleApprovePackage.
+        if (packageMode && selectedContext?.fileRole === "producao") {
+          await vincularPdfProducaoRoteiroAoPacote(selectedCycleId, conversaId, result);
+          onRoteirosSalvos?.();
+        }
+
+        // Salvar PDF não muda títulos/legendas. No pacote, o PDF de Produção
+        // vira apenas a referência operacional dos entregáveis já aprovados.
         const titleSync = null;
         const titleSyncWarning = "";
 
@@ -1015,7 +1022,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
-                {!packageApproved ? " PDF e Drive finais ficam bloqueados até a aprovação." : " As ações finais estão liberadas."}
+                {!packageApproved
+                  ? " PDF e Drive finais ficam bloqueados até a aprovação."
+                  : " Próximo passo: gerar o PDF de Produção, que será a referência da equipe."}
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
                 <p className="mt-1 text-[11px] font-semibold text-next-cyan">
