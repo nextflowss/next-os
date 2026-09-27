@@ -148,7 +148,7 @@ function effectiveFinancialStatus(item: any) {
 function financialStatus(value: unknown) {
   const status = safeText(value, 40);
   const labels: Record<string, string> = {
-    pendente: "Em aberto",
+    pendente: "A vencer",
     atrasado: "Vencido",
     pago: "Pago",
   };
