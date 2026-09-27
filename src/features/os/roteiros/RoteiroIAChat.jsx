@@ -1185,6 +1185,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
+              aria-label="Enviar mensagem"
               onClick={handleSend}
               disabled={!input.trim() || !hasApiKey || !conversaId || loading}
               className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
@@ -1230,7 +1231,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       )}
 
       {/* Roteiros gerados */}
-      {roteiros && roteiros.length > 0 && (
+      {!packageMode && roteiros && roteiros.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <div className="h-px flex-1 bg-border" />
