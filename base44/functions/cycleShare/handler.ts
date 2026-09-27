@@ -72,6 +72,19 @@ async function sha256Hex(value: unknown) {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function hmacSha256Hex(secret: string, value: unknown) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(String(value ?? "")));
+  return Array.from(new Uint8Array(signature)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function latestIssuedContractDocument(entities: any, empresaId: string, cycle: any) {
   const contractId = safeText(cycle?.contrato_id, 120);
   const clientId = safeText(cycle?.cliente_id, 120);
@@ -135,6 +148,37 @@ function publicContractSummary(document: any, acceptance: any) {
     acceptance: publicAcceptance(acceptance),
   };
 }
+
+function publicContractDocument(document: any, acceptance: any) {
+  if (!document) return null;
+  return {
+    id: safeText(document.id, 120),
+    contrato_id: safeText(document.contrato_id, 120),
+    cliente_id: safeText(document.cliente_id, 120),
+    numero_contrato: safeText(document.numero_contrato, 180),
+    nome_contrato: safeText(document.nome_contrato, 240),
+    tipo_documento: safeText(document.tipo_documento || "individual", 40),
+    contratos_ids: Array.isArray(document.contratos_ids) ? document.contratos_ids : [],
+    consolidacao_chave: safeText(document.consolidacao_chave, 240),
+    contratos_snapshot: Array.isArray(document.contratos_snapshot) ? document.contratos_snapshot : [],
+    document_version: safeText(document.document_version, 180),
+    template_version: safeText(document.template_version, 120),
+    generated_at: safeText(document.generated_at, 80),
+    generated_by: safeText(document.generated_by, 180),
+    generated_by_name: safeText(document.generated_by_name, 240),
+    contratada_snapshot: document.contratada_snapshot || {},
+    contratante_snapshot: document.contratante_snapshot || {},
+    scope_snapshot: document.scope_snapshot || {},
+    financial_snapshot: document.financial_snapshot || {},
+    term_snapshot: document.term_snapshot || {},
+    clauses_options_snapshot: document.clauses_options_snapshot || {},
+    document_hash: safeText(document.document_hash, 120),
+    status_documento: safeText(document.status_documento, 40),
+    acceptance: publicAcceptance(acceptance),
+  };
+}
+
+const CONTRACT_ACCEPTANCE_TERM = "Declaro que li o contrato apresentado, confirmo que esta é a versão que desejo aceitar e manifesto minha concordância eletrônica com seus termos.";
 
 function driveUrl(id: unknown) {
   const value = safeText(id, 200);
