@@ -165,6 +165,39 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-peca", expect.objectContaining({ peca_conteudo_id: "peca-1" }));
   });
 
+  it("não transforma um chat do ciclo em chat de peça ao abrir um entregável", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo",
+      cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1",
+      peca_conteudo_id: "",
+    });
+
+    render(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo"
+        clienteId="cliente-1"
+        cicloId="ciclo-1"
+        pecaId="peca-1"
+        onConversaChange={mocks.onConversaChange}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
+      clienteId: "cliente-1",
+      cicloId: "ciclo-1",
+      pecaId: "peca-1",
+    }));
+    expect(mocks.associateConversaContext).not.toHaveBeenCalledWith(
+      "conversa-ciclo",
+      expect.objectContaining({ pecaId: "peca-1" }),
+    );
+    expect(mocks.onConversaChange).toHaveBeenCalledWith(
+      "conversa-peca",
+      expect.objectContaining({ peca_conteudo_id: "peca-1" }),
+    );
+  });
+
   it("descarta textos rejeitados do histórico ao pedir nova versão", async () => {
     mocks.loadMessages.mockResolvedValueOnce([
       { role: "user", conteudo: "Briefing original do sorteio" },
