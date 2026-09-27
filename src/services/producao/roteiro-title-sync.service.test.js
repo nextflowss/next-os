@@ -105,10 +105,13 @@ describe("planRoteiroTitleSync", () => {
     ]);
   });
 
-  it("não usa publicado nem roteiro externo como alvo de novo pacote", () => {
+  it("não usa conteúdo já produzido nem roteiro externo como alvo de novo pacote", () => {
     expect(isAvailableRoteiroTarget(piece("published", 1, "", { status_da_peca: "publicado", publicado: true }), "chat-new")).toBe(false);
-    expect(isAvailableRoteiroTarget(piece("external", 2, "", { status_roteiro: "gerado", roteiro_drive_url: "https://drive.google.com/file/d/x/view" }), "chat-new")).toBe(false);
-    expect(isAvailableRoteiroTarget(piece("free", 3), "chat-new")).toBe(true);
+    expect(isAvailableRoteiroTarget(piece("approved", 2, "", { status_da_peca: "aprovado" }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("review", 3, "", { status_da_peca: "aguardando_aprovacao" }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("final", 4, "", { status_da_peca: "producao", link_do_arquivo: "https://drive.google.com/file/d/final/view" }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("external", 5, "", { status_roteiro: "gerado", roteiro_drive_url: "https://drive.google.com/file/d/x/view" }), "chat-new")).toBe(false);
+    expect(isAvailableRoteiroTarget(piece("free", 6), "chat-new")).toBe(true);
   });
 
   it("permite atualizar um roteiro já vinculado à mesma conversa enquanto não foi publicado", () => {
