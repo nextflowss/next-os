@@ -803,6 +803,10 @@ export async function handleRequest(request: Request) {
       ]);
 
       const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
+      const contractDocument = await latestIssuedContractDocument(entities, empresaId, cycle);
+      const contractAcceptance = contractDocument
+        ? await activeContractAcceptance(entities, empresaId, safeText(contractDocument.id, 120))
+        : null;
       const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
       const tasksById = new Map(activeTasks.map((item: any) => [String(item.id || ""), item]));
@@ -929,6 +933,7 @@ export async function handleRequest(request: Request) {
           deliverablesTotal: activePieces.length,
         },
         schedule,
+        contract: publicContractSummary(contractDocument, contractAcceptance),
         finance: {
           openTotal,
           paidTotal,
