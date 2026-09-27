@@ -66,6 +66,76 @@ async function requirePortalSession(entities: any, body: any, share: any, cycle:
   return { ok: true, credential };
 }
 
+async function sha256Hex(value: unknown) {
+  const data = new TextEncoder().encode(String(value ?? ""));
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function latestIssuedContractDocument(entities: any, empresaId: string, cycle: any) {
+  const contractId = safeText(cycle?.contrato_id, 120);
+  const clientId = safeText(cycle?.cliente_id, 120);
+  if (!contractId || !clientId || !empresaId) return null;
+
+  const direct = await entities.ContratoDocumento.filter({
+    empresa_id: empresaId,
+    contrato_id: contractId,
+    cliente_id: clientId,
+    status_documento: "emitido",
+  }, "-generated_at", 20).catch(() => []);
+  const directDocument = Array.isArray(direct) ? direct[0] : null;
+  if (directDocument) return directDocument;
+
+  const consolidated = await entities.ContratoDocumento.filter({
+    empresa_id: empresaId,
+    cliente_id: clientId,
+    tipo_documento: "consolidado",
+    status_documento: "emitido",
+  }, "-generated_at", 50).catch(() => []);
+  return (Array.isArray(consolidated) ? consolidated : []).find((item: any) => (
+    Array.isArray(item?.contratos_ids) && item.contratos_ids.map(String).includes(contractId)
+  )) || null;
+}
+
+async function activeContractAcceptance(entities: any, empresaId: string, documentId: string) {
+  if (!empresaId || !documentId) return null;
+  const rows = await entities.ContratoAceiteEletronico.filter({
+    empresa_id: empresaId,
+    contrato_documento_id: documentId,
+    status: "aceito",
+  }, "-aceito_em", 5).catch(() => []);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+function publicAcceptance(item: any) {
+  if (!item) return null;
+  return {
+    id: safeText(item.id, 120),
+    acceptedAt: safeText(item.aceito_em, 80),
+    signerName: safeText(item.signatario_nome, 240),
+    signerDocument: safeText(item.signatario_documento, 80),
+    authMethod: safeText(item.auth_method, 80),
+    evidenceHash: safeText(item.evidence_hash, 120),
+  };
+}
+
+function publicContractSummary(document: any, acceptance: any) {
+  if (!document) return { available: false };
+  return {
+    available: true,
+    documentId: safeText(document.id, 120),
+    contractId: safeText(document.contrato_id, 120),
+    number: safeText(document.numero_contrato, 180),
+    name: safeText(document.nome_contrato, 240),
+    version: safeText(document.document_version, 180),
+    templateVersion: safeText(document.template_version, 120),
+    issuedAt: safeText(document.generated_at, 80),
+    documentHash: safeText(document.document_hash, 120),
+    accepted: Boolean(acceptance),
+    acceptance: publicAcceptance(acceptance),
+  };
+}
+
 function driveUrl(id: unknown) {
   const value = safeText(id, 200);
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
