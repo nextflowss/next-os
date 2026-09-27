@@ -79,15 +79,26 @@ export function mergeRoteiroPackage(current = [], incoming = [], requestedNumber
   if (!patch.length) return base;
 
   const normalizedRequested = [...new Set((requestedNumbers || []).map(Number).filter((value) => Number.isFinite(value) && value > 0))];
-  const normalizedPatch = patch.map((video, index) => ({
-    ...video,
-    num: normalizedRequested.length === patch.length
-      ? normalizedRequested[index]
-      : roteiroVideoNumber(video, index),
-  }));
-
   const map = new Map(base.map((video, index) => [roteiroVideoNumber(video, index), { ...video, num: roteiroVideoNumber(video, index) }]));
-  for (const video of normalizedPatch) map.set(Number(video.num), video);
+
+  if (normalizedRequested.length > 0) {
+    const explicitTargets = new Map();
+    for (const [index, video] of patch.entries()) {
+      const number = roteiroVideoNumber(video, index);
+      if (normalizedRequested.includes(number) && !explicitTargets.has(number)) explicitTargets.set(number, video);
+    }
+
+    normalizedRequested.forEach((targetNumber, targetIndex) => {
+      const replacement = explicitTargets.get(targetNumber) || patch[targetIndex];
+      if (!replacement) return;
+      map.set(targetNumber, { ...replacement, num: targetNumber });
+    });
+  } else {
+    for (const [index, video] of patch.entries()) {
+      const number = roteiroVideoNumber(video, index);
+      map.set(number, { ...video, num: number });
+    }
+  }
 
   return [...map.values()].sort((left, right) => Number(left.num || 0) - Number(right.num || 0));
 }
