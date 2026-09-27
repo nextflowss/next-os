@@ -429,8 +429,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
       if (parsed.type === "roteiros") {
         const data = parsed.data;
-        setRoteiros(data.ideias);
+        const incomingIdeas = Array.isArray(data.ideias) ? data.ideias : [];
+        const nextPackage = packageMode
+          ? (isRevisionRequest ? mergeRoteiroPackage(draftPackage, incomingIdeas, revisionPlan.targets) : incomingIdeas)
+          : incomingIdeas;
+        setRoteiros(nextPackage);
         setBriefing(data.resumo_briefing || "");
+        if (packageMode && nextPackage.length) {
+          setDraftPackage(nextPackage);
+          setApprovedPackage([]);
+          setApprovedPackageMessageId("");
+          if (isNewGeneration) setPreservedPackageNumbers([]);
+        }
 
         if (pecaId) {
           saveRoteiros(pecaId, data);
@@ -445,14 +455,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           onRoteirosSalvos?.(data);
         }
 
-        const assistantContent = normalizeAIContent(responseText);
+        const assistantContent = packageMode && nextPackage.length
+          ? roteiroPackageToText(nextPackage)
+          : normalizeAIContent(responseText);
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
         setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
           const savedAssistantMessage = await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
           let nextGenerationHistory = generationHistory;
-          if (shouldCreateGeneration && Array.isArray(data.ideias) && data.ideias.length > 0) {
+          if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
               conversa: {
                 id: conversaId,
@@ -460,8 +472,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
                 peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
               },
-              quantidade: data.ideias.length,
-              videos: data.ideias,
+              quantidade: nextPackage.length,
+              videos: nextPackage,
               userMessageId: persistedUserMessageId,
               assistantMessageId: savedAssistantMessage?.id || "",
             });
@@ -472,12 +484,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             nextGenerationHistory = revised.generations;
             setGenerationHistory(nextGenerationHistory);
           }
-          const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
-            || Number(conversa?.quantidade_roteiros || 0)
-            || Number(data.ideias?.length || 0);
+          const currentTotal = packageMode
+            ? nextPackage.length
+            : totalRoteirosFromGenerations(nextGenerationHistory)
+              || Number(conversa?.quantidade_roteiros || 0)
+              || Number(nextPackage.length || 0);
           const updated = await updateConversa(conversaId, assistantContent, {
             possui_roteiros: true,
-            quantidade_roteiros: cumulativeTotal,
+            quantidade_roteiros: currentTotal,
           });
           setConversa((current) => ({ ...current, ...updated }));
           onConversaChange?.(conversaId, updated);
