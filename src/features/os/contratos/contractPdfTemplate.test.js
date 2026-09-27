@@ -108,6 +108,15 @@ describe("contractDocumentToHtml", () => {
     expect((html.match(/<tr>/g) || []).length).toBe(41);
   });
 
+  it("marca parágrafos jurídicos como blocos indivisíveis para não cortar texto na quebra de página", () => {
+    const html = contractDocumentToHtml(snapshot());
+    const paragraphs = html.match(/<p[^>]*>/g) || [];
+    expect(paragraphs.length).toBeGreaterThan(10);
+    expect(paragraphs.every((tag) => tag.includes("data-pdf-block"))).toBe(true);
+    expect(paragraphs.every((tag) => tag.includes('data-pdf-break-gutter="12"'))).toBe(true);
+    expect(html).toContain('<p data-pdf-block data-pdf-break-gutter="12">A rescisão deverá ser comunicada por escrito.');
+  });
+
   it("rejeita versão de template não suportada", () => {
     expect(() => contractDocumentToHtml(snapshot({ template_version: "next_contract_v2" }))).toThrow(/não suportada/i);
   });
