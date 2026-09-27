@@ -366,7 +366,7 @@ export async function handleRequest(request: Request) {
       if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
-      const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows] = await Promise.all([
+      const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, roteiroRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
@@ -378,6 +378,7 @@ export async function handleRequest(request: Request) {
         cycle.contrato_id
           ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500)
           : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
+        entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
 
       const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
@@ -442,30 +443,29 @@ export async function handleRequest(request: Request) {
         .filter((item: any) => {
           if (String(item.natureza || "") !== "conta_receber") return false;
           if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
+          if (!["pendente", "atrasado"].includes(String(item.status_pagamento || ""))) return false;
           if (String(item.ciclo_mensal_id || "") === String(cycle.id || "")) return true;
-          return Boolean(monthRef && String(item.data_vencimento || "").slice(0, 7) === monthRef);
-        });
-      const openItems = billingItems
-        .filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")))
+          if (!item.ciclo_mensal_id && cycle.contrato_id && String(item.contrato_id || "") === String(cycle.contrato_id)) return true;
+          return false;
+        })
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
-      // O portal mostra o estado atual das contas, não movimentos históricos de Caixa.
-      // Assim, um recebimento posteriormente estornado deixa de aparecer como pago,
-      // enquanto o recebimento original e o estorno continuam preservados no extrato do Caixa.
-      const paidItems = allFinancial
-        .filter((item: any) => (
-          String(item.natureza || "") === "conta_receber"
-          && String(item.tipo_movimento || "entrada") === "entrada"
-          && String(item.status_pagamento || "") === "pago"
-          && Boolean(monthRef && String(item.data_pagamento || item.data_vencimento || "").slice(0, 7) === monthRef)
-        ))
-        .sort((left: any, right: any) => String(left.data_pagamento || left.data_vencimento || "").localeCompare(String(right.data_pagamento || right.data_vencimento || "")));
-      const financialItems = [...new Map([...openItems, ...paidItems].map((item: any) => [String(item.id || ""), item])).values()];
+      const openItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
       const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
-      const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
-      const receivedCompetencies = [...new Set(paidItems
-        .map((item: any) => financialCompetency(item, financialById, monthRef))
-        .filter(Boolean))].sort();
+
+      const scriptTaskDone = activeTasks.some((item: any) => item.tipo === "roteiro" && (item.concluida === true || item.status === "concluida"));
+      const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
+      const scriptRows = (Array.isArray(roteiroRows) ? roteiroRows : [])
+        .filter((item: any) => String(item.ciclo_mensal_id || "") === String(cycle.id || ""))
+        .filter((item: any) => !item.peca_conteudo_id || validPieceIds.has(String(item.peca_conteudo_id || "")))
+        .filter((item: any) => item.drive_cliente_pdf_url || item.drive_pdf_url);
+      const scriptItems = scriptTaskDone ? scriptRows.map((item: any) => ({
+        id: safeText(item.id, 120),
+        pieceId: safeText(item.peca_conteudo_id, 120),
+        title: Array.isArray(item.titulos) && item.titulos.length ? safeText(item.titulos[0], 240) : "Roteiro",
+        pdfUrl: safeText(item.drive_cliente_pdf_url || item.drive_pdf_url, 5000),
+        savedAt: safeText(item.drive_cliente_pdf_saved_at || item.drive_pdf_saved_at || item.gerado_em, 80),
+      })) : [];
 
       return Response.json({
         company: {
@@ -483,6 +483,7 @@ export async function handleRequest(request: Request) {
           clientName: safeText(client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+          scriptsFolderUrl: scriptTaskDone ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
           tasksCompleted: taskDone,
@@ -493,18 +494,20 @@ export async function handleRequest(request: Request) {
         schedule,
         finance: {
           openTotal,
-          paidTotal,
           nextDueDate,
-          receivedCompetencies,
-          items: financialItems.map((item: any) => ({
+          items: openItems.map((item: any) => ({
             id: safeText(item.id, 120),
             amount: safeAmount(item.total_previsto || item.valor_mensal),
             dueDate: safeText(item.data_vencimento, 30),
-            paidDate: safeText(item.data_pagamento, 30),
             competency: financialCompetency(item, financialById, monthRef),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
           })),
+        },
+        scripts: {
+          available: scriptTaskDone && scriptItems.length > 0,
+          folderUrl: scriptTaskDone ? driveUrl(cycle.driveRoteirosFolderId) : "",
+          items: scriptItems,
         },
         files: [],
         deliverables: activePieces.map((item: any) => ({
