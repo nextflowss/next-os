@@ -1120,6 +1120,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               clienteNome={clienteNome}
               canal={canal}
               pdfPreviewOptions={pdfPreviewOptions}
+              compactRoteiros={packageMode && msg.role === "assistant"}
+              showActions={!packageMode}
             />
           ))}
           {loading && <TypingIndicator />}
