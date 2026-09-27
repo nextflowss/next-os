@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { CalendarDays, Columns3, Copy, ExternalLink, FileText, FolderOpen, PackageOpen, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -168,6 +168,22 @@ export default function OSPecas() {
   ), [statusFilter]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
+  const selectedBundleRoteiroPdfs = useMemo(() => {
+    if (!selectedBundle) return [];
+    const urls = new Map();
+    for (const piece of selectedBundle.pieces) {
+      const url = safeExternalHref(piece.roteiro_drive_url);
+      if (!url || urls.has(url)) continue;
+      urls.set(url, { url, pieces: [piece.nome_peca] });
+    }
+    for (const piece of selectedBundle.pieces) {
+      const url = safeExternalHref(piece.roteiro_drive_url);
+      if (!url || !urls.has(url)) continue;
+      const entry = urls.get(url);
+      if (!entry.pieces.includes(piece.nome_peca)) entry.pieces.push(piece.nome_peca);
+    }
+    return [...urls.values()];
+  }, [selectedBundle]);
 
   useEffect(() => {
     if (!autoOpenCycleBundle || !cycleFilter) return;
