@@ -468,6 +468,41 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </section>
           ) : null}
 
+          {peca?.id && SCRIPTABLE_PIECE_TYPES.has(currentPieceType) ? (
+            <section className="rounded-2xl border border-border bg-secondary/35 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro do entregável</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Use isto apenas para roteiro criado fora do Next OS. O link fica registrado sem substituir publicação, arquivo final ou status do entregável.
+                  </p>
+                </div>
+                {String(peca?.roteiro_drive_url || "").trim() ? (
+                  <a href={peca.roteiro_drive_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/25 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan">
+                    <Link2 className="h-3.5 w-3.5" /> Abrir roteiro
+                  </a>
+                ) : null}
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="url"
+                  value={externalRoteiroUrl}
+                  onChange={(event) => setExternalRoteiroUrl(event.target.value)}
+                  placeholder="Cole o link do PDF no Google Drive"
+                  className={editableControlClassName}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleLinkExternalRoteiro()}
+                  disabled={linkingExternalRoteiro || !externalRoteiroUrl.trim()}
+                  className="shrink-0 rounded-xl border border-next-pink/25 bg-next-pink/10 px-4 py-2.5 text-sm font-semibold text-next-pink disabled:opacity-40"
+                >
+                  {linkingExternalRoteiro ? "Vinculando..." : "Vincular roteiro externo"}
+                </button>
+              </div>
+            </section>
+          ) : null}
+
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas para produção e edição</p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
