@@ -201,7 +201,7 @@ export async function syncFinancialRecord(recordId) {
   const daysToDue = daysBetween(record.data_vencimento);
   const preservedStatus = ["pago", "cancelado"].includes(record.status_pagamento) ? record.status_pagamento : null;
   const status = preservedStatus
-    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : record.status_pagamento || "pendente");
+    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
   const saude = status === "cancelado" ? (record.saude_financeira || "em_dia") : deriveFinancialHealth({ status, daysToDue });
   const contractDerived = record.origem_lancamento === "contrato" || Boolean(record.contrato_id && (Number(record.valor_mensal || 0) > 0 || Number(record.verba_anuncio || 0) > 0));
   const total = contractDerived
