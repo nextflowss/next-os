@@ -38,6 +38,17 @@ describe("task completion rules", () => {
     expect(ready.ready).toBe(true);
   });
 
+  it("considera publicado e PDF externo como roteiro já resolvido", () => {
+    const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
+    const pieces = [
+      { id: "p1", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "publicado", publicado: true },
+      { id: "p2", ciclo_mensal_id: "c1", tipo_de_peca: "reels", roteiro_drive_url: "https://drive.google.com/file/d/x/view" },
+    ];
+
+    const ready = getTaskCompletionRequirements({ task, tasks: [], pieces, agenda: [], cycle: {} });
+    expect(ready.ready).toBe(true);
+  });
+
   it("considera o agendamento de gravação uma evidência suficiente para a etapa", () => {
     const task = { id: "t4", ciclo_mensal_id: "c1", tipo: "gravacao", titulo: "Agendar gravação", ordem: 4 };
     const pending = getTaskCompletionRequirements({ task, tasks: [], pieces: [], agenda: [], cycle: {} });
