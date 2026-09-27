@@ -89,25 +89,41 @@ function creationContextPayload(context = {}, tipo = "roteiro") {
   };
 }
 
+function conversationMatchesScope(conversa = {}, context = {}) {
+  const normalized = normalizeConversationContext(context);
+  if (normalized.pecaId) return conversa?.peca_conteudo_id === normalized.pecaId;
+  if (normalized.cicloId) {
+    return conversa?.ciclo_mensal_id === normalized.cicloId && !String(conversa?.peca_conteudo_id || "").trim();
+  }
+  if (normalized.clienteId) {
+    return conversa?.cliente_id === normalized.clienteId
+      && !String(conversa?.ciclo_mensal_id || "").trim()
+      && !String(conversa?.peca_conteudo_id || "").trim();
+  }
+  return !String(conversa?.cliente_id || "").trim()
+    && !String(conversa?.ciclo_mensal_id || "").trim()
+    && !String(conversa?.peca_conteudo_id || "").trim();
+}
+
 export async function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions = {}) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   const normalizedContext = normalizeConversationContext(context);
 
-  // Busca a conversa ativa mais recente do tipo.
-  // Para roteiros vinculados a uma peça, mantém uma memória por peça.
-  // Para Central IA e chats gerais, reutiliza a conversa ativa mais recente do tipo.
+  // Reutiliza apenas uma conversa do MESMO escopo.
+  // Chat do ciclo nunca pode ser reaproveitado como chat de uma peça e vice-versa.
   const filter = { tipo, status: "ativa" };
   if (normalizedContext.pecaId) filter.peca_conteudo_id = normalizedContext.pecaId;
   else if (normalizedContext.cicloId) filter.ciclo_mensal_id = normalizedContext.cicloId;
   else if (normalizedContext.clienteId) filter.cliente_id = normalizedContext.clienteId;
 
-  const all = await conversaIAService.filter(
+  const candidates = await conversaIAService.filter(
     filter,
     "-data_ultima_interacao",
-    1
+    normalizedContext.pecaId ? 1 : 100
   );
-  if (all.length > 0) return tipo === "proposta" ? ensureProposalCode(all[0], auditOptions) : all[0];
+  const current = candidates.find((conversa) => conversationMatchesScope(conversa, normalizedContext));
+  if (current) return tipo === "proposta" ? ensureProposalCode(current, auditOptions) : current;
 
   // Não existe — cria nova
   return unwrapCommandResult(await criarConversaIA({
@@ -134,6 +150,9 @@ export async function associateConversaContext(id, context = {}, auditOptions = 
   }
   if (current.ciclo_mensal_id && normalized.cicloId && current.ciclo_mensal_id !== normalized.cicloId) {
     throw new Error("Esta conversa já pertence a outro ciclo.");
+  }
+  if (current.ciclo_mensal_id && !current.peca_conteudo_id && normalized.pecaId) {
+    throw new Error("Esta conversa pertence ao ciclo inteiro e não pode ser transformada em conversa de um entregável.");
   }
   if (current.peca_conteudo_id && normalized.pecaId && current.peca_conteudo_id !== normalized.pecaId) {
     throw new Error("Esta conversa já pertence a outro entregável.");
