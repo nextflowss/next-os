@@ -443,12 +443,21 @@ export async function handleRequest(request: Request) {
         .filter((item: any) => {
           if (String(item.natureza || "") !== "conta_receber") return false;
           if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
-          if (!["pendente", "atrasado"].includes(String(item.status_pagamento || ""))) return false;
-          return String(item.ciclo_mensal_id || "") === String(cycle.id || "");
+          if (!["pendente", "atrasado", "pago"].includes(String(item.status_pagamento || ""))) return false;
+          const sameCycle = String(item.ciclo_mensal_id || "") === String(cycle.id || "");
+          const sameContractMonth = !item.ciclo_mensal_id
+            && Boolean(cycle.contrato_id)
+            && String(item.contrato_id || "") === String(cycle.contrato_id || "")
+            && Boolean(monthRef)
+            && String(item.data_vencimento || "").slice(0, 7) === monthRef;
+          return sameCycle || sameContractMonth;
         })
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
-      const openItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
+      const financialItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
+      const openItems = financialItems.filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")));
+      const paidItems = financialItems.filter((item: any) => String(item.status_pagamento || "") === "pago");
       const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
+      const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
 
       const scriptTaskDone = activeTasks.some((item: any) => item.tipo === "roteiro" && (item.concluida === true || item.status === "concluida"));
@@ -492,11 +501,13 @@ export async function handleRequest(request: Request) {
         schedule,
         finance: {
           openTotal,
+          paidTotal,
           nextDueDate,
-          items: openItems.map((item: any) => ({
+          items: financialItems.map((item: any) => ({
             id: safeText(item.id, 120),
             amount: safeAmount(item.total_previsto || item.valor_mensal),
             dueDate: safeText(item.data_vencimento, 30),
+            paidDate: safeText(item.data_pagamento, 30),
             competency: financialCompetency(item, financialById, monthRef),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
