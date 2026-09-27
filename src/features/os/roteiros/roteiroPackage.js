@@ -26,6 +26,44 @@ export function extractRequestedVideoNumbers(text = "") {
   return numbers;
 }
 
+export function resolveRevisionTargets(text = "", current = []) {
+  const source = String(text || "");
+  const allNumbers = (Array.isArray(current) ? current : [])
+    .map((video, index) => roteiroVideoNumber(video, index))
+    .filter((number) => Number.isFinite(number) && number > 0);
+  const mentioned = extractRequestedVideoNumbers(source);
+
+  const preserved = [];
+  const preservePatterns = [
+    /(?:gostei|aprov[eiado]+|mant[eé]m|preserv[ae]|fica|deixa)\s+(?:do|o|a)?\s*V\s*(\d+)/gi,
+    /V\s*(\d+)\s+(?:ficou|est[aá])\s+(?:bom|boa|ótimo|otimo|aprovado)/gi,
+  ];
+  for (const pattern of preservePatterns) {
+    for (const match of source.matchAll(pattern)) {
+      const number = Number(match[1]);
+      if (Number.isFinite(number) && number > 0 && !preserved.includes(number)) preserved.push(number);
+    }
+  }
+
+  const asksOthers = /\b(os\s+)?(outros|demais|restantes)\b/i.test(source);
+  if (asksOthers && preserved.length) {
+    return {
+      preserved,
+      targets: allNumbers.filter((number) => !preserved.includes(number)),
+    };
+  }
+
+  const revisionVerb = /(refaz|refaça|refaca|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva)/i.test(source);
+  if (revisionVerb && mentioned.length) {
+    return {
+      preserved,
+      targets: mentioned.filter((number) => !preserved.includes(number)),
+    };
+  }
+
+  return { preserved, targets: [] };
+}
+
 export function mergeRoteiroPackage(current = [], incoming = [], requestedNumbers = []) {
   const base = Array.isArray(current) ? current : [];
   const patch = Array.isArray(incoming) ? incoming : [];
