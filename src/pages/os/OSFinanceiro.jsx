@@ -205,7 +205,7 @@ export default function OSFinanceiro() {
   const view = getView(pathname);
   const config = VIEW_CONFIG[view];
   const Icon = config.icon;
-  const { canPerform, canAccessModule, accessProfile } = useAuth();
+  const { canPerform, canAccessModule, accessProfile, isAdmin } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
   const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
   const hasAdvancedReportsAccess = ["business", "interno"].includes(companyPlan);
@@ -716,6 +716,7 @@ export default function OSFinanceiro() {
           clientes={clientes}
           contratos={contratos}
           projetos={projetos}
+          isAdmin={isAdmin}
           onClose={() => setModal(null)}
           onSave={load}
         />
@@ -1081,7 +1082,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, onClose, onSave }) {
+function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, isAdmin, onClose, onSave }) {
   const [form, setForm] = useState(item || initial || initialForView(view));
   const [saving, setSaving] = useState(false);
   const movimento = form.tipo_movimento || (view === "pagar" ? "saida" : "entrada");
@@ -1106,6 +1107,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
         verba_anuncio: Number(form.verba_anuncio || 0),
       };
       delete payload.id;
+      if (form.id && !isAdmin) delete payload.data_vencimento;
       let result = form.id
         ? unwrapCommandResult(await atualizarRegistroFinanceiro(form.id, payload))
         : unwrapCommandResult(await criarRegistroFinanceiro(payload));
@@ -1145,7 +1147,13 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
           <Field label="Descrição / registro *"><input value={form.registro_financeiro || ""} onChange={(e) => set("registro_financeiro", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
           <Field label="Valor (R$) *"><input type="number" step="0.01" value={form.total_previsto ?? ""} onChange={(e) => set("total_previsto", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
           <Field label={view === "caixa" ? "Data do movimento" : "Data de vencimento"}>
-            <input type="date" value={(view === "caixa" ? form.data_pagamento : form.data_vencimento) || ""} onChange={(e) => set(view === "caixa" ? "data_pagamento" : "data_vencimento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} />
+            <input
+              type="date"
+              value={(view === "caixa" ? form.data_pagamento : form.data_vencimento) || ""}
+              onChange={(e) => set(view === "caixa" ? "data_pagamento" : "data_vencimento", e.target.value)}
+              disabled={isImmutableCashRecord || (view !== "caixa" && Boolean(form.id) && !isAdmin)}
+              className={`${inputClass} ${isImmutableCashRecord || (view !== "caixa" && Boolean(form.id) && !isAdmin) ? "cursor-default opacity-80" : ""}`}
+            />
           </Field>
           <Field label="Origem"><select value={form.origem_lancamento || "manual"} onChange={(e) => set("origem_lancamento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="manual">Manual</option><option value="contrato">Contrato</option><option value="projeto">Projeto</option><option value="servico_avulso">One-Demand</option></select></Field>
           <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => set("categoria", e.target.value)} readOnly={isImmutableCashRecord} placeholder="Ex.: imposto, equipe, ferramenta, deslocamento" className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
@@ -1160,6 +1168,10 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, o
           <Field label="Projeto"><select value={form.projeto_id || ""} onChange={(e) => set("projeto_id", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="">Sem projeto</option>{projetos.map((p) => <option key={p.id} value={p.id}>{p.nome_projeto}</option>)}</select></Field>
           {form.id ? <Field label="Status"><select value={form.status_pagamento || "pendente"} onChange={(e) => set("status_pagamento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="pendente">Pendente</option><option value="pago">Pago / realizado</option><option value="atrasado">Atrasado</option><option value="cancelado">Cancelado</option></select></Field> : null}
         </div>
+
+        {view !== "caixa" && form.id && !isAdmin ? (
+          <p className="mt-2 text-xs text-muted-foreground">A data de vencimento de uma conta existente só pode ser alterada por um administrador.</p>
+        ) : null}
 
         <div className="mt-3"><Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} resize-none ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field></div>
         <div className="os-modal-footer mt-6 flex items-center justify-between gap-3">
