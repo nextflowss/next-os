@@ -292,6 +292,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   }, []);
 
   const conversationHasClient = Boolean(conversa?.cliente_id);
+  const packageMode = Boolean((conversa?.ciclo_mensal_id || cicloId) && !(conversa?.peca_conteudo_id || pecaId));
 
   // Carrega roteiros salvos se existirem
   useEffect(() => {
