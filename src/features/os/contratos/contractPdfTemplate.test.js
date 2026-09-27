@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculatePdfPageSlices } from "@/services/pdf/pdfDownload";
-import { CONTRACT_RENDERERS, CONTRACT_TEMPLATE_VERSION, contractDocumentToHtml } from "@/features/os/contratos/contractPdfTemplate";
+import { CONTRACT_RENDERERS, CONTRACT_TEMPLATE_VERSION, contractDocumentToHtml, contractDocumentWithAcceptanceToHtml } from "@/features/os/contratos/contractPdfTemplate";
 import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/shared/contract-template-registry";
 
 function snapshot(overrides = {}) {
@@ -128,6 +128,24 @@ describe("contractDocumentToHtml", () => {
     expect(Array.from(html.matchAll(/<h2[^>]*>(\d+)\./g), (match) => Number(match[1]))).toEqual(
       Array.from({ length: 17 }, (_, index) => index + 1),
     );
+  });
+
+  it("anexa comprovante de aceite eletrônico sem alterar o contrato quando não há aceite", () => {
+    const base = contractDocumentWithAcceptanceToHtml(snapshot(), null);
+    expect(base).not.toContain("COMPROVANTE DE ACEITE ELETRÔNICO");
+
+    const accepted = contractDocumentWithAcceptanceToHtml(snapshot(), {
+      signerName: "Cliente Teste",
+      signerDocument: "11.444.777/0001-61",
+      acceptedAt: "2027-01-10T15:30:00Z",
+      authMethod: "portal_pin_v1",
+      evidenceHash: "evidence123",
+    });
+    expect(accepted).toContain("COMPROVANTE DE ACEITE ELETRÔNICO");
+    expect(accepted).toContain("Cliente Teste");
+    expect(accepted).toContain("PIN do Portal do Cliente");
+    expect(accepted).toContain("evidence123");
+    expect(accepted).toContain("abc123");
   });
 
   it("renderiza o logotipo da empresa no cabeçalho e preserva o wordmark legado", () => {
