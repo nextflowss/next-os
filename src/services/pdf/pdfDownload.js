@@ -117,6 +117,24 @@ function downloadActivePdf(title, callback) {
   }
 }
 
+export async function downloadPdfHtmlDirect(options = {}) {
+  const { title = "documento", fileName = "" } = options;
+  const blob = await buildPdfBlobFromHtml(options);
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = safeFileName(fileName || title);
+  document.body.appendChild(link);
+  try {
+    link.click();
+    toast.success("PDF baixado com sucesso.");
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+  }
+  return true;
+}
+
 function printActivePdf(callback) {
   if (!activeObjectUrl) return;
   const frame = document.createElement("iframe");
