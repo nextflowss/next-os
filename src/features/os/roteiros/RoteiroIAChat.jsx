@@ -394,15 +394,29 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       }
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
-      const isNewGeneration = hasStrongNewGenerationIntent(text);
-      const isRevisionRequest = isRejectedRevisionRequest(text);
+      const continuationRequest = packageMode && draftPackage.length > 0 && /\b(outros|outras|demais|restantes)\b/i.test(text);
+      const isRevisionRequest = isRejectedRevisionRequest(text) || continuationRequest;
+      const detectedPlan = resolveRevisionTargets(text, draftPackage);
+      const preserved = [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])];
+      const allPackageNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
+      const targets = detectedPlan.targets?.length
+        ? detectedPlan.targets.filter((number) => !preserved.includes(number))
+        : isRevisionRequest && packageMode && draftPackage.length
+          ? allPackageNumbers.filter((number) => !preserved.includes(number))
+          : [];
+      const revisionPlan = { preserved, targets };
+      if (packageMode && isRevisionRequest) setPreservedPackageNumbers(preserved);
+
+      const strongNewGenerationIntent = hasStrongNewGenerationIntent(text);
+      const isNewGeneration = strongNewGenerationIntent && !(packageMode && isRevisionRequest && draftPackage.length > 0);
       const shouldCreateGeneration = isNewGeneration || (!isRevisionRequest && generationHistory.length === 0);
 
-      // Para nova leva de roteiros, não envia histórico antigo. Isso evita contaminação e Vídeo 5/6/7/8.
+      // Nova leva realmente começa do zero. Revisão parcial recebe o pacote atual e
+      // instruções explícitas sobre o que preservar/substituir.
       const historyForAPI = isNewGeneration
         ? [{ role: "user", content: buildCleanGenerationMessage(text) }]
-        : isRejectedRevisionRequest(text)
-          ? buildRejectedRevisionHistory(apiBase)
+        : isRevisionRequest
+          ? buildRejectedRevisionHistory(apiBase, revisionPlan)
           : apiBase.map((m, i) => {
               if (m.role === "user" && i === 0 && contextPrefix) {
                 return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
