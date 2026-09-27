@@ -315,19 +315,45 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading, roteiros]);
 
-  // Contexto inicial da peça
+  // Contexto operacional do entregável ou do pacote inteiro do ciclo.
   const getContextMessage = () => {
-    if (!pecaNome) return null;
-    const parts = [`Estou gerando roteiros para o entregável: "${pecaNome}"`];
+    const parts = [];
+    if (pecaNome) parts.push(`Estou gerando roteiro para o entregável: "${pecaNome}"`);
+    else if (packageMode) parts.push("Estou trabalhando no pacote de roteiros do ciclo mensal.");
     if (clienteNome) parts.push(`Cliente: ${clienteNome}`);
     if (cicloNome) parts.push(`Ciclo: ${cicloNome}`);
     if (canal) parts.push(`Canal: ${canal}`);
     if (tipoPeca) parts.push(`Tipo de entregável: ${tipoPeca}`);
     if (produto) parts.push(`Produto: ${produto}`);
+
+    const resolvedCycleId = conversa?.ciclo_mensal_id || cicloId;
+    if (packageMode && resolvedCycleId) {
+      const cycleScriptPieces = pecas
+        .filter((piece) => piece?.arquivado !== true
+          && piece?.ciclo_mensal_id === resolvedCycleId
+          && piece?.status_da_peca !== "cancelado"
+          && PACKAGE_SCRIPTABLE_TYPES.has(String(piece?.tipo_de_peca || "")))
+        .sort((left, right) => Number(left?.ordem_da_peca || 0) - Number(right?.ordem_da_peca || 0));
+      const pieceResolved = (piece) => piece?.publicado === true
+        || piece?.status_da_peca === "publicado"
+        || String(piece?.status_roteiro || "").toLowerCase() === "gerado"
+        || Boolean(String(piece?.roteiro_conversa_id || "").trim())
+        || Boolean(String(piece?.roteiros_ia || "").trim())
+        || Boolean(String(piece?.roteiro_drive_url || "").trim());
+      const pendingPieces = cycleScriptPieces.filter((piece) => !pieceResolved(piece));
+      const resolvedPieces = cycleScriptPieces.filter(pieceResolved);
+      if (pendingPieces.length) {
+        parts.push(`ENTREGÁVEIS AINDA SEM ROTEIRO (${pendingPieces.length}): ${pendingPieces.map((piece) => piece.nome_peca).join(" | ")}`);
+      }
+      if (resolvedPieces.length) {
+        parts.push(`ENTREGÁVEIS JÁ RESOLVIDOS (${resolvedPieces.length}): ${resolvedPieces.map((piece) => piece.nome_peca).join(" | ")}. Não substitua nem conte estes como novos roteiros.`);
+      }
+    }
+
     const operationalContext = parts.join(" | ");
     const briefing = String(cicloBriefing || "").trim();
     const pautas = String(cicloPautas || "").trim();
-    if (!briefing && !pautas) return operationalContext;
+    if (!operationalContext && !briefing && !pautas) return null;
     return [
       operationalContext,
       briefing ? `BRIEFING MENSAL DO CICLO:\n${briefing}` : "",
