@@ -4,6 +4,7 @@ const VIDEO_PIECE_TYPES = new Set([
   "video_institucional",
   "criativo_campanha",
   "storytelling",
+  "stories",
 ]);
 
 function cleanText(value) {
