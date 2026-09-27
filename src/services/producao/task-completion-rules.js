@@ -13,6 +13,15 @@ export function isMonthlyPublicationTask(task = {}) {
   return task?.tipo === "publicacao" && !text(task?.peca_conteudo_id) && /agendar|agenda|publica/i.test(text(task?.titulo));
 }
 
+export function isAutoCompletableOperationalTask(task = {}) {
+  if (!text(task?.ciclo_mensal_id) || text(task?.peca_conteudo_id)) return false;
+  return task?.tipo === "briefing"
+    || task?.tipo === "roteiro"
+    || isRecordingScheduleTask(task)
+    || task?.tipo === "edicao"
+    || isMonthlyPublicationTask(task);
+}
+
 export function activeCyclePieces(pieces = [], cycleId = "") {
   return pieces.filter((piece) => piece?.arquivado !== true && piece?.ciclo_mensal_id === cycleId && piece?.status_da_peca !== "cancelado");
 }
