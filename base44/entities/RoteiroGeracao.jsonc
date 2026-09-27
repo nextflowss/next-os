@@ -101,6 +101,34 @@
       "format": "date-time",
       "title": "PDF Produ\u00e7\u00e3o salvo em"
     },
+    "aprovacao_cliente_status": {
+      "type": "string",
+      "title": "Status da aprova\u00e7\u00e3o do cliente",
+      "enum": [
+        "aguardando_cliente",
+        "ajuste_solicitado",
+        "aprovado"
+      ]
+    },
+    "aprovacao_cliente_comentario": {
+      "type": "string",
+      "title": "Coment\u00e1rios do cliente sobre o roteiro"
+    },
+    "aprovacao_cliente_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Aprovado pelo cliente em"
+    },
+    "ajuste_cliente_solicitado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ajuste solicitado pelo cliente em"
+    },
+    "aprovacao_cliente_atualizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Aprova\u00e7\u00e3o do cliente atualizada em"
+    },
     "nextos_owner_user_id": {
       "type": "string",
       "title": "Next OS Owner User ID"
