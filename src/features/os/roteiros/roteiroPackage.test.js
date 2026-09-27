@@ -22,6 +22,17 @@ describe("roteiroPackage", () => {
     expect(merged.find((item) => item.num === 8)?.titulo).toBe("V8 aprovado");
   });
 
+  it("ignora alterações acidentais no vídeo preservado quando a IA devolve o pacote inteiro", () => {
+    const current = [video(6, "V6 antigo"), video(7, "V7 antigo"), video(8, "V8 aprovado")];
+    const incoming = [video(6, "V6 novo"), video(7, "V7 novo"), video(8, "V8 alterado por engano")];
+
+    const merged = mergeRoteiroPackage(current, incoming, [6, 7]);
+
+    expect(merged.find((item) => item.num === 6)?.titulo).toBe("V6 novo");
+    expect(merged.find((item) => item.num === 7)?.titulo).toBe("V7 novo");
+    expect(merged.find((item) => item.num === 8)?.titulo).toBe("V8 aprovado");
+  });
+
   it("entende 'gostei do V8, atualiza os outros dois'", () => {
     const current = [video(6, "V6"), video(7, "V7"), video(8, "V8")];
     const plan = resolveRevisionTargets("Gostei do V8. Atualiza os outros dois.", current);
