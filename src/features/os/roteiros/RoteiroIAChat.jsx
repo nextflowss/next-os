@@ -274,9 +274,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             if (message.role !== "assistant") return false;
             return parseRoteirosFromText(normalizeAIContent(message.conteudo)).length > 0;
           });
-          const latestDraft = latestScriptMessage
-            ? parseRoteirosFromText(normalizeAIContent(latestScriptMessage.conteudo))
-            : approvalEntry?.approval?.videos || [];
+          const approvalIsCurrent = Boolean(approvalEntry
+            && Number(approvalEntry.message?.ordem || 0) >= Number(latestScriptMessage?.ordem || 0));
+          const latestDraft = approvalIsCurrent
+            ? approvalEntry.approval.videos
+            : latestScriptMessage
+              ? parseRoteirosFromText(normalizeAIContent(latestScriptMessage.conteudo))
+              : approvalEntry?.approval?.videos || [];
           setDraftPackage(latestDraft);
           setApprovedPackage(approvalEntry?.approval?.videos || []);
           setApprovedPackageMessageId(approvalEntry?.approval?.sourceMessageId || "");
