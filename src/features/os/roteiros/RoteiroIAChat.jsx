@@ -25,7 +25,46 @@ const WELCOME_MESSAGE = {
   content: "Oi! 👋 Vamos criar um conteúdo com potencial de crescimento.\n\nMe diga o assunto ou objetivo do vídeo. Se quiser, inclua nicho, formato e quantidade. Eu cuido de gancho, retenção, recompensa e compartilhamento.",
 };
 
-function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPreviewOptions }) {
+function CompactPackageMessage({ content }) {
+  const videos = parseRoteirosFromText(normalizeAIContent(content));
+  if (!videos.length) return <AIMessageContent content={content} />;
+
+  return (
+    <div className="space-y-3">
+      {videos.map((video, index) => {
+        const number = roteiroVideoNumber(video, index);
+        const takes = Array.isArray(video?.takes) ? video.takes : [];
+        return (
+          <details key={number + "-" + (video?.titulo || index)} className="overflow-hidden rounded-xl border border-border bg-background/40" open={videos.length <= 3}>
+            <summary className="cursor-pointer list-none px-3 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-next-pink">V{number}</p>
+                  <p className="mt-0.5 text-sm font-bold leading-snug text-foreground">{video?.titulo || ("Vídeo " + number)}</p>
+                  {video?.gancho ? <p className="mt-1 text-xs leading-relaxed text-muted-foreground"><strong className="text-foreground/80">Gancho:</strong> {video.gancho}</p> : null}
+                </div>
+                <span className="shrink-0 text-[10px] font-semibold text-next-cyan">{video?.duracao_alvo || ""}</span>
+              </div>
+            </summary>
+            <div className="space-y-2 border-t border-border px-3 py-3">
+              {takes.map((take, takeIndex) => (
+                <div key={takeIndex} className="rounded-lg bg-secondary/70 px-3 py-2">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-next-cyan">Take {takeIndex + 1}</p>
+                  {take?.imagem ? <p className="mt-1 text-xs text-muted-foreground">{take.imagem}</p> : null}
+                  {take?.fala && take.fala !== "N/A" ? <p className="mt-1 text-sm leading-relaxed text-foreground">“{take.fala}”</p> : null}
+                </div>
+              ))}
+              {video?.cta ? <p className="text-xs leading-relaxed text-muted-foreground"><strong className="text-foreground/80">Fechamento:</strong> {video.cta?.fala || video.cta?.cta || "N/A"}</p> : null}
+              {video?.legenda ? <p className="text-xs leading-relaxed text-muted-foreground"><strong className="text-foreground/80">Legenda:</strong> {video.legenda}</p> : null}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPreviewOptions, compactRoteiros = false, showActions = true }) {
   const isUser = msg.role === "user";
 
   return (
@@ -41,9 +80,11 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
         }`}>
           {isUser
             ? <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-            : <AIMessageContent content={msg.content} />}
+            : compactRoteiros
+              ? <CompactPackageMessage content={msg.content} />
+              : <AIMessageContent content={msg.content} />}
         </div>
-        {!isUser && onCopy && (
+        {!isUser && onCopy && showActions && (
           <MessageActions
             content={msg.content}
             clienteNome={clienteNome}
