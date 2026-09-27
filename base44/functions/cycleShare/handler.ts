@@ -224,6 +224,143 @@ export async function handleRequest(request: Request) {
       return Response.json({ ok: true, session, expiresIn: 43200 }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
+    if (["client_approve_script", "client_request_script_changes"].includes(operation)) {
+      const token = safeText(body?.token, 200);
+      const scriptId = safeText(body?.scriptId, 120);
+      if (!token || !scriptId) return Response.json({ error: "Link ou roteiro inválido." }, { status: 400 });
+      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const empresaId = safeText(share.empresa_id, 120);
+      const cycleId = safeText(share.cycle_id, 120);
+      const [cycle, generation] = await Promise.all([
+        entities.CicloMensal.get(cycleId).catch(() => null),
+        entities.RoteiroGeracao.get(scriptId).catch(() => null),
+      ]);
+      if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
+        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      }
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
+      if (!generation || String(generation.empresa_id || "") !== empresaId || String(generation.ciclo_mensal_id || "") !== cycleId || !scriptClientPdfUrl(generation)) {
+        return Response.json({ error: "Roteiro não encontrado neste ciclo." }, { status: 404 });
+      }
+
+      const timestamp = new Date().toISOString();
+      const currentStatus = scriptApprovalStatus(generation.aprovacao_cliente_status);
+      const taskRows = await entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
+      let scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
+        task?.arquivado !== true
+        && String(task?.tipo || "") === "roteiro"
+        && !String(task?.peca_conteudo_id || "").trim(),
+      );
+
+      if (operation === "client_approve_script") {
+        if (currentStatus === "aprovado") return Response.json({ ok: true, status: "aprovado", idempotent: true });
+        if (currentStatus === "ajuste_solicitado") {
+          return Response.json({ error: "Aguarde a nova versão do roteiro antes de aprovar." }, { status: 409 });
+        }
+        await entities.RoteiroGeracao.update(scriptId, {
+          aprovacao_cliente_status: "aprovado",
+          aprovacao_cliente_em: timestamp,
+          aprovacao_cliente_atualizado_em: timestamp,
+        });
+
+        const allRows = await entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200).catch(() => []);
+        const clientScripts = (Array.isArray(allRows) ? allRows : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
+        const allApproved = clientScripts.length > 0 && clientScripts.every((item: any) => item.id === scriptId || scriptApprovalStatus(item.aprovacao_cliente_status) === "aprovado");
+        if (allApproved && scriptTask?.id) {
+          scriptTask = await entities.Tarefa.update(scriptTask.id, {
+            concluida: true,
+            status: "concluida",
+            data_conclusao: timestamp.slice(0, 10),
+          }).catch(() => scriptTask);
+        }
+
+        await entities.EventoSistema.create({
+          empresa_id: empresaId,
+          entidade: "RoteiroGeracao",
+          registro_id: scriptId,
+          acao: "update",
+          dados_anteriores: JSON.stringify({ aprovacao_cliente_status: currentStatus }),
+          dados_posteriores: JSON.stringify({ aprovacao_cliente_status: "aprovado", origem: "portal_cliente" }),
+          usuario_id: "portal_cliente",
+          origem: "automacao",
+          comando: "client_portal_approve_script",
+          correlation_id: crypto.randomUUID(),
+          causation_id: "",
+          status_processamento: "nao_aplicavel",
+          processado_pelo_agente: false,
+          erro_processamento: "",
+          data_evento: timestamp,
+        }).catch(() => undefined);
+        return Response.json({ ok: true, status: "aprovado", allApproved });
+      }
+
+      const comment = safeText(body?.comment, 2000);
+      if (comment.length < 3) return Response.json({ error: "Descreva o ajuste que precisa ser feito." }, { status: 400 });
+      if (currentStatus !== "aguardando_cliente") {
+        return Response.json({ error: currentStatus === "ajuste_solicitado" ? "Este ajuste já foi enviado. Aguarde uma nova versão." : "Este roteiro já foi aprovado." }, { status: 409 });
+      }
+      const previousComment = safeText(generation.aprovacao_cliente_comentario, 5000);
+      const combinedComment = [previousComment, `[${timestamp.slice(0, 16).replace("T", " ")}] ${comment}`].filter(Boolean).join("\n").slice(-5000);
+      await entities.RoteiroGeracao.update(scriptId, {
+        aprovacao_cliente_status: "ajuste_solicitado",
+        aprovacao_cliente_comentario: combinedComment,
+        ajuste_cliente_solicitado_em: timestamp,
+        aprovacao_cliente_atualizado_em: timestamp,
+        aprovacao_cliente_em: "",
+      });
+
+      const taskNote = `[Portal Cliente ${timestamp.slice(0, 16).replace("T", " ")}] Ajuste de roteiro: ${comment}`;
+      if (scriptTask?.id) {
+        const previousDescription = safeText(scriptTask.descricao, 5000);
+        scriptTask = await entities.Tarefa.update(scriptTask.id, {
+          concluida: false,
+          status: "em_andamento",
+          data_conclusao: "",
+          prioridade: "alta",
+          descricao: [previousDescription, taskNote].filter(Boolean).join("\n").slice(-5000),
+        }).catch(() => scriptTask);
+      } else {
+        const owner = safeText(cycle.responsavel_id, 120);
+        scriptTask = await entities.Tarefa.create({
+          empresa_id: empresaId,
+          titulo: "Roteiros",
+          ciclo_mensal_id: cycleId,
+          cliente_id: safeText(cycle.cliente_id, 120),
+          concluida: false,
+          prazo: safeText(cycle.prazo_do_mes, 30),
+          prioridade: "alta",
+          responsavel_id: owner,
+          responsaveis_ids: owner ? [owner] : [],
+          status: "em_andamento",
+          tipo: "roteiro",
+          descricao: taskNote,
+          arquivado: false,
+        }).catch(() => null);
+      }
+
+      await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: "RoteiroGeracao",
+        registro_id: scriptId,
+        acao: "update",
+        dados_anteriores: JSON.stringify({ aprovacao_cliente_status: currentStatus }),
+        dados_posteriores: JSON.stringify({ aprovacao_cliente_status: "ajuste_solicitado", origem: "portal_cliente" }),
+        usuario_id: "portal_cliente",
+        origem: "automacao",
+        comando: "client_portal_request_script_changes",
+        correlation_id: crypto.randomUUID(),
+        causation_id: "",
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: timestamp,
+      }).catch(() => undefined);
+      return Response.json({ ok: true, status: "ajuste_solicitado", taskId: scriptTask?.id || "" });
+    }
+
     if (["client_approve", "client_request_changes"].includes(operation)) {
       const token = safeText(body?.token, 200);
       const pieceId = safeText(body?.pieceId, 120);
