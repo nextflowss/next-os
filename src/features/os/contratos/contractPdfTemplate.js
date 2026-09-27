@@ -136,6 +136,13 @@ const CSS = `
   .signature { padding-top: 42px; border-top: 1px solid #242027; text-align: center; font-size: 10.5px; }
   .signature strong { display: block; font-size: 11px; }
   .signature span { display: block; }
+  .acceptance-certificate { margin-top: 24px; padding: 16px; border: 1px solid #c9eadb; border-radius: 12px; background: #f5fffa; }
+  .acceptance-certificate h2 { border-left-color: #10b981; color: #173d31; }
+  .acceptance-certificate p { text-align: left; }
+  .acceptance-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-top: 10px; }
+  .acceptance-item { min-width: 0; font-size: 10.5px; color: #4f5d58; }
+  .acceptance-item strong { display: block; margin-bottom: 2px; color: #18342b; font-size: 9px; text-transform: uppercase; letter-spacing: .35px; }
+  .acceptance-hash { margin-top: 8px; overflow-wrap: anywhere; font-family: monospace; font-size: 8px; color: #5f6f69; }
   .template-meta { margin-top: 28px; color: #77717d; font-size: 8.5px; text-align: center; }
 `;
 
