@@ -1,5 +1,5 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
-import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
+import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
 
@@ -21,9 +21,18 @@ export function atualizarRegistroFinanceiro(id, payload, auditOptions = {}) { re
 
 export function arquivarRegistroFinanceiro(id, motivo = "", auditOptions = {}) {
   let before;
-  return executeFinanceiroCommand("ArquivarRegistroFinanceiro", "update", id, auditOptions, async () => { before = await financeiroService.getById(id); return financeiroService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext }));
+  return executeFinanceiroCommand("ArquivarRegistroFinanceiro", "update", id, auditOptions, async () => {
+    before = await financeiroService.getById(id);
+    return financeiroService.archive(id, String(motivo || "").trim());
+  }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext }));
 }
-export function restaurarRegistroFinanceiro(id, auditOptions = {}) { let before; return executeFinanceiroCommand("RestaurarRegistroFinanceiro", "update", id, auditOptions, async () => { before = await financeiroService.getById(id); return financeiroService.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext })); }
+export function restaurarRegistroFinanceiro(id, auditOptions = {}) {
+  let before;
+  return executeFinanceiroCommand("RestaurarRegistroFinanceiro", "update", id, auditOptions, async () => {
+    before = await financeiroService.getById(id);
+    return financeiroService.restore(id);
+  }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Financeiro", action: "update", before, after: financeiroService.getById(id), command: context.command, context: context.auditContext }));
+}
 
 const CASH_LEDGER_MARKER = "[CAIXA_BAIXA_SEPARADA]";
 
