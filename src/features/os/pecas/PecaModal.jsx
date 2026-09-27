@@ -314,15 +314,17 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </div>
           ) : null}
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setIaModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-4 py-2 text-sm font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
-            >
-              <span>✨</span> Gerar conteúdo com IA
-            </button>
-          </div>
+          {!SCRIPTABLE_PIECE_TYPES.has(currentPieceType) ? (
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIaModalOpen(true)}
+                className="flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/10 px-4 py-2 text-sm font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
+              >
+                <span>✨</span> Gerar conteúdo com IA
+              </button>
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {!structuralContextLocked ? <>
               <FormField label="Nome do entregável" required error={errors.nome_peca?.message}>
