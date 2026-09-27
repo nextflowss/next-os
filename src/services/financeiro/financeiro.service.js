@@ -12,6 +12,25 @@ async function executeFinanceiroWrite(operation, write) {
   }
 }
 
+const FINANCEIRO_WRITABLE_FIELDS = new Set([
+  "registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento",
+  "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria",
+  "favorecido", "descricao", "data_pagamento", "data_vencimento",
+  "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento",
+  "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total",
+  "recorrencia_periodicidade", "dre_classificacao", "saude_financeira",
+  "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio",
+  "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia",
+  "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel",
+  "status_antes_cancelamento", "cancelado_em", "restaurado_em",
+]);
+
+function writableFinancialPayload(payload = {}) {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([field, value]) => FINANCEIRO_WRITABLE_FIELDS.has(field) && value !== undefined),
+  );
+}
+
 export const financeiroService = {
   getById(id) { return executeFinanceiroWrite("get", () => authorizedDataService.getRecord("Financeiro", id)); },
   create(payload) {
@@ -19,7 +38,8 @@ export const financeiroService = {
   },
 
   update(id, payload) {
-    return executeFinanceiroWrite("update", () => authorizedDataService.command("Financeiro", "update", { id, data: payload }));
+    const data = writableFinancialPayload(payload);
+    return executeFinanceiroWrite("update", () => authorizedDataService.command("Financeiro", "update", { id, data }));
   },
 
   archive(id, motivo = "") {
