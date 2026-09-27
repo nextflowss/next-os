@@ -418,6 +418,16 @@ export async function handleRequest(request: Request) {
       }
       await entities.ClientPortalCredential.update(credential.id, { failed_attempts: 0, last_failed_at: "", locked_until: "" });
 
+      const acceptedAfterPin = await activeContractAcceptance(entities, empresaId, safeText(document.id, 120));
+      if (acceptedAfterPin) {
+        return Response.json({
+          ok: true,
+          idempotent: true,
+          contract: publicContractSummary(document, acceptedAfterPin),
+          acceptance: publicAcceptance(acceptedAfterPin),
+        }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      }
+
       const acceptedAt = new Date().toISOString();
       const session = safeText(body?.session, 2000);
       const forwardedIp = safeText(
