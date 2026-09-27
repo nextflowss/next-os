@@ -241,6 +241,26 @@ export function contractDocumentToHtml(snapshot) {
   return renderer(snapshot);
 }
 
+export function contractDocumentWithAcceptanceToHtml(snapshot, acceptance) {
+  const html = contractDocumentToHtml(snapshot);
+  if (!acceptance?.acceptedAt || !acceptance?.signerName) return html;
+  const authLabel = acceptance.authMethod === "portal_pin_v1" ? "PIN do Portal do Cliente" : (acceptance.authMethod || "Portal do Cliente");
+  const certificate = `
+    <section class="acceptance-certificate" data-pdf-block data-pdf-prefer-page data-pdf-break-gutter="24">
+      <h2 data-pdf-block data-pdf-break-gutter="12">COMPROVANTE DE ACEITE ELETRÔNICO</h2>
+      <p data-pdf-block data-pdf-break-gutter="12">Este comprovante registra o aceite eletrônico da versão acima, sem alterar o conteúdo jurídico originalmente emitido.</p>
+      <div class="acceptance-grid">
+        <div class="acceptance-item"><strong>Signatário</strong>${escapeHtml(acceptance.signerName)}</div>
+        ${acceptance.signerDocument ? `<div class="acceptance-item"><strong>Documento</strong>${escapeHtml(acceptance.signerDocument)}</div>` : ""}
+        <div class="acceptance-item"><strong>Aceito em</strong>${escapeHtml(formatDateTime(acceptance.acceptedAt))}</div>
+        <div class="acceptance-item"><strong>Autenticação</strong>${escapeHtml(authLabel)}</div>
+      </div>
+      <div class="acceptance-hash"><strong>Hash do documento:</strong> ${escapeHtml(snapshot.document_hash || "")}</div>
+      ${acceptance.evidenceHash ? `<div class="acceptance-hash"><strong>Hash da evidência:</strong> ${escapeHtml(acceptance.evidenceHash)}</div>` : ""}
+    </section>`;
+  return html.replace("</main></body></html>", `${certificate}</main></body></html>`);
+}
+
 export function previewContractDocument(snapshot, callbacks = {}) {
   return previewPdfHtml({
     title: `Contrato-${snapshot.numero_contrato}-${snapshot.document_version}`,
