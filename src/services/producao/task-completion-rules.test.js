@@ -17,7 +17,7 @@ describe("task completion rules", () => {
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", peca_conteudo_id: "p1", tipo: "roteiro" })).toBe(false);
   });
 
-  it("só libera a tarefa de roteiro quando todos os entregáveis roteirizáveis estão vinculados", () => {
+  it("só libera a tarefa de roteiro quando todo o pacote está resolvido", () => {
     const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
     const pieces = [
       { id: "p1", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" },
@@ -26,7 +26,7 @@ describe("task completion rules", () => {
 
     const pending = getTaskCompletionRequirements({ task, tasks: [], pieces, agenda: [], cycle: {} });
     expect(pending.ready).toBe(false);
-    expect(pending.missing).toContain("Vincular roteiros aos entregáveis (1/2)");
+    expect(pending.missing).toContain("Resolver o pacote de roteiros (1/2)");
 
     const ready = getTaskCompletionRequirements({
       task,
@@ -38,11 +38,13 @@ describe("task completion rules", () => {
     expect(ready.ready).toBe(true);
   });
 
-  it("considera publicado e PDF externo como roteiro já resolvido", () => {
+  it("considera conteúdo já produzido, publicado e PDF externo como roteiro resolvido", () => {
     const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
     const pieces = [
       { id: "p1", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "publicado", publicado: true },
       { id: "p2", ciclo_mensal_id: "c1", tipo_de_peca: "reels", roteiro_drive_url: "https://drive.google.com/file/d/x/view" },
+      { id: "p3", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "aprovado", link_do_arquivo: "https://drive.google.com/file/d/final/view" },
+      { id: "p4", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "aguardando_aprovacao" },
     ];
 
     const ready = getTaskCompletionRequirements({ task, tasks: [], pieces, agenda: [], cycle: {} });
