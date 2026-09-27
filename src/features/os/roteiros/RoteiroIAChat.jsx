@@ -498,7 +498,19 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
       } else {
         const parsedTextVideos = parseRoteirosFromText(responseText);
-        if (cicloId && parsedTextVideos.length > 0) {
+        const nextPackage = packageMode && parsedTextVideos.length > 0
+          ? (isRevisionRequest ? mergeRoteiroPackage(draftPackage, parsedTextVideos, revisionPlan.targets) : parsedTextVideos)
+          : parsedTextVideos;
+        const assistantContent = packageMode && nextPackage.length > 0
+          ? roteiroPackageToText(nextPackage)
+          : responseText;
+
+        if (packageMode && nextPackage.length > 0) {
+          setDraftPackage(nextPackage);
+          setApprovedPackage([]);
+          setApprovedPackageMessageId("");
+          if (isNewGeneration) setPreservedPackageNumbers([]);
+        } else if (cicloId && parsedTextVideos.length > 0) {
           try {
             await sincronizarTitulosRoteiroDoCiclo(cicloId, parsedTextVideos, conversaId);
             onRoteirosSalvos?.();
@@ -506,14 +518,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             console.error("Erro ao sincronizar roteiro textual com entregáveis", safeErrorLog(syncError, "Sincronizacao de roteiro indisponivel."));
           }
         }
+
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
-        setMessages((prev) => [...prev, { role: "assistant", content: responseText }]);
+        setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
-          const isRoteiro = parsedTextVideos.length > 0 || responseText.includes("**Vídeo") || responseText.includes("**Take");
-          const savedAssistantMessage = await saveMessage(conversaId, "assistant", responseText, aiOrder);
+          const isRoteiro = nextPackage.length > 0 || assistantContent.includes("**Vídeo") || assistantContent.includes("**Take");
+          const savedAssistantMessage = await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
           let nextGenerationHistory = generationHistory;
-          if (shouldCreateGeneration && parsedTextVideos.length > 0) {
+          if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
               conversa: {
                 id: conversaId,
@@ -521,8 +534,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
                 peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
               },
-              quantidade: parsedTextVideos.length,
-              videos: parsedTextVideos,
+              quantidade: nextPackage.length,
+              videos: nextPackage,
               userMessageId: persistedUserMessageId,
               assistantMessageId: savedAssistantMessage?.id || "",
             });
@@ -533,12 +546,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             nextGenerationHistory = revised.generations;
             setGenerationHistory(nextGenerationHistory);
           }
-          const cumulativeTotal = totalRoteirosFromGenerations(nextGenerationHistory)
-            || Number(conversa?.quantidade_roteiros || 0)
-            || Number(parsedTextVideos.length || 0);
-          const updated = await updateConversa(conversaId, responseText, isRoteiro ? {
+          const currentTotal = packageMode && nextPackage.length > 0
+            ? nextPackage.length
+            : totalRoteirosFromGenerations(nextGenerationHistory)
+              || Number(conversa?.quantidade_roteiros || 0)
+              || Number(nextPackage.length || 0);
+          const updated = await updateConversa(conversaId, assistantContent, isRoteiro ? {
             possui_roteiros: true,
-            quantidade_roteiros: cumulativeTotal,
+            quantidade_roteiros: currentTotal,
           } : {});
           setConversa((current) => ({ ...current, ...updated }));
           onConversaChange?.(conversaId, updated);
