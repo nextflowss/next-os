@@ -25,6 +25,7 @@ const WELCOME_MESSAGE = {
   role: "assistant",
   content: "Oi! 👋 Vamos criar um conteúdo com potencial de crescimento.\n\nMe diga o assunto ou objetivo do vídeo. Se quiser, inclua nicho, formato e quantidade. Eu cuido de gancho, retenção, recompensa e compartilhamento.",
 };
+const PACKAGE_SCRIPTABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
 
 function CompactPackageMessage({ content }) {
   const videos = parseRoteirosFromText(normalizeAIContent(content));
