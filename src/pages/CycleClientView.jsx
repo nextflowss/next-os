@@ -65,6 +65,12 @@ function compactScheduleTitle(item, clientName = "") {
   return title;
 }
 
+function scriptApprovalMeta(status) {
+  if (status === "aprovado") return { label: "Aprovado", className: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" };
+  if (status === "ajuste_solicitado") return { label: "Ajuste solicitado", className: "border-amber-400/25 bg-amber-400/10 text-amber-200" };
+  return { label: "Aguardando aprovação", className: "border-next-cyan/25 bg-next-cyan/10 text-next-cyan" };
+}
+
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
