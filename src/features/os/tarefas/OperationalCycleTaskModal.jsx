@@ -292,7 +292,7 @@ export function OperationalCycleTaskModal({
             <div className="flex items-center justify-between rounded-xl border border-next-pink/20 bg-next-pink/5 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-foreground">Pacote de produção</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Trabalhe os roteiros juntos. Ao aprovar o pacote, o Next organiza cada vídeo internamente e a equipe usa um único PDF de Produção.</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Trabalhe os roteiros juntos. Depois de salvar o PDF Cliente, ele vai para aprovação no Portal. A tarefa Roteiros só conclui quando o cliente aprovar.</p>
               </div>
               <span className={`text-lg font-black ${readyScripts.length === scriptPieces.length && scriptPieces.length ? "text-green-400" : "text-next-pink"}`}>{readyScripts.length}/{scriptPieces.length}</span>
             </div>
@@ -324,7 +324,7 @@ export function OperationalCycleTaskModal({
                 ? `Trabalhar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
                 : "Abrir pacote de roteiros"}
             </Link>
-            <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. A associação é interna e automática após a aprovação do pacote; o documento operacional da equipe é o PDF de Produção.</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. O Next organiza o pacote internamente. Se o cliente solicitar ajuste no Portal, esta mesma tarefa volta para Em andamento com o comentário registrado.</p>
           </div>
         ) : null}
 
