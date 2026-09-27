@@ -92,8 +92,15 @@ function renderScopeRows(scope) {
   }).join("");
 }
 
+function pageSafeContractContent(content = "") {
+  return String(content)
+    .replace(/<p>/g, '<p data-pdf-block data-pdf-break-gutter="12">')
+    .replace(/<div class="note">/g, '<div class="note" data-pdf-block data-pdf-break-gutter="12">');
+}
+
 function section(number, title, content, attributes = "") {
-  return `<section class="clause" data-pdf-block data-pdf-break-gutter="24" ${attributes}><h2 data-pdf-block data-pdf-break-gutter="24" data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${content}</section>`;
+  const pageSafeContent = pageSafeContractContent(content);
+  return `<section class="clause" data-pdf-block data-pdf-break-gutter="24" ${attributes}><h2 data-pdf-block data-pdf-break-gutter="24" data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${pageSafeContent}</section>`;
 }
 
 function contractorLogo(contractor = {}) {
