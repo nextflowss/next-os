@@ -147,6 +147,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [roteiroEditorError, setRoteiroEditorError] = useState("");
   const [savingRevision, setSavingRevision] = useState(false);
   const [generationHistory, setGenerationHistory] = useState([]);
+  const [draftPackage, setDraftPackage] = useState([]);
+  const [approvedPackage, setApprovedPackage] = useState([]);
+  const [approvedPackageMessageId, setApprovedPackageMessageId] = useState("");
+  const [preservedPackageNumbers, setPreservedPackageNumbers] = useState([]);
+  const [approvingPackage, setApprovingPackage] = useState(false);
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
   const pecas = usePecas().data || [];
