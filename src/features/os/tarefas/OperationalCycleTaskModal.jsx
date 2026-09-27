@@ -139,6 +139,7 @@ export function OperationalCycleTaskModal({
   const scriptPieces = useMemo(() => cyclePieces.filter((piece) => SCRIPTABLE_TYPES.has(String(piece?.tipo_de_peca || ""))), [cyclePieces]);
   const publishPieces = useMemo(() => cyclePieces.filter((piece) => PUBLISHABLE_TYPES.has(String(piece?.tipo_de_peca || ""))), [cyclePieces]);
   const readyScripts = scriptPieces.filter(hasPieceScript);
+  const pendingScripts = scriptPieces.filter((piece) => !hasPieceScript(piece));
   const readyEdits = publishPieces.filter((piece) => Boolean(String(piece?.link_do_arquivo || "").trim()) || ["aprovado", "publicado"].includes(String(piece?.status_da_peca || "")));
   const readyPublications = publishPieces.filter((piece) => piece?.publicado === true || piece?.status_da_peca === "publicado" || Boolean(piece?.data_publicacao_prevista));
   const scheduleEvent = agenda
@@ -319,7 +320,9 @@ export function OperationalCycleTaskModal({
             </div>
 
             <Link to={`/os/roteiros?cliente=${cliente?.id || ""}&ciclo=${ciclo?.id || ""}`} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
-              <Sparkles className="h-4 w-4" /> {scriptPieces.length ? `Gerar os ${scriptPieces.length} roteiros` : "Abrir Roteiros IA"}
+              <Sparkles className="h-4 w-4" /> {pendingScripts.length
+                ? `Gerar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
+                : "Abrir Roteiros IA"}
             </Link>
             <p className="text-xs leading-relaxed text-muted-foreground">Quando todos estiverem vinculados, esta tarefa será concluída automaticamente. Não é necessário abrir um vídeo por vez.</p>
           </div>
