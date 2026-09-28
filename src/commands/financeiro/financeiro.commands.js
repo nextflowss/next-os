@@ -42,10 +42,11 @@ export function sanitizeFinancialModalUpdate(current, payload = {}) {
   if (!current?.id) throw new Error("Lançamento financeiro não encontrado.");
   const status = String(current.status_pagamento || "pendente");
   const isClosed = ["pago", "cancelado"].includes(status);
+  const isSettled = status === "parcial" || Number(current.total_baixado || 0) > 0.009;
   const isGenerated = String(current.origem_lancamento || "manual") !== "manual";
   const allowedFields = isClosed
     ? FINANCIAL_MODAL_CLOSED_FIELDS
-    : isGenerated
+    : (isGenerated || isSettled)
       ? FINANCIAL_MODAL_OPEN_GENERATED_FIELDS
       : FINANCIAL_MODAL_OPEN_MANUAL_FIELDS;
 
