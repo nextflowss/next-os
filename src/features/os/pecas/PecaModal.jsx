@@ -519,25 +519,35 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </details>
           ) : null}
 
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pastas para produção e edição</p>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {productionDriveCards.map((item) => (
-                <DriveFolderLink
-                  key={item.key}
-                  url={item.folder.url}
-                  label={item.label}
-                  description={item.description}
-                  loading={ensureDrive.isPending}
-                  onCreate={!item.folder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
-                  createLabel="Criar estrutura"
-                />
-              ))}
-            </div>
+          <div className="flex flex-col gap-3">
+            <details className="order-2 rounded-2xl border border-border bg-secondary/35">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground [&::-webkit-details-marker]:hidden">
+                <span>Pastas do Drive</span>
+                <span className="text-[10px] font-medium text-muted-foreground">Produção e edição</span>
+              </summary>
+              <div className="grid grid-cols-1 gap-3 border-t border-border p-3 md:grid-cols-2">
+                {productionDriveCards.map((item) => (
+                  <DriveFolderLink
+                    key={item.key}
+                    url={item.folder.url}
+                    label={item.label}
+                    description={item.description}
+                    loading={ensureDrive.isPending}
+                    onCreate={!item.folder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
+                    createLabel="Criar estrutura"
+                  />
+                ))}
+              </div>
+            </details>
             {peca?.id && canSave && currentUploadTarget ? (
-              <div className="mt-3 space-y-3 rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
-                <div className="min-w-0">
+              <div className="order-1 space-y-3 rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-3">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
+                  {String(watch("link_do_arquivo") || peca?.link_do_arquivo || "").trim() ? (
+                    <a href={watch("link_do_arquivo") || peca?.link_do_arquivo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink">
+                      <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                    </a>
+                  ) : null}
                 </div>
                 <DriveUploadButton
                   clienteId={selectedCliente?.id}
