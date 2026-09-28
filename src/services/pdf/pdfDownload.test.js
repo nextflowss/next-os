@@ -200,7 +200,7 @@ describe("paginação PDF", () => {
     expect(pages[0]).toEqual({ start: 0, end: 900 });
   });
 
-  it("reserva um pequeno gutter antes do bloco movido para não raspar o topo do título", async () => {
+  it("quebra exatamente antes do bloco movido sem cortar a linha anterior", async () => {
     const { calculatePdfPageSlices } = await import("./pdfDownload");
     const pages = calculatePdfPageSlices({
       contentHeight: 1_300,
@@ -208,8 +208,8 @@ describe("paginação PDF", () => {
       blocks: [{ top: 900, height: 260, kind: "atomic", pageBreakGutter: 8 }],
     });
 
-    expect(pages[0]).toEqual({ start: 0, end: 892 });
-    expect(pages[1]).toMatchObject({ start: 892, end: 1_300 });
+    expect(pages[0]).toEqual({ start: 0, end: 900 });
+    expect(pages[1]).toMatchObject({ start: 900, end: 1_300 });
   });
 
   it("não deixa título órfão quando o parágrafo seguinte é maior que a página", async () => {
