@@ -14,11 +14,17 @@ function daysUntil(date, referenceDate) {
 
 function reopenedState(record, referenceDate) {
   const days = daysUntil(record.data_vencimento, referenceDate);
+  const total = Math.max(0, Number(record.total_previsto || 0));
+  const settled = Math.min(total, Math.max(0, Number(record.total_baixado || 0)));
+  const balance = Math.max(0, Number((total - settled).toFixed(2)));
+  const status = balance <= 0.009 ? "pago" : settled > 0.009 ? "parcial" : days < 0 ? "atrasado" : "pendente";
   return {
-    status_pagamento: days < 0 ? "atrasado" : "pendente",
-    saude_financeira: days < -15 ? "inadimplente" : days < 0 ? "atrasado" : days <= 5 ? "atencao" : "em_dia",
-    dias_para_vencer: days,
-    data_pagamento: "",
+    status_pagamento: status,
+    total_baixado: settled,
+    saldo_aberto: balance,
+    saude_financeira: status === "pago" ? "em_dia" : days < -15 ? "inadimplente" : days < 0 ? "atrasado" : days <= 5 ? "atencao" : "em_dia",
+    dias_para_vencer: status === "pago" ? 0 : days,
+    data_pagamento: status === "pago" ? record.data_pagamento || "" : "",
   };
 }
 
@@ -120,7 +126,7 @@ export async function undoContractTermination(contract) {
       cancelamento_origem: "outro",
       cancelamento_operacao_id: `desfazer-encerramento:${contract.id}:${today}`,
       cancelamento_reversivel: false,
-      status_antes_cancelamento: preview.penalty.status_pagamento === "atrasado" ? "atrasado" : "pendente",
+      status_antes_cancelamento: preview.penalty.status_pagamento === "parcial" ? "parcial" : preview.penalty.status_pagamento === "atrasado" ? "atrasado" : "pendente",
       cancelado_em: now,
       restaurado_em: "",
       observacoes: `${String(preview.penalty.observacoes || "")}${preview.penalty.observacoes ? "\n" : ""}Multa cancelada porque o encerramento do contrato foi desfeito em ${today}.`,
