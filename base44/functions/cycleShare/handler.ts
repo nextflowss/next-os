@@ -65,7 +65,10 @@ async function resolvePortalContext(entities: any, token: string) {
   const cycles = (Array.isArray(rows) ? rows : [])
     .filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.cliente_id || "") === clientId)
     .sort((a: any, b: any) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")));
-  const currentCycle = cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado")
+  const currentMonthRef = new Date().toISOString().slice(0, 7);
+  const currentCycle = cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) === currentMonthRef)
+    || cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) <= currentMonthRef)
+    || [...cycles].reverse().find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado")
     || cycles.find((item: any) => item.arquivado !== true)
     || cycles[0]
     || anchorCycle;
