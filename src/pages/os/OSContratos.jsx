@@ -89,7 +89,7 @@ export default function OSContratos() {
       if (["ativo", "pausado", "encerrado", "proposta"].includes(view)) matchView = contrato.status_contrato === view && contrato.arquivado !== true;
       if (view === "arquivado") matchView = contrato.arquivado === true;
       if (view === "a_vencer") matchView = contrato.arquivado !== true && Boolean(financeiro) && Number(financeiro?.dias_para_vencer ?? 999) >= 0 && Number(financeiro?.dias_para_vencer ?? 999) <= 7;
-      if (view === "inadimplente") matchView = contrato.arquivado !== true && Boolean(financeiro) && (financeiro?.saude_financeira === "inadimplente" || financeiro?.status_pagamento === "atrasado");
+      if (view === "inadimplente") matchView = contrato.arquivado !== true && Boolean(financeiro) && (["atrasado", "inadimplente"].includes(financeiro?.saude_financeira) || financeiro?.status_pagamento === "atrasado");
       return matchSearch && matchView;
     });
   }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
