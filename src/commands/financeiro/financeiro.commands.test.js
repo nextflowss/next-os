@@ -111,3 +111,29 @@ describe("sanitizeFinancialModalUpdate", () => {
     });
   });
 });
+
+describe("financialSettlementState", () => {
+  it("mantém a conta parcialmente baixada com saldo restante", () => {
+    const state = financialSettlementState(account(), 300, "2026-10-05");
+    expect(state.settled).toBe(300);
+    expect(state.balance).toBe(700);
+    expect(state.status).toBe("parcial");
+    expect(state.health).toBe("atencao");
+  });
+
+  it("mantém status parcial mesmo quando o saldo restante está vencido", () => {
+    const state = financialSettlementState(account(), 300, "2026-10-20");
+    expect(state.status).toBe("parcial");
+    expect(state.balance).toBe(700);
+    expect(state.health).toBe("atrasado");
+    expect(state.days).toBeLessThan(0);
+  });
+
+  it("quita a conta somente quando o valor baixado alcança o total", () => {
+    const state = financialSettlementState(account(), 1000, "2026-10-05");
+    expect(state.status).toBe("pago");
+    expect(state.settled).toBe(1000);
+    expect(state.balance).toBe(0);
+    expect(state.days).toBe(0);
+  });
+});
