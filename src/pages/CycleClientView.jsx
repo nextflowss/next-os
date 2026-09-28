@@ -464,25 +464,27 @@ export default function CycleClientView() {
 
         {contractSummary.available && cycle.archived !== true ? (
           <section className="cycle-client-section mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
-            <button type="button" onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 p-5 text-left sm:p-6">
+            <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-5 w-5" /></span>
-                <div className="min-w-0"><p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Documento</p><h2 className="mt-1 text-lg font-black">Contrato</h2><p className="mt-1 text-xs text-muted-foreground">{contractVisible ? "Toque para ocultar" : "Oculto por padrão · toque para visualizar"}</p></div>
-              </div>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground">{contractVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</span>
-            </button>
-            {contractVisible ? <div className="border-t border-border p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
-                  <FileCheck2 className="h-5 w-5" />
-                </span>
                 <div className="min-w-0">
-                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Documento</p>
-                  <h2 className="mt-1 text-lg font-black">Contrato</h2>
-                  <p className="mt-1 truncate text-xs text-muted-foreground">{contractSummary.number}</p>
+                  <h2 className="text-base font-black sm:text-lg">Contrato</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{contractVisible ? "Toque para recolher" : "Toque para expandir"}</p>
+                  {!contractVisible ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
+                        {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}
+                      </span>
+                      {contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? <span className="text-[10px] text-muted-foreground">Aceito em {formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}</span> : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground" aria-hidden="true"><ChevronDown className={`h-4 w-4 transition-transform ${contractVisible ? "rotate-180" : ""}`} /></span>
+            </button>
+            {contractVisible ? <div className="border-t border-border px-4 py-4 sm:px-5 sm:py-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{contractSummary.number}</p>
               <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
                 {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}
               </span>
