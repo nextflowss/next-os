@@ -884,8 +884,16 @@ export async function handleRequest(request: Request) {
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
       const allFinancial = (Array.isArray(financialRows) ? financialRows : [])
-        .filter((item: any) => item.arquivado !== true && item.status_pagamento !== "cancelado")
-        .map((item: any) => ({ ...item, status_pagamento: effectiveFinancialStatus(item) }));
+        .filter((item: any) => item.arquivado !== true && (
+          item.status_pagamento !== "cancelado"
+          || (historicalMode && item.cancelamento_origem === "arquivamento_ciclo")
+        ))
+        .map((item: any) => ({
+          ...item,
+          status_pagamento: historicalMode && item.status_pagamento === "cancelado" && item.cancelamento_origem === "arquivamento_ciclo"
+            ? (safeText(item.status_antes_cancelamento, 40) || "pendente")
+            : effectiveFinancialStatus(item),
+        }));
       const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
         .filter((item: any) => {
