@@ -367,12 +367,10 @@ export async function handleRequest(request: Request) {
     if (["public_contract_document", "public_contract_accept"].includes(operation)) {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-
-      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-      const empresaId = safeText(share.empresa_id, 120);
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId } = context;
+      const cycle = selectedPortalCycle(context, body);
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
         return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       }
@@ -536,15 +534,12 @@ export async function handleRequest(request: Request) {
       const token = safeText(body?.token, 200);
       const scriptId = safeText(body?.scriptId, 120);
       if (!token || !scriptId) return Response.json({ error: "Link ou roteiro inválido." }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-      const empresaId = safeText(share.empresa_id, 120);
-      const cycleId = safeText(share.cycle_id, 120);
-      const [cycle, generation] = await Promise.all([
-        entities.CicloMensal.get(cycleId).catch(() => null),
-        entities.RoteiroGeracao.get(scriptId).catch(() => null),
-      ]);
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId } = context;
+      const cycle = selectedPortalCycle(context, body);
+      const cycleId = safeText(cycle?.id, 120);
+      const generation = await entities.RoteiroGeracao.get(scriptId).catch(() => null);
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
         return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       }
@@ -673,15 +668,12 @@ export async function handleRequest(request: Request) {
       const token = safeText(body?.token, 200);
       const pieceId = safeText(body?.pieceId, 120);
       if (!token || !pieceId) return Response.json({ error: "Link ou entregável inválido." }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-      const empresaId = safeText(share.empresa_id, 120);
-      const cycleId = safeText(share.cycle_id, 120);
-      const [cycle, piece] = await Promise.all([
-        entities.CicloMensal.get(cycleId).catch(() => null),
-        entities.PecaConteudo.get(pieceId).catch(() => null),
-      ]);
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId } = context;
+      const cycle = selectedPortalCycle(context, body);
+      const cycleId = safeText(cycle?.id, 120);
+      const piece = await entities.PecaConteudo.get(pieceId).catch(() => null);
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
         return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       }
