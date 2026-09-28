@@ -12,6 +12,10 @@ const PDF_SIDE_MARGIN_PT = 36;
 const PDF_TOP_MARGIN_PT = 36;
 const PDF_BOTTOM_MARGIN_PT = 36;
 const PDF_FOOTER_SPACE_PT = 34;
+const PDF_COMPACT_SIDE_MARGIN_PT = 16;
+const PDF_COMPACT_TOP_MARGIN_PT = 16;
+const PDF_COMPACT_BOTTOM_MARGIN_PT = 16;
+const PDF_COMPACT_FOOTER_SPACE_PT = 24;
 const PDF_EXPLICIT_SIDE_MARGIN_PT = 26;
 const PDF_EXPLICIT_TOP_MARGIN_PT = 26;
 const PDF_EXPLICIT_BOTTOM_MARGIN_PT = 26;
@@ -100,6 +104,53 @@ export function closePdfPreview() {
 function notifyPdfAction(callback) {
   if (typeof callback !== "function") return;
   Promise.resolve(callback()).catch(() => undefined);
+}
+
+function compactPdfMargins(root) {
+  const compact = root?.getAttribute?.("data-pdf-layout") === "compact";
+  return compact
+    ? {
+      side: PDF_COMPACT_SIDE_MARGIN_PT,
+      top: PDF_COMPACT_TOP_MARGIN_PT,
+      bottom: PDF_COMPACT_BOTTOM_MARGIN_PT,
+      footer: PDF_COMPACT_FOOTER_SPACE_PT,
+    }
+    : {
+      side: PDF_SIDE_MARGIN_PT,
+      top: PDF_TOP_MARGIN_PT,
+      bottom: PDF_BOTTOM_MARGIN_PT,
+      footer: PDF_FOOTER_SPACE_PT,
+    };
+}
+
+function shareFileForPdf(blob, title) {
+  if (!blob || typeof File !== "function") return null;
+  return new File([blob], safeFileName(title), { type: "application/pdf" });
+}
+
+function canSharePdf(blob, title) {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
+  const file = shareFileForPdf(blob, title);
+  if (!file) return false;
+  if (typeof navigator.canShare !== "function") return true;
+  try {
+    return navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
+async function sharePdfFile(blob, title, callback) {
+  const file = shareFileForPdf(blob, title);
+  if (!file || !canSharePdf(blob, title)) return false;
+  try {
+    await navigator.share({ files: [file] });
+    notifyPdfAction(callback);
+    return true;
+  } catch (error) {
+    if (error?.name !== "AbortError") toast.error("Não foi possível compartilhar o PDF.");
+    return false;
+  }
 }
 
 function downloadActivePdf(title, callback) {
@@ -511,7 +562,7 @@ export function calculatePdfPageSlices({ contentHeight, pageHeight, blocks = [],
       && block.bottom > idealEnd + PAGE_TOLERANCE_PX
     ));
     const moveWholeBlockEnd = moveWholeBlock
-      ? Math.max(start + MIN_PAGE_FRAGMENT_PX, moveWholeBlock.top - (Number(moveWholeBlock.pageBreakGutter) || 0))
+      ? Math.max(start + MIN_PAGE_FRAGMENT_PX, moveWholeBlock.top)
       : null;
     const end = moveWholeBlockEnd || snapDivisibleTextEnd(start, idealEnd, normalizedBlocks);
     pages.push({
@@ -630,8 +681,9 @@ export async function buildPdfBlobFromHtml(options = {}) {
 
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    const contentWidthPt = pageWidth - (PDF_SIDE_MARGIN_PT * 2);
-    const contentHeightPt = pageHeight - PDF_TOP_MARGIN_PT - PDF_BOTTOM_MARGIN_PT - PDF_FOOTER_SPACE_PT;
+    const margins = compactPdfMargins(root);
+    const contentWidthPt = pageWidth - (margins.side * 2);
+    const contentHeightPt = pageHeight - margins.top - margins.bottom - margins.footer;
     const sourceWidth = Math.max(SOURCE_WIDTH_PX, Number(root.scrollWidth) || 0, Number(root.clientWidth) || 0);
     const pageHeightPx = contentHeightPt * sourceWidth / contentWidthPt;
     const layout = collectPdfLayout(root, pageHeightPx);
@@ -673,8 +725,8 @@ export async function buildPdfBlobFromHtml(options = {}) {
         pdf.addImage(
           headerCanvas.toDataURL("image/jpeg", 0.92),
           "JPEG",
-          PDF_SIDE_MARGIN_PT + (repeatedHeader.left * sourceToPdfScale),
-          PDF_TOP_MARGIN_PT,
+          margins.side + (repeatedHeader.left * sourceToPdfScale),
+          margins.top,
           headerWidthPt,
           repeatedHeaderHeightPt,
         );
@@ -700,12 +752,12 @@ export async function buildPdfBlobFromHtml(options = {}) {
       pdf.addImage(
         canvas.toDataURL("image/jpeg", 0.92),
         "JPEG",
-        PDF_SIDE_MARGIN_PT,
-        PDF_TOP_MARGIN_PT + repeatedHeaderHeightPt,
+        margins.side,
+        margins.top + repeatedHeaderHeightPt,
         contentWidthPt,
         renderedHeight,
       );
-      drawPdfFooter(pdf, index, pages.length, title, PDF_SIDE_MARGIN_PT);
+      drawPdfFooter(pdf, index, pages.length, title, margins.side);
     }
 
     return pdf.output("blob");
@@ -735,6 +787,9 @@ export async function previewPdfHtml(options = {}) {
       title,
       pdfBlob: blob,
       driveSave: options.driveSave,
+      onShare: canSharePdf(blob, fileName || title)
+        ? () => sharePdfFile(blob, fileName || title, options.onShare)
+        : undefined,
       onDownload: () => downloadActivePdf(fileName || title, options.onDownload),
       onPrint: () => printActivePdf(options.onPrint),
       onClose: closePdfPreview,
