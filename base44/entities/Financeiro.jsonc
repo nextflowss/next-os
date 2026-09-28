@@ -263,6 +263,7 @@
       "title": "Status Antes do Cancelamento",
       "enum": [
         "pendente",
+        "parcial",
         "atrasado"
       ]
     },
