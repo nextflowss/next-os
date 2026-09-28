@@ -104,6 +104,12 @@ export const authorizedDataService = {
     });
     return result?.records || [];
   },
+  async listFinancialSettlements(id) {
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_financial_settlements", id,
+    });
+    return result?.settlements || [];
+  },
   async getProposalCompanyIdentity() {
     const result = await invoke("nextosAuthorizedData", { operation: "get_proposal_company_identity" });
     return result?.companyIdentity || {};
