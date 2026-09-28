@@ -1184,50 +1184,161 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
           <button onClick={onClose}><X className="h-5 w-5" /></button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {view === "caixa" && !form.id ? (
-            <Field label="Movimento *">
-              <select value={movimento} onChange={(e) => setForm((current) => ({ ...current, tipo_movimento: e.target.value }))} className={inputClass}>
-                <option value="entrada">Entrada</option>
-                <option value="saida">Saída</option>
+        {isAccountView ? (
+          <>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <Field label="Descrição / registro *">
+                <input
+                  value={form.registro_financeiro || ""}
+                  onChange={(e) => set("registro_financeiro", e.target.value)}
+                  readOnly={!canEditCoreAccount}
+                  className={`${inputClass} ${!canEditCoreAccount ? "cursor-default opacity-70" : ""}`}
+                />
+              </Field>
+              <Field label="Valor (R$) *">
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.total_previsto ?? ""}
+                  onChange={(e) => set("total_previsto", e.target.value)}
+                  readOnly={!canEditCoreAccount}
+                  className={`${inputClass} ${!canEditCoreAccount ? "cursor-default opacity-70" : ""}`}
+                />
+              </Field>
+              <Field label="Data de vencimento">
+                <input
+                  type="date"
+                  value={form.data_vencimento || ""}
+                  onChange={(e) => set("data_vencimento", e.target.value)}
+                  disabled={!canEditDueDate}
+                  className={`${inputClass} ${!canEditDueDate ? "cursor-default opacity-70" : ""}`}
+                />
+              </Field>
+              {view === "pagar" ? (
+                <Field label="Fornecedor / favorecido">
+                  <input
+                    value={form.favorecido || ""}
+                    onChange={(e) => set("favorecido", e.target.value)}
+                    readOnly={!canEditCoreAccount}
+                    placeholder="Quem receberá o pagamento"
+                    className={`${inputClass} ${!canEditCoreAccount ? "cursor-default opacity-70" : ""}`}
+                  />
+                </Field>
+              ) : (
+                <Field label="Cliente">
+                  <select
+                    value={form.cliente_id || ""}
+                    onChange={(e) => set("cliente_id", e.target.value)}
+                    disabled={!canEditCoreAccount}
+                    className={`${inputClass} ${!canEditCoreAccount ? "cursor-default opacity-70" : ""}`}
+                  >
+                    <option value="">Sem cliente</option>
+                    {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  </select>
+                </Field>
+              )}
+              <Field label="Categoria">
+                <input
+                  value={form.categoria || ""}
+                  onChange={(e) => set("categoria", e.target.value)}
+                  placeholder={view === "pagar" ? "Ex.: equipe, ferramenta, imposto" : "Ex.: mensalidade, projeto, One-Demand"}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Classificação DRE">
+                <select value={form.dre_classificacao || "automatico"} onChange={(e) => set("dre_classificacao", e.target.value)} className={inputClass}>
+                  {DRE_CLASS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </Field>
+              {view === "pagar" ? (
+                <Field label="Cliente relacionado (opcional)">
+                  <select
+                    value={form.cliente_id || ""}
+                    onChange={(e) => set("cliente_id", e.target.value)}
+                    disabled={!canEditCoreAccount}
+                    className={`${inputClass} ${!canEditCoreAccount ? "cursor-default opacity-70" : ""}`}
+                  >
+                    <option value="">Sem cliente relacionado</option>
+                    {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  </select>
+                </Field>
+              ) : null}
+              {canEditCoreAccount ? (
+                <>
+                  <Field label="Contrato (opcional)">
+                    <select value={form.contrato_id || ""} onChange={(e) => set("contrato_id", e.target.value)} className={inputClass}>
+                      <option value="">Sem contrato</option>
+                      {contratos.map((c) => <option key={c.id} value={c.id}>{c.nome_contrato}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Projeto (opcional)">
+                    <select value={form.projeto_id || ""} onChange={(e) => set("projeto_id", e.target.value)} className={inputClass}>
+                      <option value="">Sem projeto</option>
+                      {projetos.map((p) => <option key={p.id} value={p.id}>{p.nome_projeto}</option>)}
+                    </select>
+                  </Field>
+                </>
+              ) : null}
+            </div>
+
+            {(isGeneratedAccount || isClosedAccount) && (selectedClient || selectedContract || selectedProject) ? (
+              <div className="mt-4 rounded-xl border border-border bg-secondary/35 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Vínculos protegidos</p>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  {selectedClient ? <span className="rounded-lg border border-border bg-background/50 px-2.5 py-1.5">Cliente: <strong>{selectedClient.nome}</strong></span> : null}
+                  {selectedContract ? <span className="rounded-lg border border-border bg-background/50 px-2.5 py-1.5">Contrato: <strong>{selectedContract.nome_contrato}</strong></span> : null}
+                  {selectedProject ? <span className="rounded-lg border border-border bg-background/50 px-2.5 py-1.5">Projeto: <strong>{selectedProject.nome_projeto}</strong></span> : null}
+                </div>
+              </div>
+            ) : null}
+
+            {form.id && !isClosedAccount && !isAdmin ? (
+              <p className="mt-2 text-xs text-muted-foreground">A data de vencimento de uma conta existente só pode ser alterada por um administrador.</p>
+            ) : null}
+          </>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {view === "caixa" && !form.id ? (
+              <Field label="Movimento *">
+                <select value={movimento} onChange={(e) => setForm((current) => ({ ...current, tipo_movimento: e.target.value }))} className={inputClass}>
+                  <option value="entrada">Entrada</option>
+                  <option value="saida">Saída</option>
+                </select>
+              </Field>
+            ) : null}
+            <Field label="Descrição / registro *"><input value={form.registro_financeiro || ""} onChange={(e) => set("registro_financeiro", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
+            <Field label="Valor (R$) *"><input type="number" step="0.01" value={form.total_previsto ?? ""} onChange={(e) => set("total_previsto", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
+            <Field label="Data do movimento">
+              <input type="date" value={form.data_pagamento || ""} onChange={(e) => set("data_pagamento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} />
+            </Field>
+            <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => set("categoria", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
+            <Field label="Classificação DRE">
+              <select value={form.dre_classificacao || "automatico"} onChange={(e) => set("dre_classificacao", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}>
+                {DRE_CLASS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </Field>
-          ) : null}
-          <Field label="Descrição / registro *"><input value={form.registro_financeiro || ""} onChange={(e) => set("registro_financeiro", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
-          <Field label="Valor (R$) *"><input type="number" step="0.01" value={form.total_previsto ?? ""} onChange={(e) => set("total_previsto", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
-          <Field label={view === "caixa" ? "Data do movimento" : "Data de vencimento"}>
-            <input
-              type="date"
-              value={(view === "caixa" ? form.data_pagamento : form.data_vencimento) || ""}
-              onChange={(e) => set(view === "caixa" ? "data_pagamento" : "data_vencimento", e.target.value)}
-              disabled={isImmutableCashRecord || (view !== "caixa" && Boolean(form.id) && !isAdmin)}
-              className={`${inputClass} ${isImmutableCashRecord || (view !== "caixa" && Boolean(form.id) && !isAdmin) ? "cursor-default opacity-80" : ""}`}
-            />
+          </div>
+        )}
+
+        <div className="mt-3">
+          <Field label="Observações">
+            <textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} resize-none ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} />
           </Field>
-          <Field label="Origem"><select value={form.origem_lancamento || "manual"} onChange={(e) => set("origem_lancamento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="manual">Manual</option><option value="contrato">Contrato</option><option value="projeto">Projeto</option><option value="servico_avulso">One-Demand</option></select></Field>
-          <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => set("categoria", e.target.value)} readOnly={isImmutableCashRecord} placeholder="Ex.: imposto, equipe, ferramenta, deslocamento" className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
-          <Field label="Classificação DRE">
-            <select value={form.dre_classificacao || "automatico"} onChange={(e) => set("dre_classificacao", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}>
-              {DRE_CLASS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </Field>
-          <Field label="Cliente"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="">Sem cliente</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
-          <Field label="Fornecedor / favorecido"><input value={form.favorecido || ""} onChange={(e) => set("favorecido", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field>
-          <Field label="Contrato"><select value={form.contrato_id || ""} onChange={(e) => set("contrato_id", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="">Sem contrato</option>{contratos.map((c) => <option key={c.id} value={c.id}>{c.nome_contrato}</option>)}</select></Field>
-          <Field label="Projeto"><select value={form.projeto_id || ""} onChange={(e) => set("projeto_id", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="">Sem projeto</option>{projetos.map((p) => <option key={p.id} value={p.id}>{p.nome_projeto}</option>)}</select></Field>
-          {form.id ? <Field label="Status"><select value={form.status_pagamento || "pendente"} onChange={(e) => set("status_pagamento", e.target.value)} disabled={isImmutableCashRecord} className={`${inputClass} ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`}><option value="pendente">Pendente</option><option value="pago">Pago / realizado</option><option value="atrasado">Atrasado</option><option value="cancelado">Cancelado</option></select></Field> : null}
         </div>
-
-        {view !== "caixa" && form.id && !isAdmin ? (
-          <p className="mt-2 text-xs text-muted-foreground">A data de vencimento de uma conta existente só pode ser alterada por um administrador.</p>
-        ) : null}
-
-        <div className="mt-3"><Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} readOnly={isImmutableCashRecord} className={`${inputClass} resize-none ${isImmutableCashRecord ? "cursor-default opacity-80" : ""}`} /></Field></div>
         <div className="os-modal-footer mt-6 flex items-center justify-between gap-3">
-          <div>{form.id && !isImmutableCashRecord ? <button onClick={handleDelete} className="text-sm text-red-400">Arquivar lançamento</button> : null}</div>
+          <div>{form.id && !isAccountView && !isImmutableCashRecord ? <button onClick={handleDelete} className="text-sm text-red-400">Arquivar lançamento</button> : null}</div>
           <div className="flex gap-3">
             <button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground">{isImmutableCashRecord ? "Fechar" : "Cancelar"}</button>
-            {!isImmutableCashRecord ? <button onClick={handleSave} disabled={saving || !form.registro_financeiro || Number(form.total_previsto || 0) <= 0} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar"}</button> : null}
+            {!isImmutableCashRecord ? (
+              <button
+                onClick={handleSave}
+                disabled={saving || (!form.id && (!form.registro_financeiro || Number(form.total_previsto || 0) <= 0))}
+                className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {saving ? "Salvando..." : form.id ? "Salvar ajustes" : "Salvar"}
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
