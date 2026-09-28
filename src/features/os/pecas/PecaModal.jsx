@@ -434,91 +434,89 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             </section>
           ) : null}
 
+          {peca?.id && peca.status_override_ativo ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/[0.05] px-3 py-2.5">
+              <p className="text-[11px] text-muted-foreground">Status alterado manualmente.</p>
+              <button
+                type="button"
+                onClick={() => resumeAutomaticStatus.mutate(peca.id)}
+                disabled={resumeAutomaticStatus.isPending}
+                className="rounded-lg border border-next-cyan/25 bg-next-cyan/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-cyan disabled:opacity-50"
+              >
+                {resumeAutomaticStatus.isPending ? "Retomando..." : "Retomar automático"}
+              </button>
+            </div>
+          ) : null}
+
           {peca?.id ? (
-            <section className="rounded-2xl border border-border bg-secondary/40 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-black text-foreground">Equipe por etapa</p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">A responsabilidade real fica nas tarefas vinculadas ao entregável. Uma pessoa pode gravar, outra editar e outra publicar sem perder o histórico operacional.</p>
-                </div>
+            <details className="rounded-2xl border border-border bg-secondary/35">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground [&::-webkit-details-marker]:hidden">
+                <span>Equipe e tarefas</span>
+                <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{stageTasks.length} etapa(s)</span>
+              </summary>
+              <div className="border-t border-border px-3 py-3 sm:px-4">
                 <div className="flex flex-wrap gap-2">
                   <Link to={`/os/tarefas?peca=${encodeURIComponent(peca.id)}`} className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-next-cyan/30 hover:text-next-cyan">Abrir tarefas</Link>
-                  {peca.ciclo_mensal_id && taskGeneration.missingTemplates.length ? <button type="button" onClick={() => setTasksDialogOpen(true)} className="rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/15">Gerar tarefas faltantes ({taskGeneration.missingTemplates.length})</button> : null}
+                  {peca.ciclo_mensal_id && taskGeneration.missingTemplates.length ? <button type="button" onClick={() => setTasksDialogOpen(true)} className="rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/15">Gerar faltantes ({taskGeneration.missingTemplates.length})</button> : null}
                 </div>
-              </div>
-
-              {stageTasks.length ? (
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {stageTasks.map((task) => {
-                    const owners = taskResponsibleNames(task, taskResponsibleDirectory);
-                    return (
-                      <div key={task.id} className="rounded-xl border border-border bg-card/70 px-3 py-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-next-cyan">{TASK_TYPE_LABELS[task.tipo] || task.tipo || "Etapa"}</p>
-                            <p className="mt-1 truncate text-xs font-semibold text-foreground">{task.titulo || "Tarefa da etapa"}</p>
+                {stageTasks.length ? (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {stageTasks.map((task) => {
+                      const owners = taskResponsibleNames(task, taskResponsibleDirectory);
+                      return (
+                        <div key={task.id} className="rounded-xl border border-border bg-card/70 px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-next-cyan">{TASK_TYPE_LABELS[task.tipo] || task.tipo || "Etapa"}</p>
+                              <p className="mt-0.5 truncate text-xs font-semibold text-foreground">{task.titulo || "Tarefa da etapa"}</p>
+                            </div>
+                            <span className="inline-flex h-6 min-w-[5.2rem] shrink-0 items-center justify-center rounded-full border border-border px-2 text-center text-[10px] text-muted-foreground">{TASK_STATUS_LABELS[task.status] || task.status || "Pendente"}</span>
                           </div>
-                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">{TASK_STATUS_LABELS[task.status] || task.status || "Pendente"}</span>
+                          <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{owners.length ? owners.join(", ") : "Sem responsável"}</p>
                         </div>
-                        <p className="mt-2 text-xs text-muted-foreground">{owners.length ? owners.join(", ") : "Sem responsável"}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="mt-4 rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">Ainda não há tarefas vinculadas a este entregável. Gere as tarefas faltantes para registrar quem faz cada fase.</div>
-              )}
-            </section>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-muted-foreground">Nenhuma tarefa vinculada a este entregável.</p>
+                )}
+              </div>
+            </details>
           ) : null}
 
           {peca?.id && SCRIPTABLE_PIECE_TYPES.has(currentPieceType) ? (
-            <section className="rounded-2xl border border-border bg-secondary/35 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Roteiro</p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    O fluxo padrão é pelo pacote do ciclo. A equipe usa o PDF de Produção; não é necessário gerenciar o roteiro vídeo por vídeo.
-                  </p>
-                </div>
-                {String(peca?.roteiro_drive_url || "").trim() ? (
-                  <a href={peca.roteiro_drive_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-cyan/25 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan">
-                    <Link2 className="h-3.5 w-3.5" /> Abrir PDF de Produção
-                  </a>
-                ) : null}
-              </div>
-
-              <details className="mt-3 rounded-xl border border-border/70 bg-card/50">
-                <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground">Exceções de roteiro</summary>
-                <div className="space-y-3 border-t border-border px-3 py-3">
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Use somente quando este entregável precisar de um roteiro individual ou quando o roteiro tiver sido criado fora do Next OS.
-                  </p>
-                  <Link
-                    to={`/os/roteiros?cliente=${encodeURIComponent(selectedCliente?.id || "")}&ciclo=${encodeURIComponent(selectedCycle?.id || "")}&peca=${encodeURIComponent(peca.id)}`}
-                    className="inline-flex items-center gap-2 rounded-xl border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"
+            <details className="rounded-2xl border border-border bg-secondary/35">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground [&::-webkit-details-marker]:hidden">
+                <span>Opções de roteiro</span>
+                <span className="text-[10px] font-medium text-muted-foreground">Exceções</span>
+              </summary>
+              <div className="space-y-3 border-t border-border px-3 py-3 sm:px-4">
+                <p className="text-xs leading-relaxed text-muted-foreground">O roteiro principal do mês fica na pasta de roteiros do ciclo. Use estas opções só para uma exceção deste entregável.</p>
+                <Link
+                  to={`/os/roteiros?cliente=${encodeURIComponent(selectedCliente?.id || "")}&ciclo=${encodeURIComponent(selectedCycle?.id || "")}&peca=${encodeURIComponent(peca.id)}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Abrir Roteiros IA
+                </Link>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="url"
+                    value={externalRoteiroUrl}
+                    onChange={(event) => setExternalRoteiroUrl(event.target.value)}
+                    placeholder="Link de roteiro externo"
+                    className={editableControlClassName}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleLinkExternalRoteiro()}
+                    disabled={linkingExternalRoteiro || !externalRoteiroUrl.trim()}
+                    className="shrink-0 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-40"
                   >
-                    <Sparkles className="h-3.5 w-3.5" /> Gerar roteiro individual com IA
-                  </Link>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      type="url"
-                      value={externalRoteiroUrl}
-                      onChange={(event) => setExternalRoteiroUrl(event.target.value)}
-                      placeholder="Link de um PDF criado fora do Next OS"
-                      className={editableControlClassName}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleLinkExternalRoteiro()}
-                      disabled={linkingExternalRoteiro || !externalRoteiroUrl.trim()}
-                      className="shrink-0 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-40"
-                    >
-                      {linkingExternalRoteiro ? "Vinculando..." : "Vincular PDF externo"}
-                    </button>
-                  </div>
+                    {linkingExternalRoteiro ? "Vinculando..." : "Vincular"}
+                  </button>
                 </div>
-              </details>
-            </section>
+              </div>
+            </details>
           ) : null}
 
           <div>
