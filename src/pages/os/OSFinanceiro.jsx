@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import {
   arquivarRegistroFinanceiro,
+  atualizarDetalhesRegistroFinanceiro,
   atualizarRegistroFinanceiro,
+  criarContaManualFinanceira,
   criarRegistroFinanceiro,
   estornarRegistroFinanceiro,
   marcarRegistroFinanceiroComoPago,
