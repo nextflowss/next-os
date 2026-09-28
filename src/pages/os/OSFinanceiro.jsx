@@ -1090,29 +1090,63 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
   const movimento = form.tipo_movimento || (view === "pagar" ? "saida" : "entrada");
   const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const isCash = view === "caixa" && !form.id;
+  const isAccountView = ["receber", "pagar"].includes(view);
+  const isClosedAccount = isAccountView && Boolean(form.id) && ["pago", "cancelado"].includes(String(form.status_pagamento || ""));
+  const isGeneratedAccount = isAccountView && Boolean(form.id) && String(form.origem_lancamento || "manual") !== "manual";
   const isImmutableCashRecord = view === "caixa" && Boolean(form.id) && ["entrada_avulsa", "saida_avulsa"].includes(String(form.natureza || ""));
+  const canEditCoreAccount = isAccountView && (!form.id || (!isClosedAccount && !isGeneratedAccount));
+  const canEditDueDate = isAccountView && (!form.id || (isAdmin && !isClosedAccount));
+  const originLabel = {
+    manual: "Manual",
+    contrato: "Contrato",
+    projeto: "Projeto",
+    servico_avulso: "One-Demand",
+    ciclo: "Ciclo",
+  }[String(form.origem_lancamento || "manual")] || "Sistema";
+  const selectedClient = clientes.find((item) => item.id === form.cliente_id);
+  const selectedContract = contratos.find((item) => item.id === form.contrato_id);
+  const selectedProject = projetos.find((item) => item.id === form.projeto_id);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const payload = {
-        ...form,
-        tipo_movimento: movimento,
-        natureza: isCash
-          ? (movimento === "entrada" ? "entrada_avulsa" : "saida_avulsa")
-          : form.natureza || (movimento === "entrada" ? "conta_receber" : "conta_pagar"),
-        origem_lancamento: form.origem_lancamento || "manual",
-        status_pagamento: isCash ? "pago" : (form.status_pagamento || "pendente"),
-        data_pagamento: isCash ? (form.data_pagamento || new Date().toISOString().slice(0, 10)) : form.data_pagamento,
-        total_previsto: Number(form.total_previsto || 0),
-        valor_mensal: Number(form.valor_mensal || 0),
-        verba_anuncio: Number(form.verba_anuncio || 0),
-      };
-      delete payload.id;
-      if (form.id && !isAdmin) delete payload.data_vencimento;
-      let result = form.id
-        ? unwrapCommandResult(await atualizarRegistroFinanceiro(form.id, payload))
-        : unwrapCommandResult(await criarRegistroFinanceiro(payload));
+      let result;
+      if (isAccountView) {
+        const payload = {
+          registro_financeiro: form.registro_financeiro || "",
+          total_previsto: Number(form.total_previsto || 0),
+          data_vencimento: form.data_vencimento || "",
+          categoria: form.categoria || "",
+          dre_classificacao: form.dre_classificacao || "automatico",
+          cliente_id: form.cliente_id || "",
+          favorecido: form.favorecido || "",
+          contrato_id: form.contrato_id || "",
+          projeto_id: form.projeto_id || "",
+          observacoes: form.observacoes || "",
+        };
+        if (form.id && !isAdmin) delete payload.data_vencimento;
+        result = form.id
+          ? unwrapCommandResult(await atualizarDetalhesRegistroFinanceiro(form.id, payload))
+          : unwrapCommandResult(await criarContaManualFinanceira(view, payload));
+      } else {
+        const payload = {
+          ...form,
+          tipo_movimento: movimento,
+          natureza: isCash
+            ? (movimento === "entrada" ? "entrada_avulsa" : "saida_avulsa")
+            : form.natureza || (movimento === "entrada" ? "conta_receber" : "conta_pagar"),
+          origem_lancamento: form.origem_lancamento || "manual",
+          status_pagamento: isCash ? "pago" : (form.status_pagamento || "pendente"),
+          data_pagamento: isCash ? (form.data_pagamento || new Date().toISOString().slice(0, 10)) : form.data_pagamento,
+          total_previsto: Number(form.total_previsto || 0),
+          valor_mensal: Number(form.valor_mensal || 0),
+          verba_anuncio: Number(form.verba_anuncio || 0),
+        };
+        delete payload.id;
+        result = form.id
+          ? unwrapCommandResult(await atualizarRegistroFinanceiro(form.id, payload))
+          : unwrapCommandResult(await criarRegistroFinanceiro(payload));
+      }
       if (result?.id) result = await syncFinancialRecord(result.id);
       await onSave();
       onClose();
@@ -1131,8 +1165,21 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
       <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="os-modal-header mb-5 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-black">{isImmutableCashRecord ? "Detalhes do lançamento" : form.id ? "Editar lançamento" : view === "caixa" ? "Novo movimento de caixa" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}</h2>
-            <p className="text-xs text-muted-foreground">{isImmutableCashRecord ? "Registro imutável do Caixa. Correções devem ser feitas por estorno na conta de origem." : "Contrato e projeto são opcionais; lançamentos também podem ser totalmente manuais."}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-black">{isImmutableCashRecord ? "Detalhes do lançamento" : form.id ? (isAccountView ? "Detalhes da conta" : "Editar lançamento") : view === "caixa" ? "Novo movimento de caixa" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}</h2>
+              {isAccountView && form.id ? <span className="rounded-full border border-border bg-secondary px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{originLabel}</span> : null}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isImmutableCashRecord
+                ? "Registro imutável do Caixa. Correções devem ser feitas por estorno na conta de origem."
+                : isClosedAccount
+                  ? "Conta encerrada. Dados financeiros ficam protegidos; use Estornar ou Reabrir para corrigir o fluxo."
+                  : isGeneratedAccount
+                    ? "Conta gerada pelo sistema. Vínculos, valor e descrição ficam protegidos para preservar a origem."
+                    : isAccountView
+                      ? "Edite apenas os dados necessários da conta. Status e origem são controlados pelo sistema."
+                      : "Lançamento financeiro."}
+            </p>
           </div>
           <button onClick={onClose}><X className="h-5 w-5" /></button>
         </div>
