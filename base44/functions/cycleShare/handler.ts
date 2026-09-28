@@ -52,10 +52,39 @@ async function portalCredential(entities: any, empresaId: string, clientId: stri
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
+async function resolvePortalContext(entities: any, token: string) {
+  const shares = await entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []);
+  const share = Array.isArray(shares) ? shares[0] || null : null;
+  if (!share) return null;
+  const empresaId = safeText(share.empresa_id, 120);
+  const anchorCycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+  const clientId = safeText(share.client_id || anchorCycle?.cliente_id, 120);
+  if (!empresaId || !clientId || !anchorCycle || String(anchorCycle.empresa_id || "") !== empresaId) return null;
+  if (!share.client_id) await entities.CycleShare.update(share.id, { client_id: clientId }).catch(() => undefined);
+  const rows = await entities.CicloMensal.filter({ empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500).catch(() => []);
+  const cycles = (Array.isArray(rows) ? rows : [])
+    .filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.cliente_id || "") === clientId)
+    .sort((a: any, b: any) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")));
+  const currentCycle = cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado")
+    || cycles.find((item: any) => item.arquivado !== true)
+    || cycles[0]
+    || anchorCycle;
+  return { share, empresaId, clientId, anchorCycle, cycles, currentCycle };
+}
+
+function selectedPortalCycle(context: any, body: any) {
+  const requested = safeText(body?.cycleId, 120);
+  if (requested) {
+    const match = (Array.isArray(context?.cycles) ? context.cycles : []).find((item: any) => String(item.id || "") === requested);
+    if (match) return match;
+  }
+  return context?.currentCycle || context?.anchorCycle || null;
+}
+
 async function requirePortalSession(entities: any, body: any, share: any, cycle: any) {
   const token = safeText(body?.token, 200);
-  const clientId = safeText(cycle?.cliente_id, 120);
-  const cycleId = safeText(cycle?.id || share?.cycle_id, 120);
+  const clientId = safeText(share?.client_id || cycle?.cliente_id, 120);
+  const cycleId = safeText(share?.cycle_id, 120);
   const empresaId = safeText(share?.empresa_id, 120);
   const credential = await portalCredential(entities, empresaId, clientId);
   if (!credential?.pin_hash || !credential?.pin_updated_at) return { ok: false, response: Response.json({ error: "O acesso por PIN ainda não foi configurado para este cliente.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 }) };
