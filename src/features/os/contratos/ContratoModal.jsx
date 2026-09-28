@@ -539,8 +539,6 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                   Excluir permanentemente
                 </button>
               ) : null}
-            </div>
-
               </div>
 
               <div className="flex shrink-0 gap-2">
