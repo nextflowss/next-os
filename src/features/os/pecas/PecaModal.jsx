@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, CalendarDays, Link2, MessageSquareWarning, Sparkles } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, ExternalLink, MessageSquareWarning, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
-import { useDeletePecaMutation, useResponsibleDirectory, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
+import { useDeletePecaMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
@@ -105,6 +105,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const savePeca = useSavePecaMutation();
     const taskResponsibleDirectory = useResponsibleDirectory("Tarefa").data || [];
     const deletePeca = useDeletePecaMutation();
+    const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
     const { control, register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
         resolver: zodResolver(pecaFormSchema),
@@ -288,10 +289,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     };
     const isBusy = savePeca.isPending || deletePeca.isPending;
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description={structuralContextLocked ? "Controle individual do criativo" : "Entregável operacional de ciclo ou projeto"} className="max-w-3xl">
-        <form onSubmit={onSubmit} className="os-modal-form space-y-6" noValidate>
+      <BaseModal open={open} onOpenChange={onOpenChange} title={peca?.id ? "Editar entregável" : "Novo entregável"} description={structuralContextLocked ? "Ajustes, arquivos e publicação" : "Entregável operacional de ciclo ou projeto"} className="max-w-3xl">
+        <form onSubmit={onSubmit} className="os-modal-form space-y-4" noValidate>
           {structuralContextLocked ? (
-            <div className="rounded-2xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-4">
+            <div className="rounded-2xl border border-next-cyan/20 bg-next-cyan/5 px-3 py-3 sm:px-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-base font-black text-foreground">{watch("nome_peca") || peca?.nome_peca || "Entregável"}</p>
@@ -379,7 +380,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               </FormField>
 
               <FormField label="Status" error={errors.status_da_peca?.message} className="min-w-0">
-                <select {...register("status_da_peca")} className={`${editableControlClassName} min-w-0 px-2 text-xs sm:px-4 sm:text-sm`}>
+                <select {...register("status_da_peca")} className={`${editableControlClassName} min-w-0 px-2 text-center text-xs sm:px-4 sm:text-sm`}>
                   {PECA_STATUS_OPTIONS.map((item) => (
                     <option key={item.value} value={item.value}>
                       {item.label}
@@ -408,7 +409,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   <ResponsibleUserSelect resource="PecaConteudo" value={field.value} onChange={field.onChange} required disabled={isBusy} label="Responsável de referência" />
                 )}
               />
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Referência geral do entregável. Quem grava, edita, revisa e publica é definido nas tarefas de cada etapa.</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">Referência geral; responsáveis por etapa ficam nas tarefas.</p>
               {errors.responsavel_id?.message ? <p className="mt-1 text-xs text-red-400">{errors.responsavel_id.message}</p> : null}
             </div>
 
@@ -623,7 +624,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
 
           <div className="space-y-3">
             <FormField label="Legenda pronta" error={errors.legenda_pronta?.message}>
-              <textarea rows={4} {...register("legenda_pronta")} className={`${editableControlClassName} resize-none`}/>
+              <textarea rows={3} {...register("legenda_pronta")} className={`${editableControlClassName} resize-none`}/>
             </FormField>
           </div>
 
