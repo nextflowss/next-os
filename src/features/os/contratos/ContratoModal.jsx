@@ -32,6 +32,13 @@ function paymentPresetFor(condition) {
   return PAYMENT_PRESETS.find((option) => option.value === condition)?.id || (condition ? "personalizado" : "");
 }
 
+function hasManualEndDate(values = {}) {
+  const currentEnd = String(values?.data_fim || "");
+  if (!currentEnd) return false;
+  const calculated = calculateContractEndDate(values?.data_inicio, Number(values?.duracao_minima_meses));
+  return Boolean(calculated && calculated !== currentEnd);
+}
+
 function SectionHeading({ number, title, description }) {
   return (
     <div className="md:col-span-2 border-b border-border pb-2 pt-1">
@@ -51,11 +58,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const [generatedCode, setGeneratedCode] = useState(contrato?.codigo_contrato ?? "");
     const [driveOverrides, setDriveOverrides] = useState({});
     const [paymentPreset, setPaymentPreset] = useState(() => paymentPresetFor(getContratoDefaultValues(contrato).condicoes_pagamento));
-    const [endDateManuallyEdited, setEndDateManuallyEdited] = useState(Boolean(contrato?.data_fim));
+    const [endDateManuallyEdited, setEndDateManuallyEdited] = useState(() => hasManualEndDate(getContratoDefaultValues(contrato)));
     const saveContrato = useSaveContratoMutation();
     const deleteContrato = useDeleteContratoMutation();
     const ensureDriveStructure = useEnsureDriveStructureMutation();
-    const { register, handleSubmit, formState: { errors }, reset, watch, setValue, getValues, } = useForm({
+    const { register, handleSubmit, formState: { errors, isDirty }, reset, watch, setValue, getValues, trigger, } = useForm({
         resolver: zodResolver(contratoFormSchema),
         defaultValues: getContratoDefaultValues(contrato),
     });
@@ -64,7 +71,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const defaults = getContratoDefaultValues(contrato);
         reset(defaults);
         setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
-        setEndDateManuallyEdited(Boolean(contrato?.data_fim));
+        setEndDateManuallyEdited(hasManualEndDate(defaults));
     }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
@@ -114,6 +121,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const selectedClientId = watch("cliente_id");
     const contractStartDate = watch("data_inicio");
     const contractDurationMonths = watch("duracao_minima_meses");
+    const contractEndDate = watch("data_fim");
     useEffect(() => {
         if (!open || !canSave || endDateManuallyEdited) return;
         const calculated = calculateContractEndDate(contractStartDate, Number(contractDurationMonths));
@@ -184,15 +192,50 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         setValue("condicoes_pagamento", preset?.value || "", { shouldDirty: true, shouldValidate: true });
         setValue("numero_parcelas", preset?.installments || 0, { shouldDirty: true });
     };
-    const onSubmit = handleSubmit(async (values) => {
-        if (!canSave) return;
+    const recalculateEndDate = () => {
+        const calculated = calculateContractEndDate(getValues("data_inicio"), Number(getValues("duracao_minima_meses")));
+        if (!calculated) return;
+        setEndDateManuallyEdited(false);
+        setValue("data_fim", calculated, { shouldDirty: true, shouldValidate: true });
+    };
+    const buildContractPayload = (values) => {
         const { id: _id, ...rawPayload } = values;
-        const payload = {
+        return {
             ...rawPayload,
             renovacao: rawPayload.regra_renovacao === "automatica",
             link_pasta_cliente: selectedDriveUrl,
         };
-        const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: payload });
+    };
+    const syncFormFromSavedContract = (saved) => {
+        if (!saved?.id) return;
+        const defaults = getContratoDefaultValues(saved);
+        reset(defaults);
+        setGeneratedCode(saved.codigo_contrato || generatedCode);
+        setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
+        setEndDateManuallyEdited(hasManualEndDate(defaults));
+    };
+    const saveBeforeDocumentAction = async () => {
+        if (!canSave || !contrato?.id || !isDirty) return true;
+        const valid = await trigger();
+        if (!valid) {
+            toast.error("Revise os campos destacados antes de gerar o documento.");
+            return false;
+        }
+        try {
+            const saved = await saveContrato.mutateAsync({
+                id: contrato.id,
+                data: buildContractPayload(getValues()),
+                silent: true,
+            });
+            syncFormFromSavedContract(saved);
+            return true;
+        } catch {
+            return false;
+        }
+    };
+    const onSubmit = handleSubmit(async (values) => {
+        if (!canSave) return;
+        const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
         if (!isEditing && saved?.id) {
             toast.success("Contrato salvo. Gere a cobrança e o ciclo manualmente quando cada etapa estiver pronta.");
             reset(getContratoDefaultValues(undefined));
@@ -280,7 +323,20 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 {...register("data_fim", { onChange: () => setEndDateManuallyEdited(true) })}
                 className={formControlClassName}
               />
-              <p className="mt-1 text-xs text-muted-foreground">Calculada automaticamente pela data de início e duração. Continua editável.</p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {endDateManuallyEdited
+                    ? "Data ajustada manualmente. O Next não vai sobrescrevê-la ao alterar a duração."
+                    : "Calculada automaticamente pela data de início e duração."}
+                </p>
+                {endDateManuallyEdited ? (
+                  <button type="button" onClick={recalculateEndDate} className="text-xs font-semibold text-next-cyan hover:underline">
+                    Usar cálculo automático
+                  </button>
+                ) : contractEndDate ? (
+                  <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Automática</span>
+                ) : null}
+              </div>
             </FormField>
 
             <FormField label="Valor mensal (R$)" required error={errors.valor_mensal?.message}>
@@ -435,12 +491,24 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
           </div>
           </fieldset>
 
-          {contrato?.id ? <ContractDocumentPanel contractId={contrato.id} closed={isClosed || contrato?.arquivado === true} /> : (
+          {contrato?.id ? (
+            <ContractDocumentPanel
+              contractId={contrato.id}
+              closed={isClosed || contrato?.arquivado === true}
+              hasUnsavedChanges={canSave && isDirty}
+              beforeDocumentAction={saveBeforeDocumentAction}
+            />
+          ) : (
             <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card/95 px-1 py-3 backdrop-blur">
             <div className="min-w-0 flex-1">
+              {contrato?.id && canSave ? (
+                <p className={`mb-2 text-xs font-medium ${saveContrato.isPending ? "text-next-cyan" : isDirty ? "text-amber-300" : "text-emerald-300"}`}>
+                  {saveContrato.isPending ? "Salvando alterações..." : isDirty ? "Alterações não salvas" : "Alterações salvas"}
+                </p>
+              ) : null}
               {contrato?.id && canDelete && deleteEligibility.loading ? (
                 <p className="text-xs text-muted-foreground">Verificando preservação histórica...</p>
               ) : null}
