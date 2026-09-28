@@ -842,7 +842,7 @@ export async function handleRequest(request: Request) {
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => (historicalMode || item.arquivado !== true) && item.status_da_peca !== "cancelado");
       const tasksById = new Map(activeTasks.map((item: any) => [String(item.id || ""), item]));
       const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
-        .filter((item: any) => item.arquivado !== true && safeText(item.data, 30))
+        .filter((item: any) => (historicalMode || item.arquivado !== true) && safeText(item.data, 30))
         .map((item: any) => {
           const linkedTask = tasksById.get(String(item.tarefa_id || ""));
           const linkedTaskStatus = safeText(linkedTask?.status, 40);
@@ -1079,19 +1079,23 @@ export async function handleRequest(request: Request) {
         const timestamp = new Date().toISOString();
         credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "" });
       }
-      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "-created_date", 10);
-      let share = Array.isArray(existing) ? existing[0] : null;
+      const clientShares = await entities.CycleShare.filter({ client_id: clientId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
+      const cycleShares = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
+      let share = (Array.isArray(clientShares) ? clientShares[0] : null) || (Array.isArray(cycleShares) ? cycleShares[0] : null);
       if (!share) {
         share = await entities.CycleShare.create({
           empresa_id: empresaId,
+          client_id: clientId,
           cycle_id: cycleId,
           token: randomToken(),
           enabled: true,
           created_at: new Date().toISOString(),
           created_by_user_id: safeText(user.id, 160),
         });
+      } else if (!share.client_id) {
+        share = await entities.CycleShare.update(share.id, { client_id: clientId });
       }
-      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true });
+      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true, permanent: true });
     }
 
     if (operation === "revoke") {
