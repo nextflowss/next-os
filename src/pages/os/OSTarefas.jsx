@@ -608,76 +608,76 @@ export default function OSTarefas() {
                               {taskBusy ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
                             </button>
                             <div className="flex-1 min-w-0">
-                              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 sm:gap-x-3">
-                                <div className="min-w-0">
-                                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                    <p className={`min-w-0 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                                    {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
-                                  </div>
-                                  {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
+                              <div className="min-w-0">
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                  <p className={`min-w-0 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                  {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
                                 </div>
-                                <div
-                                  className="flex min-w-0 max-w-[58vw] flex-nowrap items-center justify-end gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:max-w-none"
-                                  onClick={(event) => event.stopPropagation()}
-                                >
-                                  {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                    <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
-                                      <MessageCircle className="h-3 w-3" /> Briefing
-                                    </a>
-                                  ) : null}
-                                  {isRoteiroTask(tarefa) ? (
-                                    <a
-                                      href={roteiroWorkspaceHref(cliente, ciclo)}
-                                      title="Abrir roteiros"
-                                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
-                                    >
-                                      <Sparkles className="h-3 w-3" /> Roteiros
-                                    </a>
-                                  ) : null}
-                                  {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                    <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
-                                      <MessageCircle className="h-3 w-3" /> WhatsApp
-                                    </a>
-                                  ) : null}
-                                  {isSchedulingTask(tarefa) ? (
-                                    <>
-                                      <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3 w-3" /> {agendaSummary(schedulingEvent)}</button>
-                                      {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3 w-3" /> Nova data</button> : null}
-                                    </>
-                                  ) : null}
-                                  {showDrive && driveActionUrl ? (
-                                    <a
-                                      href={driveActionUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      title={driveShortcuts[0]?.label || driveFolder.label || "Abrir arquivos"}
-                                      className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
-                                    >
-                                      <FolderOpen className="h-3 w-3" /> Arquivos
-                                    </a>
-                                  ) : null}
-                                  {canPerform("update", "Tarefa") ? (
+                                {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
+                                {responsibleNames.length ? <p className="mt-1 text-xs leading-4 text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
+                              </div>
+
+                              <div
+                                className="mt-2 flex min-w-0 w-full flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                  <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
+                                    <MessageCircle className="h-3 w-3" /> Briefing
+                                  </a>
+                                ) : null}
+                                {isRoteiroTask(tarefa) ? (
+                                  <a
+                                    href={roteiroWorkspaceHref(cliente, ciclo)}
+                                    title="Abrir roteiros"
+                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
+                                  >
+                                    <Sparkles className="h-3 w-3" /> Roteiros
+                                  </a>
+                                ) : null}
+                                {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                  <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
+                                    <MessageCircle className="h-3 w-3" /> WhatsApp
+                                  </a>
+                                ) : null}
+                                {isSchedulingTask(tarefa) ? (
+                                  <>
+                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3 w-3" /> {agendaSummary(schedulingEvent)}</button>
+                                    {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3 w-3" /> Nova data</button> : null}
+                                  </>
+                                ) : null}
+                                {showDrive && driveActionUrl ? (
+                                  <a
+                                    href={driveActionUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={driveShortcuts[0]?.label || driveFolder.label || "Abrir arquivos"}
+                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+                                  >
+                                    <FolderOpen className="h-3 w-3" /> Arquivos
+                                  </a>
+                                ) : null}
+                                {canPerform("update", "Tarefa") ? (
+                                  <div className="relative shrink-0">
                                     <select
                                       value={tarefa.status || "pendente"}
                                       onChange={(event) => void changeTaskStatus(tarefa, event.target.value)}
                                       disabled={taskBusy || dependencyBusy}
                                       aria-label={`Alterar status de ${tarefa.titulo}`}
                                       title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`h-7 w-auto max-w-[7.5rem] shrink-0 rounded-full border bg-card px-2 text-[10px] font-semibold outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 sm:max-w-[8rem] ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                      className={`h-7 w-[6.7rem] appearance-none rounded-full border bg-card pl-2 pr-5 text-[9px] font-semibold leading-none outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
                                       <option value="concluida">Concluída</option>
                                       <option value="cancelada">Cancelada</option>
                                     </select>
-                                  ) : (
-                                    <span className={`text-xs px-2 py-0.5 rounded-full border capitalize ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
-                                  )}
-                                </div>
+                                    <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-70" />
+                                  </div>
+                                ) : (
+                                  <span className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2 text-[9px] font-semibold ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                )}
                               </div>
-                              {responsibleNames.length ? <p className="mt-1 text-xs text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
-
-
                             </div>
                           </div>
                         </div>
