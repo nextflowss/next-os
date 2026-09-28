@@ -264,7 +264,7 @@ function safeAmount(value: unknown) {
 
 function effectiveFinancialStatus(item: any) {
   const status = safeText(item?.status_pagamento, 40);
-  if (["pago", "cancelado"].includes(status)) return status;
+  if (["pago", "cancelado", "parcial"].includes(status)) return status;
   const due = safeText(item?.data_vencimento, 30).slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(due) && due < today) return "atrasado";
@@ -275,6 +275,7 @@ function financialStatus(value: unknown) {
   const status = safeText(value, 40);
   const labels: Record<string, string> = {
     pendente: "A vencer",
+    parcial: "Pago parcialmente",
     atrasado: "Vencido",
     pago: "Pago",
   };
@@ -878,7 +879,7 @@ export async function handleRequest(request: Request) {
         .filter((item: any) => {
           if (String(item.natureza || "") !== "conta_receber") return false;
           if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
-          if (!["pendente", "atrasado", "pago"].includes(String(item.status_pagamento || ""))) return false;
+          if (!["pendente", "parcial", "atrasado", "pago"].includes(String(item.status_pagamento || ""))) return false;
           const sameCycle = String(item.ciclo_mensal_id || "") === String(cycle.id || "");
           const sameContractMonth = !item.ciclo_mensal_id
             && Boolean(cycle.contrato_id)
@@ -889,10 +890,20 @@ export async function handleRequest(request: Request) {
         })
         .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
       const financialItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
-      const openItems = financialItems.filter((item: any) => ["pendente", "atrasado"].includes(String(item.status_pagamento || "")));
-      const paidItems = financialItems.filter((item: any) => String(item.status_pagamento || "") === "pago");
-      const openTotal = openItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
-      const paidTotal = paidItems.reduce((sum: number, item: any) => sum + safeAmount(item.total_previsto || item.valor_mensal), 0);
+      const openItems = financialItems.filter((item: any) => ["pendente", "parcial", "atrasado"].includes(String(item.status_pagamento || "")));
+      const openAmountFor = (item: any) => {
+        const total = safeAmount(item.total_previsto || item.valor_mensal);
+        const settled = Math.min(total, safeAmount(item.total_baixado));
+        const storedBalance = Number(item.saldo_aberto);
+        return Number.isFinite(storedBalance) ? Math.max(0, storedBalance) : Math.max(0, total - settled);
+      };
+      const settledAmountFor = (item: any) => {
+        const total = safeAmount(item.total_previsto || item.valor_mensal);
+        if (String(item.status_pagamento || "") === "pago") return total;
+        return Math.min(total, safeAmount(item.total_baixado));
+      };
+      const openTotal = openItems.reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
+      const paidTotal = financialItems.reduce((sum: number, item: any) => sum + settledAmountFor(item), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
 
       const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
@@ -951,6 +962,8 @@ export async function handleRequest(request: Request) {
           items: financialItems.map((item: any) => ({
             id: safeText(item.id, 120),
             amount: safeAmount(item.total_previsto || item.valor_mensal),
+            settledAmount: settledAmountFor(item),
+            openBalance: openAmountFor(item),
             dueDate: safeText(item.data_vencimento, 30),
             paidDate: safeText(item.data_pagamento, 30),
             competency: financialCompetency(item, financialById, monthRef),
