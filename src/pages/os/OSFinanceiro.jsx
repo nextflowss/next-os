@@ -50,9 +50,18 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const STATUS_C = {
   pendente: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
+  parcial: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
   pago: "bg-green-500/10 text-green-400 border-green-500/20",
   atrasado: "bg-red-500/10 text-red-400 border-red-500/20",
   cancelado: "bg-muted text-muted-foreground border-border",
+};
+
+const STATUS_LABEL = {
+  pendente: "Pendente",
+  parcial: "Parcial",
+  pago: "Pago",
+  atrasado: "Atrasado",
+  cancelado: "Cancelado",
 };
 
 const VIEW_CONFIG = {
@@ -129,14 +138,31 @@ function splitFinancialLabel(label) {
   };
 }
 
+function settledAmount(item) {
+  const total = Math.max(0, Number(item?.total_previsto || 0));
+  return Math.min(total, Math.max(0, Number(item?.total_baixado || (item?.status_pagamento === "pago" ? total : 0))));
+}
+
+function openBalance(item) {
+  const total = Math.max(0, Number(item?.total_previsto || 0));
+  if (Number.isFinite(Number(item?.saldo_aberto))) return Math.max(0, Number(item.saldo_aberto || 0));
+  return Math.max(0, Number((total - settledAmount(item)).toFixed(2)));
+}
+
 function normalizeFinancial(item) {
   const contractLinked = Boolean(item.contrato_id);
   const natureza = item.natureza || (contractLinked ? "conta_receber" : "entrada_avulsa");
   const dueDays = daysUntilDue(item.data_vencimento);
+  const settled = settledAmount(item);
+  const balance = openBalance(item);
   const statusAtual = ["conta_receber", "conta_pagar"].includes(natureza)
-    && !["pago", "cancelado"].includes(item.status_pagamento)
-    && dueDays < 0
-    ? "atrasado"
+    ? balance <= 0.009
+      ? "pago"
+      : settled > 0.009
+        ? "parcial"
+        : !["cancelado"].includes(item.status_pagamento) && dueDays < 0
+          ? "atrasado"
+          : item.status_pagamento
     : item.status_pagamento;
   return {
     ...item,
@@ -144,7 +170,9 @@ function normalizeFinancial(item) {
     natureza,
     origem_lancamento: item.origem_lancamento || (contractLinked ? "contrato" : "manual"),
     status_pagamento: statusAtual || "pendente",
-    ...(statusAtual === "atrasado" ? {
+    total_baixado: settled,
+    saldo_aberto: balance,
+    ...((statusAtual === "atrasado" || statusAtual === "parcial") && dueDays < 0 ? {
       dias_para_vencer: dueDays,
       saude_financeira: dueDays < -15 ? "inadimplente" : "atrasado",
     } : {}),
