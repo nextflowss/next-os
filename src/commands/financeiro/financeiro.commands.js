@@ -97,12 +97,86 @@ export function restaurarRegistroFinanceiro(id, auditOptions = {}) {
 
 const CASH_LEDGER_MARKER = "[CAIXA_BAIXA_SEPARADA]";
 
-function cashMovementPayload(original, dataPagamento, { reversal = false } = {}) {
+function roundMoney(value) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function settlementId() {
+  return globalThis.crypto?.randomUUID?.() || `baixa-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function daysToReference(original, dataReferencia) {
+  const due = original.data_vencimento ? new Date(`${original.data_vencimento}T12:00:00`) : null;
+  const ref = new Date(`${dataReferencia}T12:00:00`);
+  return due && !Number.isNaN(due.getTime()) && !Number.isNaN(ref.getTime())
+    ? Math.ceil((due.getTime() - ref.getTime()) / 86400000)
+    : null;
+}
+
+function financialHealthForOpenBalance(days) {
+  if (days === null) return "atencao";
+  if (days < -15) return "inadimplente";
+  if (days < 0) return "atrasado";
+  if (days <= 5) return "atencao";
+  return "em_dia";
+}
+
+export function financialSettlementState(original, totalBaixado, dataReferencia) {
+  const total = roundMoney(original.total_previsto);
+  const settled = Math.min(total, Math.max(0, roundMoney(totalBaixado)));
+  const balance = Math.max(0, roundMoney(total - settled));
+  const days = daysToReference(original, dataReferencia);
+  const status = balance <= 0.009
+    ? "pago"
+    : settled > 0.009
+      ? "parcial"
+      : days !== null && days < 0
+        ? "atrasado"
+        : "pendente";
+  return {
+    total,
+    settled,
+    balance,
+    days: status === "pago" ? 0 : days,
+    status,
+    health: status === "pago" ? "em_dia" : financialHealthForOpenBalance(days),
+  };
+}
+
+function activeSettlementSummary(movements = []) {
+  const reversed = new Set(
+    movements
+      .filter((item) => item.baixa_tipo === "estorno" && item.baixa_estorno_de_id)
+      .map((item) => String(item.baixa_estorno_de_id)),
+  );
+  const active = movements.filter((item) => (
+    ["parcial", "total"].includes(String(item.baixa_tipo || ""))
+    && !reversed.has(String(item.id || ""))
+    && item.arquivado !== true
+  ));
+  return {
+    active,
+    total: roundMoney(active.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0)),
+  };
+}
+
+function cashMovementPayload(original, dataPagamento, {
+  amount,
+  reversal = false,
+  baixaId = "",
+  metodoPagamento = "",
+  observacao = "",
+  comprovanteUrl = "",
+  reversalOf = "",
+  baixaTipo = "",
+} = {}) {
   const originalMovement = original.tipo_movimento === "saida" ? "saida" : "entrada";
   const movement = reversal ? (originalMovement === "saida" ? "entrada" : "saida") : originalMovement;
   const action = reversal ? "ESTORNO" : (movement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO");
+  const safeAmount = roundMoney(amount);
+  const note = String(observacao || "").trim();
   return {
-    registro_financeiro: `${action} | ${original.id} | ${Date.now()}`,
+    registro_financeiro: `${action} | ${original.id} | ${baixaId || Date.now()}`,
     tipo_movimento: movement,
     natureza: movement === "entrada" ? "entrada_avulsa" : "saida_avulsa",
     origem_lancamento: original.origem_lancamento || "manual",
@@ -116,61 +190,110 @@ function cashMovementPayload(original, dataPagamento, { reversal = false } = {})
     data_pagamento: dataPagamento,
     data_vencimento: dataPagamento,
     dias_para_vencer: 0,
-    observacoes: reversal
-      ? `Movimento de caixa de estorno vinculado ao lançamento ${original.id}.`
-      : `Movimento de caixa gerado pela baixa do lançamento ${original.id}.`,
+    observacoes: `${reversal ? "Estorno" : "Baixa"} de ${formatCurrencyValue(safeAmount)} vinculada ao lançamento ${original.id}.${note ? ` ${note}` : ""}`,
     plano: original.plano || "",
     renovacao: false,
     dre_classificacao: original.dre_classificacao || "automatico",
     saude_financeira: "em_dia",
     status_pagamento: "pago",
-    total_previsto: Number(original.total_previsto || 0),
+    financeiro_origem_id: original.id,
+    baixa_id: baixaId,
+    baixa_tipo: reversal ? "estorno" : baixaTipo,
+    baixa_estorno_de_id: reversalOf || "",
+    total_previsto: safeAmount,
     valor_mensal: 0,
     verba_anuncio: 0,
-    metodo_pagamento: original.metodo_pagamento || "",
+    metodo_pagamento: metodoPagamento || "",
+    comprovante_url: comprovanteUrl || "",
+    chave_idempotencia: `financeiro:baixa:${original.id}:${baixaId}:${reversal ? "estorno" : "movimento"}`,
   };
 }
 
-function reopenedFinancialState(original, dataReferencia) {
-  const due = original.data_vencimento ? new Date(`${original.data_vencimento}T12:00:00`) : null;
-  const ref = new Date(`${dataReferencia}T12:00:00`);
-  const days = due && !Number.isNaN(due.getTime()) ? Math.ceil((due.getTime() - ref.getTime()) / 86400000) : null;
-  const status = days !== null && days < 0 ? "atrasado" : "pendente";
-  const health = days === null
-    ? "atencao"
-    : days < -15
-      ? "inadimplente"
-      : days < 0
-        ? "atrasado"
-        : days <= 5
-          ? "atencao"
-          : "em_dia";
-  return { status, health, days };
+function formatCurrencyValue(value) {
+  return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+export async function listarBaixasFinanceiras(id) {
+  if (!id) return [];
+  return financeiroService.listByOrigin(id);
+}
+
+export async function registrarBaixaFinanceira(id, {
+  valor,
+  dataPagamento,
+  metodoPagamento = "",
+  observacao = "",
+  comprovanteUrl = "",
+  baixaId = "",
+} = {}, auditOptions = {}) {
+  const original = await financeiroService.getById(id);
+  if (!original?.id) throw new Error("Lançamento financeiro não encontrado.");
+  if (!["conta_receber", "conta_pagar"].includes(String(original.natureza || ""))) {
+    throw new Error("A baixa parcial só pode ser registrada em contas a receber ou a pagar.");
+  }
+  if (["pago", "cancelado"].includes(String(original.status_pagamento || ""))) {
+    throw new Error(original.status_pagamento === "pago" ? "Esta conta já está totalmente baixada." : "Reabra a conta antes de registrar uma baixa.");
+  }
+
+  const operationId = String(baixaId || settlementId());
+  const beforeMovements = await financeiroService.listByOrigin(original.id);
+  const beforeSummary = activeSettlementSummary(beforeMovements);
+  const currentState = financialSettlementState(original, beforeSummary.total, dataPagamento);
+  const amount = roundMoney(valor);
+  if (amount <= 0) throw new Error("Informe um valor de baixa maior que zero.");
+  if (amount - currentState.balance > 0.009) {
+    throw new Error(`O valor informado ultrapassa o saldo em aberto de ${formatCurrencyValue(currentState.balance)}.`);
+  }
+
+  const existingMovement = beforeMovements.find((item) => (
+    item.baixa_id === operationId && ["parcial", "total"].includes(String(item.baixa_tipo || ""))
+  ));
+  if (!existingMovement) {
+    const movementType = Math.abs(amount - currentState.balance) <= 0.009 ? "total" : "parcial";
+    unwrapCommandResult(await criarRegistroFinanceiro(
+      cashMovementPayload(original, dataPagamento, {
+        amount,
+        baixaId: operationId,
+        metodoPagamento,
+        observacao,
+        comprovanteUrl,
+        baixaTipo: movementType,
+      }),
+      { ...auditOptions, causationId: original.id },
+    ));
+  }
+
+  const afterMovements = await financeiroService.listByOrigin(original.id);
+  const afterSummary = activeSettlementSummary(afterMovements);
+  const state = financialSettlementState(original, afterSummary.total, dataPagamento);
+  const observations = String(original.observacoes || "");
+  const markedObservations = observations.includes(CASH_LEDGER_MARKER)
+    ? observations
+    : `${observations}${observations ? "\n" : ""}${CASH_LEDGER_MARKER}`;
+
+  return atualizarFinanceiro("RegistrarBaixaFinanceira", original.id, {
+    status_pagamento: state.status,
+    saude_financeira: state.health,
+    total_baixado: state.settled,
+    saldo_aberto: state.balance,
+    ultima_baixa_em: new Date().toISOString(),
+    data_pagamento: state.status === "pago" ? dataPagamento : "",
+    dias_para_vencer: state.days,
+    observacoes: markedObservations,
+  }, auditOptions);
 }
 
 export async function marcarRegistroFinanceiroComoPago(id, dataPagamento, auditOptions = {}) {
   const original = await financeiroService.getById(id);
   if (!original?.id) throw new Error("Lançamento financeiro não encontrado.");
-  if (original.status_pagamento === "pago") return original;
-
-  const isOpenAccount = ["conta_receber", "conta_pagar"].includes(original.natureza);
-  if (isOpenAccount) {
-    unwrapCommandResult(await criarRegistroFinanceiro(
-      cashMovementPayload(original, dataPagamento),
-      { ...auditOptions, causationId: original.id },
-    ));
-  }
-
-  const observations = String(original.observacoes || "");
-  const markedObservations = isOpenAccount && !observations.includes(CASH_LEDGER_MARKER)
-    ? `${observations}${observations ? "\n" : ""}${CASH_LEDGER_MARKER}`
-    : observations;
-  return atualizarFinanceiro("MarcarRegistroFinanceiroComoPago", id, {
-    status_pagamento: "pago",
-    saude_financeira: "em_dia",
-    data_pagamento: dataPagamento,
-    dias_para_vencer: 0,
-    observacoes: markedObservations,
+  const movements = await financeiroService.listByOrigin(original.id);
+  const summary = activeSettlementSummary(movements);
+  const state = financialSettlementState(original, summary.total, dataPagamento);
+  if (state.status === "pago") return original;
+  return registrarBaixaFinanceira(id, {
+    valor: state.balance,
+    dataPagamento,
+    metodoPagamento: original.metodo_pagamento || "",
   }, auditOptions);
 }
 
@@ -181,16 +304,60 @@ export async function reabrirRegistroFinanceiro(id, dataReferencia, auditOptions
   if (!["conta_receber", "conta_pagar"].includes(original.natureza)) {
     throw new Error("Somente contas a receber ou a pagar podem ser reabertas.");
   }
-  const reopened = reopenedFinancialState(original, dataReferencia);
+  const movements = await financeiroService.listByOrigin(original.id);
+  const summary = activeSettlementSummary(movements);
+  const state = financialSettlementState(original, summary.total, dataReferencia);
   const observations = String(original.observacoes || "");
   return atualizarFinanceiro("ReabrirRegistroFinanceiro", id, {
-    status_pagamento: reopened.status,
-    saude_financeira: reopened.health,
-    data_pagamento: "",
-    dias_para_vencer: reopened.days,
+    status_pagamento: state.status,
+    saude_financeira: state.health,
+    total_baixado: state.settled,
+    saldo_aberto: state.balance,
+    data_pagamento: state.status === "pago" ? original.data_pagamento : "",
+    dias_para_vencer: state.days,
     cancelamento_reversivel: false,
     restaurado_em: new Date().toISOString(),
     observacoes: `${observations}${observations ? "\n" : ""}Conta reaberta manualmente em ${dataReferencia}.`,
+  }, auditOptions);
+}
+
+export async function estornarBaixaFinanceira(contaId, movimentoId, dataEstorno, auditOptions = {}) {
+  const original = await financeiroService.getById(contaId);
+  if (!original?.id) throw new Error("Conta financeira não encontrada.");
+  const movements = await financeiroService.listByOrigin(original.id);
+  const movement = movements.find((item) => String(item.id) === String(movimentoId));
+  if (!movement || !["parcial", "total"].includes(String(movement.baixa_tipo || ""))) {
+    throw new Error("Baixa financeira não encontrada.");
+  }
+  if (movements.some((item) => item.baixa_tipo === "estorno" && String(item.baixa_estorno_de_id || "") === String(movement.id))) {
+    throw new Error("Esta baixa já foi estornada.");
+  }
+
+  const reversalId = settlementId();
+  unwrapCommandResult(await criarRegistroFinanceiro(
+    cashMovementPayload(original, dataEstorno, {
+      amount: Number(movement.total_previsto || 0),
+      reversal: true,
+      baixaId: reversalId,
+      metodoPagamento: movement.metodo_pagamento || "",
+      observacao: `Estorno da baixa de ${formatCurrencyValue(movement.total_previsto)}.`,
+      reversalOf: movement.id,
+    }),
+    { ...auditOptions, causationId: original.id },
+  ));
+
+  const refreshed = await financeiroService.listByOrigin(original.id);
+  const summary = activeSettlementSummary(refreshed);
+  const state = financialSettlementState(original, summary.total, dataEstorno);
+  const observations = String(original.observacoes || "");
+  return atualizarFinanceiro("EstornarBaixaFinanceira", original.id, {
+    status_pagamento: state.status,
+    saude_financeira: state.health,
+    total_baixado: state.settled,
+    saldo_aberto: state.balance,
+    data_pagamento: state.status === "pago" ? original.data_pagamento : "",
+    dias_para_vencer: state.days,
+    observacoes: `${observations}${observations ? "\n" : ""}Estorno de baixa registrado em ${dataEstorno}.`,
   }, auditOptions);
 }
 
@@ -198,32 +365,28 @@ export async function estornarRegistroFinanceiro(originalInput, dataEstorno, aud
   if (!originalInput?.id) throw new Error("Lançamento original não encontrado.");
   const original = await financeiroService.getById(originalInput.id);
   if (!original?.id) throw new Error("Lançamento original não encontrado.");
-  if (original.status_pagamento !== "pago") throw new Error("Somente lançamentos baixados podem ser estornados.");
-  if (!['conta_receber', 'conta_pagar'].includes(original.natureza)) {
-    throw new Error("O estorno deve ser feito a partir de uma conta a receber ou conta a pagar baixada.");
+  if (!["conta_receber", "conta_pagar"].includes(String(original.natureza || ""))) {
+    throw new Error("O estorno deve ser feito a partir de uma conta a receber ou conta a pagar.");
   }
 
-  const observations = String(original.observacoes || "");
-  if (!observations.includes(CASH_LEDGER_MARKER)) {
+  const movements = await financeiroService.listByOrigin(original.id);
+  const summary = activeSettlementSummary(movements);
+  if (!summary.active.length && original.status_pagamento === "pago") {
+    const legacyId = settlementId();
     const historicDate = original.data_pagamento || dataEstorno;
-    unwrapCommandResult(await criarRegistroFinanceiro(
-      cashMovementPayload(original, historicDate),
+    const legacyMovement = unwrapCommandResult(await criarRegistroFinanceiro(
+      cashMovementPayload(original, historicDate, {
+        amount: Number(original.total_previsto || 0),
+        baixaId: legacyId,
+        metodoPagamento: original.metodo_pagamento || "",
+        baixaTipo: "total",
+      }),
       { ...auditOptions, causationId: original.id },
     ));
+    return estornarBaixaFinanceira(original.id, legacyMovement.id, dataEstorno, auditOptions);
   }
-
-  unwrapCommandResult(await criarRegistroFinanceiro(
-    cashMovementPayload(original, dataEstorno, { reversal: true }),
-    { ...auditOptions, causationId: original.id },
-  ));
-
-  const reopened = reopenedFinancialState(original, dataEstorno);
-  const updatedObservations = `${observations}${observations ? "\n" : ""}${CASH_LEDGER_MARKER}\nEstorno registrado em ${dataEstorno}; conta reaberta para nova baixa.`;
-  return atualizarFinanceiro("EstornarRegistroFinanceiro", original.id, {
-    status_pagamento: reopened.status,
-    saude_financeira: reopened.health,
-    data_pagamento: "",
-    dias_para_vencer: reopened.days,
-    observacoes: updatedObservations,
-  }, auditOptions);
+  if (summary.active.length !== 1) {
+    throw new Error("Esta conta possui mais de uma baixa. Abra o histórico e escolha qual baixa deseja estornar.");
+  }
+  return estornarBaixaFinanceira(original.id, summary.active[0].id, dataEstorno, auditOptions);
 }
