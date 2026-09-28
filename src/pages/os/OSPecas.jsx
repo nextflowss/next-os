@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CalendarDays, ChevronDown, Columns3, Copy, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
-import { usePecasPageData, useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
+import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
@@ -71,7 +71,7 @@ function PieceStatusControl({ status, disabled = false, canEdit = false, onChang
     return <span className={`inline-flex h-7 min-w-[6.8rem] shrink-0 items-center justify-center rounded-full border px-2 text-center text-[10px] font-semibold ${pieceStatusClassName(status)}`} title={fullLabel}>{compactLabel}</span>;
   }
   return (
-    <details className="relative shrink-0">
+    <details className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
       <summary
         className={`flex h-7 min-w-[6.8rem] cursor-pointer list-none items-center justify-center gap-1 rounded-full border px-2 text-center text-[10px] font-semibold outline-none [&::-webkit-details-marker]:hidden ${pieceStatusClassName(status)} ${disabled ? "pointer-events-none opacity-60" : ""}`}
         aria-label={`Alterar status de ${pieceName}`}
@@ -141,6 +141,7 @@ export default function OSPecas() {
   const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState("");
   const reconciledBundleRef = useRef("");
+  const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
     pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll,
@@ -527,8 +528,16 @@ export default function OSPecas() {
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
                 const progress = getDeliverableProgress(peca);
                 const pieceStatus = boardStatusForPiece(peca);
+                const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                const hasCaption = Boolean(String(peca.legenda_pronta || "").trim());
+                const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                 return (
-                  <article key={peca.id} className="rounded-xl border border-border bg-secondary p-4">
+                  <article
+                    key={peca.id}
+                    onClick={() => handleEdit(peca)}
+                    title="Clique no entregável para editar"
+                    className="cursor-pointer rounded-xl border border-border bg-secondary p-4 transition hover:border-next-pink/25 hover:bg-secondary/80"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
@@ -561,12 +570,49 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
-                    <div className="mt-3 border-t border-border pt-3">
-                      <div className="grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => handleEdit(peca)} className="inline-flex h-9 items-center justify-center rounded-lg border border-border px-3 text-[11px] font-semibold text-foreground transition hover:border-next-pink/30 hover:text-next-pink">Editar</button>
-                        <button type="button" onClick={() => void handleCopyCaption(peca)} disabled={!String(peca.legenda_pronta || "").trim()} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 text-[11px] font-semibold text-next-cyan disabled:cursor-not-allowed disabled:opacity-35"><Copy className="h-3 w-3" /> Copiar legenda</button>
+                    {finalMaterialUrl ? (
+                      <div className="mt-3" onClick={(event) => event.stopPropagation()}>
+                        <a
+                          href={finalMaterialUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-3 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                        </a>
                       </div>
-                    </div>
+                    ) : null}
+
+                    {(hasCaption || pieceStatus === "aprovado" || peca.status_override_ativo) ? (
+                      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
+                        {hasCaption ? (
+                          <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 text-[11px] font-semibold text-next-cyan">
+                            <Copy className="h-3 w-3" /> Copiar legenda
+                          </button>
+                        ) : null}
+                        {pieceStatus === "aprovado" ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickStatus(peca, "publicado")}
+                            disabled={Boolean(statusUpdatingId)}
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/15 disabled:cursor-wait disabled:opacity-60"
+                          >
+                            {statusUpdatingId === peca.id ? "Publicando..." : "Marcar publicado"}
+                          </button>
+                        ) : null}
+                        {peca.status_override_ativo ? (
+                          <button
+                            type="button"
+                            onClick={() => resumeAutomaticStatus.mutate(peca.id)}
+                            disabled={isResuming}
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-border bg-card px-3 text-[11px] font-semibold text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan disabled:cursor-wait disabled:opacity-60"
+                            title="Remove a alteração manual e volta a calcular o status pelas tarefas."
+                          >
+                            {isResuming ? "Retomando..." : "Retomar automático"}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </article>
                       );
                     })}
