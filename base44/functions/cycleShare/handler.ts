@@ -343,13 +343,9 @@ export async function handleRequest(request: Request) {
       const token = safeText(body?.token, 200);
       const pin = safeText(body?.pin, 10);
       if (!token || !validPortalPin(pin)) return Response.json({ error: "Digite os 4 números do PIN.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível.", code: "PORTAL_SHARE_NOT_FOUND" }, { status: 404 });
-      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-      const empresaId = safeText(share.empresa_id, 120);
-      if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível.", code: "PORTAL_CYCLE_NOT_FOUND" }, { status: 404 });
-      const clientId = safeText(cycle.cliente_id, 120);
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível.", code: "PORTAL_SHARE_NOT_FOUND" }, { status: 404 });
+      const { share, empresaId, clientId, anchorCycle: cycle } = context;
       const credential = await portalCredential(entities, empresaId, clientId);
       if (!credential?.pin_hash) return Response.json({ error: "O PIN deste cliente ainda não foi configurado.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 });
       const lockedUntil = Date.parse(safeText(credential.locked_until, 80));
@@ -364,7 +360,7 @@ export async function handleRequest(request: Request) {
         return Response.json({ error: attempts >= 5 ? "Muitas tentativas. Aguarde 10 minutos." : "PIN incorreto.", code: attempts >= 5 ? "PORTAL_PIN_LOCKED" : "PORTAL_PIN_INCORRECT", attemptsRemaining: Math.max(0, 5 - attempts) }, { status: attempts >= 5 ? 429 : 401 });
       }
       await entities.ClientPortalCredential.update(credential.id, { failed_attempts: 0, last_failed_at: "", locked_until: "" });
-      const session = await issuePortalSession({ token, clientId, cycleId: safeText(cycle.id, 120), pinUpdatedAt: credential.pin_updated_at, secret });
+      const session = await issuePortalSession({ token, clientId, cycleId: safeText(share.cycle_id, 120), pinUpdatedAt: credential.pin_updated_at, secret });
       return Response.json({ ok: true, session, expiresIn: 43200 }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
