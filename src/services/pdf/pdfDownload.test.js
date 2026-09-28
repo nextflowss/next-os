@@ -409,7 +409,7 @@ describe("prévia PDF", () => {
       await previewPdfHtml({ title: "Proposta", buildPdfBlob: async () => new Blob(["pdf"], { type: "application/pdf" }) });
     });
 
-    expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar.");
+    expect(document.body.textContent).toContain("Confira o arquivo real antes de baixar ou compartilhar.");
     expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
     expect(document.querySelector("[data-pdf-preview-host]")?.style.pointerEvents).toBe("auto");
     expect(document.querySelector("[data-pdf-preview-object]")?.getAttribute("tabindex")).toBe("0");
@@ -444,6 +444,37 @@ describe("prévia PDF", () => {
     button("Baixar PDF").click();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
     expect(HTMLAnchorElement.prototype.click.mock.contexts[0].href).toBe("blob:nextos-pdf");
+  });
+
+  it("Compartilhar PDF envia o arquivo sem incluir a URL blob", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    const canShare = vi.fn(() => true);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: canShare });
+    try {
+      const pdfBlob = new Blob(["pdf-compartilhado"], { type: "application/pdf" });
+      const { previewPdfHtml } = await import("./pdfDownload");
+      await act(async () => {
+        await previewPdfHtml({ title: "Contrato Teste", buildPdfBlob: async () => pdfBlob });
+      });
+
+      expect(document.body.textContent).toContain("Compartilhar PDF");
+      await act(async () => {
+        button("Compartilhar PDF").click();
+        await Promise.resolve();
+      });
+
+      expect(share).toHaveBeenCalledTimes(1);
+      const payload = share.mock.calls[0][0];
+      expect(payload.url).toBeUndefined();
+      expect(payload.files).toHaveLength(1);
+      expect(payload.files[0]).toBeInstanceOf(File);
+      expect(payload.files[0].name).toBe("Contrato-Teste.pdf");
+      expect(payload.files[0].type).toBe("application/pdf");
+    } finally {
+      delete navigator.share;
+      delete navigator.canShare;
+    }
   });
 
   it("Fechar revoga a object URL e remove a prévia", async () => {
