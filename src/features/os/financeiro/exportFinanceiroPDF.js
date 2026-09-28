@@ -86,8 +86,9 @@ function buildSummary(view, items) {
     if (view === "caixa") return sum + Number(item.total_previsto || 0);
     const original = Math.max(0, Number(item.total_previsto || 0));
     const settled = Math.min(original, Math.max(0, Number(item.total_baixado || (item.status_pagamento === "pago" ? original : 0))));
+    const hasStored = item?.saldo_aberto !== undefined && item?.saldo_aberto !== null && item?.saldo_aberto !== "";
     const stored = Number(item.saldo_aberto);
-    const balance = Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, original - settled);
+    const balance = hasStored && Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, original - settled);
     return sum + (item.status_pagamento === "pago" ? original : balance);
   }, 0);
 
