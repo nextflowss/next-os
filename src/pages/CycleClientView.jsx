@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CheckCircle2, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -76,6 +76,9 @@ function scriptApprovalMeta(status) {
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
+  const [contractVisible, setContractVisible] = useState(false);
+  const [historyVisible, setHistoryVisible] = useState(false);
+  const [selectedCycleId, setSelectedCycleId] = useState("");
   const sessionKey = `nextos:portal-session:${token || ""}`;
   const [portalSession, setPortalSession] = useState(() => token ? sessionStorage.getItem(`nextos:portal-session:${token}`) || "" : "");
   const [pin, setPin] = useState("");
@@ -101,17 +104,17 @@ export default function CycleClientView() {
   }, []);
 
   const query = useQuery({
-    queryKey: ["cycle-client-view", token, portalSession],
+    queryKey: ["cycle-client-view", token, portalSession, selectedCycleId],
     enabled: Boolean(token && portalSession),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_view", token, session: portalSession })),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_view", token, session: portalSession, ...(selectedCycleId ? { cycleId: selectedCycleId } : {}) })),
     staleTime: 15_000,
     retry: 1,
   });
 
   const filesQuery = useQuery({
-    queryKey: ["cycle-client-files", token, portalSession],
+    queryKey: ["cycle-client-files", token, portalSession, query.data?.cycle?.id || selectedCycleId],
     enabled: Boolean(token && portalSession && query.data?.cycle),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_files", token, session: portalSession })),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_files", token, session: portalSession, cycleId: query.data?.cycle?.id || selectedCycleId })),
     staleTime: 15_000,
     retry: 1,
   });
@@ -119,7 +122,7 @@ export default function CycleClientView() {
   const contractQuery = useQuery({
     queryKey: ["cycle-client-contract", token, portalSession, query.data?.contract?.documentId || ""],
     enabled: Boolean(token && portalSession && query.data?.contract?.available),
-    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_contract_document", token, session: portalSession })),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_contract_document", token, session: portalSession, cycleId: query.data?.cycle?.id || selectedCycleId })),
     staleTime: 15_000,
     retry: 1,
   });
@@ -130,6 +133,7 @@ export default function CycleClientView() {
       token,
       session: portalSession,
       pieceId,
+      cycleId: query.data?.cycle?.id || selectedCycleId,
       ...(comment ? { comment } : {}),
     }));
     await query.refetch();
@@ -231,6 +235,7 @@ export default function CycleClientView() {
         signerName: contractSignerName.trim(),
         pin: contractPin,
         confirmed: true,
+        cycleId: query.data?.cycle?.id || selectedCycleId,
       }));
       await Promise.all([query.refetch(), contractQuery.refetch()]);
       setContractModalOpen(false);
@@ -296,7 +301,8 @@ export default function CycleClientView() {
     );
   }
 
-  const { company = {}, cycle, metrics, schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
+  const { company = {}, portal = { cycles: [], currentCycleId: "", selectedCycleId: "" }, cycle, metrics, schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
+  const previousCycles = Array.isArray(portal.cycles) ? portal.cycles.filter((item) => item.id !== portal.currentCycleId) : [];
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
