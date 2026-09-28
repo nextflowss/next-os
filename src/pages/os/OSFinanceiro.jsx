@@ -147,7 +147,9 @@ function settledAmount(item) {
 
 function openBalance(item) {
   const total = Math.max(0, Number(item?.total_previsto || 0));
-  if (Number.isFinite(Number(item?.saldo_aberto))) return Math.max(0, Number(item.saldo_aberto || 0));
+  if (item?.saldo_aberto !== undefined && item?.saldo_aberto !== null && item?.saldo_aberto !== "" && Number.isFinite(Number(item.saldo_aberto))) {
+    return Math.max(0, Number(item.saldo_aberto));
+  }
   return Math.max(0, Number((total - settledAmount(item)).toFixed(2)));
 }
 
