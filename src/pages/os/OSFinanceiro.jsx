@@ -1354,9 +1354,10 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
   const isCash = view === "caixa" && !form.id;
   const isAccountView = ["receber", "pagar"].includes(view);
   const isClosedAccount = isAccountView && Boolean(form.id) && ["pago", "cancelado"].includes(String(form.status_pagamento || ""));
+  const hasSettlements = isAccountView && Boolean(form.id) && (String(form.status_pagamento || "") === "parcial" || settledAmount(form) > 0.009);
   const isGeneratedAccount = isAccountView && Boolean(form.id) && String(form.origem_lancamento || "manual") !== "manual";
   const isImmutableCashRecord = view === "caixa" && Boolean(form.id) && ["entrada_avulsa", "saida_avulsa"].includes(String(form.natureza || ""));
-  const canEditCoreAccount = isAccountView && (!form.id || (!isClosedAccount && !isGeneratedAccount));
+  const canEditCoreAccount = isAccountView && (!form.id || (!isClosedAccount && !isGeneratedAccount && !hasSettlements));
   const canEditDueDate = isAccountView && (!form.id || (isAdmin && !isClosedAccount));
   const originLabel = {
     manual: "Manual",
@@ -1436,9 +1437,11 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
                 ? "Registro imutável do Caixa. Correções devem ser feitas por estorno na conta de origem."
                 : isClosedAccount
                   ? "Conta encerrada. Dados financeiros ficam protegidos; use Estornar ou Reabrir para corrigir o fluxo."
-                  : isGeneratedAccount
-                    ? "Conta gerada pelo sistema. Vínculos, valor e descrição ficam protegidos para preservar a origem."
-                    : isAccountView
+                  : hasSettlements
+                    ? "Conta com baixa parcial. Valor, descrição e vínculos ficam protegidos; use o histórico de baixas para ajustes financeiros."
+                    : isGeneratedAccount
+                      ? "Conta gerada pelo sistema. Vínculos, valor e descrição ficam protegidos para preservar a origem."
+                      : isAccountView
                       ? "Edite apenas os dados necessários da conta. Status e origem são controlados pelo sistema."
                       : "Lançamento financeiro."}
             </p>
@@ -1544,7 +1547,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
               ) : null}
             </div>
 
-            {(isGeneratedAccount || isClosedAccount) && (selectedClient || selectedContract || selectedProject) ? (
+            {(isGeneratedAccount || isClosedAccount || hasSettlements) && (selectedClient || selectedContract || selectedProject) ? (
               <div className="mt-4 rounded-xl border border-border bg-secondary/35 p-3">
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Vínculos protegidos</p>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
