@@ -72,7 +72,8 @@ async function resolvePortalContext(entities: any, token: string) {
     || cycles.find((item: any) => item.arquivado !== true)
     || cycles[0]
     || anchorCycle;
-  return { share, empresaId, clientId, anchorCycle, cycles, currentCycle };
+  const visibleCycles = cycles.filter((item: any) => safeText(item.mes_referencia, 20) <= currentMonthRef || String(item.id || "") === String(currentCycle?.id || ""));
+  return { share, empresaId, clientId, anchorCycle, cycles: visibleCycles, currentCycle, currentMonthRef };
 }
 
 function selectedPortalCycle(context: any, body: any) {
