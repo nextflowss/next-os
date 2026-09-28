@@ -67,10 +67,16 @@ export function calculateManagerialBalance(items, { hasCashAccess = false, patri
   const rows = items || [];
   const paid = realizedFinancialItems(rows, { hasCashAccess });
   const caixa = paid.reduce((sum, item) => sum + (item.tipo_movimento === "saida" ? -1 : 1) * Number(item.total_previsto || 0), 0);
+  const openBalance = (item) => {
+    const total = Math.max(0, Number(item?.total_previsto || 0));
+    const settled = Math.min(total, Math.max(0, Number(item?.total_baixado || (item?.status_pagamento === "pago" ? total : 0))));
+    const stored = Number(item?.saldo_aberto);
+    return Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, total - settled);
+  };
   const contasReceber = rows.filter((item) => item.natureza === "conta_receber" && !["pago", "cancelado"].includes(item.status_pagamento))
-    .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    .reduce((sum, item) => sum + openBalance(item), 0);
   const contasPagar = rows.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento))
-    .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    .reduce((sum, item) => sum + openBalance(item), 0);
   const imobilizado = (patrimonios || [])
     .filter((item) => item?.arquivado !== true && item?.status === "ativo")
     .reduce((sum, item) => {
