@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, FileCheck2, FileClock, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Eye, FileCheck2, FileClock, Loader2, RefreshCw, Save, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { previewContractDocument } from "@/features/os/contratos/contractPdfTemplate";
 import { contractDocumentService } from "@/services/contratos/contract-document.service";
@@ -9,6 +9,19 @@ function formatDateTime(value) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function shortVersion(value) {
+  return String(value || "").replace(/^issue-/, "").slice(0, 8) || "sem ID";
+}
+
+function statusLabel(status) {
+  return {
+    emitido: "Emitido",
+    substituido: "Substituído",
+    rascunho: "Rascunho",
+    cancelado: "Cancelado",
+  }[status] || status || "Documento";
 }
 
 function missingFieldsFrom(error) {
@@ -34,7 +47,7 @@ function friendlyContractError(error, fallback) {
   return error?.message || fallback;
 }
 
-export function ContractDocumentPanel({ contractId, closed = false }) {
+export function ContractDocumentPanel({ contractId, closed = false, hasUnsavedChanges = false, beforeDocumentAction }) {
   const { canPerform, isAdmin } = useAuth();
   const canRead = canPerform("read", "ContratoDocumento");
   const canIssue = !closed && isAdmin && canPerform("create", "ContratoDocumento");
@@ -71,6 +84,17 @@ export function ContractDocumentPanel({ contractId, closed = false }) {
       : friendlyContractError(error, "Não foi possível gerar o contrato."));
   };
 
+  const prepareCurrentAction = async (kind) => {
+    if (!hasUnsavedChanges || typeof beforeDocumentAction !== "function") return true;
+    setAction(`save-${kind}`);
+    const ready = await beforeDocumentAction();
+    if (!ready) {
+      setAction("");
+      return false;
+    }
+    return true;
+  };
+
   const openSnapshot = async (snapshot, documentId = "") => {
     setMissingFields([]);
     await previewContractDocument(snapshot, {
@@ -79,8 +103,10 @@ export function ContractDocumentPanel({ contractId, closed = false }) {
   };
 
   const previewCurrent = async () => {
-    setAction("preview");
+    setMissingFields([]);
     try {
+      if (!(await prepareCurrentAction("preview"))) return;
+      setAction("preview");
       const result = await contractDocumentService.preview(contractId);
       if (result?.warnings?.length) toast.warning(result.warnings[0]);
       await openSnapshot(result?.snapshot);
@@ -92,12 +118,14 @@ export function ContractDocumentPanel({ contractId, closed = false }) {
   };
 
   const issue = async () => {
+    const pendingText = hasUnsavedChanges ? " As alterações do formulário serão salvas antes da emissão." : "";
     const message = latest
-      ? "Gerar uma nova versão emitida? A versão anterior continuará reproduzível e será marcada como substituída."
-      : "Emitir este contrato? Os dados atuais serão fixados em um snapshot versionado.";
+      ? `Gerar uma nova versão emitida? A versão anterior continuará reproduzível e será marcada como substituída.${pendingText}`
+      : `Emitir este contrato? Os dados atuais serão fixados em um snapshot versionado.${pendingText}`;
     if (!window.confirm(message)) return;
-    setAction("issue");
     try {
+      if (!(await prepareCurrentAction("issue"))) return;
+      setAction("issue");
       const storageKey = `nextos:contract-issue:${contractId}`;
       issueAttemptRef.current ||= globalThis.sessionStorage?.getItem(storageKey)
         || globalThis.crypto?.randomUUID?.()
