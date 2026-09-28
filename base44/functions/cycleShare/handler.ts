@@ -790,15 +790,11 @@ export async function handleRequest(request: Request) {
     if (operation === "public_files") {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-
-      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-      const empresaId = safeText(share.empresa_id, 120);
-      if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) {
-        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
-      }
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId } = context;
+      const cycle = selectedPortalCycle(context, body);
+      if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
 
@@ -814,13 +810,11 @@ export async function handleRequest(request: Request) {
     if (operation === "public_view") {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
-      const shares = await entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2);
-      const share = Array.isArray(shares) ? shares[0] : null;
-      if (!share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-
-      const cycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-      const empresaId = safeText(share.empresa_id, 120);
-      if (!cycle || !empresaId || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId, cycles } = context;
+      const cycle = selectedPortalCycle(context, body);
+      if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
       const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, roteiroRows] = await Promise.all([
@@ -843,8 +837,9 @@ export async function handleRequest(request: Request) {
       const contractAcceptance = contractDocument
         ? await activeContractAcceptance(entities, empresaId, safeText(contractDocument.id, 120))
         : null;
-      const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => item.arquivado !== true);
-      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const historicalMode = cycle.arquivado === true;
+      const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => historicalMode || item.arquivado !== true);
+      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => (historicalMode || item.arquivado !== true) && item.status_da_peca !== "cancelado");
       const tasksById = new Map(activeTasks.map((item: any) => [String(item.id || ""), item]));
       const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
         .filter((item: any) => item.arquivado !== true && safeText(item.data, 30))
@@ -962,7 +957,22 @@ export async function handleRequest(request: Request) {
           document: safeText(companySettings?.cpf_cnpj, 80),
           logoUrl: safeText(companySettings?.logo_url, 5000),
         },
+        portal: {
+          currentCycleId: safeText(context.currentCycle?.id, 120),
+          selectedCycleId: safeText(cycle.id, 120),
+          cycles: (Array.isArray(cycles) ? cycles : []).map((item: any) => ({
+            id: safeText(item.id, 120),
+            month: safeText(item.mes_referencia, 20),
+            name: safeText(item.nome_ciclo, 240),
+            archived: item.arquivado === true,
+            status: cycleStatus(item.status_do_ciclo),
+            progress: Number(item.percentual_do_ciclo || 0),
+            isCurrent: String(item.id || "") === String(context.currentCycle?.id || ""),
+          })),
+        },
         cycle: {
+          id: safeText(cycle.id, 120),
+          archived: cycle.arquivado === true,
           name: safeText(cycle.nome_ciclo, 240),
           month: safeText(cycle.mes_referencia, 20),
           dueDate: safeText(cycle.prazo_do_mes, 30),
