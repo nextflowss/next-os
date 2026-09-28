@@ -570,26 +570,28 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
-                    {finalMaterialUrl ? (
-                      <div className="mt-3" onClick={(event) => event.stopPropagation()}>
-                        <a
-                          href={finalMaterialUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-3 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
-                        </a>
-                      </div>
-                    ) : null}
-
-                    {(hasCaption || pieceStatus === "aprovado" || peca.status_override_ativo) ? (
-                      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
+                    {(finalMaterialUrl || hasCaption) ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                        {finalMaterialUrl ? (
+                          <a
+                            href={finalMaterialUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-3 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                          </a>
+                        ) : null}
                         {hasCaption ? (
                           <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 text-[11px] font-semibold text-next-cyan">
                             <Copy className="h-3 w-3" /> Copiar legenda
                           </button>
                         ) : null}
+                      </div>
+                    ) : null}
+
+                    {(pieceStatus === "aprovado" || peca.status_override_ativo) ? (
+                      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
                         {pieceStatus === "aprovado" ? (
                           <button
                             type="button"
