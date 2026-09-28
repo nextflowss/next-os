@@ -657,6 +657,10 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  .os-app-shell select.os-task-status-select {
+    font-size: 10px !important;
+  }
+
   .os-app-shell :is(input, select, textarea, button),
   .os-modal-panel :is(input, select, textarea, button),
   .os-modal-overlay :is(input, select, textarea, button) {
