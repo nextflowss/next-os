@@ -304,6 +304,12 @@ export default function CycleClientView() {
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
   const portalToday = new Date().toISOString().slice(0, 10);
   const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado" || (item.statusKey === "parcial" && item.dueDate && item.dueDate < portalToday));
+  const oldestOverdueItem = overdueItems
+    .filter((item) => item.dueDate)
+    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0] || null;
+  const overdueDays = oldestOverdueItem?.dueDate
+    ? Math.max(1, Math.floor((Date.parse(`${portalToday}T00:00:00Z`) - Date.parse(`${oldestOverdueItem.dueDate}T00:00:00Z`)) / 86_400_000))
+    : 0;
   const nextRecording = Array.isArray(schedule)
     ? schedule.filter((item) => item.type === "gravacao" && item.status !== "realizado" && item.date).sort((a, b) => `${a.date} ${a.startTime || ""}`.localeCompare(`${b.date} ${b.startTime || ""}`))[0]
     : null;
@@ -690,9 +696,19 @@ export default function CycleClientView() {
                     <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-emerald-300" /> Pago no ciclo</div>
                     <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
                   </div>
-                  <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
-                    <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
+                  <div className={`rounded-2xl border p-4 ${overdueItems.length ? "border-red-400/20 bg-red-400/[0.045]" : "border-border bg-background/40"}`}>
+                    {overdueItems.length ? (
+                      <>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-red-300" /> Em atraso</div>
+                        <p className="mt-2 text-xl font-black text-red-200">{overdueDays > 0 ? `${overdueDays} ${overdueDays === 1 ? "dia" : "dias"}` : "Vencido"}</p>
+                        {oldestOverdueItem?.dueDate ? <p className="mt-1 text-xs text-muted-foreground">Venceu em {formatDateBR(oldestOverdueItem.dueDate)}</p> : null}
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
+                        <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
+                      </>
+                    )}
                   </div>
                 </div>
 
