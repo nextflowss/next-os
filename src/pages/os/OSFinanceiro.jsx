@@ -597,6 +597,7 @@ export default function OSFinanceiro() {
                 <option value="abertos">Em aberto</option>
                 <option value="vencidos">Vencidos</option>
                 <option value="pendente">Pendentes</option>
+                <option value="parcial">Parciais</option>
                 <option value="pago">Baixados</option>
                 <option value="cancelado">Cancelados</option>
               </select>
@@ -624,7 +625,7 @@ export default function OSFinanceiro() {
                   clientes,
                   contratos,
                   projetos,
-                  filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+                  filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
                 }),
               },
             ]} />
