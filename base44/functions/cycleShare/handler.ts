@@ -43,6 +43,15 @@ function cycleStatus(value: unknown) {
   return labels[status] || status.replaceAll("_", " ");
 }
 
+function publicTaskStatus(item: any) {
+  const raw = safeText(item?.status, 80);
+  if (item?.concluida === true || raw === "concluida") return { key: "concluida", label: "Concluída" };
+  if (raw === "em_andamento") return { key: "em_andamento", label: "Em andamento" };
+  if (raw === "bloqueada") return { key: "bloqueada", label: "Aguardando" };
+  if (raw === "cancelada") return { key: "cancelada", label: "Cancelada" };
+  return { key: raw || "pendente", label: raw === "pendente" || !raw ? "Pendente" : raw.replaceAll("_", " ") };
+}
+
 function randomToken() {
   return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
 }
@@ -993,6 +1002,21 @@ export async function handleRequest(request: Request) {
           deliverablesCompleted: pieceDone,
           deliverablesTotal: activePieces.length,
         },
+        tasks: activeTasks
+          .filter((item: any) => safeText(item.status, 80) !== "cancelada")
+          .map((item: any) => {
+            const publicTask = publicTaskStatus(item);
+            return {
+              id: safeText(item.id, 120),
+              title: safeText(item.titulo, 240),
+              type: safeText(item.tipo, 80),
+              order: Number(item.ordem || 0),
+              dueDate: safeText(item.prazo, 30),
+              statusKey: publicTask.key,
+              status: publicTask.label,
+              done: publicTask.key === "concluida",
+            };
+          }),
         schedule,
         contract: publicContractSummary(contractDocument, contractAcceptance),
         finance: {
