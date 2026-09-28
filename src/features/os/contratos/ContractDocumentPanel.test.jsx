@@ -48,8 +48,8 @@ afterEach(() => {
 describe("ContractDocumentPanel", () => {
   it("LEITURA vê histórico sem ações de prévia ou emissão", async () => {
     render(<ContractDocumentPanel contractId="contract-1" />);
-    expect(await screen.findByText("Visualizar contrato")).toBeTruthy();
-    expect(screen.queryByText("Gerar prévia")).toBeNull();
+    expect(await screen.findByText("Abrir versão emitida")).toBeTruthy();
+    expect(screen.queryByText("Prévia atual")).toBeNull();
     expect(screen.queryByText("Emitir contrato")).toBeNull();
     expect(screen.queryByText("Gerar nova versão")).toBeNull();
   });
@@ -77,7 +77,7 @@ describe("ContractDocumentPanel", () => {
     }));
     render(<ContractDocumentPanel contractId="contract-1" />);
 
-    fireEvent.click(await screen.findByText("Gerar prévia"));
+    fireEvent.click(await screen.findByText("Prévia atual"));
 
     expect((await screen.findByRole("alert")).textContent).toContain("Não é possível gerar o contrato ainda.");
     expect(screen.getByText("Contrato: natureza do valor não definida")).toBeTruthy();
@@ -95,7 +95,7 @@ describe("ContractDocumentPanel", () => {
     }));
     render(<ContractDocumentPanel contractId="contract-1" />);
 
-    fireEvent.click(await screen.findByText("Gerar prévia"));
+    fireEvent.click(await screen.findByText("Prévia atual"));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Acesso negado."));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -110,11 +110,52 @@ describe("ContractDocumentPanel", () => {
     }));
     render(<ContractDocumentPanel contractId="contract-1" />);
 
-    fireEvent.click(await screen.findByText("Gerar prévia"));
+    fireEvent.click(await screen.findByText("Prévia atual"));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       "A geração do contrato está temporariamente indisponível. Tente novamente em instantes.",
     ));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("salva alterações pendentes antes de pedir a prévia ao backend", async () => {
+    auth.isAdmin = true;
+    auth.canCreate = true;
+    const beforeDocumentAction = vi.fn().mockResolvedValue(true);
+    service.preview.mockResolvedValueOnce({ snapshot: { id: "snapshot-atualizado" }, warnings: [] });
+
+    render(
+      <ContractDocumentPanel
+        contractId="contract-1"
+        hasUnsavedChanges
+        beforeDocumentAction={beforeDocumentAction}
+      />,
+    );
+
+    expect(await screen.findByText("Salvar e gerar nova versão")).toBeTruthy();
+    fireEvent.click(screen.getByText("Prévia atual"));
+
+    await waitFor(() => expect(beforeDocumentAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(service.preview).toHaveBeenCalledWith("contract-1"));
+    expect(beforeDocumentAction.mock.invocationCallOrder[0]).toBeLessThan(service.preview.mock.invocationCallOrder[0]);
+  });
+
+  it("interrompe a geração quando o salvamento prévio falha", async () => {
+    auth.isAdmin = true;
+    auth.canCreate = true;
+    const beforeDocumentAction = vi.fn().mockResolvedValue(false);
+
+    render(
+      <ContractDocumentPanel
+        contractId="contract-1"
+        hasUnsavedChanges
+        beforeDocumentAction={beforeDocumentAction}
+      />,
+    );
+
+    fireEvent.click(await screen.findByText("Prévia atual"));
+
+    await waitFor(() => expect(beforeDocumentAction).toHaveBeenCalledTimes(1));
+    expect(service.preview).not.toHaveBeenCalled();
   });
 });
