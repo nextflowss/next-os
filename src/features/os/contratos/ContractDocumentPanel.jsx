@@ -166,60 +166,109 @@ export function ContractDocumentPanel({ contractId, closed = false, hasUnsavedCh
     }
   };
 
+  const previewSaving = action === "save-preview";
+  const issueSaving = action === "save-issue";
+  const issueLabel = retryPending
+    ? "Retomar emissão"
+    : hasUnsavedChanges
+      ? latest ? "Salvar e gerar nova versão" : "Salvar e emitir contrato"
+      : latest ? "Gerar nova versão" : "Emitir contrato";
+
   return (
-    <section className="rounded-2xl border border-next-purple/20 bg-next-purple/5 p-4" aria-labelledby="contract-document-title">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <section className="overflow-hidden rounded-2xl border border-next-purple/20 bg-next-purple/[0.06]" aria-labelledby="contract-document-title">
+      <div className="flex items-start justify-between gap-3 border-b border-next-purple/10 px-4 py-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 text-next-purple">
-            <FileCheck2 className="h-4 w-4" />
-            <h3 id="contract-document-title" className="text-sm font-bold">Documento contratual</h3>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10">
+              <FileCheck2 className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 id="contract-document-title" className="text-sm font-bold text-foreground">Documento contratual</h3>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {closed ? "Histórico preservado para consulta." : "Prévia, emissão e histórico em um único fluxo."}
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{closed ? "Contrato encerrado: histórico documental preservado para consulta." : "Template determinístico, snapshot versionado e PDF reproduzível."}</p>
         </div>
-        <button type="button" onClick={() => void loadVersions()} disabled={loading || Boolean(action)} className="rounded-lg border border-border bg-card p-2 text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label="Atualizar versões">
+        <button type="button" onClick={() => void loadVersions()} disabled={loading || Boolean(action)} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label="Atualizar versões">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span className="max-sm:hidden">Atualizar</span>
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {canIssue ? <button type="button" onClick={() => void previewCurrent()} disabled={Boolean(action)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">
-          {action === "preview" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
-          Gerar prévia
-        </button> : null}
-        {latest ? (
-          <button type="button" onClick={() => void openVersion(latest)} disabled={Boolean(action)} className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50">
-            {action === latest.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileClock className="h-3.5 w-3.5" />}
-            Visualizar contrato
-          </button>
+      <div className="p-4">
+        {!closed && canIssue ? (
+          <div className={`mb-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs ${hasUnsavedChanges ? "border-amber-400/20 bg-amber-400/[0.07] text-amber-100" : "border-emerald-500/15 bg-emerald-500/[0.05] text-muted-foreground"}`}>
+            {hasUnsavedChanges ? <Save className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />}
+            <p>
+              {hasUnsavedChanges
+                ? "Há alterações não salvas. Ao gerar prévia ou nova versão, o Next salva o contrato primeiro para o PDF usar exatamente os dados da tela."
+                : "Dados sincronizados. A próxima prévia ou emissão usará estes dados salvos."}
+            </p>
+          </div>
         ) : null}
-        {canIssue ? <button type="button" onClick={() => void issue()} disabled={Boolean(action)} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-          {action === "issue" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck2 className="h-3.5 w-3.5" />}
-          {retryPending ? "Retomar emissão" : latest ? "Gerar nova versão" : "Emitir contrato"}
-        </button> : null}
-      </div>
 
-      {missingFields.length > 0 ? (
-        <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200" role="alert">
-          <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-4 w-4" /> Não é possível gerar o contrato ainda.</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            {missingFields.map((field) => <li key={field}>{field}</li>)}
-          </ul>
-        </div>
-      ) : null}
-
-      {loading ? <p className="mt-4 text-xs text-muted-foreground">Carregando versões...</p> : documents.length > 0 ? (
-        <div className="mt-4 space-y-2">
-          {documents.slice(0, 5).map((document) => (
-            <button key={document.id} type="button" onClick={() => void openVersion(document)} disabled={Boolean(action) || document.integrity_status === "invalid"} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2 text-left disabled:opacity-50">
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-foreground">{document.tipo_documento === "consolidado" ? `Consolidado · ${document.contratos_ids?.length || 0} contratos` : `Versão ${document.document_version}`}</span>
-                <span className="block text-[10px] text-muted-foreground">{formatDateTime(document.generated_at)} · {document.generated_by_name || "Responsável não identificado"}</span>
-              </span>
-              <span className="flex-shrink-0 text-[10px] uppercase tracking-wide text-next-purple">{document.integrity_status === "invalid" ? "integridade inválida" : document.status_documento} · {document.template_version}</span>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {canIssue ? (
+            <button type="button" onClick={() => void previewCurrent()} disabled={Boolean(action)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:opacity-50">
+              {previewSaving || action === "preview" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+              {previewSaving ? "Salvando alterações..." : action === "preview" ? "Gerando prévia..." : "Prévia atual"}
             </button>
-          ))}
+          ) : null}
+          {latest ? (
+            <button type="button" onClick={() => void openVersion(latest)} disabled={Boolean(action)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/[0.07] px-3 py-2 text-xs font-semibold text-next-cyan transition hover:bg-next-cyan/10 disabled:opacity-50">
+              {action === latest.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileClock className="h-3.5 w-3.5" />}
+              {action === latest.id ? "Abrindo versão..." : "Abrir versão emitida"}
+            </button>
+          ) : null}
+          {canIssue ? (
+            <button type="button" onClick={() => void issue()} disabled={Boolean(action)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-next-pink px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-next-pink/90 disabled:opacity-50 sm:col-span-2">
+              {issueSaving || action === "issue" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck2 className="h-3.5 w-3.5" />}
+              {issueSaving ? "Salvando alterações..." : action === "issue" ? "Gerando versão..." : issueLabel}
+            </button>
+          ) : null}
         </div>
-      ) : <p className="mt-4 text-xs text-muted-foreground">Nenhuma versão emitida. A prévia usa os dados atuais sem criar histórico.</p>}
+
+        {missingFields.length > 0 ? (
+          <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200" role="alert">
+            <p className="flex items-center gap-2 font-bold"><TriangleAlert className="h-4 w-4" /> Não é possível gerar o contrato ainda.</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {missingFields.map((field) => <li key={field}>{field}</li>)}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="mt-4 border-t border-border/70 pt-3">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Histórico de versões</p>
+          {loading ? (
+            <div className="space-y-2" aria-label="Carregando versões">
+              <div className="h-14 animate-pulse rounded-xl border border-border bg-card/60" />
+              <div className="h-14 animate-pulse rounded-xl border border-border bg-card/40" />
+            </div>
+          ) : documents.length > 0 ? (
+            <div className="space-y-2">
+              {documents.slice(0, 5).map((document, index) => (
+                <button key={document.id} type="button" onClick={() => void openVersion(document)} disabled={Boolean(action) || document.integrity_status === "invalid"} className="group flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-next-purple/25 hover:bg-secondary/70 disabled:opacity-50">
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-xs font-semibold text-foreground">
+                        {document.tipo_documento === "consolidado" ? `Consolidado · ${document.contratos_ids?.length || 0} contratos` : `Versão ${shortVersion(document.document_version)}`}
+                      </span>
+                      {index === 0 && document.status_documento === "emitido" ? <span className="rounded-full bg-next-purple/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-next-purple">Atual</span> : null}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] text-muted-foreground">{formatDateTime(document.generated_at)} · {document.generated_by_name || "Responsável não identificado"}</span>
+                  </span>
+                  <span className={`shrink-0 rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${document.integrity_status === "invalid" ? "border-red-400/20 bg-red-400/10 text-red-300" : document.status_documento === "emitido" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : "border-border bg-secondary text-muted-foreground"}`}>
+                    {document.integrity_status === "invalid" ? "Integridade inválida" : statusLabel(document.status_documento)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">Nenhuma versão emitida. Use “Prévia atual” para conferir antes da primeira emissão.</p>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
