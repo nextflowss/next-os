@@ -12,7 +12,6 @@ import {
   estornarBaixaFinanceira,
   estornarRegistroFinanceiro,
   listarBaixasFinanceiras,
-  marcarRegistroFinanceiroComoPago,
   registrarBaixaFinanceira,
   reabrirRegistroFinanceiro,
 } from "@/commands/financeiro/financeiro.commands";
@@ -413,25 +412,6 @@ export default function OSFinanceiro() {
     }
   };
 
-  const handleBatchPaid = async () => {
-    if (!selectedOpenItems.length) return;
-    const total = selectedOpenItems.reduce((sum, item) => sum + openBalance(item), 0);
-    if (!window.confirm(`Quitar o saldo de ${selectedOpenItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada baixa será registrada individualmente no caixa.`)) return;
-    setBatchBusy("settle");
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      for (const item of selectedOpenItems) unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, today));
-      setSelectedIds([]);
-      await load();
-      toast.success(`${selectedOpenItems.length} conta(s) baixada(s) com sucesso.`);
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível concluir a baixa em lote.");
-      await load();
-    } finally {
-      setBatchBusy("");
-    }
-  };
-
   const handleBatchCancel = async () => {
     if (!selectedOpenItems.length) return;
     const partiallySettled = selectedOpenItems.filter((item) => settledAmount(item) > 0.009);
@@ -584,7 +564,6 @@ export default function OSFinanceiro() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
                   {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
                   {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
                   <button type="button" onClick={() => setSelectedIds([])} className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground" aria-label="Fechar ações em lote"><X className="h-4 w-4" /></button>
