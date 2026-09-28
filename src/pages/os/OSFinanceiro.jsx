@@ -290,13 +290,13 @@ export default function OSFinanceiro() {
     const saidas = paid.filter((item) => item.tipo_movimento === "saida")
       .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
     const receber = items.filter((item) => item.natureza === "conta_receber" && !["pago", "cancelado"].includes(item.status_pagamento))
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+      .reduce((sum, item) => sum + openBalance(item), 0);
     const pagar = items.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento))
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+      .reduce((sum, item) => sum + openBalance(item), 0);
     const vencidoReceber = items.filter((item) => item.natureza === "conta_receber" && !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0)
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+      .reduce((sum, item) => sum + openBalance(item), 0);
     const vencidoPagar = items.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0)
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+      .reduce((sum, item) => sum + openBalance(item), 0);
     return { entradas, saidas, saldo: entradas - saidas, receber, pagar, vencidoReceber, vencidoPagar };
   }, [items, hasCashAccess]);
 
