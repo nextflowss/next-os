@@ -97,8 +97,6 @@ function buildClientPortalMessage(cliente, ciclo, url, initialPin = "") {
     "",
     "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
     "",
-    `Mês atual: ${competencia || "em andamento"}.`,
-    "",
     "No portal você pode:",
     "• acompanhar o andamento das tarefas e do mês atual;",
     "• consultar meses anteriores no histórico;",
