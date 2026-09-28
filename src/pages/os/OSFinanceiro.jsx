@@ -1162,7 +1162,7 @@ function FinancialSettlementModal({ item, onClose, onChanged }) {
   const reverseSettlement = async (entry) => {
     if (!entry?.id || reversingId) return;
     const actionLabel = isReceivable ? "recebimento" : "pagamento";
-    if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)'}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
+    if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
     setReversingId(entry.id);
     try {
       await estornarBaixaFinanceira(item.id, entry.id, new Date().toISOString().slice(0, 10));
