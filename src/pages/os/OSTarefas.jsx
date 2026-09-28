@@ -8,6 +8,7 @@ import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRigh
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -99,6 +100,55 @@ function roteiroWorkspaceHref(cliente, ciclo) {
   if (cliente?.id) params.set("cliente", cliente.id);
   if (ciclo?.id) params.set("ciclo", ciclo.id);
   return `/os/roteiros${params.toString() ? `?${params.toString()}` : ""}`;
+}
+
+function TaskStatusControl({ task, effectiveStatus, disabled = false, editable = false, blockers = [], onChange }) {
+  const label = TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
+  const statusClassName = STATUS_C[effectiveStatus] || "border-white/10 text-white/40";
+
+  if (!editable) {
+    return (
+      <span className={`inline-flex h-7 min-w-[6.7rem] shrink-0 items-center justify-center rounded-full border px-2.5 text-center text-[10px] font-semibold leading-none ${statusClassName}`}>
+        {label}
+      </span>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Alterar status de ${task.titulo}`}
+          title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
+          onClick={(event) => event.stopPropagation()}
+          className={`inline-flex h-7 min-w-[6.7rem] shrink-0 items-center justify-center gap-1 rounded-full border bg-card px-2.5 text-center text-[10px] font-semibold leading-none transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/30 disabled:cursor-wait disabled:opacity-60 ${statusClassName}`}
+        >
+          <span className="whitespace-nowrap">{label}</span>
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={5}
+        onClick={(event) => event.stopPropagation()}
+        className="min-w-[9.5rem] border-border bg-card p-1.5 text-foreground"
+      >
+        {TASK_STATUS_OPTIONS.map((option) => (
+          <DropdownMenuItem
+            key={option.value}
+            onSelect={() => {
+              if (!disabled && option.value !== task.status) void onChange(option.value);
+            }}
+            className={`justify-center rounded-lg px-2.5 py-2 text-center text-[11px] font-semibold ${option.value === task.status ? "bg-next-cyan/10 text-next-cyan" : ""}`}
+          >
+            {option.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function compactCycleLabel(ciclo, clientName = "") {
@@ -657,26 +707,14 @@ export default function OSTarefas() {
                                     <FolderOpen className="h-3 w-3" /> Arquivos
                                   </a>
                                 ) : null}
-                                {canPerform("update", "Tarefa") ? (
-                                  <div className="relative shrink-0">
-                                    <select
-                                      value={tarefa.status || "pendente"}
-                                      onChange={(event) => void changeTaskStatus(tarefa, event.target.value)}
-                                      disabled={taskBusy || dependencyBusy}
-                                      aria-label={`Alterar status de ${tarefa.titulo}`}
-                                      title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`os-task-status-select h-7 w-[6.5rem] appearance-none rounded-full border bg-card pl-4 pr-5 text-center text-[10px] font-semibold leading-none outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
-                                    >
-                                      <option value="pendente">Pendente</option>
-                                      <option value="em_andamento">Em andamento</option>
-                                      <option value="concluida">Concluída</option>
-                                      <option value="cancelada">Cancelada</option>
-                                    </select>
-                                    <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-70" />
-                                  </div>
-                                ) : (
-                                  <span className={`inline-flex h-7 min-w-[6.5rem] shrink-0 items-center justify-center rounded-full border px-2 text-center text-[10px] font-semibold ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
-                                )}
+                                <TaskStatusControl
+                                  task={tarefa}
+                                  effectiveStatus={effectiveStatus}
+                                  disabled={taskBusy || dependencyBusy}
+                                  editable={canPerform("update", "Tarefa")}
+                                  blockers={blockers}
+                                  onChange={(nextStatus) => changeTaskStatus(tarefa, nextStatus)}
+                                />
                               </div>
                             </div>
                           </div>
