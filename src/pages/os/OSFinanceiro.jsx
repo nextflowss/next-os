@@ -677,6 +677,18 @@ export default function OSFinanceiro() {
         </div>
       ) : null}
 
+      {settlementModal ? (
+        <FinancialSettlementModal
+          item={settlementModal}
+          onClose={() => setSettlementModal(null)}
+          onChanged={async () => {
+            await load();
+            const refreshed = await authorizedDataService.getRecord("Financeiro", settlementModal.id).catch(() => null);
+            if (refreshed?.id) setSettlementModal(normalizeFinancial(refreshed));
+          }}
+        />
+      ) : null}
+
       {modal ? (
         <FinanceiroModal
           item={modal.id ? modal : null}
