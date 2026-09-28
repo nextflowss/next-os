@@ -665,7 +665,7 @@ export default function OSTarefas() {
                                       disabled={taskBusy || dependencyBusy}
                                       aria-label={`Alterar status de ${tarefa.titulo}`}
                                       title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-                                      className={`h-7 w-[6.7rem] appearance-none rounded-full border bg-card pl-2 pr-5 text-[9px] font-semibold leading-none outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
+                                      className={`os-task-status-select h-7 w-[6.7rem] appearance-none rounded-full border bg-card pl-2 pr-5 text-[10px] font-semibold leading-none outline-none transition focus:border-next-pink/50 disabled:cursor-wait disabled:opacity-60 ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}
                                     >
                                       <option value="pendente">Pendente</option>
                                       <option value="em_andamento">Em andamento</option>
@@ -675,7 +675,7 @@ export default function OSTarefas() {
                                     <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-70" />
                                   </div>
                                 ) : (
-                                  <span className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2 text-[9px] font-semibold ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
+                                  <span className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2 text-[10px] font-semibold ${STATUS_C[effectiveStatus] || "border-white/10 text-white/40"}`}>{TASK_STATUS_LABELS[effectiveStatus] || effectiveStatus.replaceAll("_", " ")}</span>
                                 )}
                               </div>
                             </div>
