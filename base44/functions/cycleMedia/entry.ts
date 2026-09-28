@@ -76,6 +76,8 @@ const contextCache = new Map<string, {
   expiresAt: number;
   empresaId: string;
   cycleId: string;
+  anchorCycleId: string;
+  clientId: string;
   link: string;
 }>();
 
@@ -127,27 +129,31 @@ export default async function (request: Request): Promise<Response> {
     const cachedContext = contextCache.get(contextKey);
     let empresaId = "";
     let cycleId = "";
+    let anchorCycleId = "";
+    let clientId = "";
     let link = "";
 
     if (cachedContext && cachedContext.expiresAt > Date.now()) {
-      ({ empresaId, cycleId, link } = cachedContext);
+      ({ empresaId, cycleId, anchorCycleId, clientId, link } = cachedContext);
     } else {
       const [shares, piece] = await Promise.all([
-        entities.CycleShare.filter({ token, enabled: true }, "-created_date", 2).catch(() => []),
+        entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []),
         entities.PecaConteudo.get(pieceId).catch(() => null),
       ]);
       const share = Array.isArray(shares) ? shares[0] : null;
       if (!share) return jsonError(404, "Este link não está mais disponível.", "MEDIA_SHARE_NOT_FOUND");
 
       empresaId = safeText(share.empresa_id, 120);
-      cycleId = safeText(share.cycle_id, 120);
+      anchorCycleId = safeText(share.cycle_id, 120);
+      const anchorCycle = await entities.CicloMensal.get(anchorCycleId).catch(() => null);
+      clientId = safeText(share.client_id || anchorCycle?.cliente_id, 120);
+      cycleId = safeText(piece?.ciclo_mensal_id, 120);
       if (
         !piece
-        || piece.arquivado === true
         || String(piece.empresa_id || "") !== empresaId
-        || String(piece.ciclo_mensal_id || "") !== cycleId
+        || safeText(piece.cliente_id, 120) !== clientId
       ) {
-        return jsonError(404, "Entregável não encontrado neste ciclo.", "MEDIA_PIECE_NOT_FOUND");
+        return jsonError(404, "Entregável não encontrado neste portal.", "MEDIA_PIECE_NOT_FOUND");
       }
 
       const pieceStatus = safeText(piece.status_da_peca, 80);
@@ -155,11 +161,11 @@ export default async function (request: Request): Promise<Response> {
         return jsonError(404, "Mídia indisponível para este entregável.", "MEDIA_NOT_RELEASED");
       }
 
-      const credentials = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: safeText(piece.cliente_id, 120) }, "-pin_updated_at", 2).catch(() => []);
+      const credentials = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []);
       const credential = Array.isArray(credentials) ? credentials[0] : null;
       const securitySecret = portalPinSecret();
       const sessionValid = credential?.pin_updated_at && securitySecret
-        ? await verifyPortalSession(session, { token, clientId: safeText(piece.cliente_id, 120), cycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
+        ? await verifyPortalSession(session, { token, clientId, cycleId: anchorCycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
         : false;
       if (!sessionValid) return jsonError(401, "Informe o PIN para acessar esta mídia.", "MEDIA_PIN_REQUIRED");
 
@@ -168,6 +174,8 @@ export default async function (request: Request): Promise<Response> {
         expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS,
         empresaId,
         cycleId,
+        anchorCycleId,
+        clientId,
         link,
       });
       if (contextCache.size > 300) {
@@ -179,11 +187,11 @@ export default async function (request: Request): Promise<Response> {
     }
     if (cachedContext && cachedContext.expiresAt > Date.now()) {
       const piece = await entities.PecaConteudo.get(pieceId).catch(() => null);
-      const credentials = piece ? await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: safeText(piece.cliente_id, 120) }, "-pin_updated_at", 2).catch(() => []) : [];
+      const credentials = piece ? await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []) : [];
       const credential = Array.isArray(credentials) ? credentials[0] : null;
       const securitySecret = portalPinSecret();
-      const sessionValid = piece && credential?.pin_updated_at && securitySecret
-        ? await verifyPortalSession(session, { token, clientId: safeText(piece.cliente_id, 120), cycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
+      const sessionValid = piece && safeText(piece.cliente_id, 120) === clientId && credential?.pin_updated_at && securitySecret
+        ? await verifyPortalSession(session, { token, clientId, cycleId: anchorCycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
         : false;
       if (!sessionValid) return jsonError(401, "Informe o PIN para acessar esta mídia.", "MEDIA_PIN_REQUIRED");
     }
