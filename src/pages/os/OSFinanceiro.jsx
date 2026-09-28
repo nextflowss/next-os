@@ -411,8 +411,8 @@ export default function OSFinanceiro() {
   const handleBatchPaid = async () => {
     if (!selectedOpenItems.length) return;
     const label = view === "pagar" ? "pagamentos" : "recebimentos";
-    const total = selectedOpenItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
-    if (!window.confirm(`Confirmar ${selectedOpenItems.length} ${label}, totalizando ${formatCurrencyBRL(total)}? Cada conta continuará registrada individualmente no caixa.`)) return;
+    const total = selectedOpenItems.reduce((sum, item) => sum + openBalance(item), 0);
+    if (!window.confirm(`Quitar o saldo de ${selectedOpenItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada baixa será registrada individualmente no caixa.`)) return;
     setBatchBusy("settle");
     try {
       const today = new Date().toISOString().slice(0, 10);
@@ -479,7 +479,12 @@ export default function OSFinanceiro() {
 
   const handleBatchCancel = async () => {
     if (!selectedOpenItems.length) return;
-    const total = selectedOpenItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    const partiallySettled = selectedOpenItems.filter((item) => settledAmount(item) > 0.009);
+    if (partiallySettled.length) {
+      toast.error("Contas com baixa parcial não podem ser canceladas diretamente. Estorne as baixas primeiro.");
+      return;
+    }
+    const total = selectedOpenItems.reduce((sum, item) => sum + openBalance(item), 0);
     if (!window.confirm(`Cancelar ${selectedOpenItems.length} conta(s) em aberto, totalizando ${formatCurrencyBRL(total)}? Os registros serão preservados como cancelados e não irão para o caixa.`)) return;
     setBatchBusy("cancel");
     try {
@@ -493,7 +498,7 @@ export default function OSFinanceiro() {
           cancelamento_origem: "manual",
           cancelamento_operacao_id: `manual-lote:${today}`,
           cancelamento_reversivel: false,
-          status_antes_cancelamento: item.status_pagamento === "atrasado" ? "atrasado" : "pendente",
+          status_antes_cancelamento: item.status_pagamento === "parcial" ? "parcial" : item.status_pagamento === "atrasado" ? "atrasado" : "pendente",
           cancelado_em: new Date().toISOString(),
           restaurado_em: "",
           observacoes: `${observations}${observations ? "\n" : ""}Cancelado em ${today} por ação em lote.`,
