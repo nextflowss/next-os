@@ -91,6 +91,25 @@ function isSchedulingTask(task = {}) {
     || (task.tipo === "publicacao" && /agendar|agenda|publica/i.test(title));
 }
 
+function taskSupportsAgenda(task = {}) {
+  return isSchedulingTask(task) || ["gravacao", "publicacao"].includes(String(task.tipo || ""));
+}
+
+function taskAgendaEvents(task = {}, agenda = []) {
+  const taskId = String(task.id || "");
+  const cycleId = String(task.ciclo_mensal_id || "");
+  const taskType = String(task.tipo || "");
+
+  return agenda
+    .filter((item) => {
+      if (item?.arquivado === true || item?.status === "cancelado") return false;
+      if (String(item?.tarefa_id || "") === taskId) return true;
+      if (!cycleId || String(item?.ciclo_mensal_id || "") !== cycleId) return false;
+      return ["gravacao", "publicacao"].includes(taskType) && String(item?.tipo || "") === taskType;
+    })
+    .sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`));
+}
+
 function isRoteiroTask(task = {}) {
   return task.tipo === "roteiro" || /criar|preparar.*roteiro|roteiros? .*ia/i.test(String(task.titulo || ""));
 }
@@ -633,9 +652,7 @@ export default function OSTarefas() {
                       const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id || projeto?.id);
                       const driveActionUrl = driveShortcuts[0]?.url || driveFolder.url || "";
-                      const schedulingEvents = isSchedulingTask(tarefa)
-                        ? agenda.filter((item) => item.tarefa_id === tarefa.id && item.status !== "cancelado").sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`))
-                        : [];
+                      const schedulingEvents = taskSupportsAgenda(tarefa) ? taskAgendaEvents(tarefa, agenda) : [];
                       const schedulingEvent = schedulingEvents[0] || null;
                       return (
                         <div
@@ -685,15 +702,19 @@ export default function OSTarefas() {
                                     <Sparkles className="h-3 w-3" /> Roteiros IA
                                   </a>
                                 ) : null}
-                                {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
+                                {taskSupportsAgenda(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
                                   <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
                                     <MessageCircle className="h-3 w-3" /> WhatsApp
                                   </a>
                                 ) : null}
-                                {isSchedulingTask(tarefa) ? (
+                                {taskSupportsAgenda(tarefa) ? (
                                   <>
-                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: schedulingEvent || null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15"><CalendarDays className="h-3 w-3" /> {agendaSummary(schedulingEvent)}</button>
-                                    {schedulingEvent ? <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><Plus className="h-3 w-3" /> Nova data</button> : null}
+                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><CalendarDays className="h-3 w-3" /> Agendar</button>
+                                    {schedulingEvents.map((agendaEvent) => (
+                                      <button key={agendaEvent.id} type="button" onClick={() => setAgendaModal({ task: tarefa, event: agendaEvent })} title="Editar este agendamento" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15">
+                                        <CalendarDays className="h-3 w-3" /> {agendaSummary(agendaEvent)}
+                                      </button>
+                                    ))}
                                   </>
                                 ) : null}
                                 {showDrive && driveActionUrl ? (
