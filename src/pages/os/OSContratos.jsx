@@ -316,6 +316,7 @@ export default function OSContratos() {
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
                   const financeiroResumo = getFinanceiroByContratoId(contrato.id);
                   const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
+                  const vigenciaEncerrada = isContractTermEnded(contrato);
             
                   return (
                     <tr
