@@ -1075,6 +1075,275 @@ function ReportBlock({ title, rows }) {
   );
 }
 
+function FinancialSettlementModal({ item, onClose, onChanged }) {
+  const isReceivable = item.tipo_movimento !== "saida";
+  const total = Math.max(0, Number(item.total_previsto || 0));
+  const settled = settledAmount(item);
+  const balance = openBalance(item);
+  const [amount, setAmount] = useState(balance > 0 ? balance.toFixed(2) : "");
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState("");
+  const [note, setNote] = useState("");
+  const [proofUrl, setProofUrl] = useState("");
+  const [history, setHistory] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reversingId, setReversingId] = useState("");
+
+  const loadHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      setHistory(await listarBaixasFinanceiras(item.id));
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível carregar o histórico de baixas.");
+      setHistory([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadHistory();
+  }, [item.id]);
+
+  useEffect(() => {
+    if (balance > 0) setAmount(balance.toFixed(2));
+  }, [balance]);
+
+  const reversedMovementIds = useMemo(() => new Set(
+    history
+      .filter((entry) => entry.baixa_tipo === "estorno" && entry.baixa_estorno_de_id)
+      .map((entry) => String(entry.baixa_estorno_de_id)),
+  ), [history]);
+
+  const activeSettlements = useMemo(() => history.filter((entry) => (
+    ["parcial", "total"].includes(String(entry.baixa_tipo || ""))
+    && !reversedMovementIds.has(String(entry.id || ""))
+  )), [history, reversedMovementIds]);
+
+  const parsedAmount = Number(String(amount || "").replace(",", "."));
+  const remainingAfter = Number.isFinite(parsedAmount) ? Math.max(0, Number((balance - parsedAmount).toFixed(2))) : balance;
+  const canSettle = !["pago", "cancelado"].includes(item.status_pagamento)
+    && balance > 0.009
+    && Number.isFinite(parsedAmount)
+    && parsedAmount > 0
+    && parsedAmount <= balance + 0.009
+    && Boolean(paymentDate)
+    && Boolean(method);
+  const isTotalSettlement = canSettle && remainingAfter <= 0.009;
+
+  const submitSettlement = async () => {
+    if (!canSettle) return;
+    setSaving(true);
+    try {
+      await registrarBaixaFinanceira(item.id, {
+        valor: parsedAmount,
+        dataPagamento: paymentDate,
+        metodoPagamento: method,
+        observacao: note,
+        comprovanteUrl: proofUrl,
+      });
+      toast.success(isTotalSettlement
+        ? (isReceivable ? "Recebimento total registrado." : "Pagamento total registrado.")
+        : (isReceivable ? "Recebimento parcial registrado." : "Pagamento parcial registrado."));
+      setNote("");
+      setProofUrl("");
+      await onChanged();
+      await loadHistory();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível registrar a baixa.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reverseSettlement = async (entry) => {
+    if (!entry?.id || reversingId) return;
+    const actionLabel = isReceivable ? "recebimento" : "pagamento";
+    if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)'}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
+    setReversingId(entry.id);
+    try {
+      await estornarBaixaFinanceira(item.id, entry.id, new Date().toISOString().slice(0, 10));
+      toast.success("Baixa estornada e saldo recalculado.");
+      await onChanged();
+      await loadHistory();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível estornar esta baixa.");
+    } finally {
+      setReversingId("");
+    }
+  };
+
+  const reverseLegacy = async () => {
+    if (reversingId) return;
+    if (!window.confirm(`Estornar a baixa total de ${formatCurrencyBRL(total)}? O sistema preservará o histórico e reabrirá a conta.`)) return;
+    setReversingId("legacy");
+    try {
+      await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10));
+      toast.success("Baixa estornada e conta reaberta.");
+      await onChanged();
+      await loadHistory();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível estornar a baixa.");
+    } finally {
+      setReversingId("");
+    }
+  };
+
+  return (
+    <div className="os-modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-5" onClick={onClose}>
+      <div className="os-modal-panel max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border bg-card p-5 shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-next-cyan">{isReceivable ? "Contas a receber" : "Contas a pagar"}</p>
+            <h2 className="mt-1 text-xl font-black">{isReceivable ? "Registrar recebimento" : "Registrar pagamento"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{item.registro_financeiro || "Conta financeira"}</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-xl border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mt-5 grid grid-cols-3 gap-2">
+          <div className="rounded-xl border border-border bg-secondary/35 p-3">
+            <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Valor original</p>
+            <p className="mt-1 text-sm font-black">{formatCurrencyBRL(total)}</p>
+          </div>
+          <div className="rounded-xl border border-border bg-secondary/35 p-3">
+            <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Já baixado</p>
+            <p className="mt-1 text-sm font-black text-green-400">{formatCurrencyBRL(settled)}</p>
+          </div>
+          <div className="rounded-xl border border-next-cyan/20 bg-next-cyan/[0.05] p-3">
+            <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Saldo aberto</p>
+            <p className="mt-1 text-sm font-black text-next-cyan">{formatCurrencyBRL(balance)}</p>
+          </div>
+        </div>
+
+        {!["pago", "cancelado"].includes(item.status_pagamento) && balance > 0.009 ? (
+          <section className="mt-5 rounded-2xl border border-border bg-background/35 p-4">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black">Nova baixa</h3>
+                <p className="text-xs text-muted-foreground">Pode ser parcial ou quitar todo o saldo.</p>
+              </div>
+              <button type="button" onClick={() => setAmount(balance.toFixed(2))} className="rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[11px] font-bold text-next-cyan">
+                Usar saldo total
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={isReceivable ? "Valor recebido *" : "Valor pago *"}>
+                <input
+                  type="number"
+                  min="0.01"
+                  max={balance}
+                  step="0.01"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="Data da baixa *">
+                <input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Forma de pagamento *">
+                <select value={method} onChange={(event) => setMethod(event.target.value)} className={inputClass}>
+                  <option value="">Selecione</option>
+                  <option value="pix">PIX</option>
+                  <option value="boleto">Boleto</option>
+                  <option value="cartao">Cartão</option>
+                  <option value="dinheiro">Dinheiro</option>
+                  <option value="transferencia">Transferência</option>
+                  <option value="outro">Outro</option>
+                </select>
+              </Field>
+              <Field label="Comprovante (URL)">
+                <input value={proofUrl} onChange={(event) => setProofUrl(event.target.value)} placeholder="https://..." className={inputClass} />
+              </Field>
+            </div>
+
+            <div className="mt-3">
+              <Field label="Observação">
+                <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Opcional" className={`${inputClass} resize-none`} />
+              </Field>
+            </div>
+
+            <div className={`mt-4 rounded-xl border p-3 text-xs ${isTotalSettlement ? "border-green-500/20 bg-green-500/[0.06] text-green-300" : "border-next-cyan/20 bg-next-cyan/[0.05] text-next-cyan"}`}>
+              {Number.isFinite(parsedAmount) && parsedAmount > balance + 0.009
+                ? `O valor ultrapassa o saldo aberto de ${formatCurrencyBRL(balance)}.`
+                : isTotalSettlement
+                  ? "Esta baixa quitará a conta integralmente."
+                  : `Após esta baixa, permanecerá ${formatCurrencyBRL(remainingAfter)} em aberto.`}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void submitSettlement()}
+              disabled={saving || !canSettle}
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-500 px-4 text-sm font-black text-white disabled:opacity-40"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {saving ? "Registrando..." : isTotalSettlement ? "Registrar quitação" : (isReceivable ? "Registrar recebimento parcial" : "Registrar pagamento parcial")}
+            </button>
+          </section>
+        ) : null}
+
+        <section className="mt-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black">Histórico de baixas</h3>
+              <p className="text-xs text-muted-foreground">Cada movimento é preservado individualmente no Caixa.</p>
+            </div>
+            <span className="rounded-full border border-border bg-secondary px-2.5 py-1 text-[10px] font-bold text-muted-foreground">{activeSettlements.length} ativa(s)</span>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {loadingHistory ? (
+              <div className="rounded-xl border border-border bg-secondary/25 p-4 text-center text-xs text-muted-foreground">Carregando histórico...</div>
+            ) : history.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                {item.status_pagamento === "pago" ? "Baixa antiga sem detalhamento individual. Você ainda pode estornar a quitação total." : "Nenhuma baixa registrada ainda."}
+                {item.status_pagamento === "pago" ? (
+                  <button type="button" onClick={() => void reverseLegacy()} disabled={Boolean(reversingId)} className="mx-auto mt-3 block rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 font-bold text-amber-400 disabled:opacity-40">
+                    {reversingId === "legacy" ? "Estornando..." : "Estornar baixa total"}
+                  </button>
+                ) : null}
+              </div>
+            ) : history.map((entry) => {
+              const isReversal = entry.baixa_tipo === "estorno";
+              const reversed = !isReversal && reversedMovementIds.has(String(entry.id || ""));
+              return (
+                <div key={entry.id} className={`rounded-xl border p-3 ${isReversal || reversed ? "border-border bg-secondary/25 opacity-70" : "border-border bg-background/40"}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-black">{formatCurrencyBRL(entry.total_previsto)}</p>
+                        <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${isReversal ? "border-amber-500/20 text-amber-400" : reversed ? "border-border text-muted-foreground" : "border-green-500/20 text-green-400"}`}>
+                          {isReversal ? "Estorno" : reversed ? "Estornada" : entry.baixa_tipo === "total" ? "Quitação" : "Parcial"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {formatDateBR(entry.data_pagamento)}{entry.metodo_pagamento ? ` · ${entry.metodo_pagamento.replaceAll("_", " ")}` : ""}
+                      </p>
+                      {entry.observacoes ? <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{entry.observacoes}</p> : null}
+                      {entry.comprovante_url ? <a href={entry.comprovante_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-next-cyan">Abrir comprovante</a> : null}
+                    </div>
+                    {!isReversal && !reversed ? (
+                      <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId)} className="shrink-0 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
+                        {reversingId === entry.id ? "Estornando..." : "Estornar"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, isAdmin, onClose, onSave }) {
   const [form, setForm] = useState(item || initial || initialForView(view));
   const [saving, setSaving] = useState(false);
