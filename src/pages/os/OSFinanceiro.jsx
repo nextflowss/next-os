@@ -48,7 +48,6 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 const STATUS_C = {
@@ -256,7 +255,6 @@ export default function OSFinanceiro() {
   const [settlingId, setSettlingId] = useState("");
   const [reversingId, setReversingId] = useState("");
   const [reopeningId, setReopeningId] = useState("");
-  const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchBusy, setBatchBusy] = useState("");
   const [selectedCashSession, setSelectedCashSession] = useState(null);
@@ -280,7 +278,6 @@ export default function OSFinanceiro() {
 
   useEffect(() => {
     if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
-    setSelectionMode(false);
     setSelectedIds([]);
     void load();
   }, [view]);
@@ -333,6 +330,7 @@ export default function OSFinanceiro() {
   const selectedItems = useMemo(() => items.filter((item) => selectedIds.includes(item.id)), [items, selectedIds]);
   const selectedOpenItems = useMemo(() => selectedItems.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento)), [selectedItems]);
   const selectedCancelledItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "cancelado"), [selectedItems]);
+  const selectedTotal = useMemo(() => selectedItems.reduce((sum, item) => sum + (["pago", "cancelado"].includes(item.status_pagamento) ? Number(item.total_previsto || 0) : openBalance(item)), 0), [selectedItems]);
 
   const toggleSelected = (id) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const toggleAllVisible = () => setSelectedIds((current) => {
@@ -529,21 +527,15 @@ export default function OSFinanceiro() {
         </>
       ) : (
         <>
-          <div className="os-finance-toolbar mb-4 flex flex-wrap justify-end gap-2">
-            {["receber", "pagar"].includes(view) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectionMode((current) => !current);
-                  setSelectedIds([]);
-                }}
-                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${selectionMode ? "border-next-pink/40 bg-next-pink/10 text-next-pink" : "border-border bg-card hover:bg-foreground/[0.04]"}`}
-              >
-                {selectionMode ? "Fechar seleção" : "Selecionar"}
-              </button>
-            ) : null}
-            <FilterDisclosure className="min-w-[11rem]" label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => setStatusFilter("abertos")}>
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
+          <div className="os-finance-toolbar mb-4 flex items-center gap-2">
+            <FilterDisclosure className="min-w-0 flex-1 sm:max-w-xs" label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => {
+              setStatusFilter("abertos");
+              setSelectedIds([]);
+            }}>
+              <select value={statusFilter} onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setSelectedIds([]);
+              }} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
                 <option value="abertos">Em aberto</option>
                 <option value="vencidos">Vencidos</option>
                 <option value="pendente">Pendentes</option>
@@ -552,33 +544,46 @@ export default function OSFinanceiro() {
                 <option value="cancelado">Cancelados</option>
               </select>
             </FilterDisclosure>
-            {selectionMode && ["receber", "pagar"].includes(view) ? (
-              <>
-                <button type="button" onClick={toggleAllVisible} className="rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
-                  {filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id)) ? "Desmarcar todos" : "Selecionar todos"}
-                </button>
-                <span className="inline-flex items-center rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">{selectedIds.length} selecionada(s)</span>
-                {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
-                {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-sm font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
-                {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
-              </>
-            ) : null}
-            <CompactActionsMenu items={[
-              {
-                key: "pdf",
-                label: "Baixar PDF",
-                icon: Download,
-                onSelect: () => void exportFinanceiroPDF({
-                  view,
-                  items: filtered,
-                  clientes,
-                  contratos,
-                  projetos,
-                  filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
-                }),
-              },
-            ]} />
+            <button
+              type="button"
+              onClick={() => void exportFinanceiroPDF({
+                view,
+                items: filtered,
+                clientes,
+                contratos,
+                projetos,
+                filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+              })}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-foreground/[0.04]"
+              title="Baixar PDF com os lançamentos do status selecionado"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Baixar PDF</span>
+              <span className="sm:hidden">Baixar</span>
+            </button>
           </div>
+
+          {selectedIds.length > 0 && ["receber", "pagar"].includes(view) ? (
+            <div className="fixed bottom-4 left-4 right-4 z-40 rounded-2xl border border-next-pink/25 bg-card/95 p-3 shadow-2xl backdrop-blur md:static md:mb-4 md:shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-foreground">{selectedIds.length} selecionada(s) · {formatCurrencyBRL(selectedTotal)}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px]">
+                    <button type="button" onClick={toggleAllVisible} className="font-semibold text-next-cyan hover:underline">
+                      {filtered.length > 0 && filtered.every((item) => selectedIds.includes(item.id)) ? "Desmarcar todos" : "Selecionar todos"}
+                    </button>
+                    <button type="button" onClick={() => setSelectedIds([])} className="font-semibold text-muted-foreground hover:text-foreground">Limpar seleção</button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
+                  {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
+                  {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
+                  <button type="button" onClick={() => setSelectedIds([])} className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground" aria-label="Fechar ações em lote"><X className="h-4 w-4" /></button>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {loading ? <Loading /> : filtered.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum lançamento encontrado.</div>
@@ -596,7 +601,6 @@ export default function OSFinanceiro() {
               onMarkPaid={handleMarkPaid}
               onReverse={handleReverse}
               onReopen={handleReopen}
-              selectionMode={selectionMode}
               selectedIds={selectedIds}
               onToggleSelected={toggleSelected}
               onToggleAll={toggleAllVisible}
@@ -666,7 +670,6 @@ export default function OSFinanceiro() {
                   onMarkPaid={handleMarkPaid}
                   onReverse={handleReverse}
                   onReopen={handleReopen}
-                  selectionMode={false}
                   selectedIds={[]}
                   onToggleSelected={() => {}}
                   onToggleAll={() => {}}
@@ -706,7 +709,8 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectionMode, selectedIds, onToggleSelected, onToggleAll }) {
+function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectedIds, onToggleSelected, onToggleAll }) {
+  const selectable = ["receber", "pagar"].includes(view) && items.some((item) => item.status_pagamento !== "pago");
   const renderActions = (item, entrada, compact = false) => (
     <div className={compact ? "grid grid-cols-2 gap-2" : "flex gap-2"}>
       {view !== "caixa" && !["pago", "cancelado"].includes(item.status_pagamento) ? (
@@ -747,11 +751,6 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
   return (
     <>
       <div className="space-y-3 md:hidden">
-        {selectionMode && view !== "caixa" ? (
-          <button type="button" onClick={onToggleAll} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground">
-            {items.length > 0 && items.every((item) => selectedIds.includes(item.id)) ? "Desmarcar todos os lançamentos" : "Selecionar todos os lançamentos"}
-          </button>
-        ) : null}
         {items.map((item) => {
           const entrada = item.tipo_movimento === "entrada";
           const projeto = projetos.find((p) => p.id === item.projeto_id);
@@ -762,7 +761,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
           return (
             <article
               key={item.id}
-              onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)}
+              onClick={() => onOpen(item)}
               className={`rounded-2xl border bg-card p-4 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -776,14 +775,17 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                   <p className="mt-1 truncate text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  {selectionMode && view !== "caixa" ? <input
-                    type="checkbox"
-                    aria-label={`Selecionar ${item.registro_financeiro || item.id}`}
-                    checked={selectedIds.includes(item.id)}
-                    onChange={() => onToggleSelected(item.id)}
-                    onClick={(event) => event.stopPropagation()}
-                    className="mb-2 h-4 w-4 accent-pink-500"
-                  /> : null}
+                  {selectable ? (
+                    <label className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-secondary/35" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar ${item.registro_financeiro || item.id}`}
+                        checked={selectedIds.includes(item.id)}
+                        onChange={() => onToggleSelected(item.id)}
+                        className="h-4 w-4 accent-pink-500"
+                      />
+                    </label>
+                  ) : null}
                   {view !== "caixa" ? <span className={`block rounded-full border px-2 py-1 text-[11px] ${STATUS_C[item.status_pagamento] || "border-border"}`}>{STATUS_LABEL[item.status_pagamento] || item.status_pagamento || "Pendente"}</span> : null}
                 </div>
               </div>
@@ -826,7 +828,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
           <table className="w-full min-w-[760px]">
             <thead>
               <tr className="border-b border-border text-left text-[10px] uppercase tracking-widest text-muted-foreground">
-                {selectionMode && view !== "caixa" ? <th className="w-10 px-4 py-3"><input type="checkbox" aria-label="Selecionar todos os lançamentos visíveis" checked={items.length > 0 && items.every((item) => selectedIds.includes(item.id))} onChange={onToggleAll} /></th> : null}
+                {selectable ? <th className="w-10 px-4 py-3"><input type="checkbox" aria-label="Selecionar todos os lançamentos visíveis" checked={items.length > 0 && items.every((item) => selectedIds.includes(item.id))} onChange={onToggleAll} className="h-4 w-4 accent-pink-500" /></th> : null}
                 <th className="px-4 py-3">Movimento</th>
                 <th className="px-4 py-3">Lançamento</th>
                 <th className="px-4 py-3">Origem</th>
@@ -844,8 +846,8 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                 const cliente = clientes.find((c) => c.id === item.cliente_id);
                 const lancamento = splitFinancialLabel(item.registro_financeiro);
                 return (
-                  <tr key={item.id} onClick={() => selectionMode && view !== "caixa" ? onToggleSelected(item.id) : onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
-                    {selectionMode && view !== "caixa" ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} /></td> : null}
+                  <tr key={item.id} onClick={() => onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
+                    {selectable ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} className="h-4 w-4 accent-pink-500" /></td> : null}
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center gap-1 text-xs font-semibold ${entrada ? "text-green-400" : "text-red-400"}`}>
                         {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
