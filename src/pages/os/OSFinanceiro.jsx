@@ -332,7 +332,6 @@ export default function OSFinanceiro() {
 
   const selectedItems = useMemo(() => items.filter((item) => selectedIds.includes(item.id)), [items, selectedIds]);
   const selectedOpenItems = useMemo(() => selectedItems.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento)), [selectedItems]);
-  const selectedPaidItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ")), [selectedItems]);
   const selectedCancelledItems = useMemo(() => selectedItems.filter((item) => item.status_pagamento === "cancelado"), [selectedItems]);
 
   const toggleSelected = (id) => setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
@@ -422,55 +421,6 @@ export default function OSFinanceiro() {
     } catch (error) {
       toast.error(error?.message || "Não foi possível concluir a baixa em lote.");
       await load();
-    } finally {
-      setBatchBusy("");
-    }
-  };
-
-  const handleBatchReverse = async () => {
-    if (!selectedPaidItems.length) return;
-    const total = selectedPaidItems.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
-    if (!window.confirm(`Estornar ${selectedPaidItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada estorno será registrado individualmente no caixa e as contas serão reabertas.`)) return;
-    setBatchBusy("reverse");
-    const previousById = new Map(selectedPaidItems.map((item) => [item.id, item]));
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      setItems((current) => current.map((record) => {
-        if (!previousById.has(record.id)) return record;
-        const dueDays = daysUntilDue(record.data_vencimento);
-        return { ...record, status_pagamento: dueDays < 0 ? "atrasado" : "pendente", data_pagamento: "", dias_para_vencer: dueDays };
-      }));
-      const results = await Promise.allSettled(selectedPaidItems.map((item) => estornarRegistroFinanceiro(item, today).then(unwrapCommandResult)));
-      const updates = new Map();
-      const failedIds = new Set();
-      results.forEach((result, index) => {
-        const id = selectedPaidItems[index].id;
-        if (result.status === "fulfilled") updates.set(id, result.value);
-        else failedIds.add(id);
-      });
-      setItems((current) => current.map((record) => {
-        if (!updates.has(record.id)) return record;
-        const updated = updates.get(record.id) || {};
-        const dueDays = daysUntilDue(record.data_vencimento);
-        return {
-          ...record,
-          ...updated,
-          status_pagamento: updated.status_pagamento || (dueDays < 0 ? "atrasado" : "pendente"),
-          data_pagamento: updated.data_pagamento ?? "",
-          dias_para_vencer: updated.dias_para_vencer ?? dueDays,
-        };
-      }));
-      if (failedIds.size) {
-        setItems((current) => current.map((record) => failedIds.has(record.id) ? { ...record, ...previousById.get(record.id) } : record));
-      }
-      setSelectedIds((current) => current.filter((id) => failedIds.has(id)));
-      if (failedIds.size) {
-        toast.error(`${updates.size} estorno(s) concluído(s), mas ${failedIds.size} falharam. As contas com falha continuam selecionadas.`);
-      } else {
-        toast.success(`${updates.size} estorno(s) registrado(s).`);
-      }
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível concluir o estorno em lote.");
     } finally {
       setBatchBusy("");
     }
@@ -609,7 +559,6 @@ export default function OSFinanceiro() {
                 </button>
                 <span className="inline-flex items-center rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">{selectedIds.length} selecionada(s)</span>
                 {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchPaid()} disabled={Boolean(batchBusy)} className="rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm font-semibold text-green-400 disabled:opacity-40">{batchBusy === "settle" ? "Baixando..." : `Baixar ${selectedOpenItems.length}`}</button> : null}
-                {selectedPaidItems.length ? <button type="button" onClick={() => void handleBatchReverse()} disabled={Boolean(batchBusy)} className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-400 disabled:opacity-40">{batchBusy === "reverse" ? "Estornando..." : `Estornar ${selectedPaidItems.length}`}</button> : null}
                 {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-sm font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
                 {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
               </>
