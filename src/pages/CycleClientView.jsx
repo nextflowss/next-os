@@ -509,7 +509,7 @@ export default function CycleClientView() {
                   {!contractVisible ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
-                        {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}
+                        {contractSummary.accepted ? "Status: Aceito" : "Status: Aguardando aceite"}
                       </span>
                       {contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? <span className="text-[10px] text-muted-foreground">Aceito em {formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}</span> : null}
                     </div>
