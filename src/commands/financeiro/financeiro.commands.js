@@ -19,6 +19,67 @@ export function criarRegistroFinanceiro(payload, auditOptions = {}) {
 
 export function atualizarRegistroFinanceiro(id, payload, auditOptions = {}) { return atualizarFinanceiro("AtualizarRegistroFinanceiro", id, payload, auditOptions); }
 
+const FINANCIAL_MODAL_CREATE_FIELDS = new Set([
+  "registro_financeiro", "total_previsto", "data_vencimento", "categoria",
+  "dre_classificacao", "cliente_id", "favorecido", "contrato_id", "projeto_id",
+  "observacoes",
+]);
+const FINANCIAL_MODAL_OPEN_MANUAL_FIELDS = new Set(FINANCIAL_MODAL_CREATE_FIELDS);
+const FINANCIAL_MODAL_OPEN_GENERATED_FIELDS = new Set([
+  "data_vencimento", "categoria", "dre_classificacao", "observacoes",
+]);
+const FINANCIAL_MODAL_CLOSED_FIELDS = new Set([
+  "categoria", "dre_classificacao", "observacoes",
+]);
+
+function pickFinancialFields(payload, allowedFields) {
+  return Object.fromEntries(
+    Object.entries(payload || {}).filter(([field, value]) => allowedFields.has(field) && value !== undefined),
+  );
+}
+
+export function sanitizeFinancialModalUpdate(current, payload = {}) {
+  if (!current?.id) throw new Error("Lançamento financeiro não encontrado.");
+  const status = String(current.status_pagamento || "pendente");
+  const isClosed = ["pago", "cancelado"].includes(status);
+  const isGenerated = String(current.origem_lancamento || "manual") !== "manual";
+  const allowedFields = isClosed
+    ? FINANCIAL_MODAL_CLOSED_FIELDS
+    : isGenerated
+      ? FINANCIAL_MODAL_OPEN_GENERATED_FIELDS
+      : FINANCIAL_MODAL_OPEN_MANUAL_FIELDS;
+
+  const protectedChanges = Object.entries(payload || {}).filter(([field, value]) => (
+    !allowedFields.has(field)
+    && value !== undefined
+    && JSON.stringify(value) !== JSON.stringify(current[field])
+  ));
+  if (protectedChanges.length) {
+    throw new Error("Este lançamento possui campos protegidos. Use as ações próprias do Financeiro para alterar status, origem ou vínculos estruturais.");
+  }
+  return pickFinancialFields(payload, allowedFields);
+}
+
+export async function atualizarDetalhesRegistroFinanceiro(id, payload, auditOptions = {}) {
+  const current = await financeiroService.getById(id);
+  const safePayload = sanitizeFinancialModalUpdate(current, payload);
+  return atualizarFinanceiro("AtualizarDetalhesRegistroFinanceiro", id, safePayload, auditOptions);
+}
+
+export function criarContaManualFinanceira(view, payload, auditOptions = {}) {
+  if (!["receber", "pagar"].includes(view)) throw new Error("Tipo de conta manual inválido.");
+  const safePayload = pickFinancialFields(payload, FINANCIAL_MODAL_CREATE_FIELDS);
+  const isPayable = view === "pagar";
+  return criarRegistroFinanceiro({
+    ...safePayload,
+    tipo_movimento: isPayable ? "saida" : "entrada",
+    natureza: isPayable ? "conta_pagar" : "conta_receber",
+    origem_lancamento: "manual",
+    status_pagamento: "pendente",
+    saude_financeira: "em_dia",
+  }, auditOptions);
+}
+
 export function arquivarRegistroFinanceiro(id, motivo = "", auditOptions = {}) {
   let before;
   return executeFinanceiroCommand("ArquivarRegistroFinanceiro", "update", id, auditOptions, async () => {
