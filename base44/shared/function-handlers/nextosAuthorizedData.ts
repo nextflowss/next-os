@@ -11,7 +11,7 @@ import {
 } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "list_resources", "list_related_records", "get_proposal_company_identity", "get_company_branding",
+  "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
   "get_mcp_access_context", "get_record", "command",
 ]);
 const RESOURCE_NAMES = [
@@ -935,6 +935,28 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
       }));
       return Response.json({ resources: Object.fromEntries(entries) });
+    }
+
+    if (operation === "list_financial_settlements") {
+      requestedResource = "Financeiro";
+      requireRead(profile, "Financeiro");
+      const sourceId = String(body?.id || "").trim();
+      if (!sourceId) throw new SafeDataError(400, "Conta financeira não informada.", "FINANCIAL_SOURCE_REQUIRED");
+      const source = await entities.Financeiro.get(sourceId).catch(() => null);
+      requireTenantRecord(profile, source);
+      requireFinancialRecordVisible(profile, source);
+      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
+        throw new SafeDataError(400, "A origem informada não é uma conta a receber ou a pagar.", "INVALID_FINANCIAL_SOURCE");
+      }
+      const rows = await entities.Financeiro.filter({ financeiro_origem_id: sourceId, empresa_id: empresaId }, "created_date", 500);
+      const settlements = (Array.isArray(rows) ? rows : [])
+        .filter((item: any) => ["parcial", "total", "estorno"].includes(String(item.baixa_tipo || "")))
+        .map((item: any) => pick(item, [
+          "id", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id",
+          "total_previsto", "data_pagamento", "metodo_pagamento", "comprovante_url",
+          "observacoes", "status_pagamento", "created_date", "updated_date",
+        ]));
+      return Response.json({ settlements });
     }
 
     if (operation === "list_related_records") {
