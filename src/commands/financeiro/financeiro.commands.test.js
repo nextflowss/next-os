@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeFinancialModalUpdate } from "@/commands/financeiro/financeiro.commands";
+import { financialSettlementState, sanitizeFinancialModalUpdate } from "@/commands/financeiro/financeiro.commands";
 
 function account(overrides = {}) {
   return {
@@ -72,6 +72,24 @@ describe("sanitizeFinancialModalUpdate", () => {
       categoria: "Mensalidade",
       dre_classificacao: "receita_bruta",
       observacoes: "Vencimento reagendado",
+    });
+  });
+
+  it("protege valor e vínculos depois da primeira baixa parcial", () => {
+    const partial = account({ status_pagamento: "parcial", total_baixado: 300, saldo_aberto: 700 });
+
+    expect(() => sanitizeFinancialModalUpdate(partial, {
+      total_previsto: 900,
+    })).toThrow(/campos protegidos/i);
+
+    expect(sanitizeFinancialModalUpdate(partial, {
+      data_vencimento: "2026-11-10",
+      categoria: "Mensalidade",
+      observacoes: "Novo vencimento do saldo",
+    })).toEqual({
+      data_vencimento: "2026-11-10",
+      categoria: "Mensalidade",
+      observacoes: "Novo vencimento do saldo",
     });
   });
 
