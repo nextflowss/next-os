@@ -160,11 +160,47 @@
       "title": "Status",
       "enum": [
         "pendente",
+        "parcial",
         "pago",
         "atrasado",
         "cancelado"
       ],
       "default": "pendente"
+    },
+    "total_baixado": {
+      "type": "number",
+      "title": "Total j\u00e1 baixado (R$)",
+      "default": 0
+    },
+    "saldo_aberto": {
+      "type": "number",
+      "title": "Saldo em aberto (R$)"
+    },
+    "ultima_baixa_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltima baixa em"
+    },
+    "financeiro_origem_id": {
+      "type": "string",
+      "title": "Conta financeira de origem"
+    },
+    "baixa_id": {
+      "type": "string",
+      "title": "Identificador da baixa"
+    },
+    "baixa_tipo": {
+      "type": "string",
+      "title": "Tipo da baixa",
+      "enum": [
+        "parcial",
+        "total",
+        "estorno"
+      ]
+    },
+    "baixa_estorno_de_id": {
+      "type": "string",
+      "title": "Movimento de caixa estornado"
     },
     "total_previsto": {
       "type": "number",
