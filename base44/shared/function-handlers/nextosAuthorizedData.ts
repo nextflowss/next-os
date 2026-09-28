@@ -29,7 +29,7 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Agenda: ["tarefa_id", "peca_conteudo_id", "ciclo_mensal_id", "projeto_id", "cliente_id"],
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
-  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
+  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id", "financeiro_origem_id"],
   RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
 };
 
