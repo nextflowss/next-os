@@ -29,13 +29,22 @@ function portalMessage(client: any, cycle: any, url: string, initialPin = "") {
   return [
     `Olá, ${firstName}!`,
     "",
-    `Seu Portal do Cliente de ${humanMonthRef(cycle?.mes_referencia)} já está disponível.`,
+    "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
     "",
-    "Por lá você acompanha agenda, tarefas, entregáveis, arquivos e, quando houver conteúdo aguardando sua decisão, pode aprovar ou solicitar ajuste.",
+    `Mês atual: ${humanMonthRef(cycle?.mes_referencia)}.`,
     "",
-    "Acesse:",
+    "No portal você pode:",
+    "• acompanhar o andamento das tarefas e do mês atual;",
+    "• consultar meses anteriores no histórico;",
+    "• ver gravações, reuniões e publicações agendadas;",
+    "• revisar roteiros, aprovar ou solicitar ajustes;",
+    "• acessar entregáveis, vídeos e arquivos finais;",
+    "• consultar cobranças, pagamentos e vencimentos por competência;",
+    "• abrir o contrato quando precisar — ele fica oculto por padrão.",
+    "",
+    "Acesse seu portal:",
     url,
-    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde este PIN: ele será o mesmo nos próximos ciclos."] : ["", "Use o PIN do Portal que você já recebeu."]),
+    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde também este PIN: ele continua o mesmo nos próximos meses."] : ["", "Use o PIN do Portal que você já recebeu."]),
   ].join("\n");
 }
 
@@ -63,8 +72,12 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     if (!client || client.arquivado === true || text(client.empresa_id, 120) !== empresaId) {
       throw new WhatsAppRelayError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
     }
-    const shares = await entities.CycleShare.filter({ token, enabled: true, empresa_id: empresaId, cycle_id: cycleId }, "-created_date", 2).catch(() => []);
-    if (!Array.isArray(shares) || shares.length === 0) throw new WhatsAppRelayError(404, "Link do portal inválido.", "PORTAL_LINK_NOT_FOUND");
+    const shares = await entities.CycleShare.filter({ token, enabled: true, empresa_id: empresaId }, "created_at", 20).catch(() => []);
+    const share = Array.isArray(shares) ? shares[0] : null;
+    if (!share) throw new WhatsAppRelayError(404, "Link do portal inválido.", "PORTAL_LINK_NOT_FOUND");
+    const anchorCycle = await entities.CicloMensal.get(text(share.cycle_id, 120)).catch(() => null);
+    const shareClientId = text(share.client_id || anchorCycle?.cliente_id, 120);
+    if (shareClientId !== text(client.id, 120)) throw new WhatsAppRelayError(404, "Este link não pertence a este cliente.", "PORTAL_LINK_CLIENT_MISMATCH");
 
     const phone = normalizePhone(client.telefone_whatsapp);
     if (!phone) throw new WhatsAppRelayError(400, "Este cliente não possui WhatsApp cadastrado.", "CLIENT_WHATSAPP_REQUIRED");
