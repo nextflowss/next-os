@@ -35,7 +35,7 @@ function writableFinancialPayload(payload = {}) {
 
 export const financeiroService = {
   getById(id) { return executeFinanceiroWrite("get", () => authorizedDataService.getRecord("Financeiro", id)); },
-  listByOrigin(id) { return executeFinanceiroWrite("list", () => authorizedDataService.listRelatedRecords("Financeiro", "financeiro_origem_id", id, "created_date")); },
+  listByOrigin(id) { return executeFinanceiroWrite("list", () => authorizedDataService.listFinancialSettlements(id)); },
   create(payload) {
     return executeFinanceiroWrite("create", () => authorizedDataService.command("Financeiro", "create", { data: payload }));
   },
