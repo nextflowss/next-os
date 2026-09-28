@@ -10,7 +10,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, FileText, Layers, Pencil, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, Pencil, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -95,20 +95,22 @@ function buildClientPortalMessage(cliente, ciclo, url, initialPin = "") {
   return [
     `Olá, ${firstName}!`,
     "",
-    `Seu Portal do Cliente de ${competencia || "deste ciclo"} já está disponível.`,
+    "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
     "",
-    "Por lá você pode acompanhar:",
-    "- tarefas e andamento do ciclo",
-    "- agenda de gravações, reuniões e publicações",
-    "- financeiro, vencimentos e pagamentos por competência",
-    "- entregáveis e status de aprovação",
-    "- vídeos e arquivos finais na pasta do Drive",
+    `Mês atual: ${competencia || "em andamento"}.`,
+    "",
+    "No portal você pode:",
+    "• acompanhar o andamento das tarefas e do mês atual;",
+    "• consultar meses anteriores no histórico;",
+    "• ver gravações, reuniões e publicações agendadas;",
+    "• revisar roteiros, aprovar ou solicitar ajustes;",
+    "• acessar entregáveis, vídeos e arquivos finais;",
+    "• consultar cobranças, pagamentos e vencimentos por competência;",
+    "• abrir o contrato quando precisar — ele fica oculto por padrão.",
     "",
     "Acesse seu portal:",
     url,
-    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde este PIN: ele será o mesmo nos próximos ciclos."] : ["", "Use o PIN do Portal que você já recebeu."]),
-    "",
-    "Esse link é exclusivo para acompanhamento do seu ciclo.",
+    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde também este PIN: ele continua o mesmo nos próximos meses."] : ["", "Use o PIN do Portal que você já recebeu."]),
   ].join("\n");
 }
 
@@ -136,6 +138,7 @@ export default function OSCiclos() {
   const [modal, setModal] = useState(null);
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
+  const [copyingId, setCopyingId] = useState("");
   const [tarefasDialog, setTarefasDialog] = useState(null);
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [cycleView, setCycleView] = useState("active");
@@ -263,6 +266,28 @@ export default function OSCiclos() {
     return clientes.filter((c) => ids.has(c.id));
   }, [ciclos, clientes]);
 
+  const getPermanentPortalLink = async (ciclo) => {
+    const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+      operation: "get_or_create",
+      cycleId: ciclo.id,
+    }));
+    if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
+    return { result, url: `${window.location.origin}/acompanhar/${result.token}` };
+  };
+
+  const handleCopyPortalLink = async (ciclo) => {
+    setCopyingId(ciclo.id);
+    try {
+      const { result, url } = await getPermanentPortalLink(ciclo);
+      await navigator.clipboard.writeText(url);
+      toast.success(result.initialPin ? `Link permanente copiado. PIN inicial: ${result.initialPin}` : "Link permanente do Portal copiado.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível copiar o link do Portal.");
+    } finally {
+      setCopyingId("");
+    }
+  };
+
   const handleShareCycle = async (ciclo) => {
     const cliente = getCliente(ciclo.cliente_id);
     const phone = normalizeWhatsAppNumber(cliente?.telefone_whatsapp);
@@ -274,12 +299,7 @@ export default function OSCiclos() {
     const whatsappWindow = window.open("about:blank", "_blank");
     setSharingId(ciclo.id);
     try {
-      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
-        operation: "get_or_create",
-        cycleId: ciclo.id,
-      }));
-      if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
-      const url = `${window.location.origin}/acompanhar/${result.token}`;
+      const { result, url } = await getPermanentPortalLink(ciclo);
       const message = buildClientPortalMessage(cliente, ciclo, url, result.initialPin || "");
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
       try {
@@ -516,13 +536,23 @@ export default function OSCiclos() {
                 <p className={`mt-2 text-xs ${summary.overdue || summary.blocked ? "text-red-400" : "text-muted-foreground"}`}>{formatCycleOperationalIssues(summary)}</p>
 
                 {!isArchived ? (
-                  <div className="mt-4 flex justify-end border-t border-border pt-4">
+                  <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyPortalLink(ciclo)}
+                      disabled={copyingId === ciclo.id || sharingId === ciclo.id}
+                      className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10 disabled:opacity-50"
+                      title="Copiar o link permanente do Portal do Cliente"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {copyingId === ciclo.id ? "Copiando..." : "Copiar link"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleShareCycle(ciclo)}
-                      disabled={sharingId === ciclo.id}
+                      disabled={sharingId === ciclo.id || copyingId === ciclo.id}
                       className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/10 disabled:opacity-50"
-                      title="Abrir WhatsApp com a mensagem do Portal do Cliente"
+                      title="Abrir WhatsApp com a mensagem atualizada do Portal do Cliente"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar portal"}
