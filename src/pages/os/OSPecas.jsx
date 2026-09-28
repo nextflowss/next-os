@@ -144,7 +144,7 @@ export default function OSPecas() {
 
   const {
     pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll,
-    getClienteById, getCicloById, getProjetoById, getConversaById, getConversaByPecaId,
+    getClienteById, getCicloById, getProjetoById,
   } = usePecasPageData();
 
   const today = new Date().toISOString().slice(0, 10);
@@ -294,7 +294,6 @@ export default function OSPecas() {
     }
   };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedPeca(null); };
-  const handleTogglePublished = async (peca) => { await togglePublishedMutation.mutateAsync(peca); };
   const handleQuickStatus = async (peca, nextStatus) => {
     const currentStatus = normalizePecaStatus(peca?.status_da_peca);
     if (!peca?.id || currentStatus === nextStatus || statusUpdatingId) return;
