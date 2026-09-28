@@ -441,7 +441,7 @@ export function useContratosPageData() {
             propostas: operacionais.filter((item) => item.status_contrato === "proposta").length,
             ticket: ativos.length > 0 ? totalMensal / ativos.length : 0,
             aVencer: financeiroAberto.filter((item) => Number(item.dias_para_vencer ?? 999) >= 0 && Number(item.dias_para_vencer ?? 999) <= 7).length,
-            inadimplentes: financeiroAberto.filter((item) => item.saude_financeira === "inadimplente" || item.status_pagamento === "atrasado").length,
+            inadimplentes: financeiroAberto.filter((item) => ["atrasado", "inadimplente"].includes(item.saude_financeira) || item.status_pagamento === "atrasado").length,
         };
     }, [contratos, financeiro]);
     const getClienteById = useCallback((id) => (id ? clientesById.get(id) ?? null : null), [clientesById]);
