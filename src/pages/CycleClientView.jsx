@@ -121,7 +121,7 @@ export default function CycleClientView() {
 
   const contractQuery = useQuery({
     queryKey: ["cycle-client-contract", token, portalSession, query.data?.contract?.documentId || ""],
-    enabled: Boolean(token && portalSession && query.data?.contract?.available),
+    enabled: Boolean(token && portalSession && query.data?.contract?.available && query.data?.cycle?.archived !== true),
     queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_contract_document", token, session: portalSession, cycleId: query.data?.cycle?.id || selectedCycleId })),
     staleTime: 15_000,
     retry: 1,
@@ -462,7 +462,7 @@ export default function CycleClientView() {
           </div>
         </section>
 
-        {contractSummary.available ? (
+        {contractSummary.available && cycle.archived !== true ? (
           <section className="cycle-client-section mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
             <button type="button" onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 p-5 text-left sm:p-6">
               <div className="flex min-w-0 items-start gap-3">
@@ -662,7 +662,7 @@ export default function CycleClientView() {
           loading={filesQuery.isLoading || filesQuery.isFetching}
           portalToken={token}
           portalSession={portalSession}
-          onClientAction={runClientAction}
+          onClientAction={cycle.archived === true ? undefined : runClientAction}
         />
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
