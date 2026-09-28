@@ -780,6 +780,11 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                 <div className="rounded-xl border border-border bg-secondary/35 p-3">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor</p>
                   <p className="mt-1 font-black text-foreground">{formatCurrencyBRL(item.total_previsto)}</p>
+                  {view !== "caixa" && settledAmount(item) > 0.009 ? (
+                    <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                      Baixado {formatCurrencyBRL(settledAmount(item))} · Saldo <strong className="text-foreground">{formatCurrencyBRL(openBalance(item))}</strong>
+                    </p>
+                  ) : null}
                 </div>
                 <div className="rounded-xl border border-border bg-secondary/35 p-3">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{view === "caixa" ? "Data / hora" : "Vencimento"}</p>
@@ -845,7 +850,14 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                       <p>{item.origem_lancamento?.replaceAll("_", " ")}</p>
                       <p>{projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—"}</p>
                     </td>
-                    <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
+                    <td className="px-4 py-3 font-semibold">
+                      <p>{formatCurrencyBRL(item.total_previsto)}</p>
+                      {view !== "caixa" && settledAmount(item) > 0.009 ? (
+                        <p className="mt-1 whitespace-nowrap text-[10px] font-medium text-muted-foreground">
+                          Baixado {formatCurrencyBRL(settledAmount(item))} · Saldo {formatCurrencyBRL(openBalance(item))}
+                        </p>
+                      ) : null}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</td>
                     {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{STATUS_LABEL[item.status_pagamento] || item.status_pagamento || "Pendente"}</span></td> : null}
                     {view !== "caixa" ? <td className="px-4 py-3">{renderActions(item, entrada)}</td> : null}
