@@ -94,13 +94,14 @@ function renderScopeRows(scope) {
 
 function pageSafeContractContent(content = "") {
   return String(content)
-    .replace(/<p>/g, '<p data-pdf-block data-pdf-break-gutter="12">')
-    .replace(/<div class="note">/g, '<div class="note" data-pdf-block data-pdf-break-gutter="12">');
+    .replace(/<p>/g, '<p data-pdf-block>')
+    .replace(/<div class="intro">/g, '<div class="intro" data-pdf-block>')
+    .replace(/<div class="note">/g, '<div class="note" data-pdf-block>');
 }
 
 function section(number, title, content, attributes = "") {
   const pageSafeContent = pageSafeContractContent(content);
-  return `<section class="clause" data-pdf-block data-pdf-break-gutter="24" ${attributes}><h2 data-pdf-block data-pdf-break-gutter="24" data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${pageSafeContent}</section>`;
+  return `<section class="clause" ${attributes}><h2 data-pdf-block data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">${number}. ${escapeHtml(title)}</h2>${pageSafeContent}</section>`;
 }
 
 function contractorLogo(contractor = {}) {
@@ -114,15 +115,15 @@ const CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: #1d1a22; font-family: Arial, Helvetica, sans-serif; font-size: 12.2px; line-height: 1.58; }
   .brand-line { height: 6px; background: linear-gradient(90deg,#ff00c8,#7a2cff 52%,#00e5e5); }
-  .header { padding: 24px 42px 20px; border-bottom: 1px solid #e7e2ea; background: linear-gradient(135deg,#fff,#fbf7ff); }
-  .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-  .brand { height: 32px; width: auto; object-fit: contain; }
-  .meta { text-align: right; color: #6a6470; font-size: 10px; }
-  .header h1 { margin: 22px 0 6px; font-size: 25px; line-height: 1.15; letter-spacing: -.5px; }
-  .header .number { color: #7a2cff; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
-  .content { padding: 22px 42px 38px; }
-  .intro { margin-bottom: 18px; padding: 14px 16px; border: 1px solid #e7e2ea; border-radius: 12px; background: #fcfaff; }
-  .clause { margin: 0 0 15px; }
+  .header { padding: 18px 20px 15px; border-bottom: 1px solid #e7e2ea; background: linear-gradient(135deg,#fff,#fbf7ff); }
+  .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+  .brand { height: 30px; width: auto; object-fit: contain; }
+  .meta { text-align: right; color: #6a6470; font-size: 9.5px; }
+  .header h1 { margin: 16px 0 4px; font-size: 24px; line-height: 1.15; letter-spacing: -.5px; }
+  .header .number { color: #7a2cff; font-size: 11.5px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; }
+  .content { padding: 15px 20px 24px; }
+  .intro { margin-bottom: 14px; padding: 12px 14px; border: 1px solid #e7e2ea; border-radius: 12px; background: #fcfaff; }
+  .clause { margin: 0 0 12px; }
   h2 { margin: 0 0 7px; padding-left: 10px; border-left: 3px solid #ff00c8; color: #211b28; font-size: 13.5px; line-height: 1.3; text-transform: uppercase; }
   p { margin: 5px 0; text-align: justify; }
   ul { margin: 7px 0 8px 18px; padding: 0; }
@@ -132,8 +133,8 @@ const CSS = `
   th { padding: 8px; color: #30223b; font-size: 9.5px; text-align: left; text-transform: uppercase; letter-spacing: .45px; }
   td { padding: 8px; border-top: 1px solid #eee8f2; vertical-align: top; overflow-wrap: anywhere; }
   .note { margin-top: 8px; padding: 9px 11px; border-radius: 8px; background: #f6f4f8; color: #4f4955; font-size: 10.5px; }
-  .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 38px; padding-top: 10px; }
-  .signature { padding-top: 42px; border-top: 1px solid #242027; text-align: center; font-size: 10.5px; }
+  .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 28px; padding-top: 8px; }
+  .signature { padding-top: 34px; border-top: 1px solid #242027; text-align: center; font-size: 10.5px; }
   .signature strong { display: block; font-size: 11px; }
   .signature span { display: block; }
   .acceptance-certificate { margin-top: 24px; padding: 16px; border: 1px solid #c9eadb; border-radius: 12px; background: #f5fffa; }
@@ -189,7 +190,7 @@ function renderConsolidatedContractV1(snapshot) {
     section(15, "Assinaturas", `<p>As partes declaram que leram e compreenderam este instrumento consolidado.</p><div class="signatures" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous><div class="signature"><strong>${escapeHtml(contractor.razao_social)}</strong>${contractor.representante_nome ? `<span>${escapeHtml(contractor.representante_nome)}</span>` : ""}<span>CONTRATADA</span></div><div class="signature"><strong>${escapeHtml(client.nome_legal)}</strong>${client.representante_legal_nome ? `<span>${escapeHtml(client.representante_legal_nome)}</span>` : ""}<span>CONTRATANTE</span></div></div>`, "data-pdf-prefer-page"),
   ].join("");
 
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato consolidado nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento consolidado reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}.</div></main></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body data-pdf-layout="compact"><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato consolidado nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento consolidado reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}.</div></main></body></html>`;
 }
 
 function renderNextContractV1(snapshot) {
@@ -228,7 +229,7 @@ function renderNextContractV1(snapshot) {
     section(17, "Assinaturas", `<p>As partes declaram que leram e compreenderam este instrumento e poderão assiná-lo manualmente ou por solução eletrônica posteriormente adotada.</p><div class="signatures" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous><div class="signature"><strong>${escapeHtml(contractor.razao_social)}</strong>${contractor.representante_nome ? `<span>${escapeHtml(contractor.representante_nome)}</span>` : ""}<span>CONTRATADA</span></div><div class="signature"><strong>${escapeHtml(client.nome_legal)}</strong>${client.representante_legal_nome ? `<span>${escapeHtml(client.representante_legal_nome)}</span>` : ""}<span>CONTRATANTE</span></div></div>`, "data-pdf-prefer-page"),
   ].join("");
 
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}. Template operacional ${escapeHtml(snapshot.template_version)}.</div></main></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>${CSS}</style></head><body data-pdf-layout="compact"><div class="brand-line"></div><header class="header" data-pdf-block><div class="header-top">${logo}<div class="meta">Emitido em ${escapeHtml(formatDateTime(snapshot.generated_at))}<br/>Template ${escapeHtml(snapshot.template_version)}<br/>Versão ${escapeHtml(snapshot.document_version)}</div></div><div class="number">Contrato nº ${escapeHtml(snapshot.numero_contrato)}</div><h1>${escapeHtml(title)}</h1></header><main class="content">${clauses}<div class="template-meta">Documento reproduzível pelo snapshot ${escapeHtml(snapshot.document_hash || "prévia sem hash persistido")}. Template operacional ${escapeHtml(snapshot.template_version)}.</div></main></body></html>`;
 }
 
 export const CONTRACT_RENDERERS = Object.freeze({
