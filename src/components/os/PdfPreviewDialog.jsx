@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Printer, Save, X } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Printer, Save, Share2, X } from "lucide-react";
 
 function DriveSaveControls({ blob, driveSave }) {
   const [selectorOpen, setSelectorOpen] = useState(false);
@@ -215,7 +215,7 @@ function DriveSaveControls({ blob, driveSave }) {
   );
 }
 
-export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onDownload, onPrint, onClose }) {
+export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave, onShare, onDownload, onPrint, onClose }) {
   const preparing = status === "preparing";
   const dialogRef = useRef(null);
   const pdfRef = useRef(null);
@@ -248,7 +248,7 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
             <FileText className="h-4 w-4 flex-shrink-0 text-next-pink" />
             <div className="min-w-0">
               <h2 className="truncate text-sm font-bold text-foreground">{preparing ? "Preparando prévia..." : title}</h2>
-              {!preparing && <p className="text-[10px] text-muted-foreground">Confira o arquivo real antes de baixar. Você também pode salvá-lo manualmente no Drive.</p>}
+              {!preparing && <p className="text-[10px] text-muted-foreground">Confira o arquivo real antes de baixar ou compartilhar. Você também pode salvá-lo manualmente no Drive.</p>}
             </div>
           </div>
           {!preparing && (
@@ -291,6 +291,11 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
               <button type="button" onClick={onPrint} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary/80">
                 <Printer className="h-4 w-4" /> Imprimir PDF
               </button>
+              {onShare ? (
+                <button type="button" onClick={onShare} className="flex items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary/80">
+                  <Share2 className="h-4 w-4" /> Compartilhar PDF
+                </button>
+              ) : null}
               <button type="button" onClick={onDownload} className="flex items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
                 <Download className="h-4 w-4" /> Baixar PDF
               </button>
