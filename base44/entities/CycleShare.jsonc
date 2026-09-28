@@ -6,13 +6,17 @@
       "type": "string",
       "title": "Empresa / Workspace ID"
     },
+    "client_id": {
+      "type": "string",
+      "title": "Cliente ID do Portal Permanente"
+    },
     "cycle_id": {
       "type": "string",
-      "title": "Ciclo ID"
+      "title": "Ciclo ID de origem do link"
     },
     "token": {
       "type": "string",
-      "title": "Token público"
+      "title": "Token p\u00fablico"
     },
     "enabled": {
       "type": "boolean",
