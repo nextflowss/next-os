@@ -894,8 +894,9 @@ export async function handleRequest(request: Request) {
       const openAmountFor = (item: any) => {
         const total = safeAmount(item.total_previsto || item.valor_mensal);
         const settled = Math.min(total, safeAmount(item.total_baixado));
+        const hasStoredBalance = item?.saldo_aberto !== undefined && item?.saldo_aberto !== null && item?.saldo_aberto !== "";
         const storedBalance = Number(item.saldo_aberto);
-        return Number.isFinite(storedBalance) ? Math.max(0, storedBalance) : Math.max(0, total - settled);
+        return hasStoredBalance && Number.isFinite(storedBalance) ? Math.max(0, storedBalance) : Math.max(0, total - settled);
       };
       const settledAmountFor = (item: any) => {
         const total = safeAmount(item.total_previsto || item.valor_mensal);
