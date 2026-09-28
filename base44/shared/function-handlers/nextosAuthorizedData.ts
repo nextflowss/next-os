@@ -242,34 +242,111 @@ function visibleFinancialRows(profile: any, rows: any[]) {
 }
 
 async function requireGeneratedCashMovement(entities: any, profile: any, data: Record<string, any>) {
-  if (hasCashAccess(profile) || !isCashLedgerRecord(data)) return;
+  if (!isCashLedgerRecord(data)) return;
+
   const label = String(data.registro_financeiro || "");
   const match = label.match(/^(RECEBIMENTO|PAGAMENTO|ESTORNO)\s*\|\s*([^|]+)\s*\|/);
-  if (!match) throw new SafeDataError(403, "Lançamentos manuais de Caixa não estão disponíveis neste plano.", "CASH_MODULE_REQUIRED");
-  const source = await entities.Financeiro.get(String(match[2] || "").trim()).catch(() => null);
+  const hasSettlementMetadata = Boolean(
+    data.financeiro_origem_id || data.baixa_id || data.baixa_tipo || data.baixa_estorno_de_id,
+  );
+
+  if (!match && !hasSettlementMetadata) {
+    if (hasCashAccess(profile)) return;
+    throw new SafeDataError(403, "Lançamentos manuais de Caixa não estão disponíveis neste plano.", "CASH_MODULE_REQUIRED");
+  }
+  if (!match) {
+    throw new SafeDataError(403, "Movimento automático de Caixa sem identificação válida.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  const sourceId = String(match[2] || "").trim();
+  if (!sourceId || String(data.financeiro_origem_id || "") !== sourceId) {
+    throw new SafeDataError(403, "Movimento automático sem vínculo válido com a conta de origem.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  if (hasText(data.chave_idempotencia)) {
+    const duplicates = await entities.Financeiro.filter(
+      { chave_idempotencia: String(data.chave_idempotencia), empresa_id: String(profile?.empresa_id || "") },
+      "-created_date",
+      10,
+    ).catch(() => []);
+    if ((Array.isArray(duplicates) ? duplicates : []).some((item: any) => item.arquivado !== true)) return;
+  }
+
+  const source = await entities.Financeiro.get(sourceId).catch(() => null);
   requireTenantRecord(profile, source);
   if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
     throw new SafeDataError(403, "Movimento de Caixa sem conta de origem válida.", "CASH_SOURCE_REQUIRED");
   }
+
   const sourceMovement = String(source?.tipo_movimento || "entrada") === "saida" ? "saida" : "entrada";
-  const expectedMovement = match[1] === "ESTORNO" ? (sourceMovement === "saida" ? "entrada" : "saida") : sourceMovement;
-  const expectedNature = expectedMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa";
-  if (String(data.tipo_movimento || "") !== expectedMovement || String(data.natureza || "") !== expectedNature) {
-    throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
-  }
-  const amount = Number(data.total_previsto || 0);
-  const sourceTotal = Math.max(0, Number(source.total_previsto || 0));
-  const settled = Math.max(0, Number(source.total_baixado || (String(source.status_pagamento || "") === "pago" ? sourceTotal : 0)));
-  const openBalance = Math.max(0, Number(source.saldo_aberto ?? (sourceTotal - settled)));
   const isReversal = match[1] === "ESTORNO";
-  const limit = isReversal ? settled : openBalance;
+  const expectedMovement = isReversal ? (sourceMovement === "saida" ? "entrada" : "saida") : sourceMovement;
+  const expectedNature = expectedMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa";
+  const settlementType = String(data.baixa_tipo || "");
+
   if (
-    amount <= 0
-    || amount - limit > 0.009
+    String(data.tipo_movimento || "") !== expectedMovement
+    || String(data.natureza || "") !== expectedNature
     || String(data.status_pagamento || "") !== "pago"
-    || (data.financeiro_origem_id && String(data.financeiro_origem_id) !== String(source.id))
+    || (isReversal ? settlementType !== "estorno" : !["parcial", "total"].includes(settlementType))
   ) {
     throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  const movements = await entities.Financeiro.filter(
+    { financeiro_origem_id: sourceId, empresa_id: String(profile?.empresa_id || "") },
+    "created_date",
+    500,
+  ).catch(() => []);
+  const rows = Array.isArray(movements) ? movements.filter((item: any) => item.arquivado !== true) : [];
+  const reversedIds = new Set(
+    rows
+      .filter((item: any) => String(item.baixa_tipo || "") === "estorno" && item.baixa_estorno_de_id)
+      .map((item: any) => String(item.baixa_estorno_de_id)),
+  );
+  const activeSettlements = rows.filter((item: any) => (
+    ["parcial", "total"].includes(String(item.baixa_tipo || ""))
+    && !reversedIds.has(String(item.id || ""))
+  ));
+
+  const sourceTotal = Math.max(0, Number(source.total_previsto || 0));
+  const settledByHistory = activeSettlements.reduce(
+    (sum: number, item: any) => sum + Math.max(0, Number(item.total_previsto || 0)),
+    0,
+  );
+  const storedSettled = Math.max(
+    0,
+    Number(source.total_baixado || (String(source.status_pagamento || "") === "pago" ? sourceTotal : 0)),
+  );
+  const settled = activeSettlements.length ? settledByHistory : storedSettled;
+  const openBalance = Math.max(0, sourceTotal - settled);
+  const amount = Number(data.total_previsto || 0);
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new SafeDataError(403, "Valor de baixa inválido.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  if (isReversal) {
+    const reversalTargetId = String(data.baixa_estorno_de_id || "");
+    const target = rows.find((item: any) => String(item.id || "") === reversalTargetId);
+    if (
+      !target
+      || !["parcial", "total"].includes(String(target.baixa_tipo || ""))
+      || reversedIds.has(reversalTargetId)
+      || Math.abs(amount - Number(target.total_previsto || 0)) > 0.009
+    ) {
+      throw new SafeDataError(403, "O estorno não corresponde a uma baixa ativa da conta.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+    }
+    return;
+  }
+
+  const isLegacyBackfill = String(source.status_pagamento || "") === "pago"
+    && activeSettlements.length === 0
+    && settlementType === "total"
+    && Math.abs(amount - sourceTotal) <= 0.009;
+
+  if (!isLegacyBackfill && amount - openBalance > 0.009) {
+    throw new SafeDataError(403, "O valor da baixa ultrapassa o saldo em aberto.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
 }
 
