@@ -70,8 +70,9 @@ export function calculateManagerialBalance(items, { hasCashAccess = false, patri
   const openBalance = (item) => {
     const total = Math.max(0, Number(item?.total_previsto || 0));
     const settled = Math.min(total, Math.max(0, Number(item?.total_baixado || (item?.status_pagamento === "pago" ? total : 0))));
+    const hasStored = item?.saldo_aberto !== undefined && item?.saldo_aberto !== null && item?.saldo_aberto !== "";
     const stored = Number(item?.saldo_aberto);
-    return Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, total - settled);
+    return hasStored && Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, total - settled);
   };
   const contasReceber = rows.filter((item) => item.natureza === "conta_receber" && !["pago", "cancelado"].includes(item.status_pagamento))
     .reduce((sum, item) => sum + openBalance(item), 0);
