@@ -31,8 +31,6 @@ function portalMessage(client: any, cycle: any, url: string, initialPin = "") {
     "",
     "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
     "",
-    `Mês atual: ${humanMonthRef(cycle?.mes_referencia)}.`,
-    "",
     "No portal você pode:",
     "• acompanhar o andamento das tarefas e do mês atual;",
     "• consultar meses anteriores no histórico;",
