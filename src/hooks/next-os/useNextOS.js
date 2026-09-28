@@ -19,7 +19,7 @@ import { useAuth } from "@/lib/AuthContext";
 
 /** @typedef {Record<string, unknown>} EntityPayload */
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
-/** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string } }} SaveContratoMutationVariables */
+/** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string }, silent?: boolean }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
 /** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string>, prepareDrive?: boolean }} OpenContractCycleMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
@@ -120,7 +120,7 @@ export function useSaveContratoMutation() {
                 nextOsKeys.financeiro(),
                 nextOsKeys.clientes(),
             ]);
-            toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
+            if (!variables.silent) toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
     });
