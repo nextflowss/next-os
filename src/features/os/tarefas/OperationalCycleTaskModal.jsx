@@ -145,10 +145,11 @@ export function OperationalCycleTaskModal({
     : "";
   const readyEdits = publishPieces.filter((piece) => Boolean(String(piece?.link_do_arquivo || "").trim()) || ["aprovado", "publicado"].includes(String(piece?.status_da_peca || "")));
   const readyPublications = publishPieces.filter((piece) => piece?.publicado === true || piece?.status_da_peca === "publicado" || Boolean(piece?.data_publicacao_prevista));
-  const scheduleEvent = agenda
+  const scheduleEvents = agenda
     .filter((event) => event?.arquivado !== true && event?.status !== "cancelado" && event?.tipo === "gravacao"
       && (event?.tarefa_id === task?.id || (!event?.tarefa_id && event?.ciclo_mensal_id === ciclo?.id)))
-    .sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`))[0] || null;
+    .sort((a, b) => `${b.data || ""} ${b.hora_inicio || ""}`.localeCompare(`${a.data || ""} ${a.hora_inicio || ""}`));
+  const scheduleEvent = scheduleEvents[0] || null;
 
   const driveFolder = resolveDriveFolderForTask(task, ciclo || {}, {}, {});
   const driveShortcuts = getTaskDriveShortcuts(task, ciclo || {}, cliente || {}, {}, {});
@@ -235,9 +236,9 @@ export function OperationalCycleTaskModal({
     }
   };
 
-  const openAgenda = () => {
+  const openAgenda = (event = null) => {
     onClose?.();
-    onOpenAgenda?.({ task, event: scheduleEvent });
+    onOpenAgenda?.({ task, event });
   };
 
   const briefingWhatsapp = whatsappHref(cliente?.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo));
@@ -345,11 +346,23 @@ export function OperationalCycleTaskModal({
               detail={scheduleEvent?.hora_inicio ? `Horário: ${scheduleEvent.hora_inicio}` : "A tarefa conclui automaticamente quando existir um agendamento."}
             />
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={openAgenda} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
-                <CalendarDays className="h-4 w-4" /> {scheduleEvent ? "Alterar data" : "Agendar gravação"}
+              <button type="button" onClick={() => openAgenda(null)} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
+                <CalendarDays className="h-4 w-4" /> Agendar nova data
               </button>
               {scheduleWhatsapp ? <a href={scheduleWhatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-2.5 text-sm font-semibold text-green-400"><MessageCircle className="h-4 w-4" /> WhatsApp</a> : null}
             </div>
+            {scheduleEvents.length ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Agendamentos desta tarefa</p>
+                <div className="flex flex-wrap gap-2">
+                  {scheduleEvents.map((event) => (
+                    <button key={event.id} type="button" onClick={() => openAgenda(event)} className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10">
+                      <CalendarDays className="h-3.5 w-3.5" /> {formatDateBR(event.data)} · {event.hora_inicio}{event.hora_fim ? `–${event.hora_fim}` : ""}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
