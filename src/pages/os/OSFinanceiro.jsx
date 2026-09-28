@@ -410,7 +410,6 @@ export default function OSFinanceiro() {
 
   const handleBatchPaid = async () => {
     if (!selectedOpenItems.length) return;
-    const label = view === "pagar" ? "pagamentos" : "recebimentos";
     const total = selectedOpenItems.reduce((sum, item) => sum + openBalance(item), 0);
     if (!window.confirm(`Quitar o saldo de ${selectedOpenItems.length} conta(s), totalizando ${formatCurrencyBRL(total)}? Cada baixa será registrada individualmente no caixa.`)) return;
     setBatchBusy("settle");
