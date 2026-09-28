@@ -41,9 +41,12 @@ function hasManualEndDate(values = {}) {
 
 function SectionHeading({ number, title, description }) {
   return (
-    <div className="md:col-span-2 border-b border-border pb-2 pt-1">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-next-cyan">{number}. {title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+    <div className="md:col-span-2 border-b border-border/80 pb-2 pt-1">
+      <div className="flex items-center gap-2">
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-next-cyan/10 px-1 text-[10px] font-bold text-next-cyan">{number}</span>
+        <p className="text-xs font-bold uppercase tracking-[0.12em] text-foreground/90">{title}</p>
+      </div>
+      {description ? <p className="mt-1 hidden text-[11px] text-muted-foreground sm:block">{description}</p> : null}
     </div>
   );
 }
@@ -274,15 +277,21 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         description: [produto.linha, produto.faixa_preco_publica || produto.preco_publico_resumo].filter(Boolean).join(" • "),
     }));
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"} description={!canSave ? "Consulta de dados e histórico documental" : "Fluxo comercial → operacional do Next OS"} className="max-w-3xl">
-        <form onSubmit={onSubmit} className="max-h-[75vh] space-y-6 overflow-y-auto pr-1" noValidate>
-          {!canSave ? <p className="rounded-xl border border-next-purple/20 bg-next-purple/5 p-3 text-xs text-muted-foreground">Modo leitura: os dados do contrato não podem ser alterados.</p> : null}
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-secondary px-4 py-3">
-            <Lock className="h-4 w-4 shrink-0 text-next-cyan"/>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-foreground">Código gerado automaticamente</p>
-              <p className="truncate text-xs text-muted-foreground">{generatedCode || watch("codigo_contrato") || "Será definido ao salvar."}</p>
-            </div>
+      <BaseModal
+        open={open}
+        onOpenChange={onOpenChange}
+        title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"}
+        description={!canSave ? "Consulta e histórico do contrato" : undefined}
+        className="max-w-3xl"
+        scroll={false}
+      >
+        <form onSubmit={onSubmit} className="flex h-full min-h-0 flex-col overflow-hidden" noValidate>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain pr-1 pb-4">
+          {!canSave ? <p className="rounded-xl border border-next-purple/20 bg-next-purple/5 p-3 text-xs text-muted-foreground">Modo leitura</p> : null}
+          <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-secondary/70 px-3 py-2">
+            <Lock className="h-3.5 w-3.5 shrink-0 text-next-cyan"/>
+            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Código</span>
+            <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">{generatedCode || watch("codigo_contrato") || "Ao salvar"}</span>
           </div>
           <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -302,7 +311,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <datalist id="contract-title-suggestions">
                 {CONTRACT_TITLE_SUGGESTIONS.map((title) => <option key={title} value={title}/>) }
               </datalist>
-              <p className="mt-1 text-xs text-muted-foreground">O título é editável e não altera o plano nem o escopo contratado.</p>
+
             </FormField>
 
             <SectionHeading number="2" title="Vigência e valor" description="Período contratado e valor comercial acordado."/>
@@ -313,7 +322,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
             <FormField label="Duração (meses)" error={errors.duracao_minima_meses?.message}>
               <input id="duracao_minima_meses" type="number" min="1" step="1" {...register("duracao_minima_meses")} className={formControlClassName}/>
-              <p className="mt-1 text-xs text-muted-foreground">Preenchida pelo mínimo do plano; você pode aumentar ou ajustar a vigência.</p>
+
             </FormField>
 
             <FormField label="Data final" error={errors.data_fim?.message} className="md:col-span-2">
@@ -323,16 +332,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 {...register("data_fim", { onChange: () => setEndDateManuallyEdited(true) })}
                 className={formControlClassName}
               />
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {endDateManuallyEdited
-                    ? "Data ajustada manualmente. O Next não vai sobrescrevê-la ao alterar a duração."
-                    : "Calculada automaticamente pela data de início e duração."}
-                </p>
+              <div className="mt-1.5 flex items-center justify-end gap-2">
                 {endDateManuallyEdited ? (
-                  <button type="button" onClick={recalculateEndDate} className="text-xs font-semibold text-next-cyan hover:underline">
-                    Usar cálculo automático
-                  </button>
+                  <>
+                    <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Manual</span>
+                    <button type="button" onClick={recalculateEndDate} className="text-[11px] font-semibold text-next-cyan hover:underline">
+                      Recalcular
+                    </button>
+                  </>
                 ) : contractEndDate ? (
                   <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">Automática</span>
                 ) : null}
@@ -345,7 +352,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
 
             <FormField label="Custo interno (R$)" error={errors.custo_interno?.message}>
               <input id="custo_interno" type="number" min="0" step="0.01" {...register("custo_interno")} className={formControlClassName}/>
-              <p className="mt-1 text-xs text-muted-foreground">Copiado do Catálogo e fixado neste contrato. Será lançado como saída quando cada ciclo mensal for concluído.</p>
+
             </FormField>
 
             <FormField label="Natureza do valor" required error={errors.tipo_valor?.message}>
@@ -385,9 +392,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             {paymentPreset !== "personalizado" ? <input type="hidden" {...register("condicoes_pagamento")}/> : null}
 
             {paymentPreset === "quinzenal" ? (
-              <div className="md:col-span-2 rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3">
-                <p className="text-sm font-medium text-foreground">Recebimento concluído em até 15 dias</p>
-                <p className="mt-1 text-xs text-muted-foreground">O sistema registra 50% na data de início e os 50% restantes quinze dias depois.</p>
+              <div className="md:col-span-2 rounded-lg border border-next-cyan/15 bg-next-cyan/5 px-3 py-2 text-[11px] text-muted-foreground">
+                50% na data de início + 50% em 15 dias.
               </div>
             ) : null}
 
@@ -502,11 +508,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             <p className="rounded-xl border border-border bg-secondary p-3 text-xs text-muted-foreground">Salve o contrato antes de gerar a prévia ou emitir uma versão.</p>
           )}
 
-          <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card/95 px-1 py-3 backdrop-blur">
-            <div className="min-w-0 flex-1">
+          </div>
+
+          <div className="shrink-0 border-t border-border bg-card pt-3">
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
               {contrato?.id && canSave ? (
-                <p className={`mb-2 text-xs font-medium ${saveContrato.isPending ? "text-next-cyan" : isDirty ? "text-amber-300" : "text-emerald-300"}`}>
-                  {saveContrato.isPending ? "Salvando alterações..." : isDirty ? "Alterações não salvas" : "Alterações salvas"}
+                <p className={`text-[11px] font-medium ${saveContrato.isPending ? "text-next-cyan" : isDirty ? "text-amber-300" : "text-emerald-300"}`}>
+                  {saveContrato.isPending ? "Salvando..." : isDirty ? "Alterações pendentes" : "Salvo"}
                 </p>
               ) : null}
               {contrato?.id && canDelete && deleteEligibility.loading ? (
@@ -532,22 +541,25 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               ) : null}
             </div>
 
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60"
-                disabled={isBusy}
-              >
-                {canSave ? "Cancelar" : "Fechar"}
-              </button>
-              {canSave ? <button
-                type="submit"
-                disabled={isBusy}
-                className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {saveContrato.isPending ? "Salvando..." : "Salvar"}
-              </button> : null}
+              </div>
+
+              <div className="flex shrink-0 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenChange(false)}
+                  className="rounded-xl border border-border bg-secondary px-3.5 py-2.5 text-sm text-foreground/60"
+                  disabled={isBusy}
+                >
+                  {canSave ? "Cancelar" : "Fechar"}
+                </button>
+                {canSave ? <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {saveContrato.isPending ? "Salvando..." : "Salvar"}
+                </button> : null}
+              </div>
             </div>
           </div>
         </form>
