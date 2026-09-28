@@ -704,7 +704,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
           className={compact ? "inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-green-500/20 bg-green-500/10 px-3 py-2 text-xs font-semibold text-green-400 disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-green-400 disabled:cursor-not-allowed disabled:opacity-40"}
           title={entrada ? "Dar baixa como recebido" : "Dar baixa como pago"}
         >
-          <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Baixando..." : "Baixar"}
+          <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Abrindo..." : (entrada ? "Receber" : "Pagar")}
         </button>
       ) : null}
       {["receber", "pagar"].includes(view) && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
@@ -712,10 +712,10 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
           onClick={(event) => void onReverse(event, item)}
           disabled={reversingId === item.id}
           className={compact ? "inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-400 disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"}
-          title="Registrar estorno, reabrir a conta e preservar entrada/saída no caixa"
+          title="Ver histórico de baixas e estornar um recebimento ou pagamento específico"
         >
           <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
-          Estornar
+          Baixas
         </button>
       ) : null}
       {["receber", "pagar"].includes(view) && item.status_pagamento === "cancelado" ? (
@@ -772,7 +772,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                     onClick={(event) => event.stopPropagation()}
                     className="mb-2 h-4 w-4 accent-pink-500"
                   /> : null}
-                  {view !== "caixa" ? <span className={`block rounded-full border px-2 py-1 text-[11px] ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span> : null}
+                  {view !== "caixa" ? <span className={`block rounded-full border px-2 py-1 text-[11px] ${STATUS_C[item.status_pagamento] || "border-border"}`}>{STATUS_LABEL[item.status_pagamento] || item.status_pagamento || "Pendente"}</span> : null}
                 </div>
               </div>
 
@@ -847,7 +847,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                     </td>
                     <td className="px-4 py-3 font-semibold">{formatCurrencyBRL(item.total_previsto)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-foreground">{view === "caixa" ? formatCashDateTime(item) : formatDateBR(item.data_vencimento)}</td>
-                    {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{item.status_pagamento || "pendente"}</span></td> : null}
+                    {view !== "caixa" ? <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-xs ${STATUS_C[item.status_pagamento] || "border-border"}`}>{STATUS_LABEL[item.status_pagamento] || item.status_pagamento || "Pendente"}</span></td> : null}
                     {view !== "caixa" ? <td className="px-4 py-3">{renderActions(item, entrada)}</td> : null}
                   </tr>
                 );
