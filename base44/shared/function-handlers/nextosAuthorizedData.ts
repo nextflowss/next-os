@@ -257,7 +257,18 @@ async function requireGeneratedCashMovement(entities: any, profile: any, data: R
   if (String(data.tipo_movimento || "") !== expectedMovement || String(data.natureza || "") !== expectedNature) {
     throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
-  if (Math.abs(Number(data.total_previsto || 0) - Number(source.total_previsto || 0)) > 0.009 || String(data.status_pagamento || "") !== "pago") {
+  const amount = Number(data.total_previsto || 0);
+  const sourceTotal = Math.max(0, Number(source.total_previsto || 0));
+  const settled = Math.max(0, Number(source.total_baixado || (String(source.status_pagamento || "") === "pago" ? sourceTotal : 0)));
+  const openBalance = Math.max(0, Number(source.saldo_aberto ?? (sourceTotal - settled)));
+  const isReversal = match[1] === "ESTORNO";
+  const limit = isReversal ? settled : openBalance;
+  if (
+    amount <= 0
+    || amount - limit > 0.009
+    || String(data.status_pagamento || "") !== "pago"
+    || (data.financeiro_origem_id && String(data.financeiro_origem_id) !== String(source.id))
+  ) {
     throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
 }
