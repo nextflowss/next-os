@@ -199,32 +199,52 @@ export async function syncFinancialRecord(recordId) {
   if (!record) return null;
   if (["entrada_avulsa", "saida_avulsa"].includes(String(record.natureza || ""))) return record;
   const daysToDue = daysBetween(record.data_vencimento);
-  const preservedStatus = ["pago", "cancelado"].includes(record.status_pagamento) ? record.status_pagamento : null;
-  const status = preservedStatus
-    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
-  const saude = status === "cancelado" ? (record.saude_financeira || "em_dia") : deriveFinancialHealth({ status, daysToDue });
   const contractDerived = record.origem_lancamento === "contrato" || Boolean(record.contrato_id && (Number(record.valor_mensal || 0) > 0 || Number(record.verba_anuncio || 0) > 0));
   const total = contractDerived
     ? Number(record.valor_mensal || 0) + Number(record.verba_anuncio || 0)
     : Number(record.total_previsto || 0);
+  const totalBaixado = Math.min(total, Math.max(0, Number(record.total_baixado || (record.status_pagamento === "pago" ? total : 0))));
+  const saldoAberto = Math.max(0, Number((total - totalBaixado).toFixed(2)));
+  const preservedStatus = ["pago", "cancelado", "parcial"].includes(record.status_pagamento) ? record.status_pagamento : null;
+  const status = saldoAberto <= 0.009
+    ? "pago"
+    : totalBaixado > 0.009
+      ? "parcial"
+      : preservedStatus
+        || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
+  const saude = status === "cancelado" ? (record.saude_financeira || "em_dia") : deriveFinancialHealth({ status, daysToDue });
   return unwrapCommandResult(await atualizarRegistroFinanceiro(recordId, {
-    dias_para_vencer: daysToDue,
+    dias_para_vencer: status === "pago" ? 0 : daysToDue,
     status_pagamento: status,
     saude_financeira: saude,
     total_previsto: total,
+    total_baixado: totalBaixado,
+    saldo_aberto: saldoAberto,
   }));
 }
 
 function prepareFinancialScheduleWrite(installment, current) {
   const daysToDue = daysBetween(installment.data_vencimento);
-  const preservedStatus = ["pago", "cancelado"].includes(current?.status_pagamento)
+  const installmentTotal = Number(installment.total_previsto || 0);
+  const totalBaixado = Math.min(
+    installmentTotal,
+    Math.max(0, Number(current?.total_baixado || (current?.status_pagamento === "pago" ? installmentTotal : 0))),
+  );
+  const saldoAberto = Math.max(0, Number((installmentTotal - totalBaixado).toFixed(2)));
+  const preservedStatus = ["pago", "cancelado", "parcial"].includes(current?.status_pagamento)
     ? current.status_pagamento
     : null;
-  const status = preservedStatus
-    || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
+  const status = saldoAberto <= 0.009
+    ? "pago"
+    : totalBaixado > 0.009
+      ? "parcial"
+      : preservedStatus
+        || (daysToDue !== null && daysToDue < 0 ? "atrasado" : "pendente");
   return {
     ...installment,
     status_pagamento: status,
+    total_baixado: totalBaixado,
+    saldo_aberto: saldoAberto,
     saude_financeira: deriveFinancialHealth({ status, daysToDue }),
     dias_para_vencer: status === "pago" ? 0 : daysToDue,
     ...(status === "pago" && current?.data_pagamento ? { data_pagamento: current.data_pagamento } : {}),
