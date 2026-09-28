@@ -131,6 +131,17 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.text).toHaveBeenCalledWith("Página 1 de 1", expect.any(Number), expect.any(Number), { align: "right" });
   });
 
+  it("usa margens compactas quando o documento solicita melhor aproveitamento da página", async () => {
+    const root = renderRoot({ blocks: [{ top: 0, height: 900 }] });
+    root.setAttribute("data-pdf-layout", "compact");
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+
+    await buildPdfBlobFromHtml({ title: "Contrato", renderRoot: root });
+
+    expect(mocks.pdf.addImage).toHaveBeenCalledWith(expect.any(String), "JPEG", 16, 16, expect.any(Number), expect.any(Number));
+    expect(mocks.pdf.line).toHaveBeenCalledWith(16, 810, 579, 810);
+  });
+
   it("folhas explícitas geram uma página física por folha sem cortes nem página extra", async () => {
     const root = document.createElement("div");
     Object.defineProperties(root, {
