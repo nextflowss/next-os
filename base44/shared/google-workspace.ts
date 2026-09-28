@@ -97,7 +97,9 @@ async function tokenRequest(fetchImpl: typeof fetch, params: URLSearchParams) {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.access_token) {
-    throw new GoogleWorkspaceError(response.status || 424, googleText(payload?.error_description || payload?.error, 500) || "Não foi possível obter acesso ao Google.", "GOOGLE_TOKEN_EXCHANGE_FAILED");
+    const providerCode = googleText(payload?.error, 120);
+    const errorCode = providerCode === "invalid_grant" ? "GOOGLE_REFRESH_REVOKED" : "GOOGLE_TOKEN_EXCHANGE_FAILED";
+    throw new GoogleWorkspaceError(response.status || 424, googleText(payload?.error_description || payload?.error, 500) || "Não foi possível obter acesso ao Google.", errorCode);
   }
   return payload;
 }
@@ -161,8 +163,8 @@ export async function getCompanyGoogleAccess(options: { entities: any; empresaId
   const expiry = Date.parse(googleText(connection.token_expires_at, 100));
   const shouldRefresh = !Number.isFinite(expiry) || expiry < Date.now() + 90_000;
   if (shouldRefresh) {
-    const refreshToken = await decryptGoogleSecret(googleText(connection.refresh_token_ciphertext, 6000), googleText(connection.refresh_token_iv, 600), secret);
     try {
+      const refreshToken = await decryptGoogleSecret(googleText(connection.refresh_token_ciphertext, 6000), googleText(connection.refresh_token_iv, 600), secret);
       const refreshed = await refreshGoogleToken(fetchImpl, refreshToken, clientId, clientSecret);
       accessToken = refreshed.accessToken;
       const encrypted = await encryptGoogleSecret(accessToken, secret);
@@ -175,7 +177,13 @@ export async function getCompanyGoogleAccess(options: { entities: any; empresaId
         status: "active",
       });
     } catch (error) {
-      await options.entities.GoogleConnection.update(connection.id, { status: "error", last_checked_at: new Date().toISOString(), error_message: googleText((error as Error)?.message, 500) }).catch(() => undefined);
+      const code = error instanceof GoogleWorkspaceError ? error.code : "";
+      const requiresReconnect = ["GOOGLE_REFRESH_REVOKED", "GOOGLE_CREDENTIAL_INVALID", "GOOGLE_CREDENTIAL_MISSING"].includes(code);
+      await options.entities.GoogleConnection.update(connection.id, {
+        status: requiresReconnect ? "expired" : "active",
+        last_checked_at: new Date().toISOString(),
+        error_message: googleText((error as Error)?.message, 500),
+      }).catch(() => undefined);
       throw error;
     }
   }
