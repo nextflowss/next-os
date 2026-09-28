@@ -138,7 +138,7 @@ function effectiveFinancialRecord(record: any) {
   const days = Math.ceil((dueDate.getTime() - todayDate.getTime()) / 86400000);
   return {
     ...record,
-    status_pagamento: "atrasado",
+    status_pagamento: status === "parcial" ? "parcial" : "atrasado",
     saude_financeira: days < -15 ? "inadimplente" : "atrasado",
     dias_para_vencer: days,
   };
