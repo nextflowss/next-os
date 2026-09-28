@@ -9,8 +9,11 @@ import {
   atualizarRegistroFinanceiro,
   criarContaManualFinanceira,
   criarRegistroFinanceiro,
+  estornarBaixaFinanceira,
   estornarRegistroFinanceiro,
+  listarBaixasFinanceiras,
   marcarRegistroFinanceiroComoPago,
+  registrarBaixaFinanceira,
   reabrirRegistroFinanceiro,
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
@@ -257,6 +260,7 @@ export default function OSFinanceiro() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [batchBusy, setBatchBusy] = useState("");
   const [selectedCashSession, setSelectedCashSession] = useState(null);
+  const [settlementModal, setSettlementModal] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -316,33 +320,14 @@ export default function OSFinanceiro() {
     return true;
   }), [items, view, statusFilter, cashMovementFilter]);
 
-  const handleMarkPaid = async (event, item) => {
+  const handleMarkPaid = (event, item) => {
     event.stopPropagation();
-    const action = item.tipo_movimento === "saida" ? "pagamento" : "recebimento";
-    if (!window.confirm(`Confirmar ${action} de ${formatCurrencyBRL(item.total_previsto)}?`)) return;
-    setSettlingId(item.id);
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      unwrapCommandResult(await marcarRegistroFinanceiroComoPago(item.id, today));
-      setItems((current) => current.map((record) => record.id === item.id
-        ? { ...record, status_pagamento: "pago", saude_financeira: "em_dia", data_pagamento: today, dias_para_vencer: 0 }
-        : record));
-    } finally {
-      setSettlingId("");
-    }
+    setSettlementModal(item);
   };
 
-  const handleReverse = async (event, item) => {
+  const handleReverse = (event, item) => {
     event.stopPropagation();
-    const direction = item.tipo_movimento === "saida" ? "entrada" : "saída";
-    if (!window.confirm(`Estornar ${formatCurrencyBRL(item.total_previsto)}? O lançamento original será preservado e uma ${direction} de estorno será registrada no caixa.`)) return;
-    setReversingId(item.id);
-    try {
-      const updated = unwrapCommandResult(await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10)));
-      setItems((current) => current.map((record) => record.id === item.id ? { ...record, ...updated } : record));
-    } finally {
-      setReversingId("");
-    }
+    setSettlementModal(item);
   };
 
   const selectedItems = useMemo(() => items.filter((item) => selectedIds.includes(item.id)), [items, selectedIds]);
