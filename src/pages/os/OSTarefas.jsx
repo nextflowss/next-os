@@ -629,10 +629,10 @@ export default function OSTarefas() {
                                 {isRoteiroTask(tarefa) ? (
                                   <a
                                     href={roteiroWorkspaceHref(cliente, ciclo)}
-                                    title="Abrir roteiros"
+                                    title="Abrir Roteiros IA"
                                     className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
                                   >
-                                    <Sparkles className="h-3 w-3" /> Roteiros
+                                    <Sparkles className="h-3 w-3" /> Roteiros IA
                                   </a>
                                 ) : null}
                                 {isSchedulingTask(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
