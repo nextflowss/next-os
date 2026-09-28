@@ -51,6 +51,7 @@ function splitFinancialLabel(label) {
 function statusLabel(status) {
   return ({
     pendente: "Pendente",
+    parcial: "Parcial",
     atrasado: "Atrasado",
     pago: "Baixado",
     cancelado: "Cancelado",
@@ -81,7 +82,14 @@ function buildSummary(view, items) {
   const saidas = items
     .filter((item) => item.tipo_movimento === "saida")
     .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
-  const total = items.reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+  const total = items.reduce((sum, item) => {
+    if (view === "caixa") return sum + Number(item.total_previsto || 0);
+    const original = Math.max(0, Number(item.total_previsto || 0));
+    const settled = Math.min(original, Math.max(0, Number(item.total_baixado || (item.status_pagamento === "pago" ? original : 0))));
+    const stored = Number(item.saldo_aberto);
+    const balance = Number.isFinite(stored) ? Math.max(0, stored) : Math.max(0, original - settled);
+    return sum + (item.status_pagamento === "pago" ? original : balance);
+  }, 0);
 
   if (view === "caixa") {
     return [
@@ -129,7 +137,7 @@ export async function exportFinanceiroPDF({
     return `<tr>
       <td>${launch}</td>
       <td>${escapeHtml(originLabel(item, contratos, projetos))}</td>
-      <td class="money">${escapeHtml(formatCurrency(item.total_previsto))}</td>
+      <td class="money">${escapeHtml(formatCurrency(item.total_previsto))}${Number(item.total_baixado || 0) > 0 && item.status_pagamento !== "pago" ? `<br/><span class="muted">Baixado ${escapeHtml(formatCurrency(item.total_baixado))} · saldo ${escapeHtml(formatCurrency(item.saldo_aberto ?? (Number(item.total_previsto || 0) - Number(item.total_baixado || 0))))}</span>` : ""}</td>
       <td class="nowrap">${escapeHtml(dateValue)}</td>
       <td>${escapeHtml(statusLabel(item.status_pagamento))}</td>
     </tr>`;
