@@ -149,6 +149,7 @@ export default function CycleClientView() {
         token,
         session: portalSession,
         scriptId,
+        cycleId: query.data?.cycle?.id || selectedCycleId,
         ...(comment ? { comment } : {}),
       }));
       setScriptFeedbackId("");
@@ -353,6 +354,37 @@ export default function CycleClientView() {
           </div>
         ) : null}
 
+        {previousCycles.length ? (
+          <section className="mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
+            <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-muted-foreground">Histórico</p>
+                <p className="mt-0.5 text-sm font-black">Meses anteriores</p>
+              </div>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${historyVisible ? "rotate-180" : ""}`} />
+            </button>
+            {historyVisible ? (
+              <div className="border-t border-border px-3 py-3 sm:px-4">
+                <div className="flex flex-wrap gap-2">
+                  {previousCycles.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${cycle.id === item.id ? "border-next-cyan/30 bg-next-cyan/10 text-next-cyan" : "border-border bg-background/40 text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {humanMonth(item.month)}
+                    </button>
+                  ))}
+                </div>
+                {cycle.id !== portal.currentCycleId ? (
+                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         <section className="cycle-client-hero relative mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
           <div className="cycle-client-hero-grid" />
 
@@ -431,7 +463,15 @@ export default function CycleClientView() {
         </section>
 
         {contractSummary.available ? (
-          <section className="cycle-client-section mb-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
+          <section className="cycle-client-section mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
+            <button type="button" onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 p-5 text-left sm:p-6">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-5 w-5" /></span>
+                <div className="min-w-0"><p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Documento</p><h2 className="mt-1 text-lg font-black">Contrato</h2><p className="mt-1 text-xs text-muted-foreground">{contractVisible ? "Toque para ocultar" : "Oculto por padrão · toque para visualizar"}</p></div>
+              </div>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground">{contractVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</span>
+            </button>
+            {contractVisible ? <div className="border-t border-border p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
@@ -491,6 +531,7 @@ export default function CycleClientView() {
             ) : null}
 
             {contractActionError && !contractModalOpen ? <p className="mt-3 text-xs text-red-300">{contractActionError}</p> : null}
+            </div> : null}
           </section>
         ) : null}
 
