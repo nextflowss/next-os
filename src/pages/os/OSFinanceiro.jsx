@@ -899,12 +899,18 @@ function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, ha
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const byRevenueOrigin = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "entrada" && (hasCashAccess ? isCashLedgerItem(item) : item.natureza === "conta_receber")),
+    items.filter((item) => item.tipo_movimento === "entrada" && (hasCashAccess
+      ? item.status_pagamento === "pago" && isCashLedgerItem(item)
+      : item.natureza === "conta_receber" && ["pago", "parcial"].includes(item.status_pagamento) && settledAmount(item) > 0)),
     (item) => item.origem_lancamento || "manual",
+    (item) => realizedAmount(item, hasCashAccess),
   ), [items, hasCashAccess]);
   const byExpenseCategory = useMemo(() => groupValues(
-    items.filter((item) => item.status_pagamento === "pago" && item.tipo_movimento === "saida" && (hasCashAccess ? isCashLedgerItem(item) : item.natureza === "conta_pagar")),
+    items.filter((item) => item.tipo_movimento === "saida" && (hasCashAccess
+      ? item.status_pagamento === "pago" && isCashLedgerItem(item)
+      : item.natureza === "conta_pagar" && ["pago", "parcial"].includes(item.status_pagamento) && settledAmount(item) > 0)),
     (item) => item.categoria || "Sem categoria",
+    (item) => realizedAmount(item, hasCashAccess),
   ), [items, hasCashAccess]);
   const drePeriod = useMemo(() => getDrePeriod({ preset: periodPreset, referenceMonth, customStart, customEnd }), [periodPreset, referenceMonth, customStart, customEnd]);
   const dreItems = useMemo(() => selectDreItems(items, { mode: dreMode, period: drePeriod, includePaidAccounts: !hasCashAccess }), [items, dreMode, drePeriod, hasCashAccess]);
@@ -1056,11 +1062,11 @@ function DreDetails({ rows, sign }) {
   ));
 }
 
-function groupValues(items, keyFn) {
+function groupValues(items, keyFn, valueFn = (item) => Number(item.total_previsto || 0)) {
   const map = new Map();
   items.forEach((item) => {
     const key = keyFn(item);
-    map.set(key, (map.get(key) || 0) + Number(item.total_previsto || 0));
+    map.set(key, (map.get(key) || 0) + Number(valueFn(item) || 0));
   });
   return [...map.entries()].sort((a, b) => b[1] - a[1]);
 }
