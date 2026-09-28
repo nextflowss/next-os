@@ -151,6 +151,12 @@ function openBalance(item) {
   return Math.max(0, Number((total - settledAmount(item)).toFixed(2)));
 }
 
+function realizedAmount(item, hasCashAccess) {
+  if (hasCashAccess) return Math.max(0, Number(item?.total_previsto || 0));
+  if (item?.status_pagamento === "pago") return Math.max(0, Number(item?.total_previsto || 0));
+  return settledAmount(item);
+}
+
 function normalizeFinancial(item) {
   const contractLinked = Boolean(item.contrato_id);
   const natureza = item.natureza || (contractLinked ? "conta_receber" : "entrada_avulsa");
@@ -283,13 +289,13 @@ export default function OSFinanceiro() {
   }, [view]);
 
   const totals = useMemo(() => {
-    const paid = items.filter((item) => item.status_pagamento === "pago" && (hasCashAccess
-      ? isCashLedgerItem(item)
-      : ["conta_receber", "conta_pagar"].includes(item.natureza)));
-    const entradas = paid.filter((item) => item.tipo_movimento === "entrada")
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
-    const saidas = paid.filter((item) => item.tipo_movimento === "saida")
-      .reduce((sum, item) => sum + Number(item.total_previsto || 0), 0);
+    const realized = items.filter((item) => hasCashAccess
+      ? item.status_pagamento === "pago" && isCashLedgerItem(item)
+      : ["conta_receber", "conta_pagar"].includes(item.natureza) && ["pago", "parcial"].includes(item.status_pagamento) && settledAmount(item) > 0);
+    const entradas = realized.filter((item) => item.tipo_movimento === "entrada")
+      .reduce((sum, item) => sum + realizedAmount(item, hasCashAccess), 0);
+    const saidas = realized.filter((item) => item.tipo_movimento === "saida")
+      .reduce((sum, item) => sum + realizedAmount(item, hasCashAccess), 0);
     const receber = items.filter((item) => item.natureza === "conta_receber" && !["pago", "cancelado"].includes(item.status_pagamento))
       .reduce((sum, item) => sum + openBalance(item), 0);
     const pagar = items.filter((item) => item.natureza === "conta_pagar" && !["pago", "cancelado"].includes(item.status_pagamento))
