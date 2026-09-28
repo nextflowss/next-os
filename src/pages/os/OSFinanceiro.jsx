@@ -471,30 +471,30 @@ export default function OSFinanceiro() {
 
   return (
     <div className="os-page">
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="mt-1 rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><Icon className="h-5 w-5" /></div>
-          <div>
-            <h1 className="text-2xl font-black sm:text-3xl">{config.title}</h1>
-            <p className="text-sm text-muted-foreground">{config.description}</p>
+      <div className="os-page-header os-finance-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <div className="mt-0.5 rounded-xl border border-next-pink/20 bg-next-pink/10 p-1.5 text-next-pink"><Icon className="h-4 w-4 sm:h-5 sm:w-5" /></div>
+          <div className="min-w-0">
+            <h1 className="text-xl font-black sm:text-2xl">{config.title}</h1>
+            <p className="mt-0.5 text-xs leading-5 text-muted-foreground sm:text-sm">{config.description}</p>
           </div>
         </div>
         {view !== "relatorios" && canPerform("create", "Financeiro") ? (
-          <button onClick={() => setModal(initialForView(view))} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
-            <Plus className="h-4 w-4" /> {view === "caixa" ? "Nova entrada/saída" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}
+          <button onClick={() => setModal(initialForView(view))} className="os-mobile-compact-action inline-flex items-center gap-2 rounded-xl bg-next-pink px-3.5 py-2 text-sm font-semibold text-white sm:px-4 sm:py-2.5">
+            <Plus className="h-4 w-4" /> <span className="sm:hidden">{view === "caixa" ? "Novo lançamento" : "Nova conta"}</span><span className="hidden sm:inline">{view === "caixa" ? "Nova entrada/saída" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}</span>
           </button>
         ) : null}
       </div>
 
       {view === "receber" ? (
-        <div className="mb-6 grid grid-cols-2 gap-3">
-          <Metric label="A receber" value={formatCurrencyBRL(totals.receber)} />
-          <Metric label="Vencido" value={formatCurrencyBRL(totals.vencidoReceber)} />
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3">
+          <Metric label="A receber" value={formatCurrencyBRL(totals.receber)} active={statusFilter === "abertos"} onClick={() => { setStatusFilter("abertos"); setSelectedIds([]); }} />
+          <Metric label="Vencido" value={formatCurrencyBRL(totals.vencidoReceber)} active={statusFilter === "vencidos"} onClick={() => { setStatusFilter("vencidos"); setSelectedIds([]); }} />
         </div>
       ) : view === "pagar" ? (
-        <div className="mb-6 grid grid-cols-2 gap-3">
-          <Metric label="A pagar" value={formatCurrencyBRL(totals.pagar)} />
-          <Metric label="Vencido" value={formatCurrencyBRL(totals.vencidoPagar)} />
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3">
+          <Metric label="A pagar" value={formatCurrencyBRL(totals.pagar)} active={statusFilter === "abertos"} onClick={() => { setStatusFilter("abertos"); setSelectedIds([]); }} />
+          <Metric label="Vencido" value={formatCurrencyBRL(totals.vencidoPagar)} active={statusFilter === "vencidos"} onClick={() => { setStatusFilter("vencidos"); setSelectedIds([]); }} />
         </div>
       ) : null}
 
@@ -1611,8 +1611,10 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
   );
 }
 
-function Metric({ label, value }) {
-  return <div className="os-finance-metric min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-lg font-black sm:text-xl">{value}</p></div>;
+function Metric({ label, value, onClick, active = false }) {
+  const className = `os-finance-metric min-w-0 rounded-2xl border bg-card p-3 text-left transition sm:p-4 ${active ? "border-next-cyan/35 ring-1 ring-next-cyan/10" : "border-border"} ${onClick ? "cursor-pointer hover:border-next-cyan/25 hover:bg-foreground/[0.02]" : ""}`;
+  const content = <><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-lg font-black sm:text-xl">{value}</p></>;
+  return onClick ? <button type="button" onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
 }
 
 function Loading() {
