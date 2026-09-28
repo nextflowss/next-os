@@ -301,8 +301,9 @@ export default function CycleClientView() {
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
-  const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "atrasado"].includes(item.statusKey)) : [];
-  const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado");
+  const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
+  const portalToday = new Date().toISOString().slice(0, 10);
+  const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado" || (item.statusKey === "parcial" && item.dueDate && item.dueDate < portalToday));
   const nextRecording = Array.isArray(schedule)
     ? schedule.filter((item) => item.type === "gravacao" && item.status !== "realizado" && item.date).sort((a, b) => `${a.date} ${a.startTime || ""}`.localeCompare(`${b.date} ${b.startTime || ""}`))[0]
     : null;
@@ -670,7 +671,7 @@ export default function CycleClientView() {
                 <div>
                   <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Visão financeira</p>
                   <h2 className="mt-1 text-lg font-black">Financeiro</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Cobranças deste ciclo: pagas, a vencer ou vencidas." : "Valores ocultos. Toque no olho para visualizar."}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Cobranças deste ciclo: pagas, parciais, a vencer ou vencidas." : "Valores ocultos. Toque no olho para visualizar."}</p>
                 </div>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
@@ -700,10 +701,15 @@ export default function CycleClientView() {
                     <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
                       <div>
                         <p className="font-semibold">{formatCurrency(item.amount)}</p>
+                        {Number(item.settledAmount || 0) > 0 && item.statusKey !== "pago" ? (
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Pago {formatCurrency(item.settledAmount)} · saldo <strong className="text-foreground">{formatCurrency(item.openBalance)}</strong>
+                          </p>
+                        ) : null}
                         <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">{item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)} · vencimento ${formatDateBR(item.dueDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}</p>
                       </div>
-                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
+                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : item.statusKey === "parcial" ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-300" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
                         {item.status}
                       </span>
                     </div>
