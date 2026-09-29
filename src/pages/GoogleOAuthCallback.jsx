@@ -39,7 +39,7 @@ export default function GoogleOAuthCallback() {
         await googleWorkspaceService.completeConnection({ code, state, redirectUri: `${window.location.origin}/oauth/google/callback` });
         if (!active) return;
         setStatus("success");
-        setMessage("Google Workspace conectado. Drive, Agenda e Tasks estão prontos para esta empresa.");
+        setMessage("Google Workspace conectado. Drive está pronto e a Agenda pode ser usada como espelho opcional dos compromissos do Next OS.");
         window.setTimeout(() => window.location.replace("/os/config?google=connected"), 900);
       } catch (error) {
         if (!active) return;
