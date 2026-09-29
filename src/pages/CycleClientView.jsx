@@ -136,12 +136,11 @@ export default function CycleClientView() {
 
     const cycleTasks = Array.isArray(query.data?.tasks) ? query.data.tasks : [];
     const cycleScripts = Array.isArray(query.data?.scripts?.items) ? query.data.scripts.items : [];
-    const cycleSchedule = Array.isArray(query.data?.schedule) ? query.data.schedule : [];
     const contract = query.data?.contract || {};
 
     setTasksVisible(cycleTasks.length > 0);
     setScriptsVisible(cycleScripts.some((item) => !["aprovado", "ajuste_solicitado"].includes(item?.approvalStatus)));
-    setAgendaVisible(cycleSchedule.some((item) => item?.status !== "realizado"));
+    setAgendaVisible(false);
     setContractVisible(Boolean(contract.available && contract.accepted !== true));
     setFinanceVisible(false);
     setHistoryVisible(false);
