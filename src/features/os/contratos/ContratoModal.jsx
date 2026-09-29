@@ -463,11 +463,17 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
               <div className="space-y-3 border-t border-border p-4">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <FormField label="Status" error={errors.status_contrato?.message}>
-                    <select id="status_contrato" {...register("status_contrato")} className={formControlClassName}>
-                      {["proposta", "ativo", "pausado", "encerrado"].map((status) => (<option key={status} value={status}>
-                          {status}
-                        </option>))}
-                    </select>
+                    {(!contrato?.id || contrato?.status_contrato === "proposta") ? (
+                      <div className="rounded-xl border border-border bg-background/50 px-4 py-2.5 text-sm text-foreground">
+                        Proposta
+                        <input type="hidden" value="proposta" {...register("status_contrato")} />
+                        <p className="mt-1 text-[11px] text-muted-foreground">Use “Ativar contrato” na lista para gerar Financeiro + Operação + Drive.</p>
+                      </div>
+                    ) : (
+                      <select id="status_contrato" {...register("status_contrato")} className={formControlClassName}>
+                        {["ativo", "pausado"].map((status) => (<option key={status} value={status}>{status}</option>))}
+                      </select>
+                    )}
                   </FormField>
                   <FormField label="SLA de aprovação" error={errors.sla_aprovacao?.message}>
                     <input id="sla_aprovacao" {...register("sla_aprovacao")} className={formControlClassName}/>
