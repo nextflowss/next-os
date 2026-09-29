@@ -235,7 +235,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [feedbackText, setFeedbackText] = useState("");
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => (Array.isArray(deliverables) ? deliverables : []).some((item) => item?.statusKey === "aguardando_aprovacao"));
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
@@ -268,26 +268,23 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
 
   return (
     <>
-      <section className="mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
-        <div className="flex items-center gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
+      <section className="mb-6">
+        <div className="mb-3 flex items-center justify-between gap-3 px-1">
           <button type="button" onClick={() => setVisible((value) => !value)} aria-expanded={visible} className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
             <div className="min-w-0">
-              <h2 className="text-base font-black sm:text-lg">Entregáveis</h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">{completedDeliverables}/{totalDeliverables} prontos{waitingApproval ? ` · ${waitingApproval} aguardando aprovação` : ""}</p>
+              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-pink">Produção</p>
+              <h2 className="mt-1 text-xl font-black">Entregáveis</h2>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {waitingApproval ? <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold text-amber-200">Revisar</span> : null}
-              <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${visible ? "rotate-180" : ""}`} />
-            </div>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition ${visible ? "rotate-180" : ""}`} />
           </button>
-          {folderUrl && visible ? (
-            <a href={folderUrl} target="_blank" rel="noreferrer" aria-label="Abrir pasta de entregáveis" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background/50 text-muted-foreground">
-              <ExternalLink className="h-3.5 w-3.5" />
+          {folderUrl ? (
+            <a href={folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-[11px] font-bold text-white">
+              Abrir pasta <ExternalLink className="h-3 w-3" />
             </a>
           ) : null}
         </div>
 
-        {visible ? <div className="space-y-3 border-t border-border p-3 sm:p-4">
+        {visible ? <div className="space-y-4">
           {groups.map(([groupLabel, items]) => {
             const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
             return (
