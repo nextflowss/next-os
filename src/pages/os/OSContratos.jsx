@@ -279,23 +279,35 @@ export default function OSContratos() {
                     {cliente ? <Link to="/os/clientes" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-next-cyan">
                       <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
                     </Link> : null}
-                    {canCreateFinance ? <button
+                    {canUpdateContract && contrato.status_contrato === "proposta" ? <button
+                      type="button"
+                      onClick={(event) => handleAbrirAtivacao(event, contrato)}
+                      disabled={vigenciaEncerrada}
+                      className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {vigenciaEncerrada ? "Vigência encerrada" : "Ativar contrato"}
+                    </button> : null}
+                    {contrato.status_contrato === "ativo" && canCreateFinance && !cobrancasGeradas ? <button
                       type="button"
                       onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
-                      disabled={contrato.status_contrato === "encerrado" || vigenciaEncerrada || cobrancasGeradas}
-                      className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${cobrancasGeradas ? "border border-green-500/20 bg-green-500/5 text-green-400/70" : "bg-green-500/15 text-green-400 disabled:opacity-50"}`}
+                      disabled={vigenciaEncerrada}
+                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400 disabled:opacity-50"
                     >
-                      {cobrancasGeradas ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
-                      {vigenciaEncerrada ? "Vigência encerrada" : cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
+                      <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
                     </button> : null}
-                    {canCreateCycle ? <button
+                    {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && !currentCycle ? <button
                       type="button"
                       onClick={(event) => handleAbrirCicloDialog(event, contrato)}
-                      disabled={contrato.status_contrato === "encerrado" || Boolean(currentCycle)}
-                      className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${currentCycle ? "border border-next-cyan/20 bg-next-cyan/5 text-next-cyan/70" : "bg-next-cyan/15 text-next-cyan disabled:opacity-50"}`}
+                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
                     >
-                      {currentCycle ? <CheckCircle2 className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                      {currentCycle ? "Ciclo gerado" : "Gerar ciclo"}
+                      <RefreshCw className="h-3.5 w-3.5" /> Criar ciclo faltante
+                    </button> : null}
+                    {contrato.status_contrato === "ativo" && !recorrente && !currentProject ? <button
+                      type="button"
+                      onClick={(event) => handleAbrirAtivacao(event, contrato)}
+                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Reparar operação
                     </button> : null}
                     {canUpdateContract && contrato.status_contrato !== "encerrado" ? <button
                       type="button"
@@ -335,6 +347,9 @@ export default function OSContratos() {
                   const cliente = getClienteById(contrato.cliente_id);
                   const produto = getProdutoById(contrato.produto_catalogo_id);
                   const currentCycle = getCurrentCycleByContractId(contrato.id);
+                  const currentProject = getProjectByContractId(contrato.id);
+                  const recorrente = isRecurringOperation(produto, contrato);
+                  const operacao = recorrente ? currentCycle : currentProject;
                   const financeiroResumo = getFinanceiroByContratoId(contrato.id);
                   const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
                   const vigenciaEncerrada = isContractTermEnded(contrato);
