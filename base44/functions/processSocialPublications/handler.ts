@@ -65,7 +65,6 @@ async function completePublicationTask(base44: any, entities: any, publication: 
       data_evento: now.toISOString(),
     }).catch(() => undefined);
   }
-  await base44.functions.invoke("syncGoogleTask", { taskId: task.id }).catch(() => undefined);
   await base44.functions.invoke("syncProductionState", {
     operation: "recalculate_from_task",
     taskId: task.id,
