@@ -279,7 +279,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
             {cliente?.id && !isLead ? <ClientSocialChannelsPanel clientId={cliente.id} /> : null}
 
-            {cliente?.id ? (
+            {cliente?.id && !isLead ? (
               <div className="rounded-2xl border border-border bg-secondary/50 p-4">
                 <p className="text-sm font-semibold text-foreground">PIN do Portal do Cliente</p>
                 <p className="mt-1 text-xs text-muted-foreground">Senha de 4 números, única para este cliente e válida em todos os ciclos. Por segurança, o PIN atual não é exibido.</p>
@@ -293,7 +293,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
               </div>
             ) : null}
 
-            {cliente?.id ? (
+            {cliente?.id && !isLead ? (
               <div className="space-y-2">
                 <DriveFolderLink
                   url={driveState.driveFolderUrl || (driveState.driveFolderId ? `https://drive.google.com/drive/folders/${driveState.driveFolderId}` : "")}
