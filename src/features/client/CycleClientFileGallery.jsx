@@ -247,9 +247,6 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
 
   const viewerPiece = deliverables.find((piece) => String(piece.id) === viewerPieceId) || null;
   const viewerFiles = viewerPiece ? (collections.get(String(viewerPiece.id))?.files || []) : [];
-  const totalDeliverables = Array.isArray(deliverables) ? deliverables.length : 0;
-  const completedDeliverables = (Array.isArray(deliverables) ? deliverables : []).filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
-  const waitingApproval = (Array.isArray(deliverables) ? deliverables : []).filter((item) => item.statusKey === "aguardando_aprovacao").length;
 
   const executeAction = async (operation, pieceId, comment = "") => {
     if (typeof onClientAction !== "function") return;
