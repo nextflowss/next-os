@@ -909,11 +909,16 @@ export async function handleRequest(request: Request) {
         .map((item: any) => {
           const linkedTask = tasksById.get(String(item.tarefa_id || ""));
           const linkedTaskStatus = safeText(linkedTask?.status, 40);
-          const effectiveStatus = linkedTask?.concluida === true || linkedTaskStatus === "concluida"
-            ? "realizado"
-            : linkedTaskStatus === "cancelada"
-              ? "cancelado"
-              : safeText(item.status, 40);
+          const itemDate = safeText(item.data, 30);
+          const today = new Date().toISOString().slice(0, 10);
+          const futureEvent = Boolean(itemDate && itemDate > today);
+          const effectiveStatus = linkedTaskStatus === "cancelada"
+            ? "cancelado"
+            : futureEvent
+              ? "agendado"
+              : linkedTask?.concluida === true || linkedTaskStatus === "concluida"
+                ? "realizado"
+                : safeText(item.status, 40);
           return {
             id: safeText(item.id, 120),
             source: "agenda",
