@@ -69,13 +69,9 @@ async function ensureTaskList(fetchImpl: typeof fetch, accessToken: string) {
 }
 
 async function listOptions(fetchImpl: typeof fetch, accessToken: string) {
-  const [calendarPayload, taskPayload] = await Promise.all([
-    googleApiJson(fetchImpl, "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250", accessToken).catch(() => ({ items: [] })),
-    googleApiJson(fetchImpl, "https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100", accessToken).catch(() => ({ items: [] })),
-  ]);
+  const calendarPayload = await googleApiJson(fetchImpl, "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250", accessToken).catch(() => ({ items: [] }));
   return {
     calendars: (Array.isArray(calendarPayload?.items) ? calendarPayload.items : []).map((item: any) => ({ id: googleText(item?.id, 500), name: googleText(item?.summaryOverride || item?.summary, 300), primary: item?.primary === true })).filter((item: any) => item.id),
-    tasklists: (Array.isArray(taskPayload?.items) ? taskPayload.items : []).map((item: any) => ({ id: googleText(item?.id, 500), name: googleText(item?.title, 300) })).filter((item: any) => item.id),
   };
 }
 
@@ -115,7 +111,6 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
           error: googleText(connection.error_message, 500),
           driveEnabled: connection.drive_enabled !== false,
           calendarEnabled: connection.calendar_enabled !== false,
-          tasksEnabled: connection.tasks_enabled !== false,
           driveRootUrl: googleText(connection.drive_parent_folder_url, 2000),
           calendarId: googleText(connection.calendar_id || "primary", 500),
           calendarName: googleText(connection.calendar_name, 300),
@@ -167,10 +162,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       }
       if (!refreshEncrypted) throw new GoogleWorkspaceError(424, "O Google não forneceu acesso offline. Reconecte e aceite todas as permissões.", "GOOGLE_REFRESH_TOKEN_MISSING");
 
-      const [driveRoot, tasklist] = await Promise.all([
-        ensureDriveRoot(fetchImpl, token.accessToken, empresaId),
-        ensureTaskList(fetchImpl, token.accessToken),
-      ]);
+      const driveRoot = await ensureDriveRoot(fetchImpl, token.accessToken, empresaId);
       const connectionPatch = {
         empresa_id: empresaId,
         status: "active",
@@ -185,13 +177,13 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
         token_expires_at: new Date(now.getTime() + token.expiresIn * 1000).toISOString(),
         drive_enabled: existing?.drive_enabled !== false,
         calendar_enabled: existing?.calendar_enabled !== false,
-        tasks_enabled: existing?.tasks_enabled !== false,
+        tasks_enabled: false,
         drive_parent_folder_id: driveRoot.id,
         drive_parent_folder_url: driveRoot.url,
         calendar_id: existing?.calendar_id || "primary",
         calendar_name: existing?.calendar_name || "Calendário principal",
-        tasklist_id: existing?.tasklist_id || tasklist.id,
-        tasklist_name: existing?.tasklist_name || tasklist.name,
+        tasklist_id: "",
+        tasklist_name: "",
         connected_by_user_id: googleText(user.id, 180),
         connected_at: now.toISOString(),
         last_checked_at: now.toISOString(),
@@ -200,7 +192,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       };
       const connection = existing ? await entities.GoogleConnection.update(existing.id, connectionPatch) : await entities.GoogleConnection.create(connectionPatch);
       await entities.Empresa.update(empresaId, { drive_root_folder_id: driveRoot.id, drive_root_folder_url: driveRoot.url }).catch(() => undefined);
-      return Response.json({ ok: true, email: profileInfo.email, name: profileInfo.name, driveRootUrl: driveRoot.url, tasklistName: tasklist.name, connectionId: googleText(connection.id, 120) });
+      return Response.json({ ok: true, email: profileInfo.email, name: profileInfo.name, driveRootUrl: driveRoot.url, connectionId: googleText(connection.id, 120) });
     }
 
     if (operation === "list_options") {
@@ -214,13 +206,12 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       const connection = await activeGoogleConnection(entities, empresaId);
       if (!connection || connection.status !== "active") throw new GoogleWorkspaceError(409, "Conecte o Google Workspace desta empresa primeiro.", "GOOGLE_NOT_CONNECTED");
       const patch: Record<string, unknown> = {};
-      if (typeof body?.driveEnabled === "boolean") patch.drive_enabled = body.driveEnabled;
+      patch.drive_enabled = true;
       if (typeof body?.calendarEnabled === "boolean") patch.calendar_enabled = body.calendarEnabled;
-      if (typeof body?.tasksEnabled === "boolean") patch.tasks_enabled = body.tasksEnabled;
+      patch.tasks_enabled = false;
       if (body?.calendarId !== undefined) { patch.calendar_id = googleText(body.calendarId, 500) || "primary"; patch.calendar_name = googleText(body.calendarName, 300); }
-      if (body?.tasklistId !== undefined) { patch.tasklist_id = googleText(body.tasklistId, 500); patch.tasklist_name = googleText(body.tasklistName, 300); }
       const updated = await entities.GoogleConnection.update(connection.id, patch);
-      return Response.json({ ok: true, connection: { driveEnabled: updated.drive_enabled !== false, calendarEnabled: updated.calendar_enabled !== false, tasksEnabled: updated.tasks_enabled !== false, calendarId: googleText(updated.calendar_id || "primary", 500), tasklistId: googleText(updated.tasklist_id, 500) } });
+      return Response.json({ ok: true, connection: { driveEnabled: true, calendarEnabled: updated.calendar_enabled !== false, calendarId: googleText(updated.calendar_id || "primary", 500) } });
     }
 
     if (operation === "disconnect") {
