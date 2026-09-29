@@ -28,6 +28,14 @@ function isContractTermEnded(contrato) {
   return String(contrato.data_fim) < new Date().toISOString().slice(0, 10);
 }
 
+function isRecurringOperation(produto, contrato) {
+  if (produto) {
+    return produto.categoria_produto === "recorrente"
+      || ["recorrencia", "assinatura"].includes(String(produto.tipo_contrato || ""));
+  }
+  return String(contrato?.tipo_valor || "") === "mensal";
+}
+
 function hasCompleteGeneratedSchedule(contrato, cliente, financeiro = []) {
   if (!contrato?.id) return false;
   const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente });
@@ -213,6 +221,9 @@ export default function OSContratos() {
               const cliente = getClienteById(contrato.cliente_id);
               const produto = getProdutoById(contrato.produto_catalogo_id);
               const currentCycle = getCurrentCycleByContractId(contrato.id);
+              const currentProject = getProjectByContractId(contrato.id);
+              const recorrente = isRecurringOperation(produto, contrato);
+              const operacao = recorrente ? currentCycle : currentProject;
               const financeiroResumo = getFinanceiroByContratoId(contrato.id);
               const cobrancasGeradas = hasCompleteGeneratedSchedule(contrato, cliente, financeiro);
               const vigenciaEncerrada = isContractTermEnded(contrato);
@@ -257,8 +268,8 @@ export default function OSContratos() {
                       <p className="mt-1 truncate font-semibold text-foreground">{financeiroResumo?.status_pagamento || "Sem registro"}</p>
                     </div>
                     <div className="rounded-xl border border-border bg-secondary/35 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Ciclo atual</p>
-                      <p className="mt-1 truncate font-semibold text-foreground">{currentCycle ? humanMonthRef(currentMonthRef) : "Não aberto"}</p>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Operação</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{operacao ? (recorrente ? humanMonthRef(currentMonthRef) : operacao.nome_projeto) : "Não iniciada"}</p>
                     </div>
                   </div>
 
@@ -315,7 +326,7 @@ export default function OSContratos() {
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Status</th>
                   <th className="hidden sm:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Valor</th>
                   <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Financeiro</th>
-                  <th className="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Ciclo atual</th>
+                  <th className="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Operação</th>
                   <th className="px-4 py-3"></th>
                 </tr>
               </thead>
@@ -372,8 +383,8 @@ export default function OSContratos() {
                         <p className="text-xs text-muted-foreground">{financeiroResumo?.dias_para_vencer ?? "—"} dias • {financeiroResumo?.saude_financeira || "—"}</p>
                       </td>
                       <td className="hidden xl:table-cell px-4 py-3 align-top">
-                        <p className="text-sm text-foreground/60">{humanMonthRef(currentMonthRef)}</p>
-                        <p className="text-xs text-muted-foreground">{currentCycle ? currentCycle.nome_ciclo : "Ainda não aberto"}</p>
+                        <p className="text-sm text-foreground/60">{recorrente ? humanMonthRef(currentMonthRef) : "Projeto"}</p>
+                        <p className="text-xs text-muted-foreground">{operacao ? (recorrente ? operacao.nome_ciclo : operacao.nome_projeto) : "Ainda não iniciada"}</p>
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
