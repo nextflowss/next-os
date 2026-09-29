@@ -26,13 +26,6 @@ function historyMonth(value) {
   return date.toLocaleDateString("pt-BR", { month: "long" });
 }
 
-function historyMonth(value) {
-  const [year, month] = String(value || "").split("-");
-  if (!year || !month) return value || "";
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString("pt-BR", { month: "long" });
-}
-
 function formatCurrency(value) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
 }
