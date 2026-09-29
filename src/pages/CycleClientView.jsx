@@ -423,7 +423,7 @@ export default function CycleClientView() {
 
             <div className="mt-2.5 grid grid-cols-2 gap-1.5">
               <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/35 px-2.5 py-1.5">
-                <span className="text-[9px] text-muted-foreground">Tarefas</span>
+                <span className="text-[9px] text-muted-foreground">Etapas</span>
                 <strong className="text-[11px] font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
               </div>
               <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/35 px-2.5 py-1.5">
@@ -454,7 +454,7 @@ export default function CycleClientView() {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <div className="flex items-center justify-between rounded-xl border border-border/70 bg-background/35 px-3 py-2">
-                  <span className="text-[10px] text-muted-foreground">Tarefas</span>
+                  <span className="text-[10px] text-muted-foreground">Etapas</span>
                   <strong className="text-sm font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-border/70 bg-background/35 px-3 py-2">
@@ -668,13 +668,6 @@ export default function CycleClientView() {
                         <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5">
                           <p className="text-xs font-bold text-amber-200">Ajuste enviado</p>
                           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">A equipe vai revisar o roteiro. Quando a nova versão for publicada, a aprovação será liberada novamente.</p>
-                        </div>
-                      ) : null}
-
-                      {approved ? (
-                        <div className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-3 py-2.5">
-                          <p className="text-xs font-bold text-emerald-300">Roteiro aprovado</p>
-                          {script.approvedAt ? <p className="mt-1 text-[11px] text-muted-foreground">Aprovado em {formatDateBR(String(script.approvedAt).slice(0, 10))}</p> : null}
                         </div>
                       ) : null}
 
