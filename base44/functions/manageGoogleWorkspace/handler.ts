@@ -58,16 +58,6 @@ async function ensureDriveRoot(fetchImpl: typeof fetch, accessToken: string, emp
   return { id, url: googleText(created?.webViewLink, 2000) || `https://drive.google.com/drive/folders/${encodeURIComponent(id)}` };
 }
 
-async function ensureTaskList(fetchImpl: typeof fetch, accessToken: string) {
-  const listed = await googleApiJson(fetchImpl, "https://tasks.googleapis.com/tasks/v1/users/@me/lists?maxResults=100", accessToken);
-  const existing = (Array.isArray(listed?.items) ? listed.items : []).find((item: any) => googleText(item?.title, 200).toLowerCase() === "next os");
-  if (existing?.id) return { id: googleText(existing.id, 300), name: googleText(existing.title, 300) || "Next OS" };
-  const created = await googleApiJson(fetchImpl, "https://tasks.googleapis.com/tasks/v1/users/@me/lists", accessToken, { method: "POST", body: JSON.stringify({ title: "Next OS" }) });
-  const id = googleText(created?.id, 300);
-  if (!id) throw new GoogleWorkspaceError(502, "O Google Tasks não confirmou a lista Next OS.", "GOOGLE_TASKLIST_MISSING");
-  return { id, name: googleText(created?.title, 300) || "Next OS" };
-}
-
 async function listOptions(fetchImpl: typeof fetch, accessToken: string) {
   const calendarPayload = await googleApiJson(fetchImpl, "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250", accessToken).catch(() => ({ items: [] }));
   return {
@@ -114,8 +104,6 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
           driveRootUrl: googleText(connection.drive_parent_folder_url, 2000),
           calendarId: googleText(connection.calendar_id || "primary", 500),
           calendarName: googleText(connection.calendar_name, 300),
-          tasklistId: googleText(connection.tasklist_id, 500),
-          tasklistName: googleText(connection.tasklist_name, 300),
         } : null,
       });
     }
@@ -175,7 +163,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
         refresh_token_ciphertext: refreshEncrypted.ciphertext,
         refresh_token_iv: refreshEncrypted.iv,
         token_expires_at: new Date(now.getTime() + token.expiresIn * 1000).toISOString(),
-        drive_enabled: existing?.drive_enabled !== false,
+        drive_enabled: true,
         calendar_enabled: existing?.calendar_enabled !== false,
         tasks_enabled: false,
         drive_parent_folder_id: driveRoot.id,
