@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
+import NotificationBell from "./NotificationBell";
 
 export const PRIMARY_FLOW_NAV_ITEMS = [
   { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
@@ -264,8 +265,9 @@ export default function OSLayout() {
       </nav>
 
       <div className="border-t border-border p-4">
-        <div className="flex justify-start mb-5">
+        <div className="mb-5 flex items-center justify-between gap-2">
           <ThemeToggle />
+          {!isCollapsed ? <NotificationBell /> : null}
         </div>
         {user && !isCollapsed ? (
           <div className="mb-3 flex items-center gap-3">
@@ -313,6 +315,7 @@ export default function OSLayout() {
           </button>
           <NextLogo size="sm" />
           <div className="flex-1" />
+          <NotificationBell mobile />
           <ThemeToggle />
           <span className="text-xs text-foreground/40 hidden sm:inline">{user?.full_name}</span>
         </div>
