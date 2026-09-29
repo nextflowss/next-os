@@ -153,7 +153,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 lg:max-w-[260px] lg:justify-end">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap lg:shrink-0 lg:justify-end">
                     {onStart && task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
                     {onComplete && !item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
                     <RouteButton to="/os/tarefas" label="Abrir tarefa" />
@@ -172,11 +172,11 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
 }
 
 function ActionButton({ icon: Icon, label, onClick, disabled, primary = false }) {
-  return <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${primary ? "border-green-500/20 bg-green-500/10 text-green-400 hover:bg-green-500/20" : "border-next-cyan/20 bg-next-cyan/10 text-next-cyan hover:bg-next-cyan/20"}`}><Icon className="h-3.5 w-3.5" /> {label}</button>;
+  return <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition disabled:opacity-50 ${primary ? "border-green-500/20 bg-green-500/10 text-green-400 hover:bg-green-500/20" : "border-next-cyan/20 bg-next-cyan/10 text-next-cyan hover:bg-next-cyan/20"}`}><Icon className="h-3.5 w-3.5" /> {label}</button>;
 }
 
 function RouteButton({ to, label, compact = false }) {
-  return <Link to={to} title={label} aria-label={label} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-2 text-xs text-muted-foreground transition hover:text-foreground">{compact ? <ExternalLink className="h-3.5 w-3.5" /> : <><ExternalLink className="h-3.5 w-3.5" /> {label}</>}</Link>;
+  return <Link to={to} title={label} aria-label={label} className={`inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-border bg-secondary text-xs text-muted-foreground transition hover:border-foreground/20 hover:text-foreground ${compact ? "w-9 px-0" : "gap-1.5 px-3"}`}>{compact ? <ExternalLink className="h-3.5 w-3.5" /> : <><ExternalLink className="h-3.5 w-3.5" /> {label}</>}</Link>;
 }
 
 export function TodayOperationalGrid({ operations, clientsById, cyclesById, responsibleDirectory = [] }) {
