@@ -5,26 +5,8 @@ import { loadPieceTaskGenerationState, planPieceTaskFormatReconciliation } from 
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
-import { googleWorkspaceService } from "@/services/google/google-workspace.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
-const GOOGLE_SYNC_OPTIONAL_CODES = new Set(["GOOGLE_NOT_CONNECTED", "GOOGLE_SERVICE_DISABLED", "GOOGLE_APP_NOT_CONFIGURED", "GOOGLE_ENCRYPTION_NOT_CONFIGURED", "GOOGLE_CREDENTIAL_MISSING"]);
-
-async function syncGoogleTaskBestEffort(taskId, result) {
-  if (!taskId) return result;
-  // A sincronização com o Google Tasks é acessória. Ela não deve atrasar,
-  // bloquear ou fazer parecer que a alteração principal da tarefa falhou.
-  void googleWorkspaceService.syncTask(taskId).catch((error) => {
-    if (!GOOGLE_SYNC_OPTIONAL_CODES.has(error?.code)) {
-      console.warn("[Google Tasks] Sincronização pendente", {
-        taskId,
-        code: error?.code || "GOOGLE_TASK_SYNC_FAILED",
-        message: error?.message || "erro inesperado",
-      });
-    }
-  });
-  return result;
-}
 
 function executeTarefaCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
@@ -187,7 +169,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const finalResult = auditOptions.deferProductionSync === true || projectOnly
     ? result
     : await attachProductionRecalculation(result, { taskId: id, reason: editingHandoff ? "editing_handoff_and_pieces_ensured" : "task_status_or_relationship_changed" });
-  return syncGoogleTaskBestEffort(id, finalResult);
+  return finalResult;
 }
 
 export async function criarTarefa(payload, auditOptions = {}) {
@@ -197,7 +179,7 @@ export async function criarTarefa(payload, auditOptions = {}) {
   const finalResult = auditOptions.deferProductionSync === true || (normalized.projeto_id && !normalized.ciclo_mensal_id)
     ? result
     : await attachProductionRecalculation(result, { taskId, reason: "task_created" });
-  return syncGoogleTaskBestEffort(taskId, finalResult);
+  return finalResult;
 }
 
 export function atualizarTarefa(id, payload, auditOptions = {}) {
@@ -213,7 +195,7 @@ export async function arquivarTarefa(id, motivo = "", auditOptions = {}) {
   const finalResult = before?.projeto_id && !before?.ciclo_mensal_id
     ? result
     : await attachProductionRecalculation(result, { taskId: id, reason: "task_archived" });
-  return syncGoogleTaskBestEffort(id, finalResult);
+  return finalResult;
 }
 
 export async function restaurarTarefa(id, auditOptions = {}) {
@@ -225,7 +207,7 @@ export async function restaurarTarefa(id, auditOptions = {}) {
   const finalResult = before?.projeto_id && !before?.ciclo_mensal_id
     ? result
     : await attachProductionRecalculation(result, { taskId: id, reason: "task_restored" });
-  return syncGoogleTaskBestEffort(id, finalResult);
+  return finalResult;
 }
 
 export function iniciarTarefa(id, auditOptions = {}) {
