@@ -504,31 +504,20 @@ export default function CycleClientView() {
 
         {contractSummary.available && cycle.archived !== true ? (
           <section className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
-            <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-5 w-5" /></span>
+            <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-4 w-4" /></span>
                 <div className="min-w-0">
                   <h2 className="text-base font-black sm:text-lg">Contrato</h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{contractVisible ? "Toque para recolher" : "Toque para expandir"}</p>
-                  {!contractVisible ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
-                        {contractSummary.accepted ? "Status: Aceito" : "Status: Aguardando aceite"}
-                      </span>
-                      {contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? <span className="text-[10px] text-muted-foreground">Aceito em {formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}</span> : null}
-                    </div>
-                  ) : null}
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}{contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? ` · ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}
+                  </p>
                 </div>
               </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground" aria-hidden="true"><ChevronDown className={`h-4 w-4 transition-transform ${contractVisible ? "rotate-180" : ""}`} /></span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${contractVisible ? "rotate-180" : ""}`} />
             </button>
             {contractVisible ? <div className="border-t border-border px-4 py-4 sm:px-5 sm:py-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{contractSummary.number}</p>
-              <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${contractSummary.accepted ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-amber-400/25 bg-amber-400/10 text-amber-200"}`}>
-                {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}
-              </span>
-            </div>
+            <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{contractSummary.number}</p>
 
             <div className={`mt-4 grid gap-2 ${contractSummary.accepted ? "grid-cols-2" : "grid-cols-3"}`}>
               <button
@@ -775,20 +764,19 @@ export default function CycleClientView() {
               onClick={() => setFinanceVisible((visible) => !visible)}
               aria-expanded={financeVisible}
               aria-controls="cycle-client-finance"
-              className="flex w-full items-center justify-between gap-4 p-5 text-left transition hover:bg-foreground/[0.025] sm:p-6"
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-foreground/[0.025] sm:px-5 sm:py-4"
             >
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
-                  <WalletCards className="h-5 w-5" />
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple">
+                  <WalletCards className="h-4 w-4" />
                 </span>
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-purple">Visão financeira</p>
-                  <h2 className="mt-1 text-lg font-black">Financeiro</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{financeVisible ? "Cobranças deste ciclo: pagas, parciais, a vencer ou vencidas." : "Valores ocultos. Toque no olho para visualizar."}</p>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black sm:text-lg">Financeiro</h2>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{financeVisible ? "Valores e vencimentos deste ciclo" : "Valores ocultos"}</p>
                 </div>
               </div>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
-                {financeVisible ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
+                {financeVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
               </span>
             </button>
 
