@@ -19,6 +19,13 @@ function humanMonth(value) {
   return `${monthName} ${year}`;
 }
 
+function historyMonth(value) {
+  const [year, month] = String(value || "").split("-");
+  if (!year || !month) return value || "";
+  const date = new Date(Number(year), Number(month) - 1, 1);
+  return date.toLocaleDateString("pt-BR", { month: "long" });
+}
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
 }
@@ -434,7 +441,7 @@ export default function CycleClientView() {
                   aria-label="Histórico"
                 >
                   <option value="__current__">Histórico</option>
-                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month)}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
               </label>
@@ -478,7 +485,7 @@ export default function CycleClientView() {
                     aria-label="Histórico"
                   >
                     <option value="__current__">Histórico</option>
-                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month)}</option>)}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
                 </label>
