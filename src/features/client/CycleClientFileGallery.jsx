@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
 import { driveFileViewUrl } from "./drive-file-url";
 
@@ -235,6 +235,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [feedbackText, setFeedbackText] = useState("");
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [visible, setVisible] = useState(false);
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
@@ -246,6 +247,9 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
 
   const viewerPiece = deliverables.find((piece) => String(piece.id) === viewerPieceId) || null;
   const viewerFiles = viewerPiece ? (collections.get(String(viewerPiece.id))?.files || []) : [];
+  const totalDeliverables = Array.isArray(deliverables) ? deliverables.length : 0;
+  const completedDeliverables = (Array.isArray(deliverables) ? deliverables : []).filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
+  const waitingApproval = (Array.isArray(deliverables) ? deliverables : []).filter((item) => item.statusKey === "aguardando_aprovacao").length;
 
   const executeAction = async (operation, pieceId, comment = "") => {
     if (typeof onClientAction !== "function") return;
