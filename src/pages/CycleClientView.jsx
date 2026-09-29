@@ -383,6 +383,44 @@ export default function CycleClientView() {
   const overdueDays = oldestOverdueItem?.dueDate
     ? Math.max(1, Math.floor((Date.parse(`${portalToday}T00:00:00Z`) - Date.parse(`${oldestOverdueItem.dueDate}T00:00:00Z`)) / 86_400_000))
     : 0;
+  const notificationItems = Array.isArray(notificationsQuery.data?.items) ? notificationsQuery.data.items : [];
+  const unreadNotificationCount = Number(notificationsQuery.data?.unreadCount || 0);
+
+  const markPortalNotificationRead = async (item) => {
+    if (!item?.read) {
+      await base44.functions.invoke("cycleShare", {
+        operation: "portal_mark_notification_read",
+        token,
+        session: portalSession,
+        cycleId: query.data?.cycle?.id || selectedCycleId,
+        key: item.key,
+      }).catch(() => undefined);
+      await notificationsQuery.refetch();
+    }
+    if (item?.target === "scripts") setScriptsVisible(true);
+    if (item?.target === "agenda") setAgendaVisible(true);
+    if (item?.target === "finance") setFinanceVisible(true);
+    if (item?.target === "contract") setContractVisible(true);
+    setNotificationsOpen(false);
+    window.setTimeout(() => {
+      const element = document.getElementById(`portal-${item?.target || ""}`);
+      element?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  };
+
+  const markAllPortalNotificationsRead = async () => {
+    const keys = notificationItems.filter((item) => !item.read).map((item) => item.key);
+    if (!keys.length) return;
+    await base44.functions.invoke("cycleShare", {
+      operation: "portal_mark_all_notifications_read",
+      token,
+      session: portalSession,
+      cycleId: query.data?.cycle?.id || selectedCycleId,
+      keys,
+    }).catch(() => undefined);
+    await notificationsQuery.refetch();
+  };
+
   const nextRecording = Array.isArray(schedule)
     ? schedule.filter((item) => item.type === "gravacao" && item.status !== "realizado" && item.date).sort((a, b) => `${a.date} ${a.startTime || ""}`.localeCompare(`${b.date} ${b.startTime || ""}`))[0]
     : null;
@@ -402,9 +440,49 @@ export default function CycleClientView() {
             <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
             {companyDocument.value ? <p className="mt-1 hidden truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75 sm:block">{companyDocument.label} {companyDocument.value}</p> : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end sm:gap-1.5">
-            <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-5 w-auto object-contain sm:h-7" />
-            <span className="hidden text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/65 sm:block">Portal do cliente</span>
+          <div className="relative flex shrink-0 items-center gap-2">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotificationsOpen((value) => !value)}
+                aria-label={unreadNotificationCount ? `Notificações, ${unreadNotificationCount} não lidas` : "Notificações"}
+                className="relative flex h-9 w-9 items-center justify-center rounded-full bg-transparent text-foreground/70 transition hover:text-foreground"
+              >
+                <Bell className="h-5 w-5" />
+                {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-next-pink px-1 text-[8px] font-black text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
+              </button>
+              {notificationsOpen ? (
+                <div className="absolute right-0 top-11 z-[120] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                    <div>
+                      <p className="text-sm font-black">Notificações</p>
+                      <p className="text-[10px] text-muted-foreground">{unreadNotificationCount ? `${unreadNotificationCount} não lidas` : "Tudo em dia"}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {unreadNotificationCount ? <button type="button" onClick={() => void markAllPortalNotificationsRead()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
+                      <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+                    </div>
+                  </div>
+                  <div className="max-h-[min(60vh,430px)] overflow-y-auto">
+                    {!notificationItems.length ? <div className="p-5 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
+                    {notificationItems.map((item) => (
+                      <button key={item.key} type="button" onClick={() => void markPortalNotificationRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-3 py-3 text-left last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-60" : "bg-next-pink/[0.035]"}`}>
+                        <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.priority === "alta" ? "bg-next-pink" : "bg-next-cyan"}`} />
+                        <span className="min-w-0 flex-1">
+                          <strong className="block text-xs text-foreground">{item.title}</strong>
+                          <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span>
+                          <span className="mt-1.5 block text-[9px] font-semibold text-muted-foreground/70">{portalRelativeDate(item.createdAt)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <div className="flex flex-col items-end gap-1">
+              <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-5 w-auto object-contain sm:h-7" />
+              <span className="hidden text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/65 sm:block">Portal do cliente</span>
+            </div>
           </div>
         </header>
 
@@ -562,7 +640,7 @@ export default function CycleClientView() {
         ) : null}
 
         {scripts.available ? (
-          <section className="cycle-client-section order-5 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
+          <section id="portal-scripts" className="cycle-client-section order-5 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button
               type="button"
               onClick={() => setScriptsVisible((visible) => !visible)}
@@ -674,7 +752,7 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
-        <div className="order-6">
+        <div id="portal-deliverables" className="order-6">
         <CycleClientFileGallery
           key={cycle.id}
           files={files}
@@ -688,7 +766,7 @@ export default function CycleClientView() {
         </div>
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
-          <section className="cycle-client-section cycle-client-section--agenda order-7 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
+          <section id="portal-agenda" className="cycle-client-section cycle-client-section--agenda order-7 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button
               type="button"
               onClick={() => setAgendaVisible((visible) => !visible)}
@@ -745,7 +823,7 @@ export default function CycleClientView() {
         ) : null}
 
         {hasFinancialData ? (
-          <section className="cycle-client-section order-8 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
+          <section id="portal-finance" className="cycle-client-section order-8 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button
               type="button"
               onClick={() => setFinanceVisible((visible) => !visible)}
@@ -819,7 +897,7 @@ export default function CycleClientView() {
         ) : null}
 
         {contractSummary.available && cycle.archived !== true ? (
-          <section className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
+          <section id="portal-contract" className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-4 w-4" /></span>
