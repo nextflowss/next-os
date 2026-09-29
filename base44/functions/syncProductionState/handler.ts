@@ -304,17 +304,20 @@ function dueDate(value: unknown) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function calculateCycle(cycle: any, tasks: any[], pieces: any[], now: Date): CycleCalculation {
+function calculateCycle(cycle: any, tasks: any[], pieces: any[], agenda: any[], now: Date): CycleCalculation {
   const activeTasks = tasks.filter((task) => task.arquivado !== true);
   const activePieces = pieces.filter((piece) => piece.arquivado !== true);
+  const activeAgenda = agenda.filter((item) => item.arquivado !== true && String(item.status || "agendado") !== "cancelado");
   const tasksById = new Map(activeTasks.map((task) => [task.id, task]));
   const completedTasks = activeTasks.filter((task) => taskStatus(task) === "concluida").length;
   const completedPieces = activePieces.filter((piece) => ["publicado", "cancelado"].includes(pieceStatus(piece))).length;
-  const hasTrackedWork = activeTasks.length + activePieces.length > 0;
+  const hasTrackedWork = activeTasks.length + activePieces.length + activeAgenda.length > 0;
   const allTasksComplete = activeTasks.every((task) => taskStatus(task) === "concluida");
   const allPiecesClosed = activePieces.every((piece) => ["publicado", "cancelado"].includes(pieceStatus(piece)));
+  const allAgendaClosed = activeAgenda.every((item) => String(item.status || "agendado") === "realizado");
   const hasStarted = activeTasks.some((task) => !["pendente", "cancelada"].includes(taskStatus(task)))
-    || activePieces.some((piece) => !["briefing", "cancelado"].includes(pieceStatus(piece)));
+    || activePieces.some((piece) => !["briefing", "cancelado"].includes(pieceStatus(piece)))
+    || activeAgenda.length > 0;
   const current = cycleStatus(cycle);
   let status = "planejamento";
   let reason = "no_activity_started";
@@ -322,9 +325,9 @@ function calculateCycle(cycle: any, tasks: any[], pieces: any[], now: Date): Cyc
   if (current === "cancelado" && cycle.status_override_ativo !== true) {
     status = "cancelado";
     reason = "manual_cancellation_preserved";
-  } else if (hasTrackedWork && allTasksComplete && allPiecesClosed) {
+  } else if (hasTrackedWork && allTasksComplete && allPiecesClosed && allAgendaClosed) {
     status = "concluido";
-    reason = "all_required_work_completed";
+    reason = "tasks_agenda_and_deliverables_completed";
   } else if (hasStarted || activeTasks.some((task) => taskStatus(task) === "cancelada")) {
     status = "em_andamento";
     reason = "activity_in_progress";
@@ -363,6 +366,7 @@ function calculateCycle(cycle: any, tasks: any[], pieces: any[], now: Date): Cyc
     override: cycle.status_override_ativo === true,
     tasks: activeTasks.map((task) => ({ id: task.id, status: taskStatus(task), archived: task.arquivado === true, dependencies: dependencyIds(task), due: task.prazo || "" })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
     pieces: activePieces.map((piece) => ({ id: piece.id, status: pieceStatus(piece), archived: piece.arquivado === true, due: piece.prazo || "" })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
+    agenda: activeAgenda.map((item) => ({ id: item.id, status: String(item.status || "agendado"), date: item.data || "" })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
   });
 
   return { status, reason, hash, totalTasks: activeTasks.length, completedTasks, percentual, totalPieces: activePieces.length, completedPieces, health, overdue, blocked };
@@ -652,9 +656,10 @@ async function loadPieceTasks(context: Context, piece: any) {
 }
 
 async function loadCycleGraph(context: Context, cycle: any) {
-  const [tasks, pieces] = await Promise.all([
+  const [tasks, pieces, agenda] = await Promise.all([
     safeTenantFilter(context, context.entities.Tarefa, { ciclo_mensal_id: cycle.id }, "ordem"),
     safeTenantFilter(context, context.entities.PecaConteudo, { ciclo_mensal_id: cycle.id }, "ordem_da_peca"),
+    safeTenantFilter(context, context.entities.Agenda, { ciclo_mensal_id: cycle.id }, "data"),
   ]);
   const piecesById = new Map(pieces.map((piece: any) => [piece.id, piece]));
   for (const piece of pieces) validatePieceCycle(piece, cycle);
@@ -664,12 +669,12 @@ async function loadCycleGraph(context: Context, cycle: any) {
     if (!piece) throw new SafeFunctionError(409, "Existe tarefa ligada a uma peça ausente ou de outro ciclo.", "INVALID_TASK_PIECE_RELATIONSHIP");
     validateTaskPiece(task, piece);
   }
-  return { tasks, pieces };
+  return { tasks, pieces, agenda };
 }
 
 async function recalculateCycleOnly(context: Context, cycle: any, reason: string, resumeOverride = false) {
   const graph = await loadCycleGraph(context, cycle);
-  const calculation = calculateCycle(cycle, graph.tasks, graph.pieces, context.now());
+  const calculation = calculateCycle(cycle, graph.tasks, graph.pieces, graph.agenda, context.now());
   const applied = await applyCycle(context, cycle, calculation, { reason, resumeOverride });
   return { calculation, applied };
 }
@@ -763,7 +768,7 @@ async function recalculateCycleGraph(context: Context, cycle: any, reason: strin
       if (applied.changed) changedPieceIds.push(piece.id);
       warnings.push(...applied.warnings);
     }
-    const cycleCalculation = calculateCycle(cycle, graph.tasks, updatedPieces, context.now());
+    const cycleCalculation = calculateCycle(cycle, graph.tasks, updatedPieces, graph.agenda, context.now());
     const cycleApplied = await applyCycle(context, cycle, cycleCalculation, { reason });
     warnings.push(...cycleApplied.warnings);
     return { ok: true, operation: "recalculate_cycle_graph", affected: { cycleId: cycle.id, pieceIds: changedPieceIds }, cycle: cycleCalculation, warnings };
@@ -783,7 +788,7 @@ async function preview(context: Context, entity: string, id: string) {
   const cycle = await getContextRecord(context, context.entities.CicloMensal, id, "cycle");
   assertPermission(canUpdateCycle(context.user, cycle));
   const graph = await loadCycleGraph(context, cycle);
-  const calculation = calculateCycle(cycle, graph.tasks, graph.pieces, context.now());
+  const calculation = calculateCycle(cycle, graph.tasks, graph.pieces, graph.agenda, context.now());
   return { ok: true, operation: "preview_recalculation", entity: "cycle", id, currentStatus: cycleStatus(cycle), automaticStatus: calculation.status, overrideActive: cycle.status_override_ativo === true, wouldChange: cycleStatus(cycle) !== calculation.status, summary: calculation, reason: calculation.reason };
 }
 
