@@ -216,7 +216,11 @@ export default function OSCiclos() {
   }), [activeCycles, getSummary]);
 
   const filtered = useMemo(() => ciclos.filter((c) => {
-    const matchArchive = cycleView === "archived" ? c.arquivado === true : c.arquivado !== true;
+    const matchArchive = cycleView === "archived"
+      ? c.arquivado === true
+      : cycleView === "completed"
+        ? c.arquivado !== true && c.status_do_ciclo === "concluido"
+        : c.arquivado !== true && c.status_do_ciclo !== "concluido";
     const cliente = getCliente(c.cliente_id);
     const responsibleIds = Array.isArray(c.responsaveis_ids) && c.responsaveis_ids.length ? c.responsaveis_ids : [c.responsavel_id].filter(Boolean);
     const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
@@ -379,9 +383,10 @@ export default function OSCiclos() {
               <option value="">Sem responsável</option>
               {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
-            <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 lg:col-span-1" aria-label="Visualização dos ciclos">
-              <button type="button" onClick={() => setCycleView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${cycleView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
-              <button type="button" onClick={() => setCycleView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${cycleView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({ciclos.filter((item) => item.arquivado === true).length})</button>
+            <div className="col-span-2 grid grid-cols-3 rounded-xl border border-border bg-secondary p-1 lg:col-span-1" aria-label="Visualização dos ciclos">
+              <button type="button" onClick={() => setCycleView("active")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
+              <button type="button" onClick={() => setCycleView("completed")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "completed" ? "bg-green-500/15 text-green-400" : "text-muted-foreground"}`}>Concluídos ({stats.concluidos})</button>
+              <button type="button" onClick={() => setCycleView("archived")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({ciclos.filter((item) => item.arquivado === true).length})</button>
             </div>
           </div>
         </FilterDisclosure>
