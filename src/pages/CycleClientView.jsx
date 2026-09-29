@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, FolderOpen, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
