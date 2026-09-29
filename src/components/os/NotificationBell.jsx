@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CalendarClock, Check, CheckCircle2, FileCheck2, FileText, MessageSquareText, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -37,6 +38,7 @@ function relativeDate(value) {
 export default function NotificationBell({ mobile = false }) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
+  const panelRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -63,7 +65,9 @@ export default function NotificationBell({ mobile = false }) {
   useEffect(() => {
     if (!open) return undefined;
     const onPointer = (event) => {
-      if (!containerRef.current?.contains(event.target)) setOpen(false);
+      const clickedBell = containerRef.current?.contains(event.target);
+      const clickedPanel = panelRef.current?.contains(event.target);
+      if (!clickedBell && !clickedPanel) setOpen(false);
     };
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
@@ -97,28 +101,34 @@ export default function NotificationBell({ mobile = false }) {
         {unreadCount > 0 ? <span className={`absolute flex items-center justify-center rounded-full bg-next-pink font-black text-white ${mobile ? "-right-1 -top-1 min-h-5 min-w-5 px-1 text-[9px]" : "-right-1.5 -top-1.5 min-h-[18px] min-w-[18px] px-1 text-[8px]"}`}>{unreadCount > 99 ? "99+" : unreadCount}</span> : null}
       </button>
 
-      {open ? (
-        <div className={`fixed z-[200] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "left-3 right-3 top-[4.75rem] max-h-[calc(100dvh-5.5rem)]" : "bottom-4 left-[17rem] w-[390px] max-h-[min(72vh,560px)]"}`}>
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div><p className="text-sm font-black">Notificações</p><p className="text-[10px] text-muted-foreground">{unreadCount ? `${unreadCount} não lidas` : "Tudo em dia"}</p></div>
-            <div className="flex items-center gap-1">
-              {unreadCount ? <button type="button" onClick={() => void markAll()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
-              <button type="button" onClick={() => setOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+      {open ? (() => {
+        const panel = (
+          <div ref={panelRef} className={`fixed overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "left-3 right-3 top-[calc(var(--os-mobile-topbar-offset)+0.5rem)] z-[400] max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-1rem)]" : "bottom-4 left-[17rem] z-[200] w-[390px] max-h-[min(72vh,560px)]"}`}>
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div><p className="text-sm font-black">Notificações</p><p className="text-[10px] text-muted-foreground">{unreadCount ? `${unreadCount} não lidas` : "Tudo em dia"}</p></div>
+              <div className="flex items-center gap-1">
+                {unreadCount ? <button type="button" onClick={() => void markAll()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
+                <button type="button" onClick={() => setOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+              </div>
+            </div>
+            <div className={`overflow-y-auto ${mobile ? "max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-5rem)]" : "max-h-[min(64vh,500px)]"}`}>
+              {loading && !items.length ? <p className="p-4 text-sm text-muted-foreground">Carregando...</p> : null}
+              {!loading && !items.length ? <div className="p-6 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
+              {items.map((item) => {
+                const Icon = iconFor(String(item.type || ""));
+                return <button key={item.key} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-4 py-3 text-left transition last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-65" : "bg-next-pink/[0.035]"}`}>
+                  <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.priority === "alta" ? "bg-amber-400/10 text-amber-300" : "bg-next-cyan/10 text-next-cyan"}`}><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2"><strong className="text-xs text-foreground">{item.title}</strong>{!item.read ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-next-pink" /> : null}</span><span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span><span className="mt-1.5 block text-[9px] font-semibold tracking-wide text-muted-foreground/70">{relativeDate(item.createdAt)}</span></span>
+                </button>;
+              })}
             </div>
           </div>
-          <div className={`overflow-y-auto ${mobile ? "max-h-[calc(100dvh-10.25rem)]" : "max-h-[min(64vh,500px)]"}`}>
-            {loading && !items.length ? <p className="p-4 text-sm text-muted-foreground">Carregando...</p> : null}
-            {!loading && !items.length ? <div className="p-6 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
-            {items.map((item) => {
-              const Icon = iconFor(String(item.type || ""));
-              return <button key={item.key} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-4 py-3 text-left transition last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-65" : "bg-next-pink/[0.035]"}`}>
-                <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.priority === "alta" ? "bg-amber-400/10 text-amber-300" : "bg-next-cyan/10 text-next-cyan"}`}><Icon className="h-4 w-4" /></span>
-                <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2"><strong className="text-xs text-foreground">{item.title}</strong>{!item.read ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-next-pink" /> : null}</span><span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span><span className="mt-1.5 block text-[9px] font-semibold tracking-wide text-muted-foreground/70">{relativeDate(item.createdAt)}</span></span>
-              </button>;
-            })}
-          </div>
-        </div>
-      ) : null}
+        );
+
+        return mobile && typeof document !== "undefined"
+          ? createPortal(panel, document.body)
+          : panel;
+      })() : null}
     </div>
   );
 }
