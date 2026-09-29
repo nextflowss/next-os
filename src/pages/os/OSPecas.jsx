@@ -128,6 +128,7 @@ export default function OSPecas() {
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
   const projectFilter = searchParams.get("projeto") || "";
+  const pieceDeepLink = searchParams.get("peca") || "";
   const autoOpenCycleBundle = shouldAutoOpenCycleBundle(searchParams);
   const responsibleDirectory = useResponsibleDirectory("PecaConteudo").data || [];
   const [search, setSearch] = useState("");
@@ -221,6 +222,16 @@ export default function OSPecas() {
   }, [autoOpenCycleBundle, bundles, cycleFilter, selectedBundleKey]);
 
   useEffect(() => {
+    if (!pieceDeepLink || !pecas.length) return;
+    const piece = pecas.find((item) => String(item.id) === String(pieceDeepLink));
+    if (!piece) return;
+    setViewMode("board");
+    if (piece.ciclo_mensal_id) setSelectedBundleKey(cycleBundleKey(piece.ciclo_mensal_id));
+    setSelectedPeca(piece);
+    setModalOpen(true);
+  }, [pieceDeepLink, pecas]);
+
+  useEffect(() => {
     if (!selectedBundle) return;
     const linkedPieces = selectedBundle.pieces.filter((piece) => safeExternalHref(piece.link_do_arquivo));
     if (!linkedPieces.length) return;
@@ -294,7 +305,17 @@ export default function OSPecas() {
       throw error;
     }
   };
-  const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedPeca(null); };
+  const handleModalChange = (open) => {
+    setModalOpen(open);
+    if (!open) {
+      setSelectedPeca(null);
+      if (pieceDeepLink) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("peca");
+        setSearchParams(next, { replace: true });
+      }
+    }
+  };
   const handleQuickStatus = async (peca, nextStatus) => {
     const currentStatus = normalizePecaStatus(peca?.status_da_peca);
     if (!peca?.id || currentStatus === nextStatus || statusUpdatingId) return;
