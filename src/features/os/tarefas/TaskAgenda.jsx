@@ -7,6 +7,7 @@ import { concluirTarefa, criarTarefa } from "@/commands/producao/tarefa.commands
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
+import { productionStateService } from "@/services/producao/production-state.service";
 
 const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50";
 
@@ -181,6 +182,13 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           await concluirTarefa(linkedTask.id);
         } catch (completionError) {
           toast.warning(completionError?.message || "A data foi salva, mas a tarefa ainda precisa ser concluída.");
+        }
+      }
+      if (data.ciclo_mensal_id) {
+        try {
+          await productionStateService.recalculateCycle(data.ciclo_mensal_id, { reason: "agenda_updated" });
+        } catch {
+          toast.warning("Agenda salva, mas o status automático do ciclo será recalculado na próxima atualização.");
         }
       }
       toast.success(`${event?.id ? "Agendamento atualizado" : isStandalone ? "Tarefa e agendamento criados" : "Nova data adicionada à agenda"}.${calendarSynced ? " Google Agenda sincronizado." : ""}`);
