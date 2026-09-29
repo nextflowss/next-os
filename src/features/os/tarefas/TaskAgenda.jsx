@@ -153,12 +153,15 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
         }));
       }
       const { contexto_tipo: _contextoTipo, contexto_id: _contextoId, prioridade: _prioridade, responsavel_id: _responsavelId, ...agendaForm } = form;
+      const today = new Date().toISOString().slice(0, 10);
+      const rescheduledToFuture = Boolean(event?.id && agendaForm.data && agendaForm.data > today && agendaForm.data !== event?.data);
       const data = {
         ...agendaForm,
+        ...(rescheduledToFuture ? { status: "agendado" } : {}),
         cliente_id: linkedTask?.cliente_id || contextClient?.id || event?.cliente_id || "",
         ciclo_mensal_id: linkedTask?.ciclo_mensal_id || event?.ciclo_mensal_id || "",
         projeto_id: linkedTask?.projeto_id || event?.projeto_id || "",
-        tarefa_id: linkedTask?.id || event?.tarefa_id || "",
+        tarefa_id: event?.tarefa_id || linkedTask?.id || "",
         responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
       const savedAgenda = event?.id
