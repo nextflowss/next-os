@@ -254,6 +254,9 @@ export default function OSTarefas() {
   const autoCompletingTaskRef = useRef(false);
   const ensureDrive = useEnsureDriveStructureMutation();
   const pieceFilter = searchParams.get("peca") || "";
+  const taskDeepLink = searchParams.get("tarefa") || "";
+  const agendaDeepLink = searchParams.get("agenda") || "";
+  const requestedView = searchParams.get("view") || "";
 
   const load = async () => {
     setLoading(true);
@@ -282,6 +285,19 @@ export default function OSTarefas() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (requestedView === "agenda" || agendaDeepLink) setViewMode("agenda");
+    if (taskDeepLink) {
+      const task = tarefas.find((item) => String(item.id) === String(taskDeepLink));
+      if (task) setModal(task);
+    }
+    if (agendaDeepLink) {
+      const event = agenda.find((item) => String(item.id) === String(agendaDeepLink));
+      if (event) setAgendaModal({ event, task: tarefas.find((item) => String(item.id) === String(event.tarefa_id || "")) || null });
+    }
+  }, [loading, requestedView, taskDeepLink, agendaDeepLink, tarefas, agenda]);
 
   useEffect(() => {
     if (loading || autoCompletingTaskRef.current) return;
