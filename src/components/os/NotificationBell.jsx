@@ -113,7 +113,7 @@ export default function NotificationBell({ mobile = false }) {
               const Icon = iconFor(String(item.type || ""));
               return <button key={item.key} type="button" onClick={() => void markRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-4 py-3 text-left transition last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-65" : "bg-next-pink/[0.035]"}`}>
                 <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.priority === "alta" ? "bg-amber-400/10 text-amber-300" : "bg-next-cyan/10 text-next-cyan"}`}><Icon className="h-4 w-4" /></span>
-                <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2"><strong className="text-xs text-foreground">{item.title}</strong>{!item.read ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-next-pink" /> : null}</span><span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span><span className="mt-1.5 block text-[9px] font-semibold uppercase tracking-wide text-muted-foreground/70">{relativeDate(item.createdAt)}</span></span>
+                <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2"><strong className="text-xs text-foreground">{item.title}</strong>{!item.read ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-next-pink" /> : null}</span><span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span><span className="mt-1.5 block text-[9px] font-semibold tracking-wide text-muted-foreground/70">{relativeDate(item.createdAt)}</span></span>
               </button>;
             })}
           </div>
