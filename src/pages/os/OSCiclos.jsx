@@ -276,9 +276,9 @@ export default function OSCiclos() {
   const handleCopyPortalLink = async (ciclo) => {
     setCopyingId(ciclo.id);
     try {
-      const { result, url } = await getPermanentPortalLink(ciclo);
+      const { url } = await getPermanentPortalLink(ciclo);
       await navigator.clipboard.writeText(url);
-      toast.success(result.initialPin ? `Link permanente copiado. PIN inicial: ${result.initialPin}` : "Link permanente do Portal copiado.");
+      toast.success("Link do Portal copiado.");
     } catch (error) {
       toast.error(error?.message || "Não foi possível copiar o link do Portal.");
     } finally {
@@ -300,23 +300,11 @@ export default function OSCiclos() {
       const { result, url } = await getPermanentPortalLink(ciclo);
       const message = buildClientPortalMessage(cliente, ciclo, url, result.initialPin || "");
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
-      try {
-        await unwrapBase44FunctionResponse(await base44.functions.invoke("sendNextOSWhatsApp", { cycleId: ciclo.id, token: result.token, portalUrl: url, initialPin: result.initialPin || "" }));
-        whatsappWindow?.close();
-        toast.success("Portal enviado ao cliente pelo WhatsApp.");
-        return;
-      } catch (automationError) {
-        const code = automationError?.code || automationError?.data?.code || "";
-        if (code && code !== "WHATSAPP_AUTOMATION_NOT_CONFIGURED") {
-          toast.warning("O envio automático não foi confirmado. Abrindo o WhatsApp para envio manual.");
-        }
-      }
 
       if (whatsappWindow) {
         whatsappWindow.location.replace(whatsappUrl);
       } else {
-        await navigator.clipboard.writeText(url);
-        toast.warning("O navegador bloqueou a abertura do WhatsApp. O link do portal foi copiado.");
+        toast.warning("O navegador bloqueou a abertura do WhatsApp.");
         return;
       }
       toast.success("WhatsApp aberto com a mensagem do Portal do Cliente pronta para enviar.");
@@ -540,7 +528,7 @@ export default function OSCiclos() {
                       onClick={() => void handleCopyPortalLink(ciclo)}
                       disabled={copyingId === ciclo.id || sharingId === ciclo.id}
                       className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10 disabled:opacity-50"
-                      title="Copiar o link permanente do Portal do Cliente"
+                      title="Copiar somente o link direto do Portal do Cliente"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       {copyingId === ciclo.id ? "Copiando..." : "Copiar link"}
@@ -550,7 +538,7 @@ export default function OSCiclos() {
                       onClick={() => void handleShareCycle(ciclo)}
                       disabled={sharingId === ciclo.id || copyingId === ciclo.id}
                       className="inline-flex items-center gap-2 rounded-xl border border-next-pink/30 bg-next-pink/5 px-3 py-2 text-xs font-semibold text-next-pink hover:bg-next-pink/10 disabled:opacity-50"
-                      title="Abrir WhatsApp com a mensagem atualizada do Portal do Cliente"
+                      title="Abrir WhatsApp com mensagem personalizada e link do Portal do Cliente"
                     >
                       <Share2 className="h-3.5 w-3.5" />
                       {sharingId === ciclo.id ? "Gerando link..." : "Compartilhar portal"}
