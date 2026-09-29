@@ -52,6 +52,64 @@ function publicTaskStatus(item: any) {
   return { key: raw || "pendente", label: raw === "pendente" || !raw ? "Pendente" : raw.replaceAll("_", " ") };
 }
 
+const PUBLIC_TASK_STAGES = [
+  { key: "briefing", label: "Briefing", types: ["briefing"] },
+  { key: "planejamento", label: "Planejamento", types: ["planejamento"] },
+  { key: "roteiro", label: "Roteiros", types: ["roteiro"] },
+  { key: "gravacao", label: "Gravação", types: ["gravacao"] },
+  { key: "edicao", label: "Edição", types: ["edicao", "revisao"] },
+  { key: "publicacao", label: "Publicação", types: ["publicacao"] },
+];
+
+function publicTaskStages(items: any[]) {
+  const active = (Array.isArray(items) ? items : []).filter((item: any) => safeText(item?.status, 80) !== "cancelada");
+  const claimed = new Set<string>();
+  const stages = PUBLIC_TASK_STAGES.flatMap((definition, order) => {
+    const members = active.filter((item: any) => definition.types.includes(safeText(item?.tipo, 80)));
+    if (!members.length) return [];
+    members.forEach((item: any) => claimed.add(String(item?.id || "")));
+    const statuses = members.map(publicTaskStatus);
+    const done = statuses.every((status) => status.key === "concluida");
+    const started = statuses.some((status) => status.key === "em_andamento" || status.key === "concluida");
+    const blocked = !started && statuses.some((status) => status.key === "bloqueada");
+    const status = done
+      ? { key: "concluida", label: "Concluída" }
+      : started
+        ? { key: "em_andamento", label: "Em andamento" }
+        : blocked
+          ? { key: "bloqueada", label: "Aguardando" }
+          : { key: "pendente", label: "Pendente" };
+    return [{
+      id: `stage:${definition.key}`,
+      title: definition.label,
+      type: definition.key,
+      order: order + 1,
+      statusKey: status.key,
+      status: status.label,
+      done,
+      taskCount: members.length,
+    }];
+  });
+
+  const extras = active
+    .filter((item: any) => !claimed.has(String(item?.id || "")))
+    .map((item: any, index: number) => {
+      const status = publicTaskStatus(item);
+      return {
+        id: safeText(item.id, 120) || `stage:extra:${index}`,
+        title: safeText(item.titulo || item.tipo || "Etapa", 120),
+        type: safeText(item.tipo, 80),
+        order: PUBLIC_TASK_STAGES.length + index + 1,
+        statusKey: status.key,
+        status: status.label,
+        done: status.key === "concluida",
+        taskCount: 1,
+      };
+    });
+
+  return [...stages, ...extras];
+}
+
 function randomToken() {
   return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
 }
@@ -890,9 +948,10 @@ export async function handleRequest(request: Request) {
         }));
       const schedule = [...agendaItems, ...plannedPublications]
         .sort((left: any, right: any) => `${left.date} ${left.startTime}`.localeCompare(`${right.date} ${right.startTime}`));
-      const taskDone = activeTasks.filter((item: any) => item.concluida === true || item.status === "concluida").length;
+      const publicStages = publicTaskStages(activeTasks);
+      const taskDone = publicStages.filter((item: any) => item.done === true).length;
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
-      const taskPct = activeTasks.length ? taskDone / activeTasks.length : 1;
+      const taskPct = publicStages.length ? taskDone / publicStages.length : 1;
       const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
@@ -998,25 +1057,11 @@ export async function handleRequest(request: Request) {
         },
         metrics: {
           tasksCompleted: taskDone,
-          tasksTotal: activeTasks.length,
+          tasksTotal: publicStages.length,
           deliverablesCompleted: pieceDone,
           deliverablesTotal: activePieces.length,
         },
-        tasks: activeTasks
-          .filter((item: any) => safeText(item.status, 80) !== "cancelada")
-          .map((item: any) => {
-            const publicTask = publicTaskStatus(item);
-            return {
-              id: safeText(item.id, 120),
-              title: safeText(item.titulo, 240),
-              type: safeText(item.tipo, 80),
-              order: Number(item.ordem || 0),
-              dueDate: safeText(item.prazo, 30),
-              statusKey: publicTask.key,
-              status: publicTask.label,
-              done: publicTask.key === "concluida",
-            };
-          }),
+        tasks: publicStages,
         schedule,
         contract: publicContractSummary(contractDocument, contractAcceptance),
         finance: {
