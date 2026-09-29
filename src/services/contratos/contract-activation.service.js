@@ -87,6 +87,11 @@ export async function activateContractFlow({
   if (!owner) throw new Error("Selecione o responsável operacional para ativar o contrato.");
   if (!responsibleIds.length) responsibleIds.push(owner);
 
+  const financial = await createFinancialScheduleForContract({ contract, client, product });
+  if (!financial.automatic) {
+    throw new Error(financial.reason || "A condição financeira do contrato precisa ser corrigida antes da ativação.");
+  }
+
   const recurring = isRecurringProduct(product, contract);
   let operational = null;
   let driveWarning = null;
@@ -116,11 +121,6 @@ export async function activateContractFlow({
       };
     }
     operational = { ...projectResult, driveResult };
-  }
-
-  const financial = await createFinancialScheduleForContract({ contract, client, product });
-  if (!financial.automatic) {
-    throw new Error(financial.reason || "A condição financeira do contrato precisa ser corrigida antes da ativação.");
   }
 
   let activeContract = contract;
