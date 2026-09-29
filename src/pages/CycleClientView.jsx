@@ -362,37 +362,6 @@ export default function CycleClientView() {
           </div>
         ) : null}
 
-        {previousCycles.length ? (
-          <section className="order-10 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
-            <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
-              <div className="min-w-0">
-                <p className="text-sm font-black">Histórico</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{previousCycles.length} {previousCycles.length === 1 ? "mês anterior" : "meses anteriores"}</p>
-              </div>
-              <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${historyVisible ? "rotate-180" : ""}`} />
-            </button>
-            {historyVisible ? (
-              <div className="border-t border-border px-3 py-3 sm:px-4">
-                <div className="flex flex-wrap gap-2">
-                  {previousCycles.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${cycle.id === item.id ? "border-next-cyan/30 bg-next-cyan/10 text-next-cyan" : "border-border bg-background/40 text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {humanMonth(item.month)}
-                    </button>
-                  ))}
-                </div>
-                {cycle.id !== portal.currentCycleId ? (
-                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
         <section className="cycle-client-hero relative order-3 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
           <div className="cycle-client-hero-grid" />
 
@@ -499,70 +468,6 @@ export default function CycleClientView() {
                 </div>
               </div>
             ) : null}
-          </section>
-        ) : null}
-
-        {contractSummary.available && cycle.archived !== true ? (
-          <section className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
-            <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-4 w-4" /></span>
-                <div className="min-w-0">
-                  <h2 className="text-base font-black sm:text-lg">Contrato</h2>
-                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                    {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}{contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? ` · ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}
-                  </p>
-                </div>
-              </div>
-              <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${contractVisible ? "rotate-180" : ""}`} />
-            </button>
-            {contractVisible ? <div className="border-t border-border px-4 py-4 sm:px-5 sm:py-5">
-            <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{contractSummary.number}</p>
-
-            <div className={`mt-4 grid gap-2 ${contractSummary.accepted ? "grid-cols-2" : "grid-cols-3"}`}>
-              <button
-                type="button"
-                onClick={() => void previewPortalContract()}
-                disabled={Boolean(contractPdfBusy)}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
-              >
-                {contractPdfBusy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4 text-next-cyan" />}
-                Prévia
-              </button>
-              <button
-                type="button"
-                onClick={() => void downloadPortalContract()}
-                disabled={Boolean(contractPdfBusy)}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
-              >
-                {contractPdfBusy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-next-purple" />}
-                Baixar
-              </button>
-              {!contractSummary.accepted ? (
-                <button
-                  type="button"
-                  onClick={() => void openContractAcceptance()}
-                  disabled={Boolean(contractPdfBusy)}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-2 text-xs font-black text-white disabled:opacity-50"
-                >
-                  {contractPdfBusy === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                  Aceitar
-                </button>
-              ) : null}
-            </div>
-
-            {contractSummary.accepted && contractSummary.acceptance ? (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-3 py-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Aceito por <strong className="text-foreground">{contractSummary.acceptance.signerName}</strong>
-                  {contractSummary.acceptance.acceptedAt ? ` em ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}.
-                </p>
-              </div>
-            ) : null}
-
-            {contractActionError && !contractModalOpen ? <p className="mt-3 text-xs text-red-300">{contractActionError}</p> : null}
-            </div> : null}
           </section>
         ) : null}
 
@@ -818,6 +723,101 @@ export default function CycleClientView() {
                     </div>
                   ))}
                 </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {contractSummary.available && cycle.archived !== true ? (
+          <section className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
+            <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black sm:text-lg">Contrato</h2>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {contractSummary.accepted ? "Aceito" : "Aguardando aceite"}{contractSummary.accepted && contractSummary.acceptance?.acceptedAt ? ` · ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}
+                  </p>
+                </div>
+              </div>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${contractVisible ? "rotate-180" : ""}`} />
+            </button>
+            {contractVisible ? <div className="border-t border-border px-4 py-4 sm:px-5 sm:py-5">
+            <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">{contractSummary.number}</p>
+
+            <div className={`mt-4 grid gap-2 ${contractSummary.accepted ? "grid-cols-2" : "grid-cols-3"}`}>
+              <button
+                type="button"
+                onClick={() => void previewPortalContract()}
+                disabled={Boolean(contractPdfBusy)}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
+              >
+                {contractPdfBusy === "preview" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4 text-next-cyan" />}
+                Prévia
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadPortalContract()}
+                disabled={Boolean(contractPdfBusy)}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 text-xs font-bold text-foreground disabled:opacity-50"
+              >
+                {contractPdfBusy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4 text-next-purple" />}
+                Baixar
+              </button>
+              {!contractSummary.accepted ? (
+                <button
+                  type="button"
+                  onClick={() => void openContractAcceptance()}
+                  disabled={Boolean(contractPdfBusy)}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-2 text-xs font-black text-white disabled:opacity-50"
+                >
+                  {contractPdfBusy === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                  Aceitar
+                </button>
+              ) : null}
+            </div>
+
+            {contractSummary.accepted && contractSummary.acceptance ? (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-3 py-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Aceito por <strong className="text-foreground">{contractSummary.acceptance.signerName}</strong>
+                  {contractSummary.acceptance.acceptedAt ? ` em ${formatDateBR(String(contractSummary.acceptance.acceptedAt).slice(0, 10))}` : ""}.
+                </p>
+              </div>
+            ) : null}
+
+            {contractActionError && !contractModalOpen ? <p className="mt-3 text-xs text-red-300">{contractActionError}</p> : null}
+            </div> : null}
+          </section>
+        ) : null}
+
+        {previousCycles.length ? (
+          <section className="order-10 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
+            <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
+              <div className="min-w-0">
+                <p className="text-sm font-black">Histórico</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{previousCycles.length} {previousCycles.length === 1 ? "mês anterior" : "meses anteriores"}</p>
+              </div>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${historyVisible ? "rotate-180" : ""}`} />
+            </button>
+            {historyVisible ? (
+              <div className="border-t border-border px-3 py-3 sm:px-4">
+                <div className="flex flex-wrap gap-2">
+                  {previousCycles.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${cycle.id === item.id ? "border-next-cyan/30 bg-next-cyan/10 text-next-cyan" : "border-border bg-background/40 text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {humanMonth(item.month)}
+                    </button>
+                  ))}
+                </div>
+                {cycle.id !== portal.currentCycleId ? (
+                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
+                ) : null}
               </div>
             ) : null}
           </section>
