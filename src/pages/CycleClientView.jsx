@@ -344,14 +344,14 @@ export default function CycleClientView() {
           </div>
         </header>
 
-        {(openFinanceItems.length > 0 && debtNoticeVisible) || (nextRecording && recordingNoticeVisible) ? (
+        {(overdueItems.length > 0 && debtNoticeVisible) || (nextRecording && recordingNoticeVisible) ? (
           <div className="order-2 mb-4 space-y-2">
-            {openFinanceItems.length > 0 && debtNoticeVisible ? (
+            {overdueItems.length > 0 && debtNoticeVisible ? (
               <div role="status" className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 ${overdueItems.length ? "border-red-400/25 bg-red-400/[0.08]" : "border-amber-400/25 bg-amber-400/[0.07]"}`}>
                 <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${overdueItems.length ? "text-red-300" : "text-amber-300"}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-black">{overdueItems.length ? "Você possui cobrança vencida" : "Você possui cobrança em aberto"}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{overdueItems.length ? `${overdueItems.length} cobrança(s) vencida(s). Consulte o Financeiro abaixo.` : `${openFinanceItems.length} cobrança(s) em aberto. Próximo vencimento: ${finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "a confirmar"}.`}</p>
+                  <p className="text-sm font-black">Cobrança vencida</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{overdueItems.length} cobrança(s) em atraso. Consulte o Financeiro abaixo.</p>
                 </div>
                 <button type="button" onClick={() => setDebtNoticeVisible(false)} aria-label="Fechar aviso financeiro" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><X className="h-4 w-4" /></button>
               </div>
@@ -365,9 +365,9 @@ export default function CycleClientView() {
         {previousCycles.length ? (
           <section className="order-10 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
             <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-muted-foreground">Histórico</p>
-                <p className="mt-0.5 text-sm font-black">Meses anteriores</p>
+              <div className="min-w-0">
+                <p className="text-sm font-black">Histórico</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{previousCycles.length} {previousCycles.length === 1 ? "mês anterior" : "meses anteriores"}</p>
               </div>
               <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${historyVisible ? "rotate-180" : ""}`} />
             </button>
