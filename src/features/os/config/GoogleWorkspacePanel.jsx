@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CheckCircle2, Cloud, ListTodo, RefreshCw, Unplug } from "lucide-react";
+import { CalendarDays, CheckCircle2, Cloud, RefreshCw, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
@@ -7,7 +7,7 @@ import { googleWorkspaceService } from "@/services/google/google-workspace.servi
 export function GoogleWorkspacePanel() {
   const { isAdmin } = useAuth();
   const [data, setData] = useState(null);
-  const [options, setOptions] = useState({ calendars: [], tasklists: [] });
+  const [options, setOptions] = useState({ calendars: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
 
@@ -17,8 +17,8 @@ export function GoogleWorkspacePanel() {
       const status = await googleWorkspaceService.status();
       setData(status);
       if (status?.connection?.status === "active" && isAdmin) {
-        const nextOptions = await googleWorkspaceService.listOptions().catch(() => ({ calendars: [], tasklists: [] }));
-        setOptions(nextOptions || { calendars: [], tasklists: [] });
+        const nextOptions = await googleWorkspaceService.listOptions().catch(() => ({ calendars: [] }));
+        setOptions(nextOptions || { calendars: [] });
       }
     } catch (error) {
       toast.error(error?.message || "Não foi possível consultar o Google Workspace.");
@@ -43,7 +43,7 @@ export function GoogleWorkspacePanel() {
   };
 
   const disconnect = async () => {
-    if (!window.confirm("Desconectar o Google Workspace desta empresa? Drive, Agenda e Tasks deixarão de sincronizar até reconectar.")) return;
+    if (!window.confirm("Desconectar o Google Workspace desta empresa? O Drive deixará de funcionar e a sincronização opcional da Agenda será interrompida até reconectar.")) return;
     setBusy("disconnect");
     try {
       await googleWorkspaceService.disconnect();
@@ -79,7 +79,7 @@ export function GoogleWorkspacePanel() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><Cloud className="h-5 w-5" /></div>
           <div>
             <h2 className="text-lg font-bold text-foreground">Google Workspace</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Uma conta Google corporativa por empresa para Drive, Agenda e Tasks. A conta da Next não é compartilhada com outros workspaces.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">O Google Drive é obrigatório para arquivos do Next OS. A Agenda é opcional e serve apenas para espelhar compromissos; lembretes e notificações são nativos do sistema.</p>
           </div>
         </div>
         {active ? <span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span> : <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">Não conectado</span>}
@@ -91,27 +91,24 @@ export function GoogleWorkspacePanel() {
 
           {active ? (
             <>
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-border bg-background/40 p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Conta Google</p><p className="mt-1 truncate text-sm font-bold text-foreground">{connection.email || connection.name || "Conta conectada"}</p></div>
-                <div className="rounded-xl border border-border bg-background/40 p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Drive</p><a href={connection.driveRootUrl || "#"} target="_blank" rel="noreferrer" className="mt-1 block truncate text-sm font-bold text-next-cyan">{connection.driveRootUrl ? "Abrir pasta Next OS" : "Pasta não configurada"}</a></div>
-                <div className="rounded-xl border border-border bg-background/40 p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Tasks</p><p className="mt-1 truncate text-sm font-bold text-foreground">{connection.tasklistName || "Next OS"}</p></div>
+                <div className="rounded-xl border border-green-500/20 bg-green-500/[0.06] p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Drive · obrigatório</p><a href={connection.driveRootUrl || "#"} target="_blank" rel="noreferrer" className="mt-1 block truncate text-sm font-bold text-next-cyan">{connection.driveRootUrl ? "Abrir pasta Next OS" : "Pasta não configurada"}</a></div>
               </div>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                {[
-                  { key: "driveEnabled", label: "Drive", Icon: Cloud },
-                  { key: "calendarEnabled", label: "Agenda", Icon: CalendarDays },
-                  { key: "tasksEnabled", label: "Tasks", Icon: ListTodo },
-                ].map(({ key, label, Icon }) => (
-                  <button key={key} type="button" disabled={!isAdmin || Boolean(busy)} onClick={() => void saveSetting({ [key]: !connection[key] })} className={`flex items-center justify-between rounded-xl border p-3 text-left ${connection[key] ? "border-green-500/20 bg-green-500/10" : "border-border bg-secondary/40"} disabled:opacity-50`}>
-                    <span className="flex items-center gap-2 text-sm font-semibold text-foreground"><Icon className="h-4 w-4" />{label}</span>
-                    <span className={`text-xs font-semibold ${connection[key] ? "text-green-400" : "text-muted-foreground"}`}>{connection[key] ? "Ativo" : "Desativado"}</span>
-                  </button>
-                ))}
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between rounded-xl border border-green-500/20 bg-green-500/10 p-3">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-foreground"><Cloud className="h-4 w-4" />Drive</span>
+                  <span className="text-xs font-semibold text-green-400">Obrigatório</span>
+                </div>
+                <button type="button" disabled={!isAdmin || Boolean(busy)} onClick={() => void saveSetting({ calendarEnabled: !connection.calendarEnabled })} className={`flex items-center justify-between rounded-xl border p-3 text-left ${connection.calendarEnabled ? "border-green-500/20 bg-green-500/10" : "border-border bg-secondary/40"} disabled:opacity-50`}>
+                  <span className="flex items-center gap-2 text-sm font-semibold text-foreground"><CalendarDays className="h-4 w-4" />Google Agenda</span>
+                  <span className={`text-xs font-semibold ${connection.calendarEnabled ? "text-green-400" : "text-muted-foreground"}`}>{connection.calendarEnabled ? "Espelho ativo" : "Opcional"}</span>
+                </button>
               </div>
 
-              {isAdmin ? (
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {isAdmin && connection.calendarEnabled ? (
+                <div className="mt-5 max-w-md">
                   <label className="text-xs font-semibold text-muted-foreground">Calendário padrão
                     <select value={connection.calendarId || "primary"} onChange={(event) => {
                       const item = options.calendars?.find((option) => option.id === event.target.value);
@@ -119,14 +116,6 @@ export function GoogleWorkspacePanel() {
                     }} disabled={Boolean(busy)} className="mt-1.5 w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
                       <option value="primary">Calendário principal</option>
                       {(options.calendars || []).filter((item) => item.id !== "primary").map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-muted-foreground">Lista de tarefas
-                    <select value={connection.tasklistId || ""} onChange={(event) => {
-                      const item = options.tasklists?.find((option) => option.id === event.target.value);
-                      void saveSetting({ tasklistId: event.target.value, tasklistName: item?.name || "" });
-                    }} disabled={Boolean(busy)} className="mt-1.5 w-full rounded-xl border border-border bg-secondary px-3 py-2.5 text-sm text-foreground">
-                      {(options.tasklists || []).map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}
                     </select>
                   </label>
                 </div>
