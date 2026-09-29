@@ -102,6 +102,40 @@
   }
 }
 
+/*
+ * Native <select> menus on desktop (especially Chrome/Edge on Windows)
+ * may open with the operating-system light popup while inheriting the
+ * app's dark text color. That produces white-on-white option labels.
+ *
+ * Keep mobile untouched because iOS/Android render their own native picker.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .dark select {
+    color-scheme: dark;
+  }
+
+  .dark select option,
+  .dark select optgroup {
+    background-color: #18181b;
+    color: #fafafa;
+  }
+
+  .light select {
+    color-scheme: light;
+  }
+
+  .light select option,
+  .light select optgroup {
+    background-color: #ffffff;
+    color: #18181b;
+  }
+
+  select option:disabled {
+    opacity: 1;
+    color: #71717a;
+  }
+}
+
 @layer utilities {
   /* ── Primary buttons: always white text/icon in light mode ─────────── */
   .light [class~="bg-next-pink"],
