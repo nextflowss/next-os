@@ -13,6 +13,7 @@ import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, get
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
+import { activateContractFlow } from "@/services/contratos/contract-activation.service";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { useAuth } from "@/lib/AuthContext";
@@ -22,6 +23,7 @@ import { useAuth } from "@/lib/AuthContext";
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string }, silent?: boolean }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
 /** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string>, prepareDrive?: boolean }} OpenContractCycleMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, responsavelId?: string, responsaveisIds?: string[] }} ActivateContractMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
 
@@ -150,6 +152,27 @@ export function useDeleteContratoMutation() {
         onError: (error) => toast.error(getErrorMessage(error)),
     });
 }
+export function useActivateContractMutation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (/** @type {ActivateContractMutationVariables} */ variables) => activateContractFlow(variables),
+        onSuccess: async (result) => {
+            await invalidate(queryClient, [
+                nextOsKeys.contratos(),
+                nextOsKeys.clientes(),
+                nextOsKeys.ciclos(),
+                nextOsKeys.projetos(),
+                nextOsKeys.financeiro(),
+            ]);
+            toast.success(result?.kind === "ciclo"
+                ? "Contrato ativado. Financeiro, ciclo e Drive preparados."
+                : "Contrato ativado. Financeiro, projeto e Drive preparados.");
+            if (result?.driveWarning?.message) toast.warning(result.driveWarning.message);
+        },
+        onError: (error) => toast.error(getErrorMessage(error)),
+    });
+}
+
 export function useOpenContractCycleMutation() {
     const queryClient = useQueryClient();
     return useMutation({
