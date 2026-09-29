@@ -403,33 +403,39 @@ export default function OSContratos() {
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
-                          {canCreateFinance ? <button
+                          {canUpdateContract && contrato.status_contrato === "proposta" ? <button
                             type="button"
-                            onClick={(e) => handleAbrirCobrancasDialog(e, contrato)}
-                            disabled={contrato.status_contrato === "encerrado" || vigenciaEncerrada || cobrancasGeradas}
-                            title={vigenciaEncerrada ? "A vigência deste contrato terminou. Crie um novo contrato para gerar novas cobranças." : cobrancasGeradas ? "O cronograma financeiro deste contrato já foi gerado." : "Gerar cronograma financeiro do contrato"}
-                            className={`inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                              cobrancasGeradas
-                                ? "cursor-not-allowed border border-green-500/20 bg-green-500/5 text-green-400/70"
-                                : "bg-green-500/15 text-green-400 hover:bg-green-500/20 disabled:opacity-50"
-                            }`}
+                            onClick={(event) => handleAbrirAtivacao(event, contrato)}
+                            disabled={vigenciaEncerrada}
+                            title="Ativa o contrato e prepara Financeiro, Operação e Drive"
+                            className="inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl bg-next-pink px-3 py-2 text-xs font-bold text-white hover:bg-next-pink/90 disabled:opacity-50"
                           >
-                            {cobrancasGeradas ? <CheckCircle2 className="h-3.5 w-3.5" /> : <DollarSign className="h-3.5 w-3.5" />}
-                            {cobrancasGeradas ? "Cobranças geradas" : "Gerar cobranças"}
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {vigenciaEncerrada ? "Vigência encerrada" : "Ativar contrato"}
                           </button> : null}
-                          {canCreateCycle ? <button
+                          {contrato.status_contrato === "ativo" && canCreateFinance && !cobrancasGeradas ? <button
                             type="button"
-                            onClick={(e) => handleAbrirCicloDialog(e, contrato)}
-                            disabled={contrato.status_contrato === "encerrado" || Boolean(currentCycle)}
-                            title={currentCycle ? `Ciclo de ${humanMonthRef(currentMonthRef)} já foi gerado.` : "Gerar o ciclo operacional do mês atual"}
-                            className={`inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
-                              currentCycle
-                                ? "cursor-not-allowed border border-next-cyan/20 bg-next-cyan/5 text-next-cyan/70"
-                                : "bg-next-cyan/15 text-next-cyan hover:bg-next-cyan/20 disabled:opacity-50"
-                            }`}
+                            onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
+                            disabled={vigenciaEncerrada}
+                            title="Recuperação: o cronograma financeiro esperado não está completo"
+                            className="inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400 disabled:opacity-50"
                           >
-                            {currentCycle ? <CheckCircle2 className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                            {currentCycle ? "Ciclo gerado" : "Gerar ciclo mensal"}
+                            <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
+                          </button> : null}
+                          {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && !currentCycle ? <button
+                            type="button"
+                            onClick={(event) => handleAbrirCicloDialog(event, contrato)}
+                            title="Recuperação: o ciclo deste mês não foi encontrado"
+                            className="inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" /> Criar ciclo faltante
+                          </button> : null}
+                          {contrato.status_contrato === "ativo" && !recorrente && !currentProject ? <button
+                            type="button"
+                            onClick={(event) => handleAbrirAtivacao(event, contrato)}
+                            title="Recuperação: o projeto vinculado ao contrato não foi encontrado"
+                            className="inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" /> Reparar operação
                           </button> : null}
                           {canUpdateContract && contrato.status_contrato !== "encerrado" ? <button
                             type="button"
@@ -456,6 +462,16 @@ export default function OSContratos() {
       )}
 
       <ContratoModal open={modalOpen} onOpenChange={handleModalChange} contrato={selectedContrato} clientes={clientes} catalogo={catalogo} />
+
+      {activationDialog ? (
+        <AtivarContratoDialog
+          contrato={activationDialog.contrato}
+          cliente={activationDialog.cliente}
+          produto={activationDialog.produto}
+          onClose={() => setActivationDialog(null)}
+          onSuccess={async () => { await refetchAll(); }}
+        />
+      ) : null}
 
       {cicloDialog && (
         <GerarCicloDialog
