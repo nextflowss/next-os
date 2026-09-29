@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
@@ -62,6 +62,8 @@ const VIEW_OPTIONS = [
 
 export default function OSContratos() {
   const { canAccessModule, canPerform } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const contractDeepLink = searchParams.get("contrato") || "";
   const canCreateContract = canPerform("create", "Contrato");
   const canUpdateContract = canPerform("update", "Contrato");
   const canReadDocuments = canPerform("read", "ContratoDocumento");
@@ -106,6 +108,14 @@ export default function OSContratos() {
     });
   }, [contratos, getClienteById, getFinanceiroByContratoId, getProdutoById, search, view]);
 
+  useEffect(() => {
+    if (!contractDeepLink || !contratos.length) return;
+    const contract = contratos.find((item) => String(item.id) === String(contractDeepLink));
+    if (!contract) return;
+    setSelectedContrato(contract);
+    setModalOpen(true);
+  }, [contractDeepLink, contratos]);
+
   const selectedContracts = useMemo(() => contratos.filter((contrato) => selectedContractIds.includes(contrato.id)), [contratos, selectedContractIds]);
   const selectedClientId = selectedContracts[0]?.cliente_id || "";
   const toggleContractSelection = (contrato) => {
@@ -119,7 +129,17 @@ export default function OSContratos() {
 
   const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
-  const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedContrato(null); };
+  const handleModalChange = (open) => {
+    setModalOpen(open);
+    if (!open) {
+      setSelectedContrato(null);
+      if (contractDeepLink) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("contrato");
+        setSearchParams(next, { replace: true });
+      }
+    }
+  };
   const handleAbrirAtivacao = (e, contrato) => {
     e.stopPropagation();
     setActivationDialog({
