@@ -471,7 +471,7 @@ export default function CycleClientView() {
         </section>
 
         {Array.isArray(tasks) && tasks.length > 0 ? (
-          <section className="cycle-client-section mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
+          <section className="cycle-client-section order-4 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button
               type="button"
               onClick={() => setTasksVisible((visible) => !visible)}
@@ -506,7 +506,7 @@ export default function CycleClientView() {
         ) : null}
 
         {contractSummary.available && cycle.archived !== true ? (
-          <section className="cycle-client-section mb-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
+          <section className="cycle-client-section order-9 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button type="button" aria-expanded={contractVisible} onClick={() => setContractVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><FileCheck2 className="h-5 w-5" /></span>
