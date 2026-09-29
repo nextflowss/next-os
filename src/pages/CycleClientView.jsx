@@ -77,7 +77,6 @@ export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
   const [contractVisible, setContractVisible] = useState(false);
-  const [historyVisible, setHistoryVisible] = useState(false);
   const [tasksVisible, setTasksVisible] = useState(false);
   const [scriptsVisible, setScriptsVisible] = useState(false);
   const [agendaVisible, setAgendaVisible] = useState(false);
@@ -134,16 +133,14 @@ export default function CycleClientView() {
     const cycleId = query.data?.cycle?.id;
     if (!cycleId) return;
 
-    const cycleTasks = Array.isArray(query.data?.tasks) ? query.data.tasks : [];
     const cycleScripts = Array.isArray(query.data?.scripts?.items) ? query.data.scripts.items : [];
-    const contract = query.data?.contract || {};
+    const cycleSchedule = Array.isArray(query.data?.schedule) ? query.data.schedule : [];
 
-    setTasksVisible(cycleTasks.length > 0);
+    setTasksVisible(false);
     setScriptsVisible(cycleScripts.some((item) => !["aprovado", "ajuste_solicitado"].includes(item?.approvalStatus)));
-    setAgendaVisible(false);
-    setContractVisible(Boolean(contract.available && contract.accepted !== true));
+    setAgendaVisible(cycleSchedule.some((item) => !["realizado", "cancelado"].includes(item?.status)));
+    setContractVisible(false);
     setFinanceVisible(false);
-    setHistoryVisible(false);
   }, [query.data?.cycle?.id]);
 
   const runClientAction = async (operation, pieceId, comment = "") => {
@@ -322,7 +319,7 @@ export default function CycleClientView() {
   }
 
   const { company = {}, portal = { cycles: [], currentCycleId: "", selectedCycleId: "" }, cycle, metrics, tasks = [], schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
-  const previousCycles = Array.isArray(portal.cycles) ? portal.cycles.filter((item) => item.id !== portal.currentCycleId) : [];
+  const cycleOptions = Array.isArray(portal.cycles) ? portal.cycles : [];
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
