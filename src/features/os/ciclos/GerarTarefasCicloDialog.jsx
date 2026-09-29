@@ -30,8 +30,8 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-black text-foreground">Gerar tarefas do ciclo</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Criação manual do checklist operacional antes da produção dos entregáveis.</p>
+            <h2 className="text-xl font-black text-foreground">Iniciar ciclo</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Prepare o checklist operacional para começar a execução deste ciclo.</p>
           </div>
           {!saving ? <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button> : null}
         </div>
@@ -40,7 +40,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
           <div className="space-y-4 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-green-400" />
             <div>
-              <p className="font-bold text-foreground">Tarefas prontas</p>
+              <p className="font-bold text-foreground">Ciclo pronto para execução</p>
               <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. O videomaker grava, escolhe no próprio dispositivo apenas o material útil e envia somente os selecionados para edição. O arquivo final é enviado pelo entregável.</p>
             </div>
             <button type="button" onClick={onClose} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Fechar</button>
@@ -75,7 +75,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
               <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button>
               <button type="button" onClick={() => void handleGenerate()} disabled={saving || !ciclo.responsavel_id || assignments.gravacao.length === 0 || !assignments.edicao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
-                {saving ? "Gerando..." : "Gerar tarefas"}
+                {saving ? "Iniciando..." : "Iniciar ciclo"}
               </button>
             </div>
           </div>
