@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "usuario_id": {
+      "type": "string",
+      "title": "Usuario"
+    },
+    "chave": {
+      "type": "string",
+      "title": "Chave da notificacao"
+    },
+    "lida_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Lida em"
+    }
+  },
+  "required": [
+    "empresa_id",
+    "usuario_id",
+    "chave",
+    "lida_em"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  },
+  "name": "NotificacaoLeitura"
+}

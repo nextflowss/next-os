@@ -428,11 +428,14 @@ async function syncLinkedAgendaFromTask(context: Context, task: any) {
   try {
     const agendaItems = await safeTenantFilter(context, context.entities.Agenda, { tarefa_id: String(task.id || "") }, "data");
     const status = taskStatus(task);
+    const today = context.now().toISOString().slice(0, 10);
     for (const item of agendaItems) {
       if (item?.arquivado === true) continue;
       const current = String(item?.status || "agendado");
+      const eventDate = String(item?.data || "");
+      const isFutureEvent = Boolean(eventDate && eventDate > today);
       let next = current;
-      if (status === "concluida" && current !== "cancelado") next = "realizado";
+      if (status === "concluida" && current !== "cancelado") next = isFutureEvent ? "agendado" : "realizado";
       else if (status === "cancelada") next = "cancelado";
       else if (["pendente", "em_andamento", "bloqueada", "revisao"].includes(status) && current === "realizado") next = "agendado";
       if (next === current) continue;
