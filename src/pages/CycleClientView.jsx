@@ -325,6 +325,7 @@ export default function CycleClientView() {
     : null;
   const scriptItems = Array.isArray(scripts.items) ? scripts.items : [];
   const scriptWaitingCount = scriptItems.filter((item) => !["aprovado", "ajuste_solicitado"].includes(item.approvalStatus)).length;
+  const pendingScheduleCount = Array.isArray(schedule) ? schedule.filter((item) => item.status !== "realizado").length : 0;
   const nextScheduleItem = Array.isArray(schedule)
     ? schedule.find((item) => item.status !== "realizado") || schedule[0] || null
     : null;
@@ -612,7 +613,7 @@ export default function CycleClientView() {
                 <div className="min-w-0">
                   <h2 className="text-base font-black sm:text-lg">Agenda</h2>
                   <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                    {nextScheduleItem ? `${formatDateBR(nextScheduleItem.date)}${nextScheduleItem.startTime ? ` · ${nextScheduleItem.startTime}` : ""}` : `${schedule.length} agendamentos`}
+                    {pendingScheduleCount > 0 && nextScheduleItem ? `${formatDateBR(nextScheduleItem.date)}${nextScheduleItem.startTime ? ` · ${nextScheduleItem.startTime}` : ""}` : `${schedule.length} ${schedule.length === 1 ? "registro realizado" : "registros realizados"}`}
                   </p>
                 </div>
               </div>
