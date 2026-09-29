@@ -600,9 +600,9 @@ export default function CycleClientView() {
               </div>
             </button>
 
-            {Array.isArray(scripts.items) && scripts.items.length > 0 ? (
-              <div className="mt-4 space-y-3">
-                {scripts.items.map((script, index) => {
+            {scriptsVisible && scriptItems.length > 0 ? (
+              <div className="space-y-2 border-t border-border px-3 py-3 sm:px-4">
+                {scriptItems.map((script, index) => {
                   const approval = scriptApprovalMeta(script.approvalStatus);
                   const waiting = script.approvalStatus !== "aprovado" && script.approvalStatus !== "ajuste_solicitado";
                   const adjustmentRequested = script.approvalStatus === "ajuste_solicitado";
@@ -619,9 +619,9 @@ export default function CycleClientView() {
                         <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${approval.className}`}>{approval.label}</span>
                       </div>
 
-                      {scripts.items.length > 1 ? (
-                        <a href={script.pdfUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground">
-                          <FileText className="h-4 w-4 text-next-pink" /> Abrir PDF <ExternalLink className="h-3.5 w-3.5" />
+                      {script.pdfUrl ? (
+                        <a href={script.pdfUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-[11px] font-bold text-foreground">
+                          <FileText className="h-3.5 w-3.5 text-next-pink" /> Abrir roteiro <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : null}
 
