@@ -900,6 +900,159 @@ export async function handleRequest(request: Request) {
       });
     }
 
+    if (["portal_notifications", "portal_mark_notification_read", "portal_mark_all_notifications_read"].includes(operation)) {
+      const token = safeText(body?.token, 200);
+      if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
+      const { share, empresaId, clientId } = context;
+      const cycle = selectedPortalCycle(context, body);
+      if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
+      const access = await requirePortalSession(entities, body, share, cycle);
+      if (!access.ok) return access.response;
+      const portalUserId = `portal:${clientId}`;
+
+      if (operation === "portal_mark_notification_read") {
+        const key = safeText(body?.key, 500);
+        if (!key) return Response.json({ error: "Notificação inválida." }, { status: 400 });
+        const existing = await entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: portalUserId, chave: key }, "-lida_em", 2).catch(() => []);
+        if (!(Array.isArray(existing) && existing.length)) {
+          await entities.NotificacaoLeitura.create({ empresa_id: empresaId, usuario_id: portalUserId, chave: key, lida_em: new Date().toISOString() });
+        }
+        return Response.json({ ok: true });
+      }
+
+      if (operation === "portal_mark_all_notifications_read") {
+        const keys = Array.isArray(body?.keys) ? body.keys.map((value: unknown) => safeText(value, 500)).filter(Boolean).slice(0, 100) : [];
+        const existing = await entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: portalUserId }, "-lida_em", 500).catch(() => []);
+        const known = new Set((Array.isArray(existing) ? existing : []).map((item: any) => safeText(item.chave, 500)));
+        const timestamp = new Date().toISOString();
+        for (const key of keys) {
+          if (!known.has(key)) await entities.NotificacaoLeitura.create({ empresa_id: empresaId, usuario_id: portalUserId, chave: key, lida_em: timestamp });
+        }
+        return Response.json({ ok: true });
+      }
+
+      const [pieces, scripts, agendaRows, financialRows, reads] = await Promise.all([
+        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500).catch(() => []),
+        entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
+        entities.Agenda.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data", 500).catch(() => []),
+        cycle.contrato_id
+          ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500).catch(() => [])
+          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500).catch(() => []),
+        entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: portalUserId }, "-lida_em", 500).catch(() => []),
+      ]);
+
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      const items: any[] = [];
+      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const activeScripts = (Array.isArray(scripts) ? scripts : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
+
+      for (const script of activeScripts) {
+        if (scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
+        const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+        items.push({
+          key: `portal:script:${script.id}:${safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80)}`,
+          type: "roteiro",
+          title: "Roteiro disponível para aprovação",
+          message: title,
+          createdAt: safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80),
+          target: "scripts",
+          priority: "alta",
+        });
+      }
+
+      for (const piece of activePieces) {
+        const status = pieceWorkflowStatus(piece.status_da_peca);
+        const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
+        if (status === "aguardando_aprovacao") {
+          items.push({
+            key: `portal:piece:approval:${piece.id}:${safeText(piece.status_override_em || piece.updated_date || piece.created_date, 80)}`,
+            type: "entregavel",
+            title: "Entregável disponível para aprovação",
+            message: label,
+            createdAt: safeText(piece.status_override_em || piece.updated_date || piece.created_date, 80),
+            target: "deliverables",
+            priority: "alta",
+          });
+        } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10)) {
+          items.push({
+            key: `portal:piece:published:${piece.id}:${piece.data_publicacao_real}`,
+            type: "publicacao",
+            title: "Conteúdo publicado",
+            message: label,
+            createdAt: safeText(piece.updated_date || `${piece.data_publicacao_real}T12:00:00.000Z`, 80),
+            target: "deliverables",
+            priority: "normal",
+          });
+        }
+      }
+
+      for (const item of (Array.isArray(agendaRows) ? agendaRows : [])) {
+        if (item.arquivado === true || ["realizado", "cancelado"].includes(String(item.status || "")) || !item.data) continue;
+        const date = String(item.data);
+        const diffDays = Math.ceil((new Date(`${date}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
+        if (diffDays < 0 || diffDays > 7) continue;
+        const label = item.tipo === "gravacao" ? "Gravação" : item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : "Compromisso";
+        items.push({
+          key: `portal:agenda:${item.id}:${date}:${safeText(item.hora_inicio, 20)}`,
+          type: "agenda",
+          title: `${label} agendada`,
+          message: `${safeText(item.titulo || label, 220)} · ${date}${item.hora_inicio ? ` às ${item.hora_inicio}` : ""}`,
+          createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
+          target: "agenda",
+          priority: diffDays <= 1 ? "alta" : "normal",
+        });
+      }
+
+      for (const item of (Array.isArray(financialRows) ? financialRows : [])) {
+        if (item.arquivado === true || String(item.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) continue;
+        const due = safeText(item.data_vencimento, 20);
+        if (!due) continue;
+        const diffDays = Math.ceil((new Date(`${due}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
+        const overdue = due < today || item.status_pagamento === "atrasado" || ["atrasado", "inadimplente"].includes(String(item.saude_financeira || ""));
+        if (!overdue && diffDays > 7) continue;
+        items.push({
+          key: `portal:finance:${item.id}:${safeText(item.status_pagamento, 40)}:${due}`,
+          type: "financeiro",
+          title: overdue ? "Cobrança em atraso" : diffDays <= 1 ? "Vencimento próximo" : "Cobrança próxima do vencimento",
+          message: `${safeText(item.registro_financeiro || item.descricao || "Cobrança", 220)} · ${due}`,
+          createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
+          target: "finance",
+          priority: overdue || diffDays <= 1 ? "alta" : "normal",
+        });
+      }
+
+      const contractDocument = await latestIssuedContractDocument(entities, empresaId, cycle);
+      if (contractDocument) {
+        const acceptance = await activeContractAcceptance(entities, empresaId, safeText(contractDocument.id, 120));
+        if (!acceptance) {
+          items.push({
+            key: `portal:contract:${contractDocument.id}:${safeText(contractDocument.document_version, 120)}`,
+            type: "contrato",
+            title: "Contrato disponível para aceite",
+            message: safeText(contractDocument.nome_contrato || contractDocument.numero_contrato || "Contrato", 220),
+            createdAt: safeText(contractDocument.generated_at, 80),
+            target: "contract",
+            priority: "alta",
+          });
+        }
+      }
+
+      const readKeys = new Set((Array.isArray(reads) ? reads : []).map((item: any) => safeText(item.chave, 500)));
+      const visible = items
+        .filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index)
+        .map((item) => ({ ...item, read: readKeys.has(item.key) }))
+        .sort((a, b) => {
+          const priority = { alta: 2, normal: 1 };
+          const diff = (priority[b.priority as keyof typeof priority] || 0) - (priority[a.priority as keyof typeof priority] || 0);
+          return diff || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        })
+        .slice(0, 40);
+      return Response.json({ items: visible, unreadCount: visible.filter((item) => !item.read).length });
+    }
+
     if (operation === "public_view") {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
