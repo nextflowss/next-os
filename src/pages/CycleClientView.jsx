@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -80,6 +80,21 @@ function scriptApprovalMeta(status) {
   return { label: "Aguardando aprovação", className: "border-next-cyan/25 bg-next-cyan/10 text-next-cyan" };
 }
 
+function portalRelativeDate(value) {
+  const parsed = Date.parse(String(value || ""));
+  if (!Number.isFinite(parsed)) return "";
+  const minutes = Math.floor(Math.max(0, Date.now() - parsed) / 60000);
+  if (minutes < 1) return "Agora";
+  if (minutes < 60) return `Há ${minutes}min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `Há ${days}d`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `Há ${months}m`;
+  return `Há ${Math.floor(months / 12)}a`;
+}
+
 export default function CycleClientView() {
   const { token } = useParams();
   const [financeVisible, setFinanceVisible] = useState(false);
@@ -107,6 +122,7 @@ export default function CycleClientView() {
   const [contractAccepting, setContractAccepting] = useState(false);
   const [contractPdfBusy, setContractPdfBusy] = useState("");
   const [contractActionError, setContractActionError] = useState("");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -133,6 +149,21 @@ export default function CycleClientView() {
     enabled: Boolean(token && portalSession && query.data?.contract?.available && query.data?.cycle?.archived !== true),
     queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_contract_document", token, session: portalSession, cycleId: query.data?.cycle?.id || selectedCycleId })),
     staleTime: 15_000,
+    retry: 1,
+  });
+
+  const notificationsQuery = useQuery({
+    queryKey: ["cycle-client-notifications", token, portalSession, query.data?.cycle?.id || selectedCycleId],
+    enabled: Boolean(token && portalSession && query.data?.cycle),
+    queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+      operation: "portal_notifications",
+      token,
+      session: portalSession,
+      cycleId: query.data?.cycle?.id || selectedCycleId,
+    })),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
     retry: 1,
   });
 
