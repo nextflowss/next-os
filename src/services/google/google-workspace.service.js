@@ -16,11 +16,4 @@ export const googleWorkspaceService = {
   listOptions() { return invoke({ operation: "list_options" }); },
   updateSettings(settings) { return invoke({ operation: "update_settings", ...settings }); },
   disconnect() { return invoke({ operation: "disconnect" }); },
-  async syncTask(taskId) {
-    try {
-      return unwrapBase44FunctionResponse(await base44.functions.invoke("syncGoogleTask", { taskId }));
-    } catch (error) {
-      throw normalizeBase44FunctionError(error);
-    }
-  },
 };
