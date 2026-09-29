@@ -4,6 +4,27 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { createFinancialScheduleForContract, createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, syncClientStatusById } from "@/lib/nextos";
 
+function assertClientReadyForContract(client) {
+  const missing = [];
+  const tipoPessoa = String(client?.tipo_pessoa || "pf");
+  if (!String(client?.nome || "").trim()) missing.push("nome");
+  if (tipoPessoa === "pf" && !String(client?.cpf || "").trim()) missing.push("CPF");
+  if (tipoPessoa === "pj") {
+    if (!String(client?.razao_social || "").trim()) missing.push("razão social");
+    if (!String(client?.nome_fantasia || "").trim()) missing.push("nome fantasia");
+    if (!String(client?.cnpj || "").trim()) missing.push("CNPJ");
+  }
+  for (const [field, label] of [["cep", "CEP"], ["rua", "rua"], ["numero", "número"], ["cidade", "cidade"], ["estado", "estado"]]) {
+    if (!String(client?.[field] || "").trim()) missing.push(label);
+  }
+  if (!String(client?.telefone_whatsapp || "").trim() && !String(client?.email || "").trim()) {
+    missing.push("telefone/WhatsApp ou e-mail");
+  }
+  if (missing.length) {
+    throw new Error(`Complete a ficha do cliente antes de ativar o contrato: ${missing.join(", ")}.`);
+  }
+}
+
 function isRecurringProduct(product, contract) {
   if (product) {
     return product.categoria_produto === "recorrente"
@@ -50,7 +71,7 @@ async function ensureProjectFromContract({ contract, client, product, responsave
     arquivado: false,
   };
 
-  const project = await authorizedDataService.command("Projeto", "create", { data: payload });
+  const project = unwrapCommandResult(await authorizedDataService.command("Projeto", "create", { data: payload }));
   return { project, existed: false };
 }
 
@@ -80,6 +101,7 @@ export async function activateContractFlow({
   if (client.status !== "ativo") {
     throw new Error("Ative o cliente no CRM e complete os dados de contratação antes de ativar o contrato.");
   }
+  assertClientReadyForContract(client);
   if (!product) throw new Error("Vincule um produto/serviço do Catálogo antes de ativar o contrato.");
 
   const responsibleIds = [...new Set((responsaveisIds || []).filter(Boolean).map(String))];
