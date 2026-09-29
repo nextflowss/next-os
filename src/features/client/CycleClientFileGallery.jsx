@@ -235,7 +235,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [feedbackText, setFeedbackText] = useState("");
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState("");
-  const [visible, setVisible] = useState(() => (Array.isArray(deliverables) ? deliverables : []).some((item) => item?.statusKey === "aguardando_aprovacao"));
+  const [visible, setVisible] = useState(true);
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
