@@ -476,9 +476,9 @@ export default function CycleClientView() {
               <div className="border-t border-border px-3 py-2.5 sm:px-4">
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
                   {tasks.map((task) => (
-                    <div key={task.id} className="flex min-h-[64px] flex-col items-start justify-between gap-1.5 rounded-lg border border-border/60 bg-background/30 px-2.5 py-2.5 sm:min-h-[68px] sm:px-3">
-                      <p className="line-clamp-2 text-[11px] font-bold leading-4 text-foreground sm:text-xs">{task.title}</p>
-                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold ${task.statusKey === "concluida" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : task.statusKey === "em_andamento" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
+                    <div key={task.id} className="flex min-h-11 items-center justify-between gap-1.5 rounded-lg border border-border/60 bg-background/30 px-2.5 py-2 sm:px-3">
+                      <p className="min-w-0 flex-1 truncate text-[10px] font-bold leading-4 text-foreground sm:text-xs">{task.title}</p>
+                      <span className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] font-bold sm:px-2 sm:text-[9px] ${task.statusKey === "concluida" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : task.statusKey === "em_andamento" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
                         {task.status}
                       </span>
                     </div>
