@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
@@ -452,31 +453,62 @@ export default function CycleClientView() {
                 {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-next-pink px-1 text-[8px] font-black text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
               </button>
               {notificationsOpen ? (
-                <div className="absolute right-0 top-11 z-[120] w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-                    <div>
-                      <p className="text-sm font-black">Notificações</p>
-                      <p className="text-[10px] text-muted-foreground">{unreadNotificationCount ? `${unreadNotificationCount} não lidas` : "Tudo em dia"}</p>
+                <>
+                  {typeof document !== "undefined" ? createPortal(
+                    <div className="fixed left-3 right-3 top-[calc(env(safe-area-inset-top)+4.75rem)] z-[400] max-h-[calc(100dvh-env(safe-area-inset-top)-5.5rem)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl sm:hidden">
+                      <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                        <div>
+                          <p className="text-sm font-black">Notificações</p>
+                          <p className="text-[10px] text-muted-foreground">{unreadNotificationCount ? `${unreadNotificationCount} não lidas` : "Tudo em dia"}</p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {unreadNotificationCount ? <button type="button" onClick={() => void markAllPortalNotificationsRead()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
+                          <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+                        </div>
+                      </div>
+                      <div className="max-h-[calc(100dvh-env(safe-area-inset-top)-10rem)] overflow-y-auto">
+                        {!notificationItems.length ? <div className="p-5 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
+                        {notificationItems.map((item) => (
+                          <button key={item.key} type="button" onClick={() => void markPortalNotificationRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-3 py-3 text-left last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-60" : "bg-next-pink/[0.035]"}`}>
+                            <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.priority === "alta" ? "bg-next-pink" : "bg-next-cyan"}`} />
+                            <span className="min-w-0 flex-1">
+                              <strong className="block text-xs text-foreground">{item.title}</strong>
+                              <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span>
+                              <span className="mt-1.5 block text-[9px] font-semibold text-muted-foreground/70">{portalRelativeDate(item.createdAt)}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>,
+                    document.body,
+                  ) : null}
+
+                  <div className="absolute right-0 top-11 z-[120] hidden w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl sm:block">
+                    <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                      <div>
+                        <p className="text-sm font-black">Notificações</p>
+                        <p className="text-[10px] text-muted-foreground">{unreadNotificationCount ? `${unreadNotificationCount} não lidas` : "Tudo em dia"}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {unreadNotificationCount ? <button type="button" onClick={() => void markAllPortalNotificationsRead()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
+                        <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {unreadNotificationCount ? <button type="button" onClick={() => void markAllPortalNotificationsRead()} className="rounded-lg px-2 py-1 text-[10px] font-bold text-next-cyan hover:bg-next-cyan/10"><Check className="mr-1 inline h-3 w-3" />Marcar lidas</button> : null}
-                      <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
+                    <div className="max-h-[min(60vh,430px)] overflow-y-auto">
+                      {!notificationItems.length ? <div className="p-5 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
+                      {notificationItems.map((item) => (
+                        <button key={item.key} type="button" onClick={() => void markPortalNotificationRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-3 py-3 text-left last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-60" : "bg-next-pink/[0.035]"}`}>
+                          <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.priority === "alta" ? "bg-next-pink" : "bg-next-cyan"}`} />
+                          <span className="min-w-0 flex-1">
+                            <strong className="block text-xs text-foreground">{item.title}</strong>
+                            <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span>
+                            <span className="mt-1.5 block text-[9px] font-semibold text-muted-foreground/70">{portalRelativeDate(item.createdAt)}</span>
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div className="max-h-[min(60vh,430px)] overflow-y-auto">
-                    {!notificationItems.length ? <div className="p-5 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
-                    {notificationItems.map((item) => (
-                      <button key={item.key} type="button" onClick={() => void markPortalNotificationRead(item)} className={`flex w-full gap-3 border-b border-border/60 px-3 py-3 text-left last:border-b-0 hover:bg-foreground/[0.035] ${item.read ? "opacity-60" : "bg-next-pink/[0.035]"}`}>
-                        <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.priority === "alta" ? "bg-next-pink" : "bg-next-cyan"}`} />
-                        <span className="min-w-0 flex-1">
-                          <strong className="block text-xs text-foreground">{item.title}</strong>
-                          <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">{item.message}</span>
-                          <span className="mt-1.5 block text-[9px] font-semibold text-muted-foreground/70">{portalRelativeDate(item.createdAt)}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                </>
               ) : null}
             </div>
             <div className="flex flex-col items-end gap-1">
