@@ -79,6 +79,8 @@ export default function CycleClientView() {
   const [contractVisible, setContractVisible] = useState(false);
   const [historyVisible, setHistoryVisible] = useState(false);
   const [tasksVisible, setTasksVisible] = useState(false);
+  const [scriptsVisible, setScriptsVisible] = useState(false);
+  const [agendaVisible, setAgendaVisible] = useState(false);
   const [selectedCycleId, setSelectedCycleId] = useState("");
   const sessionKey = `nextos:portal-session:${token || ""}`;
   const [portalSession, setPortalSession] = useState(() => token ? sessionStorage.getItem(`nextos:portal-session:${token}`) || "" : "");
@@ -321,12 +323,17 @@ export default function CycleClientView() {
   const nextRecording = Array.isArray(schedule)
     ? schedule.filter((item) => item.type === "gravacao" && item.status !== "realizado" && item.date).sort((a, b) => `${a.date} ${a.startTime || ""}`.localeCompare(`${b.date} ${b.startTime || ""}`))[0]
     : null;
+  const scriptItems = Array.isArray(scripts.items) ? scripts.items : [];
+  const scriptWaitingCount = scriptItems.filter((item) => !["aprovado", "ajuste_solicitado"].includes(item.approvalStatus)).length;
+  const nextScheduleItem = Array.isArray(schedule)
+    ? schedule.find((item) => item.status !== "realizado") || schedule[0] || null
+    : null;
   return (
     <main className="cycle-client-portal min-h-screen bg-background text-foreground">
       <div className="cycle-client-glow cycle-client-glow--pink" />
       <div className="cycle-client-glow cycle-client-glow--cyan" />
-      <div className="relative mx-auto max-w-6xl px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
-        <header className="cycle-client-brandbar mb-3 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/75 px-3 py-2.5 backdrop-blur-xl sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-3">
+      <div className="relative mx-auto flex max-w-6xl flex-col px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
+        <header className="cycle-client-brandbar order-1 mb-3 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/75 px-3 py-2.5 backdrop-blur-xl sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-3">
           <div className="min-w-0">
             <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
             {companyDocument.value ? <p className="mt-1 hidden truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75 sm:block">{companyDocument.label} {companyDocument.value}</p> : null}
@@ -338,7 +345,7 @@ export default function CycleClientView() {
         </header>
 
         {(openFinanceItems.length > 0 && debtNoticeVisible) || (nextRecording && recordingNoticeVisible) ? (
-          <div className="mb-4 space-y-2">
+          <div className="order-2 mb-4 space-y-2">
             {openFinanceItems.length > 0 && debtNoticeVisible ? (
               <div role="status" className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 ${overdueItems.length ? "border-red-400/25 bg-red-400/[0.08]" : "border-amber-400/25 bg-amber-400/[0.07]"}`}>
                 <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${overdueItems.length ? "text-red-300" : "text-amber-300"}`} />
@@ -356,7 +363,7 @@ export default function CycleClientView() {
         ) : null}
 
         {previousCycles.length ? (
-          <section className="mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
+          <section className="order-10 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
             <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-[0.18em] text-muted-foreground">Histórico</p>
@@ -386,7 +393,7 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
-        <section className="cycle-client-hero relative mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
+        <section className="cycle-client-hero relative order-3 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
           <div className="cycle-client-hero-grid" />
 
           <div className="relative z-10 p-3.5 sm:hidden">
@@ -574,7 +581,7 @@ export default function CycleClientView() {
         ) : null}
 
         {scripts.available ? (
-          <section className="cycle-client-section mb-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
+          <section className="cycle-client-section order-5 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink"><FileText className="h-5 w-5" /></span>
@@ -693,6 +700,7 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
+        <div className="order-6">
         <CycleClientFileGallery
           files={files}
           deliverables={deliverables}
@@ -702,9 +710,10 @@ export default function CycleClientView() {
           portalSession={portalSession}
           onClientAction={cycle.archived === true ? undefined : runClientAction}
         />
+        </div>
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
-          <section className="cycle-client-section cycle-client-section--agenda mt-6 rounded-3xl border border-border/70 bg-card/[0.78] p-5 sm:p-6">
+          <section className="cycle-client-section cycle-client-section--agenda order-7 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-cyan/20 bg-next-cyan/10 text-next-cyan">
                 <CalendarClock className="h-5 w-5" />
@@ -747,7 +756,7 @@ export default function CycleClientView() {
         ) : null}
 
         {hasFinancialData ? (
-          <section className="cycle-client-section mt-6 overflow-hidden rounded-3xl border border-border/70 bg-card/[0.78]">
+          <section className="cycle-client-section order-8 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
             <button
               type="button"
               onClick={() => setFinanceVisible((visible) => !visible)}
@@ -821,7 +830,7 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
-        <footer className="py-9 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
+        <footer className="order-11 py-6 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
       </div>
 
       {contractModalOpen ? (
