@@ -45,6 +45,8 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
     const cepValue = watch("cep");
     const tipoPessoa = watch("tipo_pessoa");
+    const status = watch("status");
+    const isLead = status === "lead";
 
     // Busca automática ao completar 8 dígitos numéricos
     useEffect(() => {
@@ -149,94 +151,37 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
       <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="os-modal-form space-y-6" noValidate>
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <FormField label="Pessoa" required error={errors.tipo_pessoa?.message}>
-                <select {...register("tipo_pessoa")} className={formControlClassName}>
-                  <option value="pf">Pessoa Física</option>
-                  <option value="pj">Pessoa Jurídica</option>
-                </select>
-              </FormField>
+            <input type="hidden" {...register("status")} />
 
-              <FormField label={tipoPessoa === "pj" ? "Nome de contato" : "Nome completo"} required error={errors.nome?.message} className="lg:col-span-2">
-                <input {...register("nome")} className={formControlClassName}/>
-              </FormField>
-            </div>
-
-            {tipoPessoa === "pf" ? (<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <FormField label="CPF" required error={errors.cpf?.message}>
-                  <input {...register("cpf")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Status" error={errors.status?.message}>
-                  <select {...register("status")} className={formControlClassName}>
-                    {statusOptions.map((status) => (<option key={status} value={status}>{status}</option>))}
+            <div className="rounded-2xl border border-border bg-secondary/40 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-bold text-foreground">{isLead ? "Lead" : "Cliente"}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{isLead ? "Cadastre só o essencial agora. Os dados jurídicos entram quando houver contratação." : "Ficha completa para contrato e operação."}</p>
+                </div>
+                {isLead ? (
+                  <button type="button" onClick={() => setValue("status", "ativo", { shouldDirty: true, shouldValidate: true })} className="rounded-xl bg-next-cyan px-4 py-2.5 text-sm font-semibold text-black">
+                    Ativar cliente
+                  </button>
+                ) : (
+                  <select value={status || "ativo"} onChange={(event) => setValue("status", event.target.value, { shouldDirty: true, shouldValidate: true })} className={formControlClassName + " sm:max-w-44"}>
+                    {statusOptions.filter((item) => item !== "lead").map((item) => (<option key={item} value={item}>{item}</option>))}
                   </select>
-                </FormField>
-              </div>) : (<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <FormField label="Razão social" required error={errors.razao_social?.message}>
-                  <input {...register("razao_social")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Nome fantasia" required error={errors.nome_fantasia?.message}>
-                  <input {...register("nome_fantasia")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="CNPJ" required error={errors.cnpj?.message}>
-                  <input {...register("cnpj")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Representante legal (quando aplicável)" error={errors.representante_legal_nome?.message}>
-                  <input {...register("representante_legal_nome")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Status" error={errors.status?.message}>
-                  <select {...register("status")} className={formControlClassName}>
-                    {statusOptions.map((status) => (<option key={status} value={status}>{status}</option>))}
-                  </select>
-                </FormField>
-              </div>)}
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <FormField label="E-mail" error={errors.email?.message}>
-                <input type="email" {...register("email")} className={formControlClassName}/>
-              </FormField>
-              <FormField label="Telefone / WhatsApp" error={errors.telefone_whatsapp?.message}>
-                <input {...register("telefone_whatsapp")} className={formControlClassName}/>
-              </FormField>
-              <FormField label="Instagram" error={errors.instagram?.message}>
-                <input {...register("instagram")} className={formControlClassName}/>
-              </FormField>
-              <FormField label="Site" error={errors.site?.message}>
-                <input {...register("site")} className={formControlClassName}/>
-              </FormField>
-            </div>
-
-            <div className="rounded-2xl border border-border bg-secondary/50 p-4">
-              <p className="mb-3 text-sm font-semibold text-foreground">Endereço</p>
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
-                <FormField label={`CEP${cepLoading ? " (buscando...)" : ""}`} error={cepError || errors.cep?.message} className="lg:col-span-1">
-                  <input {...register("cep")} placeholder="00000-000" className={formControlClassName}/>
-                </FormField>
-                <FormField label="Rua" error={errors.rua?.message} className="lg:col-span-3">
-                  <input {...register("rua")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Número" error={errors.numero?.message}>
-                  <input {...register("numero")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Complemento" error={errors.complemento?.message} className="lg:col-span-2">
-                  <input {...register("complemento")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Bairro" error={errors.bairro?.message}>
-                  <input {...register("bairro")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Cidade" error={errors.cidade?.message} className="lg:col-span-2">
-                  <input {...register("cidade")} className={formControlClassName}/>
-                </FormField>
-                <FormField label="Estado" error={errors.estado?.message}>
-                  <select {...register("estado")} className={formControlClassName}>
-                    <option value="">Selecionar...</option>
-                    {BRAZIL_STATES.map((state) => (<option key={state.value} value={state.value}>{state.value} • {state.label}</option>))}
-                  </select>
-                </FormField>
+                )}
               </div>
             </div>
 
+            <FormField label={isLead ? "Nome do lead" : (tipoPessoa === "pj" ? "Nome de contato" : "Nome completo")} required error={errors.nome?.message}>
+              <input {...register("nome")} className={formControlClassName}/>
+            </FormField>
+
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <FormField label="Telefone / WhatsApp" error={errors.telefone_whatsapp?.message}>
+                <input {...register("telefone_whatsapp")} className={formControlClassName}/>
+              </FormField>
+              <FormField label="E-mail" error={errors.email?.message}>
+                <input type="email" {...register("email")} className={formControlClassName}/>
+              </FormField>
               <FormField label="Origem" error={errors.origem?.message}>
                 <select {...register("origem")} className={formControlClassName}>
                   {CLIENT_ORIGIN_OPTIONS.map((item) => (<option key={item.value} value={item.value}>{item.label}</option>))}
@@ -245,21 +190,94 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
               <FormField label="Origem detalhada" error={errors.origem_detalhada?.message}>
                 <input {...register("origem_detalhada")} className={formControlClassName}/>
               </FormField>
-              <FormField label="Faturamento mensal" error={errors.faturamento_mensal?.message}>
-                <select {...register("faturamento_mensal")} className={formControlClassName}>
-                  <option value="">Selecionar...</option>
-                  {["Até R$10.000","Entre R$10.000 a R$50.000","Entre R$50.000 a R$100.000","Entre R$100.000 a R$500.000","Acima de R$500.000"].map((item) => (<option key={item} value={item}>{item}</option>))}
-                </select>
-              </FormField>
-              <FormField label="Investe em marketing" error={errors.investe_em_marketing?.message} className="md:col-span-2">
-                <select {...register("investe_em_marketing")} className={formControlClassName}>
-                  <option value="">Selecionar...</option>
-                  {["Ainda não","Sim, de R$500 a R$2.000 / mês","Sim, de R$2.000 a R$5.000 / mês","Sim, de R$5.000 a R$10.000 / mês","Sim, acima de R$10.000 / mês"].map((item) => (<option key={item} value={item}>{item}</option>))}
-                </select>
-              </FormField>
             </div>
 
-            {cliente?.id ? <ClientSocialChannelsPanel clientId={cliente.id} /> : null}
+            {!isLead ? (<>
+              <div className="rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-4">
+                <p className="text-sm font-bold text-foreground">Dados para contratação</p>
+                <p className="mt-1 text-xs text-muted-foreground">Obrigatórios para manter o cliente ativo e gerar contratos corretamente.</p>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  <FormField label="Pessoa" required error={errors.tipo_pessoa?.message}>
+                    <select {...register("tipo_pessoa")} className={formControlClassName}>
+                      <option value="pf">Pessoa Física</option>
+                      <option value="pj">Pessoa Jurídica</option>
+                    </select>
+                  </FormField>
+                  {tipoPessoa === "pf" ? (
+                    <FormField label="CPF" required error={errors.cpf?.message} className="lg:col-span-2">
+                      <input {...register("cpf")} className={formControlClassName}/>
+                    </FormField>
+                  ) : (<>
+                    <FormField label="Razão social" required error={errors.razao_social?.message}>
+                      <input {...register("razao_social")} className={formControlClassName}/>
+                    </FormField>
+                    <FormField label="Nome fantasia" required error={errors.nome_fantasia?.message}>
+                      <input {...register("nome_fantasia")} className={formControlClassName}/>
+                    </FormField>
+                    <FormField label="CNPJ" required error={errors.cnpj?.message}>
+                      <input {...register("cnpj")} className={formControlClassName}/>
+                    </FormField>
+                    <FormField label="Representante legal (quando aplicável)" error={errors.representante_legal_nome?.message} className="lg:col-span-2">
+                      <input {...register("representante_legal_nome")} className={formControlClassName}/>
+                    </FormField>
+                  </>)}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-secondary/50 p-4">
+                <p className="mb-3 text-sm font-semibold text-foreground">Endereço do contrato</p>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
+                  <FormField label={`CEP${cepLoading ? " (buscando...)" : ""}`} required error={cepError || errors.cep?.message} className="lg:col-span-1">
+                    <input {...register("cep")} placeholder="00000-000" className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Rua" required error={errors.rua?.message} className="lg:col-span-3">
+                    <input {...register("rua")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Número" required error={errors.numero?.message}>
+                    <input {...register("numero")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Complemento" error={errors.complemento?.message} className="lg:col-span-2">
+                    <input {...register("complemento")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Bairro" error={errors.bairro?.message}>
+                    <input {...register("bairro")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Cidade" required error={errors.cidade?.message} className="lg:col-span-2">
+                    <input {...register("cidade")} className={formControlClassName}/>
+                  </FormField>
+                  <FormField label="Estado" required error={errors.estado?.message}>
+                    <select {...register("estado")} className={formControlClassName}>
+                      <option value="">Selecionar...</option>
+                      {BRAZIL_STATES.map((state) => (<option key={state.value} value={state.value}>{state.value} • {state.label}</option>))}
+                    </select>
+                  </FormField>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <FormField label="Instagram" error={errors.instagram?.message}>
+                  <input {...register("instagram")} className={formControlClassName}/>
+                </FormField>
+                <FormField label="Site" error={errors.site?.message}>
+                  <input {...register("site")} className={formControlClassName}/>
+                </FormField>
+                <FormField label="Faturamento mensal" error={errors.faturamento_mensal?.message}>
+                  <select {...register("faturamento_mensal")} className={formControlClassName}>
+                    <option value="">Selecionar...</option>
+                    {["Até R$10.000","Entre R$10.000 a R$50.000","Entre R$50.000 a R$100.000","Entre R$100.000 a R$500.000","Acima de R$500.000"].map((item) => (<option key={item} value={item}>{item}</option>))}
+                  </select>
+                </FormField>
+                <FormField label="Investe em marketing" error={errors.investe_em_marketing?.message}>
+                  <select {...register("investe_em_marketing")} className={formControlClassName}>
+                    <option value="">Selecionar...</option>
+                    {["Ainda não","Sim, de R$500 a R$2.000 / mês","Sim, de R$2.000 a R$5.000 / mês","Sim, de R$5.000 a R$10.000 / mês","Sim, acima de R$10.000 / mês"].map((item) => (<option key={item} value={item}>{item}</option>))}
+                  </select>
+                </FormField>
+              </div>
+            </>) : null}
+
+            {cliente?.id && !isLead ? <ClientSocialChannelsPanel clientId={cliente.id} /> : null}
 
             {cliente?.id ? (
               <div className="rounded-2xl border border-border bg-secondary/50 p-4">
