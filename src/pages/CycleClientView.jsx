@@ -378,7 +378,7 @@ export default function CycleClientView() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); }}
+                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }}
                       className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${cycle.id === item.id ? "border-next-cyan/30 bg-next-cyan/10 text-next-cyan" : "border-border bg-background/40 text-muted-foreground hover:text-foreground"}`}
                     >
                       {humanMonth(item.month)}
@@ -386,7 +386,7 @@ export default function CycleClientView() {
                   ))}
                 </div>
                 {cycle.id !== portal.currentCycleId ? (
-                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
+                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
                 ) : null}
               </div>
             ) : null}
@@ -700,6 +700,7 @@ export default function CycleClientView() {
 
         <div className="order-6">
         <CycleClientFileGallery
+          key={cycle.id}
           files={files}
           deliverables={deliverables}
           folderUrl={cycle.deliverablesFolderUrl}
