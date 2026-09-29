@@ -56,8 +56,7 @@ function contractCoversMonth(contract: any, firstDate: string, lastDate: string)
   const start = String(contract?.data_inicio || "").slice(0, 10);
   if (start && start > lastDate) return false;
   const end = String(contract?.data_fim || "").slice(0, 10);
-  const automaticRenewal = contract?.renovacao === true || String(contract?.regra_renovacao || "") === "automatica";
-  if (end && end < firstDate && !automaticRenewal) return false;
+  if (end && end < firstDate) return false;
   return true;
 }
 
@@ -146,20 +145,23 @@ function deriveCycle(cycle: any, tasks: any[], pieces: any[], now: Date) {
   };
 }
 
-function deriveProjectStatus(project: any, tasks: any[], pieces: any[]) {
+function deriveProjectStatus(project: any, tasks: any[], pieces: any[], agenda: any[]) {
   const current = String(project.status || "planejamento");
   if (CLOSED_PROJECTS.has(current)) return current;
   const activeTasks = tasks.filter((task) => task.arquivado !== true);
   const activePieces = pieces.filter((piece) => piece.arquivado !== true);
-  const tracked = activeTasks.length + activePieces.length;
+  const activeAgenda = agenda.filter((item) => item.arquivado !== true && String(item.status || "agendado") !== "cancelado");
+  const tracked = activeTasks.length + activePieces.length + activeAgenda.length;
   if (!tracked) return current;
 
   const allTasksClosed = activeTasks.every((task) => CLOSED_TASKS.has(taskStatus(task)));
   const allPiecesClosed = activePieces.every((piece) => CLOSED_PIECES.has(pieceStatus(piece)));
-  if (allTasksClosed && allPiecesClosed) return "concluido";
+  const allAgendaClosed = activeAgenda.every((item) => String(item.status || "agendado") === "realizado");
+  if (allTasksClosed && allPiecesClosed && allAgendaClosed) return "concluido";
 
   const hasActivity = activeTasks.some((task) => !["pendente", "cancelada"].includes(taskStatus(task)))
-    || activePieces.some((piece) => !["briefing", "cancelado"].includes(pieceStatus(piece)));
+    || activePieces.some((piece) => !["briefing", "cancelado"].includes(pieceStatus(piece)))
+    || activeAgenda.length > 0;
   if (hasActivity && ["planejamento", "agendado"].includes(current)) return "em_andamento";
   return current;
 }
@@ -396,11 +398,12 @@ export async function handleRequest(
 
     for (const project of projects) {
       if (CLOSED_PROJECTS.has(String(project.status || ""))) continue;
-      const [tasks, pieces] = await Promise.all([
+      const [tasks, pieces, agenda] = await Promise.all([
         filterAll(entities.Tarefa, { projeto_id: project.id }, "ordem"),
         filterAll(entities.PecaConteudo, { projeto_id: project.id }, "ordem_da_peca"),
+        filterAll(entities.Agenda, { projeto_id: project.id }, "data"),
       ]);
-      const nextStatus = deriveProjectStatus(project, tasks, pieces);
+      const nextStatus = deriveProjectStatus(project, tasks, pieces, agenda);
       if (nextStatus === project.status) continue;
       await entities.Projeto.update(project.id, { status: nextStatus });
       projectUpdates += 1;
