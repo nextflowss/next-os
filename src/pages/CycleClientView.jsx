@@ -413,17 +413,19 @@ export default function CycleClientView() {
                 <span className="text-[8px] text-muted-foreground">Entregáveis</span>
                 <strong className="text-[10px] font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
               </div>
-              <label className="relative flex min-w-0 items-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
-                <span className="sr-only">Selecionar mês</span>
-                <select
-                  value={cycle.id}
-                  onChange={(event) => setSelectedCycleId(event.target.value)}
-                  className="min-w-0 w-full appearance-none truncate bg-transparent pr-4 text-[9px] font-bold capitalize text-foreground outline-none"
-                  aria-label="Selecionar mês do acompanhamento"
-                >
-                  {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
+              <label className="relative flex min-w-0 flex-col justify-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
+                <span className="text-[8px] font-semibold text-muted-foreground">Histórico</span>
+                <div className="relative mt-0.5 min-w-0">
+                  <select
+                    value={cycle.id}
+                    onChange={(event) => setSelectedCycleId(event.target.value)}
+                    className="min-w-0 w-full appearance-none truncate bg-transparent pr-4 text-[9px] font-black capitalize text-foreground outline-none"
+                    aria-label="Selecionar mês do histórico"
+                  >
+                    {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+                </div>
               </label>
             </div>
           </div>
@@ -456,17 +458,19 @@ export default function CycleClientView() {
                   <span className="text-[10px] text-muted-foreground">Entregáveis</span>
                   <strong className="text-sm font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
                 </div>
-                <label className="relative flex min-w-0 items-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
-                  <span className="sr-only">Selecionar mês</span>
-                  <select
-                    value={cycle.id}
-                    onChange={(event) => setSelectedCycleId(event.target.value)}
-                    className="min-w-0 w-full appearance-none truncate bg-transparent pr-5 text-[10px] font-bold capitalize text-foreground outline-none"
-                    aria-label="Selecionar mês do acompanhamento"
-                  >
-                    {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
+                <label className="relative flex min-w-0 flex-col justify-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
+                  <span className="text-[9px] font-semibold text-muted-foreground">Histórico</span>
+                  <div className="relative mt-0.5 min-w-0">
+                    <select
+                      value={cycle.id}
+                      onChange={(event) => setSelectedCycleId(event.target.value)}
+                      className="min-w-0 w-full appearance-none truncate bg-transparent pr-5 text-[10px] font-black capitalize text-foreground outline-none"
+                      aria-label="Selecionar mês do histórico"
+                    >
+                      {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
                 </label>
               </div>
             </div>
