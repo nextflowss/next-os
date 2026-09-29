@@ -12,7 +12,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { safeErrorLog } from "@/lib/safe-error";
-import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
+import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Coletar briefing do mês", tipo: "briefing", ordem: 1 },
@@ -267,11 +267,14 @@ export async function createFinancialScheduleForContract({ contract, client, pro
   if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
   const { installments } = schedule;
 
-  const existing = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
-  const existingByKey = new Map(existing.filter((record) => record.chave_idempotencia).map((record) => [record.chave_idempotencia, record]));
-  const existingByName = new Map(existing.map((record) => [record.registro_financeiro, record]));
+  const existing = (await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date"))
+    .filter((record) => (
+      record.arquivado !== true
+      && (!record.natureza || record.natureza === "conta_receber")
+      && (!record.origem_lancamento || record.origem_lancamento === "contrato")
+    ));
   const tasks = installments.map((installment) => async () => {
-    const current = existingByKey.get(installment.chave_idempotencia) || existingByName.get(installment.registro_financeiro);
+    const current = existing.find((record) => isSameContractScheduleInstallment(record, installment));
     const payload = prepareFinancialScheduleWrite(installment, current);
     if (current) {
       unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, payload));
@@ -299,14 +302,13 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
     const payload = { ...installment, ciclo_mensal_id: cycle.id };
     const existing = allRecords.find((item) => (
       item.contrato_id === contract.id
-      && ((payload.chave_idempotencia && item.chave_idempotencia === payload.chave_idempotencia)
-        || item.registro_financeiro === payload.registro_financeiro)
+      && isSameContractScheduleInstallment(item, payload)
     ));
     let record;
     if (existing) {
-      record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing.id, payload));
+      record = unwrapCommandResult(await atualizarRegistroFinanceiro(existing.id, prepareFinancialScheduleWrite(payload, existing)));
     } else {
-      record = unwrapCommandResult(await criarRegistroFinanceiro(payload));
+      record = unwrapCommandResult(await criarRegistroFinanceiro(prepareFinancialScheduleWrite(payload, null)));
     }
     await syncFinancialRecord(record.id);
     results.push(record);
