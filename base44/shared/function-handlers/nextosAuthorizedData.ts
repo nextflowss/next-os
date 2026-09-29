@@ -100,9 +100,9 @@ function googleSyncErrorMessage(error: any) {
 
 async function syncGoogleAfterAuthorizedWrite(base44: any, resource: ResourceName, record: any, log?: (event: Record<string, unknown>) => void) {
   const id = String(record?.id || "").trim();
-  if (!id || !["Tarefa", "Agenda"].includes(resource)) return null;
-  const functionName = resource === "Tarefa" ? "syncGoogleTask" : "syncGoogleAgenda";
-  const payload = resource === "Tarefa" ? { taskId: id } : { agendaId: id };
+  if (!id || resource !== "Agenda") return null;
+  const functionName = "syncGoogleAgenda";
+  const payload = { agendaId: id };
   try {
     await base44.functions.invoke(functionName, payload);
     return { attempted: true, synced: true, functionName };
