@@ -29,19 +29,38 @@ export const clienteFormSchema = z
     duplicidade_sinalizada: z.boolean().default(false),
 })
     .superRefine((values, ctx) => {
+    if (values.status !== "ativo") return;
+
     if (values.tipo_pessoa === "pf" && !values.cpf?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cpf"], message: "Informe o CPF." });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cpf"], message: "Informe o CPF para ativar o cliente." });
     }
     if (values.tipo_pessoa === "pj") {
         if (!values.razao_social?.trim()) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["razao_social"], message: "Informe a razão social." });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["razao_social"], message: "Informe a razão social para ativar o cliente." });
         }
         if (!values.cnpj?.trim()) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cnpj"], message: "Informe o CNPJ." });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cnpj"], message: "Informe o CNPJ para ativar o cliente." });
         }
         if (!values.nome_fantasia?.trim()) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["nome_fantasia"], message: "Informe o nome fantasia." });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["nome_fantasia"], message: "Informe o nome fantasia para ativar o cliente." });
         }
+    }
+
+    const requiredAddress = [
+        ["cep", "CEP"],
+        ["rua", "rua"],
+        ["numero", "número"],
+        ["cidade", "cidade"],
+        ["estado", "estado"],
+    ];
+    for (const [field, label] of requiredAddress) {
+        if (!values[field]?.trim()) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: `Informe ${label} para ativar o cliente.` });
+        }
+    }
+
+    if (!values.telefone_whatsapp?.trim() && !values.email?.trim()) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["telefone_whatsapp"], message: "Informe telefone/WhatsApp ou e-mail para ativar o cliente." });
     }
 });
 /** @returns {import("zod").input<typeof clienteFormSchema>} */
