@@ -830,38 +830,7 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
-        {previousCycles.length ? (
-          <section className="order-10 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.72] sm:mb-6">
-            <button type="button" onClick={() => setHistoryVisible((visible) => !visible)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
-              <div className="min-w-0">
-                <p className="text-sm font-black">Histórico</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{previousCycles.length} {previousCycles.length === 1 ? "mês anterior" : "meses anteriores"}</p>
-              </div>
-              <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${historyVisible ? "rotate-180" : ""}`} />
-            </button>
-            {historyVisible ? (
-              <div className="border-t border-border px-3 py-3 sm:px-4">
-                <div className="flex flex-wrap gap-2">
-                  {previousCycles.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => { setSelectedCycleId(item.id); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }}
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${cycle.id === item.id ? "border-next-cyan/30 bg-next-cyan/10 text-next-cyan" : "border-border bg-background/40 text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {humanMonth(item.month)}
-                    </button>
-                  ))}
-                </div>
-                {cycle.id !== portal.currentCycleId ? (
-                  <button type="button" onClick={() => { setSelectedCycleId(portal.currentCycleId || ""); setHistoryVisible(false); setFinanceVisible(false); setContractVisible(false); setTasksVisible(false); setScriptsVisible(false); setAgendaVisible(false); }} className="mt-3 text-xs font-bold text-next-pink">Voltar para o mês atual</button>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        <footer className="order-11 py-6 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
+        <footer className="order-10 py-6 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
       </div>
 
       {contractModalOpen ? (
