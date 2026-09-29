@@ -595,7 +595,6 @@ export default function CycleClientView() {
                   const approval = scriptApprovalMeta(script.approvalStatus);
                   const waiting = script.approvalStatus !== "aprovado" && script.approvalStatus !== "ajuste_solicitado";
                   const adjustmentRequested = script.approvalStatus === "ajuste_solicitado";
-                  const approved = script.approvalStatus === "aprovado";
                   return (
                     <article key={script.id || index} className="rounded-2xl border border-border bg-background/35 p-3.5 sm:p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
