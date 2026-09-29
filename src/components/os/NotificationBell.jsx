@@ -81,13 +81,13 @@ export default function NotificationBell({ mobile = false }) {
     <div ref={containerRef} className="relative">
       <button type="button" onClick={() => { setOpen((value) => !value); if (!open) { setLoading(true); void load().finally(() => setLoading(false)); } }}
         aria-label={unreadCount ? `Notificações, ${unreadCount} não lidas` : "Notificações"}
-        className={`relative flex ${mobile ? "h-11 w-11" : "h-9 w-9"} items-center justify-center rounded-xl border border-border/70 bg-secondary/60 text-foreground/70 transition hover:text-foreground`}>
-        <Bell className="h-[18px] w-[18px]" />
-        {unreadCount > 0 ? <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-next-pink px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span> : null}
+        className={`relative flex ${mobile ? "h-10 w-10" : "h-8 w-8"} items-center justify-center bg-transparent p-0 text-foreground/70 transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/50`}>
+        <Bell className={mobile ? "h-6 w-6" : "h-5 w-5"} />
+        {unreadCount > 0 ? <span className={`absolute flex items-center justify-center rounded-full bg-next-pink font-black text-white ${mobile ? "-right-1 -top-1 min-h-5 min-w-5 px-1 text-[9px]" : "-right-1.5 -top-1.5 min-h-[18px] min-w-[18px] px-1 text-[8px]"}`}>{unreadCount > 99 ? "99+" : unreadCount}</span> : null}
       </button>
 
       {open ? (
-        <div className={`absolute z-[90] mt-2 w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "right-0" : "left-0"}`}>
+        <div className={`fixed z-[200] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "left-3 right-3 top-[4.75rem] max-h-[calc(100dvh-5.5rem)]" : "bottom-4 left-[17rem] w-[390px] max-h-[min(72vh,560px)]"}`}>
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div><p className="text-sm font-black">Notificações</p><p className="text-[10px] text-muted-foreground">{unreadCount ? `${unreadCount} não lidas` : "Tudo em dia"}</p></div>
             <div className="flex items-center gap-1">
@@ -95,7 +95,7 @@ export default function NotificationBell({ mobile = false }) {
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
             </div>
           </div>
-          <div className="max-h-[min(70vh,520px)] overflow-y-auto">
+          <div className={`overflow-y-auto ${mobile ? "max-h-[calc(100dvh-10.25rem)]" : "max-h-[min(64vh,500px)]"}`}>
             {loading && !items.length ? <p className="p-4 text-sm text-muted-foreground">Carregando...</p> : null}
             {!loading && !items.length ? <div className="p-6 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
             {items.map((item) => {
