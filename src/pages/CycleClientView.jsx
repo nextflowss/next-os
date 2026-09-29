@@ -474,10 +474,10 @@ export default function CycleClientView() {
             </button>
             {tasksVisible ? (
               <div className="border-t border-border px-3 py-2.5 sm:px-4">
-                <div className="grid gap-1.5 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
                   {tasks.map((task) => (
-                    <div key={task.id} className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/30 px-3 py-2">
-                      <p className="truncate text-xs font-bold text-foreground">{task.title}</p>
+                    <div key={task.id} className="flex min-h-[64px] flex-col items-start justify-between gap-1.5 rounded-lg border border-border/60 bg-background/30 px-2.5 py-2.5 sm:min-h-[68px] sm:px-3">
+                      <p className="line-clamp-2 text-[11px] font-bold leading-4 text-foreground sm:text-xs">{task.title}</p>
                       <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold ${task.statusKey === "concluida" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : task.statusKey === "em_andamento" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
                         {task.status}
                       </span>
