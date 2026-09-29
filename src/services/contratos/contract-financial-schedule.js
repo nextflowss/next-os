@@ -50,6 +50,24 @@ function manual(reason) {
   return { automatic: false, reason, installments: [] };
 }
 
+export function isSameContractScheduleInstallment(existing, installment) {
+  if (!existing || !installment) return false;
+  if (existing.arquivado === true) return false;
+  if (existing.natureza && existing.natureza !== "conta_receber") return false;
+  if (existing.origem_lancamento && existing.origem_lancamento !== "contrato") return false;
+  if (existing.contrato_id && installment.contrato_id && String(existing.contrato_id) !== String(installment.contrato_id)) return false;
+
+  if (installment.chave_idempotencia && existing.chave_idempotencia === installment.chave_idempotencia) return true;
+  if (installment.registro_financeiro && existing.registro_financeiro === installment.registro_financeiro) return true;
+
+  // A posição textual da mensalidade pode mudar (ex.: 01/03 -> 01/06)
+  // quando a vigência é ajustada. A data de vencimento é a identidade
+  // operacional estável do slot financeiro dentro do mesmo contrato.
+  return validIsoDate(existing.data_vencimento)
+    && validIsoDate(installment.data_vencimento)
+    && existing.data_vencimento === installment.data_vencimento;
+}
+
 export function buildContractFinancialSchedule({ contract, client }) {
   if (!contract?.id) return manual("O contrato ainda não foi salvo.");
   if (!validIsoDate(contract.data_inicio)) return manual("Revise a data de início antes de gerar cobranças.");
