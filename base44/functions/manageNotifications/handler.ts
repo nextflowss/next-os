@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { canAccessModule, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
 function safeText(value: unknown, max = 1000) {
   return String(value ?? "").trim().slice(0, max);
@@ -14,29 +14,38 @@ function localDateTime(date: string, time = "23:59") {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function routeFor(entity: string) {
-  if (entity === "Agenda") return "/os/tarefas?view=agenda";
-  if (entity === "RoteiroGeracao") return "/os/roteiros";
-  if (entity === "PecaConteudo") return "/os/pecas";
-  if (entity === "Contrato" || entity === "ContratoAceiteEletronico") return "/os/contratos";
-  return "/os";
+function encode(value: unknown) {
+  return encodeURIComponent(safeText(value, 300));
 }
 
-function eventNotification(row: any) {
-  const command = safeText(row?.comando, 160);
-  const entity = safeText(row?.entidade, 120);
-  const after = parseJson(row?.dados_posteriores);
-  const when = safeText(row?.data_evento || row?.created_date, 100);
-  const id = safeText(row?.registro_id, 160);
-  const common = { key: `event:${safeText(row?.id || row?.correlation_id || id, 240)}`, createdAt: when, route: routeFor(entity), entity, recordId: id };
+function pieceRoute(piece: any, cycleId = "") {
+  const id = safeText(piece?.id, 160);
+  const cycle = safeText(cycleId || piece?.ciclo_mensal_id, 160);
+  if (cycle && id) return `/os/pecas?ciclo=${encode(cycle)}&peca=${encode(id)}&abrir=grupo`;
+  if (cycle) return `/os/pecas?ciclo=${encode(cycle)}&abrir=grupo`;
+  return "/os/pecas";
+}
 
-  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Roteiro aprovado pelo cliente", message: "O cliente aprovou um roteiro no Portal do Cliente.", priority: "normal" };
-  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Ajuste solicitado em roteiro", message: safeText(after?.comentario || after?.comment || "O cliente solicitou alterações em um roteiro.", 500), priority: "alta" };
-  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: "Entregável aprovado pelo cliente", message: "O cliente aprovou um entregável no Portal do Cliente.", priority: "normal" };
-  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: "Ajuste solicitado em entregável", message: safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações em um entregável.", 500), priority: "alta" };
-  if (command === "client_portal_accept_contract") return { ...common, type: "contrato_aceito", title: "Contrato aceito pelo cliente", message: "O contrato foi aceito eletronicamente pelo Portal do Cliente.", priority: "alta" };
-  if (entity === "Contrato" && String(row?.acao || "") === "update") return { ...common, type: "contrato_alterado", title: "Contrato atualizado", message: "Houve uma alteração em um contrato do Next OS.", priority: "normal" };
-  return null;
+function itemTitle(value: unknown, fallback: string) {
+  return safeText(value, 180) || fallback;
+}
+
+function eventModule(entity: string, command: string) {
+  if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
+  if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
+  if (entity === "Contrato" || entity === "ContratoAceiteEletronico" || command.includes("contract")) return "contratos";
+  if (entity === "Financeiro") return "financeiro";
+  if (entity === "Tarefa" || entity === "Agenda") return "tarefas";
+  return "";
+}
+
+function canSeeOwned(profile: any, role: string, ownerIds: string[]) {
+  if (role === "admin") return true;
+  const profileId = safeText(profile?.id, 160);
+  const userId = safeText(profile?.user_id, 160);
+  const owners = ownerIds.map((value) => safeText(value, 160)).filter(Boolean);
+  if (!owners.length) return true;
+  return owners.includes(profileId) || owners.includes(userId);
 }
 
 function agendaNotification(item: any, now: Date) {
@@ -56,11 +65,106 @@ function agendaNotification(item: any, now: Date) {
     title: isSoon ? `${label} em breve` : `${label} agendada`,
     message: `${safeText(item.titulo || label, 240)} · ${date}${item.hora_inicio ? ` às ${item.hora_inicio}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
     createdAt: now.toISOString(),
-    route: "/os/tarefas?view=agenda",
+    route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
     entity: "Agenda",
     recordId: safeText(item.id, 160),
     priority: isSoon ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: [item.responsavel_id],
   };
+}
+
+function financeNotification(item: any, now: Date) {
+  if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
+  const due = safeText(item.data_vencimento, 20);
+  if (!due) return null;
+  const dueAt = localDateTime(due, "23:59");
+  if (!dueAt) return null;
+  const days = Math.ceil((dueAt.getTime() - now.getTime()) / 86400000);
+  if (days > 7) return null;
+  const overdue = days < 0 || ["atrasado", "inadimplente"].includes(String(item.saude_financeira || "")) || item.status_pagamento === "atrasado";
+  return {
+    key: `finance:${safeText(item.id, 160)}:${safeText(item.status_pagamento, 40)}:${due}`,
+    type: "financeiro",
+    title: overdue ? "Cobrança em atraso" : days <= 1 ? "Cobrança vence em breve" : "Cobrança próxima do vencimento",
+    message: `${safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220)} · vence em ${due}`,
+    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    route: "/os/financeiro/receber",
+    entity: "Financeiro",
+    recordId: safeText(item.id, 160),
+    priority: overdue || days <= 1 ? "alta" : "normal",
+    requiredModule: "financeiro",
+    ownerIds: [],
+  };
+}
+
+function taskNotification(item: any, now: Date) {
+  if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
+  const due = safeText(item.prazo, 20);
+  if (!due) return null;
+  const today = now.toISOString().slice(0, 10);
+  const overdue = due < today;
+  const dueToday = due === today;
+  if (!overdue && !dueToday) return null;
+  return {
+    key: `task:${safeText(item.id, 160)}:${due}:${safeText(item.status, 40)}`,
+    type: "tarefa",
+    title: overdue ? "Tarefa atrasada" : "Tarefa vence hoje",
+    message: safeText(item.titulo || "Tarefa", 260),
+    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    route: `/os/tarefas?tarefa=${encode(item.id)}`,
+    entity: "Tarefa",
+    recordId: safeText(item.id, 160),
+    priority: overdue || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
+  };
+}
+
+function eventNotification(row: any, lookups: any) {
+  const command = safeText(row?.comando, 160);
+  const entity = safeText(row?.entidade, 120);
+  const after = parseJson(row?.dados_posteriores);
+  const when = safeText(row?.data_evento || row?.created_date, 100);
+  const id = safeText(row?.registro_id, 160);
+  const piece = lookups.pieces.get(id) || lookups.pieces.get(safeText(row?.causation_id, 160)) || null;
+  const generation = entity === "RoteiroGeracao" ? lookups.scripts.get(id) : null;
+  const cycleId = safeText(after?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id, 160);
+  const cycle = lookups.cycles.get(cycleId) || null;
+  const clientId = safeText(after?.cliente_id || piece?.cliente_id || generation?.cliente_id || cycle?.cliente_id, 160);
+  const client = lookups.clients.get(clientId) || null;
+  const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
+  const label = itemTitle(after?.item_title || piece?.tema_titulo || piece?.nome_peca, entity === "RoteiroGeracao" ? "Roteiros" : "Entregável");
+  const common = {
+    key: `event:${safeText(row?.id || row?.correlation_id || id, 240)}`,
+    createdAt: when,
+    entity,
+    recordId: id,
+    requiredModule: eventModule(entity, command),
+    ownerIds: [],
+  };
+
+  if (piece?.responsavel_id) common.ownerIds = [piece.responsavel_id];
+  else if (generation?.nextos_owner_user_id) common.ownerIds = [generation.nextos_owner_user_id];
+  else if (cycle?.responsavel_id) common.ownerIds = [cycle.responsavel_id];
+
+  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: `Roteiro aprovado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: `Ajuste solicitado em roteiro${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado${clientName ? ` · ${clientName}` : ""}`, message: "O cliente aprovou o entregável.", priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500), priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (command === "client_portal_accept_contract") {
+    const contractId = safeText(after?.contrato_id, 160);
+    return { ...common, type: "contrato_aceito", title: `Contrato aceito${clientName ? ` · ${clientName}` : ""}`, message: itemTitle(after?.item_title || after?.numero_contrato, "Contrato aceito eletronicamente pelo Portal do Cliente."), priority: "alta", route: contractId ? `/os/contratos?contrato=${encode(contractId)}` : "/os/contratos", requiredModule: "contratos", ownerIds: [] };
+  }
+  if (entity === "Contrato" && String(row?.acao || "") === "update") return { ...common, type: "contrato_alterado", title: `Contrato atualizado${clientName ? ` · ${clientName}` : ""}`, message: "Houve uma alteração em um contrato do Next OS.", priority: "normal", route: `/os/contratos?contrato=${encode(id)}`, requiredModule: "contratos", ownerIds: [] };
+  if (command === "UploadArquivoNoDrive" && entity === "PecaConteudo" && after?.drive_upload === true) {
+    return { ...common, type: "drive_entregavel", title: `Arquivo final enviado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: after?.status_da_peca === "aguardando_aprovacao" ? "alta" : "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId), requiredModule: "pecas" };
+  }
+  if (command === "social_publication_published") {
+    const publicationPiece = lookups.pieces.get(safeText(row?.causation_id, 160)) || piece;
+    return { ...common, type: "publicacao", title: `Conteúdo publicado${clientName ? ` · ${clientName}` : ""}`, message: itemTitle(publicationPiece?.tema_titulo || publicationPiece?.nome_peca, "Publicação concluída"), priority: "normal", route: pieceRoute(publicationPiece, publicationPiece?.ciclo_mensal_id), requiredModule: "pecas" };
+  }
+  return null;
 }
 
 export async function handleRequest(request: Request) {
@@ -103,33 +207,53 @@ export async function handleRequest(request: Request) {
 
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const [events, agendaRows, reads] = await Promise.all([
-      entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 250).catch(() => []),
+    const [events, agendaRows, reads, clients, cycles, pieces, scripts, tasks, finance] = await Promise.all([
+      entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 350).catch(() => []),
       entities.Agenda.filter({ empresa_id: empresaId }, "data", 500).catch(() => []),
       entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: usuarioId }, "-lida_em", 500).catch(() => []),
+      entities.Cliente.filter({ empresa_id: empresaId }, "-created_date", 500).catch(() => []),
+      entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
+      entities.PecaConteudo.filter({ empresa_id: empresaId }, "-created_date", 800).catch(() => []),
+      entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
+      entities.Tarefa.filter({ empresa_id: empresaId }, "prazo", 800).catch(() => []),
+      entities.Financeiro.filter({ empresa_id: empresaId }, "data_vencimento", 800).catch(() => []),
     ]);
+
+    const lookups = {
+      clients: new Map((Array.isArray(clients) ? clients : []).map((item: any) => [String(item.id), item])),
+      cycles: new Map((Array.isArray(cycles) ? cycles : []).map((item: any) => [String(item.id), item])),
+      pieces: new Map((Array.isArray(pieces) ? pieces : []).map((item: any) => [String(item.id), item])),
+      scripts: new Map((Array.isArray(scripts) ? scripts : []).map((item: any) => [String(item.id), item])),
+    };
 
     const role = normalizeRole(profile.papel);
     const eventItems = (Array.isArray(events) ? events : [])
       .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
-      .map(eventNotification)
+      .map((row: any) => eventNotification(row, lookups))
       .filter(Boolean);
 
-    const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
-      .filter((item: any) => role === "admin" || !item.responsavel_id || String(item.responsavel_id) === usuarioId || String(item.responsavel_id) === String(user.id || ""))
-      .map((item: any) => agendaNotification(item, now))
-      .filter(Boolean);
+    const agendaItems = canAccessModule(profile, "tarefas")
+      ? (Array.isArray(agendaRows) ? agendaRows : []).map((item: any) => agendaNotification(item, now)).filter(Boolean)
+      : [];
+    const taskItems = canAccessModule(profile, "tarefas")
+      ? (Array.isArray(tasks) ? tasks : []).map((item: any) => taskNotification(item, now)).filter(Boolean)
+      : [];
+    const financeItems = canAccessModule(profile, "financeiro")
+      ? (Array.isArray(finance) ? finance : []).map((item: any) => financeNotification(item, now)).filter(Boolean)
+      : [];
 
     const readKeys = new Set((Array.isArray(reads) ? reads : []).map((item: any) => safeText(item.chave, 500)));
-    const items = [...agendaItems, ...eventItems]
+    const items = [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
+      .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
+      .filter((item: any) => canSeeOwned(profile, role, Array.isArray(item.ownerIds) ? item.ownerIds : []))
       .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
-      .map((item: any) => ({ ...item, read: readKeys.has(item.key) }))
+      .map((item: any) => ({ ...item, read: readKeys.has(item.key), ownerIds: undefined, requiredModule: undefined }))
       .sort((a: any, b: any) => {
         const priority = { alta: 2, normal: 1 };
         const diff = (priority[b.priority as keyof typeof priority] || 0) - (priority[a.priority as keyof typeof priority] || 0);
         return diff || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
       })
-      .slice(0, 60);
+      .slice(0, 80);
 
     return Response.json({ items, unreadCount: items.filter((item: any) => !item.read).length });
   } catch {
