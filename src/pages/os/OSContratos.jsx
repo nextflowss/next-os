@@ -8,6 +8,7 @@ import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
 import { ConsolidarContratosDialog } from "@/features/os/contratos/ConsolidarContratosDialog";
 import { ContractTerminationDialog } from "@/features/os/contratos/ContractTerminationDialog";
+import { AtivarContratoDialog } from "@/features/os/contratos/AtivarContratoDialog";
 import { useContratosPageData } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -59,6 +60,7 @@ export default function OSContratos() {
   const [selectedContrato, setSelectedContrato] = useState(null);
   const [cicloDialog, setCicloDialog] = useState(null);
   const [cobrancasDialog, setCobrancasDialog] = useState(null);
+  const [activationDialog, setActivationDialog] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedContractIds, setSelectedContractIds] = useState([]);
   const [consolidateOpen, setConsolidateOpen] = useState(false);
@@ -70,7 +72,7 @@ export default function OSContratos() {
   const {
     contratos, clientes, catalogo, financeiro, stats, currentMonthRef,
     isLoading, isFetching, error, refetchAll,
-    getClienteById, getProdutoById, getCurrentCycleByContractId, getFinanceiroByContratoId,
+    getClienteById, getProdutoById, getCurrentCycleByContractId, getProjectByContractId, getFinanceiroByContratoId,
   } = useContratosPageData();
 
   const filteredContracts = useMemo(() => {
@@ -108,6 +110,14 @@ export default function OSContratos() {
   const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
   const handleModalChange = (open) => { setModalOpen(open); if (!open) setSelectedContrato(null); };
+  const handleAbrirAtivacao = (e, contrato) => {
+    e.stopPropagation();
+    setActivationDialog({
+      contrato,
+      cliente: getClienteById(contrato.cliente_id),
+      produto: getProdutoById(contrato.produto_catalogo_id),
+    });
+  };
   const handleAbrirCicloDialog = (e, contrato) => {
     e.stopPropagation();
     const cliente = getClienteById(contrato.cliente_id);
