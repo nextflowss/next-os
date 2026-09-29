@@ -15,12 +15,23 @@ function iconFor(type) {
 function relativeDate(value) {
   const parsed = Date.parse(String(value || ""));
   if (!Number.isFinite(parsed)) return "";
-  const minutes = Math.max(0, Math.floor((Date.now() - parsed) / 60000));
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
+
+  const elapsedMs = Math.max(0, Date.now() - parsed);
+  const minutes = Math.floor(elapsedMs / 60000);
+  if (minutes < 1) return "Agora";
+  if (minutes < 60) return `Há ${minutes}min`;
+
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours}h`;
-  return `há ${Math.floor(hours / 24)}d`;
+  if (hours < 24) return `Há ${hours}h`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `Há ${days}d`;
+
+  const months = Math.floor(days / 30);
+  if (months < 12) return `Há ${months}m`;
+
+  const years = Math.floor(months / 12);
+  return `Há ${years}a`;
 }
 
 export default function NotificationBell({ mobile = false }) {
