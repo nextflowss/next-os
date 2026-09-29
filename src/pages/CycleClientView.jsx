@@ -319,9 +319,19 @@ export default function CycleClientView() {
   }
 
   const { company = {}, portal = { cycles: [], currentCycleId: "", selectedCycleId: "" }, cycle, metrics, tasks = [], schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
-  const cycleOptions = Array.isArray(portal.cycles)
-    ? [...portal.cycles].sort((a, b) => String(b?.month || "").localeCompare(String(a?.month || "")))
+  const historyCycleOptions = Array.isArray(portal.cycles)
+    ? portal.cycles
+        .filter((item) => String(item?.id || "") !== String(portal.currentCycleId || ""))
+        .sort((a, b) => String(b?.month || "").localeCompare(String(a?.month || "")))
     : [];
+  const historySelectValue = String(cycle.id || "") === String(portal.currentCycleId || "") ? "__current__" : String(cycle.id || "");
+  const handleHistoryChange = (value) => {
+    if (value === "__current__") {
+      setSelectedCycleId("");
+      return;
+    }
+    setSelectedCycleId(value);
+  };
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
@@ -415,19 +425,18 @@ export default function CycleClientView() {
                 <span className="text-[8px] text-muted-foreground">Entregáveis</span>
                 <strong className="text-[10px] font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
               </div>
-              <label className="relative flex min-w-0 flex-col justify-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
-                <span className="text-[8px] font-semibold text-muted-foreground">Histórico</span>
-                <div className="relative mt-0.5 min-w-0">
-                  <select
-                    value={cycle.id}
-                    onChange={(event) => setSelectedCycleId(event.target.value)}
-                    className="min-w-0 w-full appearance-none truncate bg-transparent pr-4 text-[9px] font-black capitalize text-foreground outline-none"
-                    aria-label="Selecionar mês do histórico"
-                  >
-                    {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
-                </div>
+              <label className="relative flex min-w-0 items-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
+                <span className="sr-only">Histórico</span>
+                <select
+                  value={historySelectValue}
+                  onChange={(event) => handleHistoryChange(event.target.value)}
+                  className="min-w-0 w-full appearance-none truncate bg-transparent pr-4 text-[9px] font-black capitalize text-foreground outline-none"
+                  aria-label="Histórico"
+                >
+                  <option value="__current__">Histórico</option>
+                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
               </label>
             </div>
           </div>
@@ -460,19 +469,18 @@ export default function CycleClientView() {
                   <span className="text-[10px] text-muted-foreground">Entregáveis</span>
                   <strong className="text-sm font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
                 </div>
-                <label className="relative flex min-w-0 flex-col justify-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
-                  <span className="text-[9px] font-semibold text-muted-foreground">Histórico</span>
-                  <div className="relative mt-0.5 min-w-0">
-                    <select
-                      value={cycle.id}
-                      onChange={(event) => setSelectedCycleId(event.target.value)}
-                      className="min-w-0 w-full appearance-none truncate bg-transparent pr-5 text-[10px] font-black capitalize text-foreground outline-none"
-                      aria-label="Selecionar mês do histórico"
-                    >
-                      {cycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  </div>
+                <label className="relative flex min-w-0 items-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
+                  <span className="sr-only">Histórico</span>
+                  <select
+                    value={historySelectValue}
+                    onChange={(event) => handleHistoryChange(event.target.value)}
+                    className="min-w-0 w-full appearance-none truncate bg-transparent pr-5 text-[10px] font-black capitalize text-foreground outline-none"
+                    aria-label="Histórico"
+                  >
+                    <option value="__current__">Histórico</option>
+                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{humanMonth(item.month)}</option>)}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
                 </label>
               </div>
             </div>
