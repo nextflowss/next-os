@@ -14,7 +14,7 @@ import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
 import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
-import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
+import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -40,11 +40,13 @@ function hasCompleteGeneratedSchedule(contrato, cliente, financeiro = []) {
   if (!contrato?.id) return false;
   const schedule = buildContractFinancialSchedule({ contract: contrato, client: cliente });
   if (!schedule.automatic || !schedule.installments?.length) return false;
-  const related = financeiro.filter((item) => item.contrato_id === contrato.id && item.status_pagamento !== "cancelado");
-  return schedule.installments.every((installment) => related.some((item) => (
-    (installment.chave_idempotencia && item.chave_idempotencia === installment.chave_idempotencia)
-    || item.registro_financeiro === installment.registro_financeiro
-  )));
+  const related = financeiro.filter((item) => (
+    item.contrato_id === contrato.id
+    && item.arquivado !== true
+    && (!item.natureza || item.natureza === "conta_receber")
+    && (!item.origem_lancamento || item.origem_lancamento === "contrato")
+  ));
+  return schedule.installments.every((installment) => related.some((item) => isSameContractScheduleInstallment(item, installment)));
 }
 
 const VIEW_OPTIONS = [
