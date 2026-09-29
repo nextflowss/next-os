@@ -475,26 +475,23 @@ export default function CycleClientView() {
             <button
               type="button"
               onClick={() => setTasksVisible((visible) => !visible)}
-              className="flex w-full items-center justify-between gap-3 p-5 text-left sm:p-6"
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
               aria-expanded={tasksVisible}
             >
               <div className="min-w-0">
                 <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Andamento do mês</p>
-                <h2 className="mt-1 text-lg font-black">Tarefas</h2>
-                <p className="mt-1 text-xs text-muted-foreground">{metrics.tasksCompleted}/{metrics.tasksTotal} concluídas · toque para {tasksVisible ? "ocultar" : "ver as etapas"}</p>
+                <h2 className="mt-0.5 text-base font-black sm:text-lg">Etapas</h2>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{metrics.tasksCompleted}/{metrics.tasksTotal} concluídas</p>
               </div>
               <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition ${tasksVisible ? "rotate-180" : ""}`} />
             </button>
             {tasksVisible ? (
-              <div className="border-t border-border px-4 py-3 sm:px-5">
-                <div className="space-y-2">
+              <div className="border-t border-border px-3 py-2.5 sm:px-4">
+                <div className="grid gap-1.5 sm:grid-cols-2">
                   {tasks.map((task) => (
-                    <div key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-background/35 px-3 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-foreground">{task.title}</p>
-                        {task.dueDate ? <p className="mt-0.5 text-[10px] text-muted-foreground">Prazo {formatDateBR(task.dueDate)}</p> : null}
-                      </div>
-                      <span className={`shrink-0 rounded-full border px-2 py-1 text-[9px] font-bold ${task.statusKey === "concluida" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : task.statusKey === "em_andamento" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
+                    <div key={task.id} className="flex min-h-10 items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/30 px-3 py-2">
+                      <p className="truncate text-xs font-bold text-foreground">{task.title}</p>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold ${task.statusKey === "concluida" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : task.statusKey === "em_andamento" ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
                         {task.status}
                       </span>
                     </div>
