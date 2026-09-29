@@ -319,7 +319,9 @@ export default function CycleClientView() {
   }
 
   const { company = {}, portal = { cycles: [], currentCycleId: "", selectedCycleId: "" }, cycle, metrics, tasks = [], schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
-  const cycleOptions = Array.isArray(portal.cycles) ? portal.cycles : [];
+  const cycleOptions = Array.isArray(portal.cycles)
+    ? [...portal.cycles].sort((a, b) => String(b?.month || "").localeCompare(String(a?.month || "")))
+    : [];
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
   document.title = `Portal Cliente | ${company.name || "Next"}`;
