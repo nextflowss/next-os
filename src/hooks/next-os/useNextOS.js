@@ -445,11 +445,13 @@ export function useContratosPageData() {
     const clientesQuery = useClientes(canPerform("read", "Cliente"));
     const catalogoQuery = useCatalogo(canPerform("read", "Catalogo"));
     const ciclosQuery = useCiclosMensais(canPerform("read", "CicloMensal"));
+    const projetosQuery = useProjetos(canPerform("read", "Projeto"));
     const financeiroQuery = useFinanceiro(canPerform("read", "Financeiro"));
     const contratos = contratosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const catalogo = catalogoQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
+    const projetos = projetosQuery.data ?? [];
     const financeiro = financeiroQuery.data ?? [];
     const currentMonthRef = useMemo(() => getCurrentMonthRef(), []);
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
@@ -470,6 +472,7 @@ export function useContratosPageData() {
     const getClienteById = useCallback((id) => (id ? clientesById.get(id) ?? null : null), [clientesById]);
     const getProdutoById = useCallback((id) => (id ? catalogoById.get(id) ?? null : null), [catalogoById]);
     const getCurrentCycleByContractId = useCallback((contractId) => ciclos.find((item) => item.contrato_id === contractId && item.mes_referencia === currentMonthRef) ?? null, [ciclos, currentMonthRef]);
+    const getProjectByContractId = useCallback((contractId) => projetos.find((item) => item.contrato_id === contractId && item.arquivado !== true) ?? null, [projetos]);
     const getFinanceiroByContratoId = useCallback((contractId) => {
         const related = financeiro.filter((item) => item.contrato_id === contractId);
         const open = related.filter((item) => !["pago", "cancelado"].includes(item.status_pagamento));
@@ -488,13 +491,15 @@ export function useContratosPageData() {
         clientes,
         catalogo,
         ciclos,
+        projetos,
         financeiro,
         stats,
         currentMonthRef,
-        ...getCommonState([contratosQuery, clientesQuery, catalogoQuery, ciclosQuery, financeiroQuery]),
+        ...getCommonState([contratosQuery, clientesQuery, catalogoQuery, ciclosQuery, projetosQuery, financeiroQuery]),
         getClienteById,
         getProdutoById,
         getCurrentCycleByContractId,
+        getProjectByContractId,
         getFinanceiroByContratoId,
     };
 }
