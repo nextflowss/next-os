@@ -712,18 +712,31 @@ export default function CycleClientView() {
 
         {Array.isArray(schedule) && schedule.length > 0 ? (
           <section className="cycle-client-section cycle-client-section--agenda order-7 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-cyan/20 bg-next-cyan/10 text-next-cyan">
-                <CalendarClock className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Próximos marcos</p>
-                <h2 className="mt-1 text-lg font-black">Agenda</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Gravações, reuniões e publicações.</p>
+            <button
+              type="button"
+              onClick={() => setAgendaVisible((visible) => !visible)}
+              aria-expanded={agendaVisible}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-cyan/20 bg-next-cyan/10 text-next-cyan">
+                  <CalendarClock className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black sm:text-lg">Agenda</h2>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {nextScheduleItem ? `${formatDateBR(nextScheduleItem.date)}${nextScheduleItem.startTime ? ` · ${nextScheduleItem.startTime}` : ""}` : `${schedule.length} agendamentos`}
+                  </p>
+                </div>
               </div>
-            </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-[10px] font-semibold text-muted-foreground">{schedule.length}</span>
+                <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${agendaVisible ? "rotate-180" : ""}`} />
+              </div>
+            </button>
 
-            <div className="mt-5 grid gap-3 md:grid-cols-2">
+            {agendaVisible ? (
+            <div className="grid gap-2 border-t border-border px-3 py-3 sm:grid-cols-2 sm:px-4">
               {schedule.map((item) => {
                 const isRecording = item.type === "gravacao";
                 const isPublication = item.type === "publicacao";
@@ -750,6 +763,7 @@ export default function CycleClientView() {
                 );
               })}
             </div>
+            ) : null}
           </section>
         ) : null}
 
