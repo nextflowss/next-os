@@ -579,25 +579,26 @@ export default function CycleClientView() {
 
         {scripts.available ? (
           <section className="cycle-client-section order-5 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.78] sm:mb-6 sm:rounded-3xl">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink"><FileText className="h-5 w-5" /></span>
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-pink">Conteúdo do ciclo</p>
-                  <h2 className="mt-1 text-lg font-black">Roteiros</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Confira o PDF e aprove ou solicite um ajuste.</p>
+            <button
+              type="button"
+              onClick={() => setScriptsVisible((visible) => !visible)}
+              aria-expanded={scriptsVisible}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-5 sm:py-4"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-next-pink/20 bg-next-pink/10 text-next-pink"><FileText className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-black sm:text-lg">Roteiros</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {scriptItems.length} {scriptItems.length === 1 ? "arquivo" : "arquivos"}{scriptWaitingCount ? ` · ${scriptWaitingCount} aguardando aprovação` : " · sem pendências"}
+                  </p>
                 </div>
               </div>
-              {Array.isArray(scripts.items) && scripts.items.length === 1 ? (
-                <a href={scripts.items[0].pdfUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/20 bg-next-pink/10 px-3 py-2 text-xs font-bold text-next-pink">
-                  <FileText className="h-4 w-4" /> Abrir roteiro <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : scripts.folderUrl ? (
-                <a href={scripts.folderUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/20 bg-next-pink/10 px-3 py-2 text-xs font-bold text-next-pink">
-                  <FolderOpen className="h-4 w-4" /> Abrir pasta de roteiros
-                </a>
-              ) : null}
-            </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {scriptWaitingCount ? <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold text-amber-200">Revisar</span> : null}
+                <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${scriptsVisible ? "rotate-180" : ""}`} />
+              </div>
+            </button>
 
             {Array.isArray(scripts.items) && scripts.items.length > 0 ? (
               <div className="mt-4 space-y-3">
