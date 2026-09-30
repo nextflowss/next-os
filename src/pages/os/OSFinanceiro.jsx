@@ -16,6 +16,7 @@ import {
   reabrirRegistroFinanceiro,
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
+import { financialRecordDisplay } from "@/lib/financial-display";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
@@ -679,6 +680,7 @@ export default function OSFinanceiro() {
         <FinancialSettlementModal
           item={settlementModal}
           clientes={clientes}
+          contratos={contratos}
           company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
           onClose={() => setSettlementModal(null)}
           onChanged={async () => {
@@ -1080,7 +1082,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinancialSettlementModal({ item, clientes = [], company = {}, onClose, onChanged }) {
+function FinancialSettlementModal({ item, clientes = [], contratos = [], company = {}, onClose, onChanged }) {
   const isReceivable = item.tipo_movimento !== "saida";
   const total = Math.max(0, Number(item.total_previsto || 0));
   const settled = settledAmount(item);
@@ -1096,7 +1098,8 @@ function FinancialSettlementModal({ item, clientes = [], company = {}, onClose, 
   const [reversingId, setReversingId] = useState("");
   const [receiptBusyId, setReceiptBusyId] = useState("");
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
-  const receiptContext = (entry) => ({ account: item, entry, client, company, companyName: company?.nome || "Empresa" });
+  const contract = contratos.find((record) => record.id === item.contrato_id) || null;
+  const receiptContext = (entry) => ({ account: item, entry, client, contract, company, companyName: company?.nome || "Empresa" });
 
   const loadHistory = async () => {
     setLoadingHistory(true);
