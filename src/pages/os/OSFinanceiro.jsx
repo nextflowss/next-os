@@ -1173,6 +1173,28 @@ function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa"
     }
   };
 
+  const openReceipt = async (entry) => {
+    if (!entry?.id || receiptBusyId) return;
+    setReceiptBusyId(`preview:${entry.id}`);
+    try {
+      await previewPaymentReceipt(receiptContext(entry));
+    } finally {
+      setReceiptBusyId("");
+    }
+  };
+
+  const shareReceipt = async (entry, directToClient = false) => {
+    if (!entry?.id || receiptBusyId) return;
+    setReceiptBusyId(`${directToClient ? "client" : "share"}:${entry.id}`);
+    try {
+      await sharePaymentReceipt(receiptContext(entry), { directToClient });
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível compartilhar o recibo.");
+    } finally {
+      setReceiptBusyId("");
+    }
+  };
+
   const reverseSettlement = async (entry) => {
     if (!entry?.id || reversingId) return;
     const actionLabel = isReceivable ? "recebimento" : "pagamento";
