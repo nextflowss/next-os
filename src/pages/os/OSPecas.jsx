@@ -19,6 +19,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 import { driveService } from "@/services/drive/drive.service";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -113,11 +114,12 @@ function pieceResponsibleKey(piece) {
 function compactBundleContext(bundle) {
   if (bundle?.projeto?.nome_projeto) return bundle.projeto.nome_projeto;
   const cycleName = String(bundle?.ciclo?.nome_ciclo || "").trim();
-  const clientName = String(bundle?.cliente?.nome || "").trim();
+  const clientName = clientDisplayName(bundle?.cliente, "");
+  const clientAliases = clientDisplayAliases(bundle?.cliente);
   const monthLabel = bundle?.ciclo?.mes_referencia ? humanMonthRef(bundle.ciclo.mes_referencia) : "";
   if (!cycleName) return monthLabel || "Sem contexto operacional";
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
-  const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
+  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
   const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
   if (repeatsClient || repeatsMonth) return monthLabel || "Ciclo mensal";
   return monthLabel ? `${cycleName} · ${monthLabel}` : cycleName;
@@ -467,7 +469,7 @@ export default function OSPecas() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <PackageOpen className="h-4 w-4 shrink-0 text-next-pink" />
-                            <p className="truncate text-sm font-semibold text-foreground">{bundle.cliente?.nome || "Sem cliente"}</p>
+                            <p className="truncate text-sm font-semibold text-foreground">{clientDisplayName(bundle.cliente, "Sem cliente")}</p>
                           </div>
                           <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{contextName}</p>
                         </div>
@@ -516,7 +518,7 @@ export default function OSPecas() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <PackageOpen className="h-5 w-5 text-next-pink" />
-                  <h2 className="truncate text-xl font-black text-foreground">{selectedBundle.cliente?.nome || "Grupo de entregáveis"}</h2>
+                  <h2 className="truncate text-xl font-black text-foreground">{clientDisplayName(selectedBundle.cliente, "Grupo de entregáveis")}</h2>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{compactBundleContext(selectedBundle)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
