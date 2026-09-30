@@ -1,0 +1,246 @@
+import { jsPDF } from "jspdf";
+import { toast } from "sonner";
+import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { clientDisplayName } from "@/lib/client-display";
+
+function money(value) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
+}
+
+function dateBR(value) {
+  if (!value) return "—";
+  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleDateString("pt-BR");
+}
+
+function methodLabel(value) {
+  return ({
+    pix: "PIX",
+    boleto: "Boleto",
+    cartao: "Cartão",
+    dinheiro: "Dinheiro",
+    transferencia: "Transferência",
+    outro: "Outro",
+  })[String(value || "").toLowerCase()] || String(value || "Não informado").replaceAll("_", " ");
+}
+
+function clean(value) {
+  return String(value || "").trim();
+}
+
+function shortReceiptId(entry) {
+  const raw = clean(entry?.baixa_id || entry?.id || "recibo");
+  return raw.replace(/[^a-zA-Z0-9]/g, "").slice(-10).toUpperCase() || "RECIBO";
+}
+
+function receiptFileName(entry) {
+  const date = clean(entry?.data_pagamento || "").replaceAll("-", "") || new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  return `Recibo-${date}-${shortReceiptId(entry)}.pdf`;
+}
+
+function clientDocument(client) {
+  if (!client) return "";
+  const value = clean(client.cnpj || client.cpf);
+  if (!value) return "";
+  return `${client.cnpj ? "CNPJ" : "CPF"}: ${value}`;
+}
+
+function wrap(pdf, text, width) {
+  return pdf.splitTextToSize(clean(text), width);
+}
+
+export function paymentReceiptData({ account, entry, client, companyName = "Empresa" }) {
+  const reference = clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
+  const payer = clientDisplayName(client, clean(account?.favorecido) || "Cliente");
+  const amount = Number(entry?.total_previsto || 0);
+  const receiptId = shortReceiptId(entry);
+  return {
+    companyName: clean(companyName) || "Empresa",
+    payer,
+    payerDocument: clientDocument(client),
+    amount,
+    date: dateBR(entry?.data_pagamento),
+    method: methodLabel(entry?.metodo_pagamento),
+    reference,
+    note: clean(entry?.observacoes),
+    receiptId,
+    fileName: receiptFileName(entry),
+  };
+}
+
+export async function buildPaymentReceiptPdfBlob(context) {
+  const data = paymentReceiptData(context);
+  const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const margin = 48;
+  const contentWidth = pageWidth - margin * 2;
+
+  pdf.setDrawColor(32, 32, 38);
+  pdf.setLineWidth(1.2);
+  pdf.roundedRect(margin, 44, contentWidth, 432, 14, 14, "S");
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(11);
+  pdf.setTextColor(120, 120, 130);
+  pdf.text(data.companyName.toUpperCase(), margin + 24, 78);
+
+  pdf.setFontSize(24);
+  pdf.setTextColor(18, 18, 22);
+  pdf.text("RECIBO", margin + 24, 112);
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(9);
+  pdf.setTextColor(120, 120, 130);
+  pdf.text(`Nº ${data.receiptId}`, pageWidth - margin - 24, 78, { align: "right" });
+  pdf.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, pageWidth - margin - 24, 94, { align: "right" });
+
+  pdf.setDrawColor(225, 225, 232);
+  pdf.line(margin + 24, 132, pageWidth - margin - 24, 132);
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(11);
+  pdf.setTextColor(70, 70, 78);
+  pdf.text("Recebemos de", margin + 24, 164);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(15);
+  pdf.setTextColor(20, 20, 24);
+  const payerLines = wrap(pdf, data.payer, contentWidth - 48);
+  pdf.text(payerLines, margin + 24, 187);
+
+  let y = 187 + payerLines.length * 17;
+  if (data.payerDocument) {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    pdf.setTextColor(105, 105, 115);
+    pdf.text(data.payerDocument, margin + 24, y + 4);
+    y += 24;
+  }
+
+  y += 14;
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(10);
+  pdf.setTextColor(105, 105, 115);
+  pdf.text("Valor recebido", margin + 24, y);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(26);
+  pdf.setTextColor(18, 18, 22);
+  pdf.text(money(data.amount), margin + 24, y + 30);
+
+  y += 66;
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(10);
+  pdf.setTextColor(105, 105, 115);
+  pdf.text("Referente a", margin + 24, y);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(11);
+  pdf.setTextColor(35, 35, 42);
+  const referenceLines = wrap(pdf, data.reference, contentWidth - 48);
+  pdf.text(referenceLines, margin + 24, y + 18);
+  y += 18 + referenceLines.length * 14 + 16;
+
+  const boxWidth = (contentWidth - 48 - 12) / 2;
+  pdf.setDrawColor(232, 232, 238);
+  pdf.setFillColor(248, 248, 250);
+  pdf.roundedRect(margin + 24, y, boxWidth, 54, 8, 8, "FD");
+  pdf.roundedRect(margin + 24 + boxWidth + 12, y, boxWidth, 54, 8, 8, "FD");
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(120, 120, 130);
+  pdf.text("DATA DO RECEBIMENTO", margin + 36, y + 17);
+  pdf.text("FORMA DE PAGAMENTO", margin + 36 + boxWidth + 12, y + 17);
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(11);
+  pdf.setTextColor(30, 30, 35);
+  pdf.text(data.date, margin + 36, y + 37);
+  pdf.text(data.method, margin + 36 + boxWidth + 12, y + 37);
+
+  if (data.note) {
+    y += 78;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(120, 120, 130);
+    pdf.text("OBSERVAÇÃO", margin + 24, y);
+    pdf.setFontSize(9);
+    pdf.setTextColor(75, 75, 82);
+    const noteLines = wrap(pdf, data.note, contentWidth - 48).slice(0, 3);
+    pdf.text(noteLines, margin + 24, y + 15);
+  }
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(145, 145, 155);
+  pdf.text("Recibo emitido a partir do recebimento registrado no Next OS.", margin, 510);
+  pdf.text("Documento referente exclusivamente ao pagamento identificado acima.", margin, 524);
+
+  return pdf.output("blob");
+}
+
+export async function previewPaymentReceipt(context) {
+  const data = paymentReceiptData(context);
+  return previewPdfHtml({
+    title: `Recibo · ${data.payer}`,
+    fileName: data.fileName,
+    buildPdfBlob: () => buildPaymentReceiptPdfBlob(context),
+  });
+}
+
+function whatsappMessage(data) {
+  return [
+    `Olá! Segue o recibo do pagamento de ${money(data.amount)}.`,
+    `Data: ${data.date}`,
+    `Referência: ${data.reference}`,
+    `Recibo: ${data.receiptId}`,
+  ].join("\n");
+}
+
+function normalizeWhatsappPhone(value) {
+  const digits = clean(value).replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("55")) return digits;
+  return digits.length >= 10 ? `55${digits}` : digits;
+}
+
+function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function sharePaymentReceipt(context, { directToClient = false } = {}) {
+  const data = paymentReceiptData(context);
+  const blob = await buildPaymentReceiptPdfBlob(context);
+  const file = typeof File === "function" ? new File([blob], data.fileName, { type: "application/pdf" }) : null;
+  const sharePayload = file ? { files: [file], title: "Recibo de pagamento", text: whatsappMessage(data) } : null;
+
+  if (!directToClient && sharePayload && typeof navigator?.share === "function") {
+    const canShare = typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] });
+    if (canShare) {
+      try {
+        await navigator.share(sharePayload);
+        return true;
+      } catch (error) {
+        if (error?.name === "AbortError") return false;
+      }
+    }
+  }
+
+  downloadBlob(blob, data.fileName);
+  const phone = directToClient ? normalizeWhatsappPhone(context?.client?.telefone_whatsapp) : "";
+  const target = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(whatsappMessage(data))}`
+    : `https://wa.me/?text=${encodeURIComponent(whatsappMessage(data))}`;
+  window.open(target, "_blank", "noopener,noreferrer");
+  toast.info(phone
+    ? "O recibo foi baixado e o WhatsApp do cliente foi aberto. Anexe o PDF baixado à conversa."
+    : "O recibo foi baixado e o WhatsApp foi aberto. Escolha a conversa e anexe o PDF.");
+  return true;
+}
