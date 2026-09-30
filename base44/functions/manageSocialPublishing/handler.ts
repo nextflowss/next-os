@@ -190,7 +190,10 @@ export async function handleRequest(
         metaAppConfigured: missingMetaConfig.length === 0,
         metaConfigurationMissing: missingMetaConfig,
         tokenEncryptionConfigured: Boolean(encryptionSecret),
-        tokenEncryptionMigrationNeeded: !encryptionSecret && Boolean(legacyEncryptionSecret),
+        tokenEncryptionMigrationNeeded: Boolean(connection) && (
+          (!encryptionSecret && Boolean(legacyEncryptionSecret))
+          || (Boolean(encryptionSecret) && safeText(connection?.token_key_version, 40) !== "social_v1")
+        ),
         connection: connection ? {
           status: safeText(connection.status, 40),
           accountName: safeText(connection.provider_user_name, 300),
