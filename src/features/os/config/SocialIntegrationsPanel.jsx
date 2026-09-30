@@ -134,6 +134,16 @@ export function SocialIntegrationsPanel() {
             </p>
           ) : null}
 
+          {!data?.tokenEncryptionConfigured ? (
+            <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs leading-5 text-amber-300">
+              <p className="font-semibold">Proteção multiempresa pendente</p>
+              <p className="mt-1">Crie o segredo <strong>NEXTOS_SOCIAL_TOKEN_KEY</strong> no Base44. Ele será usado somente para criptografar os tokens OAuth de cada empresa e ficará independente da chave secreta da Meta.</p>
+              {data?.tokenEncryptionMigrationNeeded ? <p className="mt-1 text-amber-200">A conexão atual continua legível pela chave antiga. Depois de cadastrar o novo segredo, clique em <strong>Atualizar contas</strong> para migrar as credenciais automaticamente, sem reconectar a Meta.</p> : null}
+            </div>
+          ) : data?.tokenEncryptionMigrationNeeded ? (
+            <p className="mt-4 rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-3 text-xs leading-5 text-next-cyan">A nova chave de criptografia já está configurada. Clique em <strong>Atualizar contas</strong> para concluir a migração das credenciais antigas.</p>
+          ) : null}
+
           {connectionActive && visibleChannels.length ? (
             <div className="mt-5 space-y-2">
               {visibleChannels.map((channel) => (
@@ -161,8 +171,8 @@ export function SocialIntegrationsPanel() {
 
           {isAdmin ? (
             <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.metaAppConfigured} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{connectionActive ? "Trocar / reconectar Meta" : "Conectar Meta"}</button>
-              {connectionActive ? <button type="button" onClick={refresh} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${busy === "refresh" ? "animate-spin" : ""}`} /> Atualizar contas</button> : null}
+              <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.metaAppConfigured || !data?.tokenEncryptionConfigured} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{connectionActive ? "Trocar / reconectar Meta" : "Conectar Meta"}</button>
+              {connectionActive ? <button type="button" onClick={refresh} disabled={Boolean(busy) || !data?.tokenEncryptionConfigured} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${busy === "refresh" ? "animate-spin" : ""}`} /> Atualizar contas</button> : null}
               {connectionActive ? <button type="button" onClick={disconnect} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-red-500/20 px-4 py-2.5 text-sm text-red-400 disabled:opacity-50"><Unplug className="h-4 w-4" /> Desconectar</button> : null}
             </div>
           ) : <p className="mt-4 text-xs text-muted-foreground">Somente o administrador da empresa pode conectar ou trocar a conta Meta.</p>}
