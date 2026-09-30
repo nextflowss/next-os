@@ -210,7 +210,13 @@ export async function exchangeMetaCode(fetchImpl: typeof fetch, code: string, re
   const params = new URLSearchParams({ client_id: appId, client_secret: appSecret, redirect_uri: redirectUri, code });
   const short = await fetchImpl(`https://graph.facebook.com/oauth/access_token?${params}`, { signal: AbortSignal.timeout(20_000) });
   const shortPayload = await short.json().catch(() => null);
-  if (!short.ok || !shortPayload?.access_token) throw new SocialPublishingError(424, safeText(shortPayload?.error?.message, 500) || "Nao foi possivel concluir a autorizacao da Meta.", "META_CODE_EXCHANGE_FAILED");
+  if (!short.ok || !shortPayload?.access_token) {
+    const metaMessage = safeText(shortPayload?.error?.message, 500);
+    const message = /validating client secret|client secret/i.test(metaMessage)
+      ? `O NEXT_META_APP_SECRET nao corresponde ao App ID ${appId}. Atualize o segredo no Base44 com a Chave Secreta do app Next OS na Meta.`
+      : metaMessage || "Nao foi possivel concluir a autorizacao da Meta.";
+    throw new SocialPublishingError(424, message, "META_CODE_EXCHANGE_FAILED");
+  }
 
   const longParams = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortPayload.access_token });
   const long = await fetchImpl(`https://graph.facebook.com/oauth/access_token?${longParams}`, { signal: AbortSignal.timeout(20_000) });
