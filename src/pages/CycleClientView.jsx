@@ -441,7 +441,7 @@ export default function CycleClientView() {
             <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
             {companyDocument.value ? <p className="mt-1 hidden truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75 sm:block">{companyDocument.label} {companyDocument.value}</p> : null}
           </div>
-          <div className="relative flex shrink-0 items-center gap-2">
+          <div className="relative flex shrink-0 items-center">
             <div className="relative">
               <button
                 type="button"
@@ -510,10 +510,6 @@ export default function CycleClientView() {
                   </div>
                 </>
               ) : null}
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-5 w-auto object-contain sm:h-7" />
-              <span className="hidden text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/65 sm:block">Portal do cliente</span>
             </div>
           </div>
         </header>
@@ -992,7 +988,10 @@ export default function CycleClientView() {
           </section>
         ) : null}
 
-        <footer className="order-10 py-6 text-center text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</footer>
+        <footer className="order-10 flex flex-col items-center justify-center gap-3 py-7 text-center sm:py-9">
+          <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-6 w-auto object-contain opacity-90 sm:h-7" />
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</p>
+        </footer>
       </div>
 
       {contractModalOpen ? (
