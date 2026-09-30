@@ -204,11 +204,14 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                       <option value="pj">Pessoa Jurídica</option>
                     </select>
                   </FormField>
-                  {tipoPessoa === "pf" ? (
-                    <FormField label="CPF" required error={errors.cpf?.message} className="lg:col-span-2">
+                  {tipoPessoa === "pf" ? (<>
+                    <FormField label="CPF" required error={errors.cpf?.message}>
                       <input {...register("cpf")} className={formControlClassName}/>
                     </FormField>
-                  ) : (<>
+                    <FormField label="Nome fantasia / empresa (opcional)" error={errors.nome_fantasia?.message} className="lg:col-span-2">
+                      <input {...register("nome_fantasia")} placeholder="Ex.: Top Fit Academia" className={formControlClassName}/>
+                    </FormField>
+                  </>) : (<>
                     <FormField label="Razão social" required error={errors.razao_social?.message}>
                       <input {...register("razao_social")} className={formControlClassName}/>
                     </FormField>
