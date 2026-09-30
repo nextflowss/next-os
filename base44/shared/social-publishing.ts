@@ -62,7 +62,27 @@ export async function decryptSecret(ciphertext: string, iv: string, secret: stri
 }
 
 export function socialSecret(envGet: (name: string) => string | undefined) {
-  return safeText(envGet("NEXTOS_SOCIAL_TOKEN_KEY") || envGet("NEXT_META_APP_SECRET"), 5000);
+  return safeText(envGet("NEXTOS_SOCIAL_TOKEN_KEY"), 5000);
+}
+
+export function legacySocialSecret(envGet: (name: string) => string | undefined) {
+  const legacy = safeText(envGet("NEXT_META_APP_SECRET"), 5000);
+  const primary = socialSecret(envGet);
+  return legacy && legacy !== primary ? legacy : "";
+}
+
+export async function decryptSecretWithFallback(ciphertext: string, iv: string, secrets: string[]) {
+  const candidates = [...new Set(secrets.map((value) => safeText(value, 5000)).filter(Boolean))];
+  if (!candidates.length) throw new SocialPublishingError(503, "A criptografia das integracoes sociais nao esta configurada.", "SOCIAL_ENCRYPTION_NOT_CONFIGURED");
+  let lastError: unknown = null;
+  for (let index = 0; index < candidates.length; index += 1) {
+    try {
+      return { value: await decryptSecret(ciphertext, iv, candidates[index]), keyIndex: index };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new SocialPublishingError(424, "A credencial social precisa ser reconectada.", "SOCIAL_CREDENTIAL_INVALID");
 }
 
 const DEFAULT_NEXT_META_APP_ID = "2283001002462217";
