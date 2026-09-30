@@ -81,7 +81,7 @@ export function validateMetaRedirectUri(value: unknown, envGet: (name: string) =
   const raw = safeText(value, 1500);
   try {
     const parsed = new URL(raw);
-    const expectedOrigin = safeText(envGet("NEXTOS_PUBLIC_ORIGIN"), 1000);
+    const expectedOrigin = safeText(envGet("NEXTOS_PUBLIC_ORIGIN"), 1000) || "https://nextflowss.com";
     const local = ["localhost", "127.0.0.1"].includes(parsed.hostname);
     if ((!local && parsed.protocol !== "https:") || (local && !["http:", "https:"].includes(parsed.protocol))) throw new Error("protocol");
     if (parsed.pathname !== "/oauth/meta/callback" || parsed.search || parsed.hash) throw new Error("path");
