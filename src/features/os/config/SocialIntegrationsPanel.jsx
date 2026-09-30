@@ -3,6 +3,7 @@ import { CheckCircle2, Facebook, Instagram, Link2, RefreshCw, Unplug } from "luc
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { socialPublishingService } from "@/services/social/social-publishing.service";
+import { publicUrl } from "@/lib/public-origin";
 
 export function SocialIntegrationsPanel() {
   const { isAdmin } = useAuth();
@@ -26,7 +27,7 @@ export function SocialIntegrationsPanel() {
   const connect = async () => {
     setBusy("connect");
     try {
-      const redirectUri = `${window.location.origin}/oauth/meta/callback`;
+      const redirectUri = publicUrl("/oauth/meta/callback");
       const result = await socialPublishingService.startConnection(redirectUri);
       if (!result?.authorizationUrl) throw new Error("A Meta não retornou a autorização.");
       window.location.assign(result.authorizationUrl);
