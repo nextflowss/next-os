@@ -760,7 +760,8 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
           const projeto = projetos.find((p) => p.id === item.projeto_id);
           const contrato = contratos.find((c) => c.id === item.contrato_id);
           const cliente = clientes.find((c) => c.id === item.cliente_id);
-          const display = financialRecordDisplay({ item, client: cliente, contract: contrato, project: projeto });
+          const produto = catalogo.find((p) => p.id === contrato?.produto_catalogo_id);
+          const display = financialRecordDisplay({ item, client: cliente, contract: contrato, product: produto, project: projeto });
           const originLabel = projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—";
           return (
             <article
@@ -848,7 +849,8 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
                 const projeto = projetos.find((p) => p.id === item.projeto_id);
                 const contrato = contratos.find((c) => c.id === item.contrato_id);
                 const cliente = clientes.find((c) => c.id === item.cliente_id);
-                const display = financialRecordDisplay({ item, client: cliente, contract: contrato, project: projeto });
+                const produto = catalogo.find((p) => p.id === contrato?.produto_catalogo_id);
+                const display = financialRecordDisplay({ item, client: cliente, contract: contrato, product: produto, project: projeto });
                 return (
                   <tr key={item.id} onClick={() => onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
                     {selectable ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} className="h-4 w-4 accent-pink-500" /></td> : null}
