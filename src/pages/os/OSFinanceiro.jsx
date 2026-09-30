@@ -18,6 +18,7 @@ import {
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
+import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
 import { CashDashboard } from "@/features/os/financeiro/CashDashboard";
 import { ProfitabilityReport } from "@/features/os/financeiro/ProfitabilityReport";
 import { BalanceSheetReport } from "@/features/os/financeiro/BalanceSheetReport";
@@ -42,6 +43,8 @@ import {
   HandCoins,
   Plus,
   ReceiptText,
+  Share2,
+  MessageCircle,
   Undo2,
   RotateCcw,
   WalletCards,
@@ -670,6 +673,8 @@ export default function OSFinanceiro() {
       {settlementModal ? (
         <FinancialSettlementModal
           item={settlementModal}
+          clientes={clientes}
+          companyName={accessProfile?.empresa_nome || "Empresa"}
           onClose={() => setSettlementModal(null)}
           onChanged={async () => {
             await load();
@@ -1070,7 +1075,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinancialSettlementModal({ item, onClose, onChanged }) {
+function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa", onClose, onChanged }) {
   const isReceivable = item.tipo_movimento !== "saida";
   const total = Math.max(0, Number(item.total_previsto || 0));
   const settled = settledAmount(item);
@@ -1084,14 +1089,20 @@ function FinancialSettlementModal({ item, onClose, onChanged }) {
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [saving, setSaving] = useState(false);
   const [reversingId, setReversingId] = useState("");
+  const [receiptBusyId, setReceiptBusyId] = useState("");
+  const client = clientes.find((record) => record.id === item.cliente_id) || null;
+  const receiptContext = (entry) => ({ account: item, entry, client, companyName });
 
   const loadHistory = async () => {
     setLoadingHistory(true);
     try {
-      setHistory(await listarBaixasFinanceiras(item.id));
+      const rows = await listarBaixasFinanceiras(item.id);
+      setHistory(rows);
+      return rows;
     } catch (error) {
       toast.error(error?.message || "Não foi possível carregar o histórico de baixas.");
       setHistory([]);
+      return [];
     } finally {
       setLoadingHistory(false);
     }
