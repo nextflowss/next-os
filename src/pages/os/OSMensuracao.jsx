@@ -23,6 +23,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { clientDisplayName } from "@/lib/client-display";
 import { authorizedDataService } from "@/services/access/access.service";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
@@ -345,7 +346,7 @@ export default function OSMensuracao() {
         </div>
         <select value={clienteFilter} onChange={(event) => setClienteFilter(event.target.value)} className="min-w-48 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/50">
           <option value="">Todos os clientes</option>
-          {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
+          {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>)}
         </select>
       </div>
 
@@ -400,7 +401,7 @@ function Insights({ items, clientMap, pieceMap }) {
     const client = clientMap.get(media.cliente_id);
     return <article key={media.id} className="rounded-2xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">#{index + 1} · {client?.nome || "Cliente"}</p><h2 className="mt-1 text-lg font-black text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda?.slice(0, 70) || "Conteúdo do Instagram"}</h2></div>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">#{index + 1} · {clientDisplayName(client)}</p><h2 className="mt-1 text-lg font-black text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda?.slice(0, 70) || "Conteúdo do Instagram"}</h2></div>
         <ScoreBadge score={insight.score} />
       </div>
       <div className="mt-4 grid gap-3 lg:grid-cols-3">
@@ -418,7 +419,7 @@ function ContentRow({ media, index, clientMap, pieceMap, onOpen }) {
   const client = clientMap.get(media.cliente_id);
   return <button type="button" onClick={() => onOpen(media)} className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3 text-left transition hover:border-next-pink/30">
     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-background text-xs font-black text-muted-foreground">#{index + 1}</span>
-    <span className="min-w-0"><span className="block truncate text-sm font-bold text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda || "Conteúdo do Instagram"}</span><span className="block truncate text-xs text-muted-foreground">{client?.nome || "Sem cliente"} · {fmt(media.views)} views · {fmt(media.shares)} compartilhamentos</span></span>
+    <span className="min-w-0"><span className="block truncate text-sm font-bold text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda || "Conteúdo do Instagram"}</span><span className="block truncate text-xs text-muted-foreground">{clientDisplayName(client, "Sem cliente")} · {fmt(media.views)} views · {fmt(media.shares)} compartilhamentos</span></span>
     <ScoreBadge score={algorithmScore(media)} compact />
   </button>;
 }
@@ -430,7 +431,7 @@ function ContentCard({ media, index, clientMap, pieceMap, onOpen }) {
   const client = clientMap.get(media.cliente_id);
   return <article className="rounded-2xl border border-border bg-card p-5">
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">#{index + 1} · {client?.nome || "Cliente"}</p><h2 className="mt-1 truncate text-lg font-black text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda || "Conteúdo do Instagram"}</h2></div>
+      <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">#{index + 1} · {clientDisplayName(client)}</p><h2 className="mt-1 truncate text-lg font-black text-foreground">{piece?.tema_titulo || piece?.nome_peca || media.legenda || "Conteúdo do Instagram"}</h2></div>
       <ScoreBadge score={algorithmScore(media)} />
     </div>
     <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
