@@ -47,7 +47,7 @@ describe("ações das mensagens do Assistente de Roteiros", () => {
     expect(screen.getByRole("button", { name: /PDF Produção/ })).toBeTruthy();
   });
 
-  it("roteiro final mantém PDFs separados e legenda copiável", () => {
+  it("roteiro final mantém apenas copiar geral e PDFs, sem botões de copiar legenda", () => {
     const onCopy = vi.fn();
     const content = "**Vídeo 1**\n\n**Take 1:** Cena real\n\n**CTA final:** Chame no WhatsApp\n\n**Legenda para publicação:**\nUma legenda pronta para publicar ✨\n\n**Versão resumida para enviar ao cliente:** Vídeo direto.";
     render(<MessageActions content={content} msgId="m3" onCopy={onCopy} />);
@@ -55,7 +55,6 @@ describe("ações das mensagens do Assistente de Roteiros", () => {
     expect(screen.getAllByRole("button", { name: "Copiar" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: /PDF Cliente/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /PDF Produção/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Copiar legenda V1/ }));
-    expect(onCopy).toHaveBeenCalledWith("Uma legenda pronta para publicar ✨", "m3_legenda_1", false);
+    expect(screen.queryByRole("button", { name: /Copiar legenda/i })).toBeNull();
   });
 });
