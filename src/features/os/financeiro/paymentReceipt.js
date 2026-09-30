@@ -51,8 +51,8 @@ function wrap(pdf, text, width) {
   return pdf.splitTextToSize(clean(text), width);
 }
 
-export function paymentReceiptData({ account, entry, client, contract, company = {}, companyName = "Empresa" }) {
-  const display = financialRecordDisplay({ item: account, client, contract });
+export function paymentReceiptData({ account, entry, client, contract, product, company = {}, companyName = "Empresa" }) {
+  const display = financialRecordDisplay({ item: account, client, contract, product });
   const reference = [display.planName, display.installmentReference].filter(Boolean).join(" · ") || clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
   const payer = display.clientName || clean(account?.favorecido) || "Cliente";
   const amount = Number(entry?.total_previsto || 0);
