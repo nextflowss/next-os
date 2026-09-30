@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
 import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
+import { publicUrl } from "@/lib/public-origin";
 
 export default function GoogleOAuthCallback() {
   const [status, setStatus] = useState("loading");
@@ -36,7 +37,7 @@ export default function GoogleOAuthCallback() {
         return;
       }
       try {
-        await googleWorkspaceService.completeConnection({ code, state, redirectUri: `${window.location.origin}/oauth/google/callback` });
+        await googleWorkspaceService.completeConnection({ code, state, redirectUri: publicUrl("/oauth/google/callback") });
         if (!active) return;
         setStatus("success");
         setMessage("Google Workspace conectado. Drive está pronto e a Agenda pode ser usada como espelho opcional dos compromissos do Next OS.");
