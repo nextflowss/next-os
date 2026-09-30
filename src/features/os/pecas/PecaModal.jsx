@@ -26,6 +26,7 @@ import { reconcilePieceTasksAfterFormatChange } from "@/commands/producao/tarefa
 import { atualizarPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { toast } from "sonner";
+import { clientDisplayName } from "@/lib/client-display";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
@@ -361,7 +362,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <FormField label="Cliente" error={errors.cliente_id?.message}>
                 <select {...register("cliente_id")} className={editableControlClassName}>
                   <option value="">Selecionar...</option>
-                  {clientes.map((cliente) => (<option key={cliente.id} value={cliente.id}>{cliente.nome}</option>))}
+                  {clientes.map((cliente) => (<option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>))}
                 </select>
               </FormField>
             </> : null}
