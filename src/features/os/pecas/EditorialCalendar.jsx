@@ -16,6 +16,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, RefreshCw, X } f
 import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
+import { clientDisplayName } from "@/lib/client-display";
 
 const STATUS_LABELS = Object.fromEntries(PECA_STATUS_OPTIONS.map((item) => [item.value, item.label]));
 const WEEKDAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
@@ -65,7 +66,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
       </div>
       {!compact ? (
         <>
-          <p className="mt-1 truncate text-xs text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{clientDisplayName(cliente, "Sem cliente")}</p>
           <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
             <span>{STATUS_LABELS[normalizePecaStatus(piece.status_da_peca)] || normalizePecaStatus(piece.status_da_peca)}</span>
             {piece.canal ? <span>· {piece.canal}</span> : null}
@@ -74,7 +75,7 @@ function PieceEvent({ piece, getClienteById, getCicloById, responsibleDirectory,
           {effectivePublishedDate ? <p className="mt-2 text-[10px] text-green-400">Publicado em {formatDateBR(effectivePublishedDate)}</p> : null}
         </>
       ) : (
-        <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{cliente?.nome || "Sem cliente"}</p>
+        <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{clientDisplayName(cliente, "Sem cliente")}</p>
       )}
     </button>
   );
