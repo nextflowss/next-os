@@ -598,13 +598,13 @@ export default function OSPecas() {
                             href={finalMaterialUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-3 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-2.5 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                            <ExternalLink className="h-3.5 w-3.5" /> Assistir
                           </a>
                         ) : null}
                         {hasCaption ? (
-                          <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[11px] font-semibold text-muted-foreground transition hover:border-foreground/20 hover:bg-secondary hover:text-foreground">
+                          <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-secondary/55 px-3 text-[11px] font-semibold text-muted-foreground/75 transition hover:border-border hover:bg-secondary/80 hover:text-muted-foreground">
                             <Copy className="h-3 w-3" /> Copiar legenda
                           </button>
                         ) : null}
