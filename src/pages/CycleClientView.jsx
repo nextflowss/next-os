@@ -989,8 +989,8 @@ export default function CycleClientView() {
         ) : null}
 
         <footer className="order-10 flex flex-col items-center justify-center gap-3 py-7 text-center sm:py-9">
-          <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-6 w-auto object-contain opacity-90 sm:h-7" />
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</p>
+          <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-6 w-auto object-contain opacity-90 sm:h-7" />
         </footer>
       </div>
 
