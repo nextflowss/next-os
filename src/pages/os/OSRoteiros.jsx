@@ -7,6 +7,7 @@ import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { useCiclosMensais, useClientes, usePecas } from "@/hooks/next-os/useNextOS";
+import { clientDisplayName } from "@/lib/client-display";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
@@ -193,7 +194,7 @@ export default function OSRoteiros() {
             clienteId={activeContext.clienteId}
             cicloId={activeContext.cicloId}
             pecaId={activeContext.pecaId}
-            clienteNome={selectedCliente?.nome || ""}
+            clienteNome={clientDisplayName(selectedCliente, "")}
             cicloNome={selectedCiclo?.nome_ciclo || ""}
             cicloBriefing={selectedCiclo?.briefing_mensal || ""}
             cicloPautas={selectedCiclo?.pautas_mes || ""}
