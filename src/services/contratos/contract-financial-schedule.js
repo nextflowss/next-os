@@ -1,3 +1,6 @@
+import { clientDisplayName } from "@/lib/client-display";
+import { humanizeFinancialScheduleLabel } from "@/lib/financial-display";
+
 export const MONTHLY_PAYMENT_CONDITION = "Pagamento mensal conforme o vencimento cadastrado.";
 export const UPFRONT_PAYMENT_CONDITION = "Pagamento integral no início.";
 export const FORTNIGHT_PAYMENT_CONDITION = "50% no ato e 50% em 15 dias.";
@@ -138,6 +141,8 @@ export function buildContractFinancialSchedule({ contract, client }) {
 
   const code = normalized(contract.codigo_contrato) || normalized(contract.id);
   const advertising = Number(contract.verba_anuncio || 0);
+  const clientName = clientDisplayName(client, "Cliente");
+  const planName = normalized(contract.nome_contrato) || "Serviço contratado";
   const base = {
     tipo_movimento: "entrada",
     natureza: "conta_receber",
@@ -146,8 +151,14 @@ export function buildContractFinancialSchedule({ contract, client }) {
     cliente_id: contract.cliente_id || client?.id || "",
     projeto_id: "",
     ciclo_mensal_id: "",
-    plano: normalized(contract.nome_contrato),
+    plano: planName,
+    favorecido: clientName,
+    categoria: contract.tipo_valor === "mensal" ? "Mensalidade" : "Parcela contratual",
     renovacao: Boolean(contract.renovacao),
+    tipo_agendamento: contract.tipo_valor === "mensal" ? "recorrente" : schedule.length > 1 ? "parcelada" : "unica",
+    recorrencia_grupo_id: contract.id,
+    recorrencia_total: schedule.length,
+    recorrencia_periodicidade: "mensal",
     status_pagamento: "pendente",
     saude_financeira: "em_dia",
   };
@@ -155,13 +166,15 @@ export function buildContractFinancialSchedule({ contract, client }) {
     const adValue = index === 0 && advertising > 0 ? advertising : 0;
     return {
       ...base,
-      registro_financeiro: `${code} | ${entry.label}`,
+      registro_financeiro: `${clientName} | ${planName} • ${humanizeFinancialScheduleLabel(entry.label)}`,
+      descricao: `${humanizeFinancialScheduleLabel(entry.label)} do plano ${planName}. Contrato ${code}.`,
       chave_idempotencia: `contrato:${contract.id}:${entry.label}`,
+      recorrencia_indice: index + 1,
       valor_mensal: entry.value,
       verba_anuncio: adValue,
       total_previsto: entry.value + adValue,
       data_vencimento: entry.date,
-      observacoes: `Cronograma derivado do contrato: ${entry.label}.`,
+      observacoes: `Cronograma derivado do contrato ${code}: ${entry.label}.`,
     };
   });
   return { automatic: true, reason: "Cronograma derivado exclusivamente dos campos registrados no contrato.", installments };
