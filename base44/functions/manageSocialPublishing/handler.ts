@@ -53,6 +53,7 @@ function publicChannel(channel: any) {
     instagramUsername: safeText(channel?.instagram_username, 300),
     permissions: Array.isArray(channel?.permissions) ? channel.permissions.map((value: unknown) => safeText(value, 100)).filter(Boolean) : [],
     isDefault: channel?.is_default === true,
+    hidden: channel?.oculto === true,
     lastSyncedAt: safeText(channel?.last_synced_at, 80),
     lastError: safeText(channel?.last_error, 500),
   };
@@ -118,7 +119,7 @@ async function syncChannels(entities: any, connection: any, assets: any[], empre
     };
     const saved = match
       ? await entities.SocialChannel.update(match.id, patch)
-      : await entities.SocialChannel.create({ ...patch, client_id: "", is_default: false });
+      : await entities.SocialChannel.create({ ...patch, client_id: "", is_default: false, oculto: false });
     synced.push(saved);
   }
 
@@ -337,7 +338,22 @@ export async function handleRequest(
 
     if (operation === "list_channels") {
       const rows = await entities.SocialChannel.filter({ empresa_id: empresaId, provider: "meta", arquivado: false }, "facebook_page_name", 500).catch(() => []);
-      return Response.json({ channels: (Array.isArray(rows) ? rows : []).map(publicChannel) });
+      return Response.json({ channels: (Array.isArray(rows) ? rows : []).filter((row: any) => row.oculto !== true).map(publicChannel) });
+    }
+
+    if (["hide_channel", "restore_channel"].includes(operation)) {
+      requireAdmin(profile);
+      const channelId = safeText(body?.channelId, 120);
+      const channel = requireTenantRecord(await entities.SocialChannel.get(channelId).catch(() => null), empresaId, "Canal social");
+      if (operation === "hide_channel") {
+        if (safeText(channel.client_id, 120)) {
+          throw new SocialPublishingError(409, "Desvincule este canal do cliente antes de ocultá-lo.", "SOCIAL_CHANNEL_LINKED");
+        }
+        const updated = await entities.SocialChannel.update(channel.id, { oculto: true, is_default: false });
+        return Response.json({ ok: true, channel: publicChannel(updated) });
+      }
+      const updated = await entities.SocialChannel.update(channel.id, { oculto: false });
+      return Response.json({ ok: true, channel: publicChannel(updated) });
     }
 
     if (["link_channel", "unlink_channel"].includes(operation)) {
