@@ -8,6 +8,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
 import { productionStateService } from "@/services/producao/production-state.service";
+import { clientDisplayName } from "@/lib/client-display";
 
 const inputClass = "w-full bg-secondary border border-border rounded-xl px-4 py-2.5 text-foreground text-sm focus:outline-none focus:border-next-pink/50";
 
@@ -88,7 +89,7 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
                     <button key={event.id} type="button" onClick={() => onEdit(event)} className="w-full rounded-xl border border-next-cyan/20 bg-next-cyan/5 p-2.5 text-left hover:border-next-cyan/40">
                       <p className="text-xs font-bold text-foreground">{event.hora_inicio}{event.hora_fim ? `–${event.hora_fim}` : ""}</p>
                       <p className="mt-1 text-xs font-semibold text-next-cyan">{event.titulo}</p>
-                      {cliente?.nome ? <p className="mt-1 text-[10px] text-muted-foreground">{cliente.nome}</p> : null}
+                      {cliente ? <p className="mt-1 text-[10px] text-muted-foreground">{clientDisplayName(cliente)}</p> : null}
                       {ciclo?.nome_ciclo || projeto?.nome_projeto ? <p className="mt-0.5 text-[10px] text-muted-foreground/80">{ciclo?.nome_ciclo || projeto?.nome_projeto}</p> : null}
                       {responsibleNames.length ? <p className="mt-1 text-[10px] font-semibold text-foreground/80">Responsável: {responsibleNames.join(", ")}</p> : null}
                       {event.local ? <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground"><MapPin className="h-3 w-3" />{event.local}</p> : null}
@@ -107,7 +108,7 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
 export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => ({
-    titulo: event?.titulo || task?.titulo || `Gravação · ${cliente?.nome || "Cliente"}`,
+    titulo: event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
     tipo: event?.tipo || task?.tipo || "gravacao",
     contexto_tipo: event?.ciclo_mensal_id || task?.ciclo_mensal_id ? "ciclo" : event?.projeto_id || task?.projeto_id ? "projeto" : "ciclo",
     contexto_id: event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
@@ -204,7 +205,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   return (
     <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient?.nome || cliente?.nome) ? <p className="text-sm text-muted-foreground">{contextClient?.nome || cliente?.nome}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
+        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient || cliente) ? <p className="text-sm text-muted-foreground">{clientDisplayName(contextClient || cliente)}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
           {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Vincular a<select value={form.contexto_tipo} onChange={(e) => setForm((current) => ({ ...current, contexto_tipo: e.target.value, contexto_id: "" }))} className={`${inputClass} mt-1`}><option value="ciclo">Ciclo mensal</option><option value="projeto">Projeto</option></select></label>
