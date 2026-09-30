@@ -64,6 +64,10 @@
       "type": "string",
       "title": "IV da credencial"
     },
+    "credential_key_version": {
+      "type": "string",
+      "title": "Versao da chave de criptografia"
+    },
     "is_default": {
       "type": "boolean",
       "title": "Canal padrao do cliente",
