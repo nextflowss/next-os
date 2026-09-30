@@ -5,7 +5,7 @@ const MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,ti
 const STABLE_MEDIA_FIELDS = "id,caption,media_type,media_url,permalink,thumbnail_url,timestamp,username,media_product_type";
 const INSIGHT_METRICS = ["views", "reach", "saved", "shares", "total_interactions"];
 const NEXT_FLOWSS_FACEBOOK_PAGE_ID = "102754401928797";
-const NEXT_META_APP_ID = "1384767436954840";
+const NEXT_META_APP_ID = "2283001002462217";
 
 export type GraphContext = {
   mode: "next_meta_app" | "facebook_pages" | "instagram_login";
