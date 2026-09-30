@@ -39,7 +39,7 @@ export function financialInstallmentReference(item) {
   return "";
 }
 
-export function financialRecordDisplay({ item, client, contract, project } = {}) {
+export function financialRecordDisplay({ item, client, contract, product, project } = {}) {
   const raw = clean(item?.registro_financeiro);
   const divider = raw.indexOf(" | ");
   const rawCode = divider >= 0 ? raw.slice(0, divider).trim() : raw;
@@ -51,14 +51,14 @@ export function financialRecordDisplay({ item, client, contract, project } = {})
       title: rawCode || clean(item?.descricao) || "Lançamento",
       detail: rawDetail,
       clientName: clean(item?.favorecido) || clientDisplayName(client, ""),
-      planName: clean(item?.plano) || clean(project?.nome_projeto),
+      planName: clean(product?.nome_produto) || clean(item?.plano) || clean(project?.nome_projeto),
       installmentReference: financialInstallmentReference(item),
       contractCode: clean(contract?.codigo_contrato),
     };
   }
 
   const clientName = clean(item?.favorecido) || clientDisplayName(client, "Cliente");
-  const planName = clean(item?.plano) || clean(contract?.nome_contrato) || "Serviço contratado";
+  const planName = clean(product?.nome_produto) || clean(item?.plano) || clean(contract?.nome_contrato) || "Serviço contratado";
   const installmentReference = financialInstallmentReference(item);
   const contractCode = clean(contract?.codigo_contrato)
     || (/^CTR[-_A-Z0-9]+$/i.test(rawCode) ? rawCode : "");
