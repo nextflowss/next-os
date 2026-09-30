@@ -7,6 +7,7 @@ import { useClientesPageData } from "@/hooks/next-os/useNextOS";
 import { CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
+import { clientDisplayName } from "@/lib/client-display";
 const STATUS_COLORS = {
     lead: "bg-next-pink/10 text-next-pink border-next-pink/20",
     ativo: "bg-green-500/10 text-green-400 border-green-500/20",
@@ -35,6 +36,8 @@ export default function OSClientes() {
             const searchableAddress = [cliente.cidade, cliente.estado].filter(Boolean).join(" ").toLowerCase();
             const matchSearch = !search ||
                 cliente.nome?.toLowerCase().includes(searchValue) ||
+                cliente.nome_fantasia?.toLowerCase().includes(searchValue) ||
+                cliente.razao_social?.toLowerCase().includes(searchValue) ||
                 cliente.email?.toLowerCase().includes(searchValue) ||
                 cliente.telefone_whatsapp?.includes(search) ||
                 searchableAddress.includes(searchValue);
@@ -145,10 +148,10 @@ export default function OSClientes() {
                           </div>
                           <div>
                             <p className="flex items-center gap-1 text-sm font-medium text-foreground">
-                              {cliente.nome}
+                              {clientDisplayName(cliente)}
                               {cliente.duplicidade_sinalizada ? <AlertTriangle {...{ className: "h-3 w-3 text-yellow-400", title: "Possível duplicidade" }}/> : null}
                             </p>
-                            <p className="text-xs text-muted-foreground">{cliente.tipo_pessoa === "pj" ? cliente.nome_fantasia || "Pessoa Jurídica" : "Pessoa Física"}</p>
+                            <p className="text-xs text-muted-foreground">{cliente.tipo_pessoa === "pj" ? "Pessoa Jurídica" : cliente.nome_fantasia ? "Pessoa Física · empresa vinculada" : "Pessoa Física"}</p>
                           </div>
                         </div>
                       </td>
