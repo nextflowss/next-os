@@ -34,6 +34,12 @@ export const socialPublishingService = {
   unlinkChannel(channelId) {
     return invoke({ operation: "unlink_channel", channelId });
   },
+  hideChannel(channelId) {
+    return invoke({ operation: "hide_channel", channelId });
+  },
+  restoreChannel(channelId) {
+    return invoke({ operation: "restore_channel", channelId });
+  },
   listPublications({ pieceId = "", clientId = "" } = {}) {
     return invoke({ operation: "list_publications", pieceId, clientId });
   },
