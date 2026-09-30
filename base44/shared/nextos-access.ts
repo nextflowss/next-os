@@ -63,7 +63,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Cliente: ["clientes", "propostas_ia", "financeiro", "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "central_ia_comercial"],
   Contrato: ["contratos", "ciclos", "financeiro"],
   ContratoDocumento: ["contratos"],
-  Catalogo: ["catalogo", "propostas_ia", "ciclos"],
+  Catalogo: ["catalogo", "propostas_ia", "ciclos", "financeiro"],
   AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos"],
   MidiaPortfolio: ["trabalhos"],
