@@ -3,6 +3,7 @@ import { CalendarDays, CheckCircle2, Cloud, RefreshCw, Unplug } from "lucide-rea
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
+import { publicUrl } from "@/lib/public-origin";
 
 export function GoogleWorkspacePanel() {
   const { isAdmin } = useAuth();
@@ -32,7 +33,7 @@ export function GoogleWorkspacePanel() {
   const connect = async () => {
     setBusy("connect");
     try {
-      const redirectUri = `${window.location.origin}/oauth/google/callback`;
+      const redirectUri = publicUrl("/oauth/google/callback");
       const result = await googleWorkspaceService.startConnection(redirectUri);
       if (!result?.authorizationUrl) throw new Error("O Google não retornou a autorização.");
       window.location.assign(result.authorizationUrl);
