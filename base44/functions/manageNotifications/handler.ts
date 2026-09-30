@@ -157,9 +157,6 @@ function eventNotification(row: any, lookups: any) {
     return { ...common, type: "contrato_aceito", title: `Contrato aceito${clientName ? ` · ${clientName}` : ""}`, message: itemTitle(after?.item_title || after?.numero_contrato, "Contrato aceito eletronicamente pelo Portal do Cliente."), priority: "alta", route: contractId ? `/os/contratos?contrato=${encode(contractId)}` : "/os/contratos", requiredModule: "contratos", ownerIds: [] };
   }
   if (entity === "Contrato" && String(row?.acao || "") === "update") return { ...common, type: "contrato_alterado", title: `Contrato atualizado${clientName ? ` · ${clientName}` : ""}`, message: "Houve uma alteração em um contrato do Next OS.", priority: "normal", route: `/os/contratos?contrato=${encode(id)}`, requiredModule: "contratos", ownerIds: [] };
-  if (command === "UploadArquivoNoDrive" && entity === "PecaConteudo" && after?.drive_upload === true) {
-    return { ...common, type: "drive_entregavel", title: `Arquivo final enviado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: after?.status_da_peca === "aguardando_aprovacao" ? "alta" : "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId), requiredModule: "pecas" };
-  }
   if (command === "social_publication_published") {
     const publicationPiece = lookups.pieces.get(safeText(row?.causation_id, 160)) || piece;
     return { ...common, type: "publicacao", title: `Conteúdo publicado${clientName ? ` · ${clientName}` : ""}`, message: itemTitle(publicationPiece?.tema_titulo || publicationPiece?.nome_peca, "Publicação concluída"), priority: "normal", route: pieceRoute(publicationPiece, publicationPiece?.ciclo_mensal_id), requiredModule: "pecas" };
