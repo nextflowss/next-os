@@ -1142,12 +1142,14 @@ function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa"
     if (!canSettle) return;
     setSaving(true);
     try {
+      const baixaId = globalThis.crypto?.randomUUID?.() || `baixa-${Date.now()}`;
       await registrarBaixaFinanceira(item.id, {
         valor: parsedAmount,
         dataPagamento: paymentDate,
         metodoPagamento: method,
         observacao: note,
         comprovanteUrl: proofUrl,
+        baixaId,
       });
       toast.success(isTotalSettlement
         ? (isReceivable ? "Recebimento total registrado." : "Pagamento total registrado.")
@@ -1155,7 +1157,15 @@ function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa"
       setNote("");
       setProofUrl("");
       await onChanged();
-      await loadHistory();
+      const updatedHistory = await loadHistory();
+      const createdSettlement = updatedHistory.find((entry) => (
+        entry.baixa_id === baixaId
+        && ["parcial", "total"].includes(String(entry.baixa_tipo || ""))
+      ));
+      if (isReceivable && createdSettlement) {
+        toast.success("Recibo gerado para este recebimento.");
+        await previewPaymentReceipt(receiptContext(createdSettlement));
+      }
     } catch (error) {
       toast.error(error?.message || "Não foi possível registrar a baixa.");
     } finally {
