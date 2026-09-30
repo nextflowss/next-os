@@ -65,9 +65,12 @@ export function socialSecret(envGet: (name: string) => string | undefined) {
   return safeText(envGet("NEXTOS_SOCIAL_TOKEN_KEY") || envGet("NEXT_META_APP_SECRET"), 5000);
 }
 
+const DEFAULT_NEXT_META_APP_ID = "2283001002462217";
+
 export function metaAppId(envGet: (name: string) => string | undefined) {
-  const value = safeText(envGet("NEXT_META_APP_ID"), 200);
-  return /^\d+$/.test(value) ? value : "";
+  const configured = safeText(envGet("NEXT_META_APP_ID"), 200);
+  if (/^\d+$/.test(configured)) return configured;
+  return DEFAULT_NEXT_META_APP_ID;
 }
 
 export function metaAppSecret(envGet: (name: string) => string | undefined) {
