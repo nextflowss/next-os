@@ -27,7 +27,7 @@ export function financialInstallmentReference(item) {
   const installment = fraction(source, "parcela");
   const payment = fraction(source, "pagamento");
 
-  if (monthly && receipt) return `Mensalidade ${monthly} · Parcela ${receipt}`;
+  if (monthly && (receipt || installment)) return `Mensalidade ${monthly} · Parcela ${receipt || installment}`;
   if (monthly) return `Mensalidade ${monthly}`;
   if (installment) return `Parcela ${installment}`;
   if (receipt) return `Parcela ${receipt}`;
