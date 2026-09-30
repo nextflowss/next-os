@@ -51,13 +51,18 @@ function wrap(pdf, text, width) {
   return pdf.splitTextToSize(clean(text), width);
 }
 
-export function paymentReceiptData({ account, entry, client, companyName = "Empresa" }) {
+export function paymentReceiptData({ account, entry, client, company = {}, companyName = "Empresa" }) {
   const reference = clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
   const payer = clientDisplayName(client, clean(account?.favorecido) || "Cliente");
   const amount = Number(entry?.total_previsto || 0);
   const receiptId = shortReceiptId(entry);
+  const issuerName = clean(company?.nome_fantasia || company?.razao_social || companyName) || "Empresa";
+  const issuerDocument = clean(company?.cpf_cnpj);
+  const issuerAddress = [company?.endereco, company?.numero, company?.bairro, company?.cidade, company?.uf].map(clean).filter(Boolean).join(" · ");
   return {
-    companyName: clean(companyName) || "Empresa",
+    companyName: issuerName,
+    companyDocument: issuerDocument ? `CPF/CNPJ: ${issuerDocument}` : "",
+    companyAddress: issuerAddress,
     payer,
     payerDocument: clientDocument(client),
     amount,
@@ -85,7 +90,20 @@ export async function buildPaymentReceiptPdfBlob(context) {
   pdf.setFontSize(11);
   pdf.setTextColor(120, 120, 130);
   pdf.text(data.companyName.toUpperCase(), margin + 24, 78);
+  if (data.companyDocument) {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(135, 135, 145);
+    pdf.text(data.companyDocument, margin + 24, 91);
+  }
+  if (data.companyAddress) {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(135, 135, 145);
+    pdf.text(pdf.splitTextToSize(data.companyAddress, 250).slice(0, 1), margin + 24, 102);
+  }
 
+  pdf.setFont("helvetica", "bold");
   pdf.setFontSize(24);
   pdf.setTextColor(18, 18, 22);
   pdf.text("RECIBO", margin + 24, 112);
@@ -221,7 +239,7 @@ export async function sharePaymentReceipt(context, { directToClient = false } = 
   const file = typeof File === "function" ? new File([blob], data.fileName, { type: "application/pdf" }) : null;
   const sharePayload = file ? { files: [file], title: "Recibo de pagamento", text: whatsappMessage(data) } : null;
 
-  if (!directToClient && sharePayload && typeof navigator?.share === "function") {
+  if (!directToClient && sharePayload && typeof navigator !== "undefined" && typeof navigator.share === "function") {
     const canShare = typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] });
     if (canShare) {
       try {
