@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
 import { exportConversaById, listConversas, deleteConversa } from "./conversaIAService";
+import { useClientes } from "@/hooks/next-os/useNextOS";
+import { clientDisplayName } from "@/lib/client-display";
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -20,6 +22,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState(null);
   const [exporting, setExporting] = useState(null);
+  const clientes = useClientes().data || [];
 
   const load = async () => {
     setLoading(true);
@@ -61,10 +64,12 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   const filtered = conversations.filter((c) => {
     if (!search) return true;
     const q = search.toLowerCase();
+    const linkedClient = clientes.find((cliente) => cliente.id === c.cliente_id);
     return (
       c.titulo?.toLowerCase().includes(q) ||
       c.ultima_mensagem?.toLowerCase().includes(q) ||
-      c.cliente_id?.toLowerCase().includes(q)
+      c.cliente_id?.toLowerCase().includes(q) ||
+      clientDisplayName(linkedClient, "").toLowerCase().includes(q)
     );
   });
 
@@ -122,6 +127,8 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
         ) : (
           filtered.map((c) => {
             const isActive = c.id === activeConversaId;
+            const linkedClient = clientes.find((cliente) => cliente.id === c.cliente_id);
+            const linkedClientLabel = clientDisplayName(linkedClient, "Cliente vinculado");
             return (
               <div
                 key={c.id}
@@ -158,7 +165,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
                   </div>
                 </div>
                 {c.cliente_id && tipo === "roteiro" && (
-                  <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-next-cyan">Cliente vinculado · equipe</p>
+                  <p className="mt-0.5 truncate text-[9px] font-semibold uppercase tracking-wide text-next-cyan" title={linkedClientLabel}>{linkedClientLabel} · equipe</p>
                 )}
                 {!c.cliente_id && tipo === "roteiro" && (
                   <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Chat avulso · pessoal</p>
