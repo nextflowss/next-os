@@ -536,7 +536,7 @@ export default function OSCiclos() {
                       type="button"
                       onClick={() => void handleCopyPortalLink(ciclo)}
                       disabled={copyingId === ciclo.id || sharingId === ciclo.id}
-                      className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/5 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10 disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-xl border border-border/70 bg-secondary/55 px-3 py-2 text-xs font-semibold text-muted-foreground/75 transition hover:border-border hover:bg-secondary/80 hover:text-muted-foreground disabled:opacity-50"
                       title="Copiar somente o link direto do Portal do Cliente"
                     >
                       <Copy className="h-3.5 w-3.5" />
