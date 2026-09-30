@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Toaster } from "sonner";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
@@ -41,6 +42,7 @@ import OSProjetos from "./pages/os/OSProjetos";
 import OSDocs from "./pages/os/OSDocs";
 import OSConfig from "./pages/os/OSConfig";
 import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
+import { redirectLegacyHostToCanonical } from "@/lib/public-origin";
 
 function PrivateRoute({ children }) {
   const { isLoadingAuth, authChecked, authError, isAuthenticated, accessProfile, accessResolutionStatus } = useAuth();
@@ -149,9 +151,15 @@ const AuthenticatedApp = () => {
   );
 };
 
+function CanonicalDomainRedirect() {
+  useEffect(() => { redirectLegacyHostToCanonical(); }, []);
+  return null;
+}
+
 function App() {
   return (
     <AuthProvider>
+      <CanonicalDomainRedirect />
       <QueryClientProvider client={queryClientInstance}>
         <Router>
           <AuthenticatedApp />
