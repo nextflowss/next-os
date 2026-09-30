@@ -28,6 +28,7 @@ import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { publicUrl } from "@/lib/public-origin";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -276,7 +277,7 @@ export default function OSCiclos() {
       cycleId: ciclo.id,
     }));
     if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
-    return { result, url: `${window.location.origin}/acompanhar/${result.token}` };
+    return { result, url: publicUrl(`/acompanhar/${result.token}`) };
   };
 
   const handleCopyPortalLink = async (ciclo) => {
