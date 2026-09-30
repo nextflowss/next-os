@@ -727,15 +727,15 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
           <CheckCircle2 className="h-4 w-4" /> {settlingId === item.id ? "Abrindo..." : (entrada ? "Receber" : "Pagar")}
         </button>
       ) : null}
-      {["receber", "pagar"].includes(view) && item.status_pagamento === "pago" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
+      {["receber", "pagar"].includes(view) && settledAmount(item) > 0.009 && item.status_pagamento !== "cancelado" && !String(item.registro_financeiro || "").startsWith("ESTORNO | ") ? (
         <button
           onClick={(event) => void onReverse(event, item)}
           disabled={reversingId === item.id}
-          className={compact ? "inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-400 disabled:opacity-40" : "inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"}
-          title="Ver histórico de baixas e estornar um recebimento ou pagamento específico"
+          className={compact ? `inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-400 disabled:opacity-40 ${item.status_pagamento === "pago" ? "col-span-2" : ""}` : "inline-flex items-center gap-1 text-xs text-amber-400 disabled:cursor-not-allowed disabled:opacity-40"}
+          title="Abrir o histórico e estornar um recebimento ou pagamento específico"
         >
           <Undo2 className={`h-4 w-4 ${reversingId === item.id ? "animate-spin" : ""}`} />
-          Baixas
+          {reversingId === item.id ? "Abrindo..." : "Estornar"}
         </button>
       ) : null}
       {["receber", "pagar"].includes(view) && item.status_pagamento === "cancelado" ? (
@@ -1346,12 +1346,12 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
         ) : null}
 
         <section className="mt-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <h3 className="text-sm font-black">Histórico de baixas</h3>
-              <p className="text-xs text-muted-foreground">Cada movimento é preservado individualmente no Caixa.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">Cada movimento é preservado individualmente no Caixa.</p>
             </div>
-            <span className="rounded-full border border-border bg-secondary px-2.5 py-1 text-[10px] font-bold text-muted-foreground">{activeSettlements.length} ativa(s)</span>
+            <span className="shrink-0 rounded-full border border-border bg-secondary px-2.5 py-1 text-[10px] font-bold text-muted-foreground">{activeSettlements.length} ativa(s)</span>
           </div>
 
           <div className="mt-3 space-y-2">
@@ -1371,8 +1371,8 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
               const reversed = !isReversal && reversedMovementIds.has(String(entry.id || ""));
               return (
                 <div key={entry.id} className={`rounded-xl border p-3 ${isReversal || reversed ? "border-border bg-secondary/25 opacity-70" : "border-border bg-background/40"}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-black">{formatCurrencyBRL(entry.total_previsto)}</p>
                         <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${isReversal ? "border-amber-500/20 text-amber-400" : reversed ? "border-border text-muted-foreground" : "border-green-500/20 text-green-400"}`}>
@@ -1382,23 +1382,23 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         {formatDateBR(entry.data_pagamento)}{entry.metodo_pagamento ? ` · ${entry.metodo_pagamento.replaceAll("_", " ")}` : ""}
                       </p>
-                      {entry.observacoes ? <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{entry.observacoes}</p> : null}
+                      {entry.observacoes ? <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">{entry.observacoes}</p> : null}
                       {entry.comprovante_url ? <a href={entry.comprovante_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-next-cyan">Abrir comprovante</a> : null}
                     </div>
                     {!isReversal && !reversed ? (
-                      <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                      <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end">
                         {isReceivable ? <>
-                          <button type="button" onClick={() => void openReceipt(entry)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[10px] font-bold text-foreground disabled:opacity-40">
+                          <button type="button" onClick={() => void openReceipt(entry)} disabled={Boolean(receiptBusyId)} className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[10px] font-bold text-foreground disabled:opacity-40">
                             <ReceiptText className="h-3 w-3" /> {receiptBusyId === `preview:${entry.id}` ? "Gerando..." : "Recibo"}
                           </button>
-                          <button type="button" onClick={() => void shareReceipt(entry, false)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[10px] font-bold text-next-cyan disabled:opacity-40">
+                          <button type="button" onClick={() => void shareReceipt(entry, false)} disabled={Boolean(receiptBusyId)} className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[10px] font-bold text-next-cyan disabled:opacity-40">
                             <Share2 className="h-3 w-3" /> {receiptBusyId === `share:${entry.id}` ? "Abrindo..." : "Compartilhar"}
                           </button>
-                          {client?.telefone_whatsapp ? <button type="button" onClick={() => void shareReceipt(entry, true)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1.5 text-[10px] font-bold text-green-400 disabled:opacity-40">
+                          {client?.telefone_whatsapp ? <button type="button" onClick={() => void shareReceipt(entry, true)} disabled={Boolean(receiptBusyId)} className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1.5 text-[10px] font-bold text-green-400 disabled:opacity-40">
                             <MessageCircle className="h-3 w-3" /> {receiptBusyId === `client:${entry.id}` ? "Abrindo..." : "WhatsApp cliente"}
                           </button> : null}
                         </> : null}
-                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId)} className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
+                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId)} className="inline-flex min-h-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
                           {reversingId === entry.id ? "Estornando..." : "Estornar"}
                         </button>
                       </div>
