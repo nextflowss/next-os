@@ -256,6 +256,7 @@ export default function OSFinanceiro() {
   const [items, setItems] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [contratos, setContratos] = useState([]);
+  const [catalogo, setCatalogo] = useState([]);
   const [projetos, setProjetos] = useState([]);
   const [ciclos, setCiclos] = useState([]);
   const [patrimonios, setPatrimonios] = useState([]);
@@ -275,7 +276,7 @@ export default function OSFinanceiro() {
   const load = async () => {
     setLoading(true);
     try {
-      const resources = ["Financeiro", "Cliente", "Contrato", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
+      const resources = ["Financeiro", "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
       const [data, branding] = await Promise.all([
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
@@ -284,6 +285,7 @@ export default function OSFinanceiro() {
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
+      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
       setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
@@ -589,6 +591,7 @@ export default function OSFinanceiro() {
               view={view}
               clientes={clientes}
               contratos={contratos}
+              catalogo={catalogo}
               projetos={projetos}
               settlingId={settlingId}
               reversingId={reversingId}
@@ -658,6 +661,7 @@ export default function OSFinanceiro() {
                   view="caixa"
                   clientes={clientes}
                   contratos={contratos}
+                  catalogo={catalogo}
                   projetos={projetos}
                   settlingId=""
                   reversingId=""
@@ -681,6 +685,7 @@ export default function OSFinanceiro() {
           item={settlementModal}
           clientes={clientes}
           contratos={contratos}
+          catalogo={catalogo}
           company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
           onClose={() => setSettlementModal(null)}
           onChanged={async () => {
@@ -708,7 +713,7 @@ export default function OSFinanceiro() {
   );
 }
 
-function FinancialTable({ items, view, clientes, contratos, projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectedIds, onToggleSelected, onToggleAll }) {
+function FinancialTable({ items, view, clientes, contratos, catalogo = [], projetos, settlingId, reversingId, reopeningId, onOpen, onMarkPaid, onReverse, onReopen, selectedIds, onToggleSelected, onToggleAll }) {
   const selectable = ["receber", "pagar"].includes(view) && items.some((item) => item.status_pagamento !== "pago");
   const renderActions = (item, entrada, compact = false) => (
     <div className={compact ? "grid grid-cols-2 gap-2" : "flex gap-2"}>
@@ -1082,7 +1087,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinancialSettlementModal({ item, clientes = [], contratos = [], company = {}, onClose, onChanged }) {
+function FinancialSettlementModal({ item, clientes = [], contratos = [], catalogo = [], company = {}, onClose, onChanged }) {
   const isReceivable = item.tipo_movimento !== "saida";
   const total = Math.max(0, Number(item.total_previsto || 0));
   const settled = settledAmount(item);
@@ -1099,7 +1104,8 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], company
   const [receiptBusyId, setReceiptBusyId] = useState("");
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
   const contract = contratos.find((record) => record.id === item.contrato_id) || null;
-  const receiptContext = (entry) => ({ account: item, entry, client, contract, company, companyName: company?.nome || "Empresa" });
+  const product = catalogo.find((record) => record.id === contract?.produto_catalogo_id) || null;
+  const receiptContext = (entry) => ({ account: item, entry, client, contract, product, company, companyName: company?.nome || "Empresa" });
 
   const loadHistory = async () => {
     setLoadingHistory(true);
