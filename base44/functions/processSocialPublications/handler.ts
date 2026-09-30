@@ -1,7 +1,9 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import {
   SocialPublishingError,
-  decryptSecret,
+  decryptSecretWithFallback,
+  encryptSecret,
+  legacySocialSecret,
   publishFacebook,
   publishInstagram,
   safeText,
@@ -73,7 +75,7 @@ async function completePublicationTask(base44: any, entities: any, publication: 
   return task;
 }
 
-async function processOne(base44: any, entities: any, publication: any, fetchImpl: typeof fetch, secret: string, now: Date) {
+async function processOne(base44: any, entities: any, publication: any, fetchImpl: typeof fetch, primarySecret: string, legacySecret: string, now: Date) {
   const empresaId = safeText(publication.empresa_id, 120);
   const channel = await entities.SocialChannel.get(safeText(publication.social_channel_id, 120)).catch(() => null);
   if (!channel || channel.arquivado === true || channel.status !== "active" || safeText(channel.empresa_id, 120) !== empresaId) {
@@ -88,7 +90,20 @@ async function processOne(base44: any, entities: any, publication: any, fetchImp
 
   let pageToken = "";
   try {
-    pageToken = await decryptSecret(safeText(channel.credential_ciphertext, 5000), safeText(channel.credential_iv, 500), secret);
+    const decrypted = await decryptSecretWithFallback(
+      safeText(channel.credential_ciphertext, 5000),
+      safeText(channel.credential_iv, 500),
+      [primarySecret, legacySecret],
+    );
+    pageToken = decrypted.value;
+    if (primarySecret && (decrypted.keyIndex > 0 || safeText(channel.credential_key_version, 40) !== "social_v1")) {
+      const migrated = await encryptSecret(pageToken, primarySecret);
+      await entities.SocialChannel.update(channel.id, {
+        credential_ciphertext: migrated.ciphertext,
+        credential_iv: migrated.iv,
+        credential_key_version: "social_v1",
+      }).catch(() => undefined);
+    }
   } catch (error) {
     await entities.SocialPublication.update(publication.id, {
       status: "error",
@@ -208,7 +223,8 @@ export async function handleRequest(
     }
     const envGet = deps.envGet || Deno.env.get;
     const secret = socialSecret(envGet);
-    if (!secret) return Response.json({ error: "Social token encryption is not configured.", code: "SOCIAL_ENCRYPTION_NOT_CONFIGURED" }, { status: 503 });
+    const legacySecret = legacySocialSecret(envGet);
+    if (!secret && !legacySecret) return Response.json({ error: "Social token encryption is not configured.", code: "SOCIAL_ENCRYPTION_NOT_CONFIGURED" }, { status: 503 });
     const entities = base44.asServiceRole.entities;
     const now = deps.now?.() || new Date();
     const [scheduledRows, processingRows] = await Promise.all([
@@ -228,7 +244,7 @@ export async function handleRequest(
     const results = [];
     for (const publication of due) {
       try {
-        results.push(await processOne(base44, entities, publication, deps.fetchImpl || fetch, secret, now));
+        results.push(await processOne(base44, entities, publication, deps.fetchImpl || fetch, secret, legacySecret, now));
       } catch (error) {
         const message = sanitizeError(error);
         await entities.SocialPublication.update(publication.id, {
