@@ -388,6 +388,13 @@ export default function CycleClientView() {
   const unreadNotificationCount = Number(notificationsQuery.data?.unreadCount || 0);
 
   const markPortalNotificationRead = async (item) => {
+    const directDriveUrl = /^https:\/\/drive\.google\.com\//i.test(String(item?.url || "")) ? String(item.url) : "";
+    if (directDriveUrl) {
+      const opened = window.open(directDriveUrl, "_blank");
+      if (opened) opened.opener = null;
+      else window.location.assign(directDriveUrl);
+    }
+
     if (!item?.read) {
       await base44.functions.invoke("cycleShare", {
         operation: "portal_mark_notification_read",
@@ -397,6 +404,10 @@ export default function CycleClientView() {
         key: item.key,
       }).catch(() => undefined);
       await notificationsQuery.refetch();
+    }
+    if (directDriveUrl) {
+      setNotificationsOpen(false);
+      return;
     }
     if (item?.target === "scripts") setScriptsVisible(true);
     if (item?.target === "agenda") setAgendaVisible(true);
