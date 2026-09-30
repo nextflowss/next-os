@@ -755,7 +755,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
           const projeto = projetos.find((p) => p.id === item.projeto_id);
           const contrato = contratos.find((c) => c.id === item.contrato_id);
           const cliente = clientes.find((c) => c.id === item.cliente_id);
-          const lancamento = splitFinancialLabel(item.registro_financeiro);
+          const display = financialRecordDisplay({ item, client: cliente, contract: contrato, project: projeto });
           const originLabel = projeto?.nome_projeto || contrato?.nome_contrato || item.categoria || "—";
           return (
             <article
@@ -769,9 +769,9 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                     {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                     {entrada ? "Entrada" : "Saída"}
                   </span>
-                  <p className="mt-2 break-words text-sm font-black leading-snug text-foreground">{lancamento.code || "Lançamento"}</p>
-                  {lancamento.detail ? <p className="mt-1 break-words text-sm font-medium leading-snug text-foreground/90">{lancamento.detail}</p> : null}
-                  <p className="mt-1 truncate text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
+                  <p className="mt-2 break-words text-base font-black leading-snug text-foreground">{display.title || "Lançamento"}</p>
+                  {display.detail ? <p className="mt-1 break-words text-sm font-medium leading-snug text-foreground/90">{display.detail}</p> : null}
+                  {display.contractCode ? <p className="mt-1 truncate text-[11px] text-muted-foreground">Contrato {display.contractCode}</p> : null}
                 </div>
                 <div className="shrink-0 text-right">
                   {selectable ? (
@@ -843,7 +843,7 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                 const projeto = projetos.find((p) => p.id === item.projeto_id);
                 const contrato = contratos.find((c) => c.id === item.contrato_id);
                 const cliente = clientes.find((c) => c.id === item.cliente_id);
-                const lancamento = splitFinancialLabel(item.registro_financeiro);
+                const display = financialRecordDisplay({ item, client: cliente, contract: contrato, project: projeto });
                 return (
                   <tr key={item.id} onClick={() => onOpen(item)} className={`os-finance-row cursor-pointer border-b border-border last:border-0 hover:bg-foreground/[0.02] ${selectedIds.includes(item.id) ? "bg-next-pink/[0.04]" : ""}`}>
                     {selectable ? <td className="w-10 px-4 py-3"><input type="checkbox" aria-label={`Selecionar ${item.registro_financeiro || item.id}`} checked={selectedIds.includes(item.id)} onChange={() => onToggleSelected(item.id)} onClick={(event) => event.stopPropagation()} className="h-4 w-4 accent-pink-500" /></td> : null}
@@ -855,9 +855,9 @@ function FinancialTable({ items, view, clientes, contratos, projetos, settlingId
                       {view !== "caixa" ? <p className="mt-1 text-[10px] text-muted-foreground">{item.natureza?.replaceAll("_", " ")}</p> : null}
                     </td>
                     <td className="px-4 py-3">
-                      <p className="whitespace-nowrap text-sm font-semibold">{lancamento.code}</p>
-                      {lancamento.detail ? <p className="mt-0.5 text-sm font-medium leading-snug">{lancamento.detail}</p> : null}
-                      <p className="mt-0.5 text-xs text-muted-foreground">{item.favorecido || cliente?.nome || "—"}</p>
+                      <p className="text-sm font-semibold">{display.title}</p>
+                      {display.detail ? <p className="mt-0.5 text-sm font-medium leading-snug">{display.detail}</p> : null}
+                      {display.contractCode ? <p className="mt-0.5 text-xs text-muted-foreground">Contrato {display.contractCode}</p> : null}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
                       <p>{item.origem_lancamento?.replaceAll("_", " ")}</p>
