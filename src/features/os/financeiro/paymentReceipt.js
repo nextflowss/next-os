@@ -235,12 +235,17 @@ function downloadBlob(blob, fileName) {
 
 export async function sharePaymentReceipt(context, { directToClient = false } = {}) {
   const data = paymentReceiptData(context);
+  const hasNativeShare = !directToClient && typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const fallbackWindow = !hasNativeShare && typeof window !== "undefined" ? window.open("about:blank", "_blank") : null;
   const blob = await buildPaymentReceiptPdfBlob(context);
   const file = typeof File === "function" ? new File([blob], data.fileName, { type: "application/pdf" }) : null;
   const sharePayload = file ? { files: [file], title: "Recibo de pagamento", text: whatsappMessage(data) } : null;
 
-  if (!directToClient && sharePayload && typeof navigator !== "undefined" && typeof navigator.share === "function") {
-    const canShare = typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] });
+  if (hasNativeShare && sharePayload) {
+    let canShare = true;
+    if (typeof navigator.canShare === "function") {
+      try { canShare = navigator.canShare({ files: [file] }); } catch { canShare = false; }
+    }
     if (canShare) {
       try {
         await navigator.share(sharePayload);
@@ -256,7 +261,8 @@ export async function sharePaymentReceipt(context, { directToClient = false } = 
   const target = phone
     ? `https://wa.me/${phone}?text=${encodeURIComponent(whatsappMessage(data))}`
     : `https://wa.me/?text=${encodeURIComponent(whatsappMessage(data))}`;
-  window.open(target, "_blank", "noopener,noreferrer");
+  if (fallbackWindow && !fallbackWindow.closed) fallbackWindow.location.href = target;
+  else window.open(target, "_blank", "noopener,noreferrer");
   toast.info(phone
     ? "O recibo foi baixado e o WhatsApp do cliente foi aberto. Anexe o PDF baixado à conversa."
     : "O recibo foi baixado e o WhatsApp foi aberto. Escolha a conversa e anexe o PDF.");
