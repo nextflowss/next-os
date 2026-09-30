@@ -19,6 +19,7 @@ import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { humanMonthRef } from "@/lib/nextos";
+import { clientDisplayName } from "@/lib/client-display";
 
 const STATUS_STYLE = {
   pendente: "border-border bg-secondary text-muted-foreground",
@@ -138,8 +139,8 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                       {task.tipo === "gravacao" ? <span className="inline-flex items-center gap-1 rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-[10px] text-next-cyan"><Video className="h-3 w-3" /> Gravação</span> : null}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      <span>{client?.nome || "Sem cliente"}</span>
-                      <span>{compactCycleLabel(cycle, client?.nome)}</span>
+                      <span>{clientDisplayName(client, "Sem cliente")}</span>
+                      <span>{compactCycleLabel(cycle, clientDisplayName(client, ""))}</span>
                       {piece ? <span>Entregável: {piece.nome_peca}</span> : null}
                       <ResponsibleStatus identity={responsible} compact />
                       <span className={item.isOverdue ? "font-semibold text-red-400" : ""}>{item.isToday ? "Hoje" : formatDate(task.prazo)}</span>
@@ -195,7 +196,7 @@ export function TodayOperationalGrid({ operations, clientsById, cyclesById, resp
   });
   if (operations.deliveries.length) cards.push({
     key: "deliveries", title: "Entregas próximas", icon: CalendarClock, tone: "text-yellow-400",
-    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientsById.get(delivery.record.cliente_id)?.nome || "Sem cliente" : compactCycleLabel(cyclesById.get(delivery.record.ciclo_mensal_id)), deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? "/os/pecas" : "/os/tarefas" })),
+    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientDisplayName(clientsById.get(delivery.record.cliente_id), "Sem cliente") : compactCycleLabel(cyclesById.get(delivery.record.ciclo_mensal_id)), deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? "/os/pecas" : "/os/tarefas" })),
   });
   if (operations.blocked.length) cards.push({
     key: "blocked", title: "Bloqueios", icon: AlertTriangle, tone: "text-orange-400",
