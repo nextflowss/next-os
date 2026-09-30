@@ -258,6 +258,7 @@ export default function OSFinanceiro() {
   const [projetos, setProjetos] = useState([]);
   const [ciclos, setCiclos] = useState([]);
   const [patrimonios, setPatrimonios] = useState([]);
+  const [companyBranding, setCompanyBranding] = useState({});
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -274,7 +275,11 @@ export default function OSFinanceiro() {
     setLoading(true);
     try {
       const resources = ["Financeiro", "Cliente", "Contrato", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
-      const data = await authorizedDataService.listResources(resources);
+      const [data, branding] = await Promise.all([
+        authorizedDataService.listResources(resources),
+        authorizedDataService.getCompanyBranding().catch(() => ({})),
+      ]);
+      setCompanyBranding(branding || {});
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
@@ -674,7 +679,7 @@ export default function OSFinanceiro() {
         <FinancialSettlementModal
           item={settlementModal}
           clientes={clientes}
-          companyName={accessProfile?.empresa_nome || "Empresa"}
+          company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
           onClose={() => setSettlementModal(null)}
           onChanged={async () => {
             await load();
@@ -1075,7 +1080,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa", onClose, onChanged }) {
+function FinancialSettlementModal({ item, clientes = [], company = {}, onClose, onChanged }) {
   const isReceivable = item.tipo_movimento !== "saida";
   const total = Math.max(0, Number(item.total_previsto || 0));
   const settled = settledAmount(item);
@@ -1091,7 +1096,7 @@ function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa"
   const [reversingId, setReversingId] = useState("");
   const [receiptBusyId, setReceiptBusyId] = useState("");
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
-  const receiptContext = (entry) => ({ account: item, entry, client, companyName });
+  const receiptContext = (entry) => ({ account: item, entry, client, company, companyName: company?.nome || "Empresa" });
 
   const loadHistory = async () => {
     setLoadingHistory(true);
