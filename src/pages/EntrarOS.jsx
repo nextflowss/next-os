@@ -52,7 +52,6 @@ export default function EntrarOS() {
                 <img src={NEXT_OS_ICON} alt="Símbolo Next OS" className="relative h-full w-full object-contain" />
               </div>
               <p className="text-[10px] font-black uppercase tracking-[.24em] text-next-cyan sm:text-[11px]">Seu espaço de operação</p>
-              <h1 className="mt-4 text-4xl font-black leading-[.95] tracking-[-.05em] sm:text-6xl">Entre no sistema que organiza o trabalho de verdade</h1>
               <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-white/44 lg:mx-0 sm:text-base">Clientes, contratos, projetos, produção, financeiro e IA conectados em um único fluxo.</p>
 
               <div className="mt-7 hidden max-w-lg grid-cols-3 gap-2 lg:grid">
