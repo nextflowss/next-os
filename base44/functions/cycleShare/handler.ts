@@ -1250,7 +1250,7 @@ export async function handleRequest(request: Request) {
           dueDate: safeText(cycle.prazo_do_mes, 30),
           status: cycleStatus(cycle.status_do_ciclo),
           progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
-          clientName: safeText(client?.nome, 240),
+          clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
