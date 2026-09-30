@@ -3,13 +3,14 @@ import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/ne
 import {
   SocialPublishingError,
   createOauthState,
-  decryptSecret,
+  decryptSecretWithFallback,
   discoverMetaAssets,
   encryptSecret,
   exchangeMetaCode,
   fortalezaParts,
   metaAppId,
   metaAppSecret,
+  legacySocialSecret,
   safeText,
   safeUrl,
   socialSecret,
@@ -113,6 +114,7 @@ async function syncChannels(entities: any, connection: any, assets: any[], empre
       permissions: Array.isArray(asset.permissions) ? asset.permissions : [],
       credential_ciphertext: encrypted.ciphertext,
       credential_iv: encrypted.iv,
+      credential_key_version: "social_v1",
       last_synced_at: now.toISOString(),
       last_error: "",
       arquivado: false,
@@ -175,6 +177,7 @@ export async function handleRequest(
     const appId = metaAppId(envGet);
     const appSecret = metaAppSecret(envGet);
     const encryptionSecret = socialSecret(envGet);
+    const legacyEncryptionSecret = legacySocialSecret(envGet);
     const missingMetaConfig = [
       ...(!appId ? ["NEXT_META_APP_ID"] : []),
       ...(!appSecret ? ["NEXT_META_APP_SECRET"] : []),
@@ -187,6 +190,7 @@ export async function handleRequest(
         metaAppConfigured: missingMetaConfig.length === 0,
         metaConfigurationMissing: missingMetaConfig,
         tokenEncryptionConfigured: Boolean(encryptionSecret),
+        tokenEncryptionMigrationNeeded: !encryptionSecret && Boolean(legacyEncryptionSecret),
         connection: connection ? {
           status: safeText(connection.status, 40),
           accountName: safeText(connection.provider_user_name, 300),
@@ -201,12 +205,12 @@ export async function handleRequest(
 
     if (operation === "start_connection") {
       requireAdmin(profile);
-      if (missingMetaConfig.length) {
+      if (missingMetaConfig.length || !encryptionSecret) {
         throw new SocialPublishingError(
           503,
-          `Configure ${missingMetaConfig.join(" e ")} no backend para ativar a conexão Meta.`,
+          `Configure ${[...missingMetaConfig, ...(!encryptionSecret ? ["NEXTOS_SOCIAL_TOKEN_KEY"] : [])].join(" e ")} no backend para ativar a conexão Meta.`,
           "META_APP_NOT_CONFIGURED",
-          { missing: missingMetaConfig },
+          { missing: [...missingMetaConfig, ...(!encryptionSecret ? ["NEXTOS_SOCIAL_TOKEN_KEY"] : [])] },
         );
       }
       const redirectUri = validateMetaRedirectUri(body?.redirectUri, envGet);
@@ -271,6 +275,7 @@ export async function handleRequest(
         scopes: META_SCOPES,
         token_ciphertext: encrypted.ciphertext,
         token_iv: encrypted.iv,
+        token_key_version: "social_v1",
         token_expires_at: token.expiresIn ? new Date(now.getTime() + token.expiresIn * 1000).toISOString() : "",
         connected_by_user_id: safeText(user.id, 180),
         connected_at: now.toISOString(),
@@ -287,10 +292,23 @@ export async function handleRequest(
 
     if (operation === "refresh_channels") {
       requireAdmin(profile);
-      if (!encryptionSecret) throw new SocialPublishingError(503, "A criptografia das integrações sociais não está configurada.", "SOCIAL_ENCRYPTION_NOT_CONFIGURED");
+      if (!encryptionSecret) throw new SocialPublishingError(503, "Configure NEXTOS_SOCIAL_TOKEN_KEY antes de atualizar as contas Meta.", "SOCIAL_ENCRYPTION_NOT_CONFIGURED");
       const connection = await activeConnection(entities, empresaId);
       if (!connection || connection.status !== "active") throw new SocialPublishingError(409, "Conecte a conta Meta desta empresa primeiro.", "META_NOT_CONNECTED");
-      const token = await decryptSecret(safeText(connection.token_ciphertext, 5000), safeText(connection.token_iv, 500), encryptionSecret);
+      const decrypted = await decryptSecretWithFallback(
+        safeText(connection.token_ciphertext, 5000),
+        safeText(connection.token_iv, 500),
+        [encryptionSecret, legacyEncryptionSecret],
+      );
+      const token = decrypted.value;
+      if (decrypted.keyIndex > 0 || safeText(connection.token_key_version, 40) !== "social_v1") {
+        const migrated = await encryptSecret(token, encryptionSecret);
+        await entities.SocialConnection.update(connection.id, {
+          token_ciphertext: migrated.ciphertext,
+          token_iv: migrated.iv,
+          token_key_version: "social_v1",
+        });
+      }
       try {
         const discovered = await discoverMetaAssets(fetchImpl, token);
         const channels = await syncChannels(entities, connection, discovered.assets, empresaId, encryptionSecret, now);
