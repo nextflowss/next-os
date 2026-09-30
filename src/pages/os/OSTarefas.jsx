@@ -27,6 +27,7 @@ import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
+import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -170,12 +171,14 @@ function TaskStatusControl({ task, effectiveStatus, disabled = false, editable =
   );
 }
 
-function compactCycleLabel(ciclo, clientName = "") {
+function compactCycleLabel(ciclo, clientName = "", clientAliases = []) {
   const cycleName = String(ciclo?.nome_ciclo || "").trim();
   const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
   if (!cycleName) return monthLabel || "Ciclo mensal";
-  if (clientName && cycleName.toLocaleLowerCase("pt-BR").includes(String(clientName).toLocaleLowerCase("pt-BR"))) return monthLabel || "Ciclo mensal";
-  return monthLabel && !cycleName.toLocaleLowerCase("pt-BR").includes(monthLabel.toLocaleLowerCase("pt-BR"))
+  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
+  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
+  if (repeatsClient) return monthLabel || "Ciclo mensal";
+  return monthLabel && !normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"))
     ? `${cycleName} · ${monthLabel}`
     : cycleName;
 }
@@ -589,9 +592,10 @@ export default function OSTarefas() {
           {groupedTasks.map((group) => {
             const open = groupOpenState[group.key] ?? (cycleFilter !== "todos" || projectFilter !== "todos");
             const progress = group.total ? Math.round((group.completed / group.total) * 100) : 0;
-            const clientName = group.cliente?.nome || "Sem cliente";
+            const clientName = clientDisplayName(group.cliente, "Sem cliente");
+            const clientAliases = clientDisplayAliases(group.cliente);
             const contextTitle = group.ciclo
-              ? compactCycleLabel(group.ciclo, clientName)
+              ? compactCycleLabel(group.ciclo, clientName, clientAliases)
               : group.projeto?.nome_projeto || "Sem contexto operacional";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
@@ -1041,7 +1045,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <Field label="Cliente">
             <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Selecionar...</option>
-              {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{cliente.nome}</option>)}
+              {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>)}
             </select>
           </Field>
           <Field label="Responsável operacional *">
