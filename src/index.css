@@ -1536,7 +1536,7 @@
 
 .cycle-client-brandbar {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .cycle-client-brandbar::after {
