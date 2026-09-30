@@ -20,7 +20,6 @@ import {
 const META_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
-  "pages_manage_posts",
   "instagram_basic",
   "instagram_content_publish",
   "business_management",
@@ -137,8 +136,8 @@ async function syncChannels(entities: any, connection: any, assets: any[], empre
 
 function normalizeNetworks(value: unknown, channel: any) {
   const requested = Array.isArray(value) ? value.map((item) => safeText(item, 30).toLowerCase()) : [];
-  const networks = [...new Set(requested.filter((item) => ["facebook", "instagram"].includes(item)))];
-  if (!networks.length) throw new SocialPublishingError(400, "Escolha Facebook e/ou Instagram.", "SOCIAL_NETWORK_REQUIRED");
+  const networks = [...new Set(requested.filter((item) => item === "instagram"))];
+  if (!networks.length) throw new SocialPublishingError(400, "Escolha o Instagram para publicar.", "SOCIAL_NETWORK_REQUIRED");
   if (networks.includes("instagram") && !safeText(channel?.instagram_user_id, 200)) {
     throw new SocialPublishingError(409, "Esta Página não possui Instagram profissional vinculado.", "INSTAGRAM_ACCOUNT_MISSING");
   }
@@ -441,7 +440,7 @@ export async function handleRequest(
         data: local.date,
         hora_inicio: local.time,
         hora_fim: local.time,
-        local: "Meta · Facebook/Instagram",
+        local: "Meta · Instagram",
         observacoes: `Publicação automática Next OS · ${networks.join(" + ")}`,
         status: "agendado",
         arquivado: false,
