@@ -1107,6 +1107,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
   const contract = contratos.find((record) => record.id === item.contrato_id) || null;
   const product = catalogo.find((record) => record.id === contract?.produto_catalogo_id) || null;
+  const settlementDisplay = financialRecordDisplay({ item, client, contract, product });
   const receiptContext = (entry) => ({ account: item, entry, client, contract, product, company, companyName: company?.nome || "Empresa" });
 
   const loadHistory = async () => {
@@ -1251,7 +1252,9 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-next-cyan">{isReceivable ? "Contas a receber" : "Contas a pagar"}</p>
             <h2 className="mt-1 text-xl font-black">{isReceivable ? "Registrar recebimento" : "Registrar pagamento"}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{item.registro_financeiro || "Conta financeira"}</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">{settlementDisplay.title || "Conta financeira"}</p>
+            {settlementDisplay.detail ? <p className="mt-0.5 text-xs text-muted-foreground">{settlementDisplay.detail}</p> : null}
+            {settlementDisplay.contractCode ? <p className="mt-0.5 text-[11px] text-muted-foreground">Contrato {settlementDisplay.contractCode}</p> : null}
           </div>
           <button type="button" onClick={onClose} className="rounded-xl border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar">
             <X className="h-5 w-5" />
