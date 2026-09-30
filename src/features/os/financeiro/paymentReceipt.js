@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
-import { clientDisplayName } from "@/lib/client-display";
+import { financialRecordDisplay } from "@/lib/financial-display";
 
 function money(value) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
@@ -51,9 +51,10 @@ function wrap(pdf, text, width) {
   return pdf.splitTextToSize(clean(text), width);
 }
 
-export function paymentReceiptData({ account, entry, client, company = {}, companyName = "Empresa" }) {
-  const reference = clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
-  const payer = clientDisplayName(client, clean(account?.favorecido) || "Cliente");
+export function paymentReceiptData({ account, entry, client, contract, company = {}, companyName = "Empresa" }) {
+  const display = financialRecordDisplay({ item: account, client, contract });
+  const reference = [display.planName, display.installmentReference].filter(Boolean).join(" · ") || clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
+  const payer = display.clientName || clean(account?.favorecido) || "Cliente";
   const amount = Number(entry?.total_previsto || 0);
   const receiptId = shortReceiptId(entry);
   const issuerName = clean(company?.nome_fantasia || company?.razao_social || companyName) || "Empresa";
@@ -67,8 +68,12 @@ export function paymentReceiptData({ account, entry, client, company = {}, compa
     payerDocument: clientDocument(client),
     amount,
     date: dateBR(entry?.data_pagamento),
+    dueDate: dateBR(account?.data_vencimento),
     method: methodLabel(entry?.metodo_pagamento),
     reference,
+    planName: display.planName,
+    installmentReference: display.installmentReference,
+    contractCode: display.contractCode,
     note: clean(entry?.observacoes),
     receiptId,
     fileName: receiptFileName(entry),
@@ -84,7 +89,7 @@ export async function buildPaymentReceiptPdfBlob(context) {
 
   pdf.setDrawColor(32, 32, 38);
   pdf.setLineWidth(1.2);
-  pdf.roundedRect(margin, 44, contentWidth, 432, 14, 14, "S");
+  pdf.roundedRect(margin, 44, contentWidth, 470, 14, 14, "S");
 
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(11);
@@ -156,25 +161,37 @@ export async function buildPaymentReceiptPdfBlob(context) {
   pdf.setTextColor(35, 35, 42);
   const referenceLines = wrap(pdf, data.reference, contentWidth - 48);
   pdf.text(referenceLines, margin + 24, y + 18);
-  y += 18 + referenceLines.length * 14 + 16;
+  y += 18 + referenceLines.length * 14;
+  if (data.contractCode) {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    pdf.setTextColor(105, 105, 115);
+    pdf.text(`Contrato vinculado: ${data.contractCode}`, margin + 24, y + 10);
+    y += 18;
+  }
+  y += 12;
 
-  const boxWidth = (contentWidth - 48 - 12) / 2;
+  const gap = 8;
+  const boxWidth = (contentWidth - 48 - gap * 2) / 3;
   pdf.setDrawColor(232, 232, 238);
   pdf.setFillColor(248, 248, 250);
-  pdf.roundedRect(margin + 24, y, boxWidth, 54, 8, 8, "FD");
-  pdf.roundedRect(margin + 24 + boxWidth + 12, y, boxWidth, 54, 8, 8, "FD");
+  pdf.roundedRect(margin + 24, y, boxWidth, 58, 8, 8, "FD");
+  pdf.roundedRect(margin + 24 + boxWidth + gap, y, boxWidth, 58, 8, 8, "FD");
+  pdf.roundedRect(margin + 24 + (boxWidth + gap) * 2, y, boxWidth, 58, 8, 8, "FD");
 
   pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.5);
   pdf.setTextColor(120, 120, 130);
-  pdf.text("DATA DO RECEBIMENTO", margin + 36, y + 17);
-  pdf.text("FORMA DE PAGAMENTO", margin + 36 + boxWidth + 12, y + 17);
+  pdf.text("VENCIMENTO", margin + 34, y + 17);
+  pdf.text("RECEBIMENTO", margin + 34 + boxWidth + gap, y + 17);
+  pdf.text("FORMA DE PAGAMENTO", margin + 34 + (boxWidth + gap) * 2, y + 17);
 
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(11);
+  pdf.setFontSize(10.5);
   pdf.setTextColor(30, 30, 35);
-  pdf.text(data.date, margin + 36, y + 37);
-  pdf.text(data.method, margin + 36 + boxWidth + 12, y + 37);
+  pdf.text(data.dueDate, margin + 34, y + 39);
+  pdf.text(data.date, margin + 34 + boxWidth + gap, y + 39);
+  pdf.text(data.method, margin + 34 + (boxWidth + gap) * 2, y + 39);
 
   if (data.note) {
     y += 78;
@@ -191,8 +208,8 @@ export async function buildPaymentReceiptPdfBlob(context) {
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.setTextColor(145, 145, 155);
-  pdf.text("Recibo emitido a partir do recebimento registrado no Next OS.", margin, 510);
-  pdf.text("Documento referente exclusivamente ao pagamento identificado acima.", margin, 524);
+  pdf.text("Recibo emitido a partir do recebimento registrado no Next OS.", margin, 550);
+  pdf.text("Documento referente exclusivamente ao pagamento identificado acima.", margin, 564);
 
   return pdf.output("blob");
 }
@@ -209,10 +226,12 @@ export async function previewPaymentReceipt(context) {
 function whatsappMessage(data) {
   return [
     `Olá! Segue o recibo do pagamento de ${money(data.amount)}.`,
-    `Data: ${data.date}`,
     `Referência: ${data.reference}`,
+    data.contractCode ? `Contrato: ${data.contractCode}` : "",
+    `Vencimento: ${data.dueDate}`,
+    `Recebido em: ${data.date}`,
     `Recibo: ${data.receiptId}`,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 function normalizeWhatsappPhone(value) {
