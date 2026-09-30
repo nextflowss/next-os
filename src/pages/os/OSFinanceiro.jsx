@@ -1367,9 +1367,22 @@ function FinancialSettlementModal({ item, clientes = [], companyName = "Empresa"
                       {entry.comprovante_url ? <a href={entry.comprovante_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-next-cyan">Abrir comprovante</a> : null}
                     </div>
                     {!isReversal && !reversed ? (
-                      <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId)} className="shrink-0 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
-                        {reversingId === entry.id ? "Estornando..." : "Estornar"}
-                      </button>
+                      <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                        {isReceivable ? <>
+                          <button type="button" onClick={() => void openReceipt(entry)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1.5 text-[10px] font-bold text-foreground disabled:opacity-40">
+                            <ReceiptText className="h-3 w-3" /> {receiptBusyId === `preview:${entry.id}` ? "Gerando..." : "Recibo"}
+                          </button>
+                          <button type="button" onClick={() => void shareReceipt(entry, false)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[10px] font-bold text-next-cyan disabled:opacity-40">
+                            <Share2 className="h-3 w-3" /> {receiptBusyId === `share:${entry.id}` ? "Abrindo..." : "Compartilhar"}
+                          </button>
+                          {client?.telefone_whatsapp ? <button type="button" onClick={() => void shareReceipt(entry, true)} disabled={Boolean(receiptBusyId)} className="inline-flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/10 px-2.5 py-1.5 text-[10px] font-bold text-green-400 disabled:opacity-40">
+                            <MessageCircle className="h-3 w-3" /> {receiptBusyId === `client:${entry.id}` ? "Abrindo..." : "WhatsApp cliente"}
+                          </button> : null}
+                        </> : null}
+                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId)} className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
+                          {reversingId === entry.id ? "Estornando..." : "Estornar"}
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 </div>
