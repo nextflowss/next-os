@@ -2,23 +2,104 @@
   "name": "SocialChannel",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
-    "connection_id": { "type": "string", "title": "Conexao social ID" },
-    "provider": { "type": "string", "title": "Provedor", "enum": ["meta"], "default": "meta" },
-    "status": { "type": "string", "title": "Status", "enum": ["active", "inactive", "error"], "default": "active" },
-    "client_id": { "type": "string", "title": "Cliente vinculado" },
-    "facebook_page_id": { "type": "string", "title": "Facebook Page ID" },
-    "facebook_page_name": { "type": "string", "title": "Pagina do Facebook" },
-    "instagram_user_id": { "type": "string", "title": "Instagram User ID" },
-    "instagram_username": { "type": "string", "title": "Instagram" },
-    "permissions": { "type": "array", "title": "Permissoes da Pagina", "items": { "type": "string" }, "default": [] },
-    "credential_ciphertext": { "type": "string", "title": "Credencial criptografada" },
-    "credential_iv": { "type": "string", "title": "IV da credencial" },
-    "is_default": { "type": "boolean", "title": "Canal padrao do cliente", "default": false },
-    "last_synced_at": { "type": "string", "format": "date-time", "title": "Ultima sincronizacao" },
-    "last_error": { "type": "string", "title": "Erro sanitizado" },
-    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false }
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "connection_id": {
+      "type": "string",
+      "title": "Conexao social ID"
+    },
+    "provider": {
+      "type": "string",
+      "title": "Provedor",
+      "enum": [
+        "meta"
+      ],
+      "default": "meta"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "active",
+        "inactive",
+        "error"
+      ],
+      "default": "active"
+    },
+    "client_id": {
+      "type": "string",
+      "title": "Cliente vinculado"
+    },
+    "facebook_page_id": {
+      "type": "string",
+      "title": "Facebook Page ID"
+    },
+    "facebook_page_name": {
+      "type": "string",
+      "title": "Pagina do Facebook"
+    },
+    "instagram_user_id": {
+      "type": "string",
+      "title": "Instagram User ID"
+    },
+    "instagram_username": {
+      "type": "string",
+      "title": "Instagram"
+    },
+    "permissions": {
+      "type": "array",
+      "title": "Permissoes da Pagina",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "credential_ciphertext": {
+      "type": "string",
+      "title": "Credencial criptografada"
+    },
+    "credential_iv": {
+      "type": "string",
+      "title": "IV da credencial"
+    },
+    "is_default": {
+      "type": "boolean",
+      "title": "Canal padrao do cliente",
+      "default": false
+    },
+    "oculto": {
+      "type": "boolean",
+      "title": "Oculto da gestao",
+      "default": false
+    },
+    "last_synced_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ultima sincronizacao"
+    },
+    "last_error": {
+      "type": "string",
+      "title": "Erro sanitizado"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    }
   },
-  "required": ["empresa_id", "connection_id", "provider", "status", "facebook_page_id"],
-  "rls": { "create": false, "read": false, "update": false, "delete": false }
+  "required": [
+    "empresa_id",
+    "connection_id",
+    "provider",
+    "status",
+    "facebook_page_id"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
