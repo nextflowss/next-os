@@ -35,22 +35,76 @@ function relativeDate(value) {
   return `Há ${years}a`;
 }
 
+const NOTIFICATION_CACHE_KEY = "nextos:notification-snapshot:v1";
+let notificationSnapshotCache = null;
+
+function cachedNotificationSnapshot() {
+  if (notificationSnapshotCache) return notificationSnapshotCache;
+  if (typeof window === "undefined") return null;
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(NOTIFICATION_CACHE_KEY) || "null");
+    if (!parsed || !Array.isArray(parsed.items)) return null;
+    notificationSnapshotCache = {
+      items: parsed.items,
+      unreadCount: Number(parsed.unreadCount || 0),
+      savedAt: Number(parsed.savedAt || 0),
+    };
+    return notificationSnapshotCache;
+  } catch {
+    return null;
+  }
+}
+
+function saveNotificationSnapshot(items, unreadCount) {
+  const snapshot = { items, unreadCount: Number(unreadCount || 0), savedAt: Date.now() };
+  notificationSnapshotCache = snapshot;
+  if (typeof window !== "undefined") {
+    try { window.sessionStorage.setItem(NOTIFICATION_CACHE_KEY, JSON.stringify(snapshot)); } catch { /* cache opcional */ }
+  }
+}
+
 export default function NotificationBell({ mobile = false }) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
   const panelRef = useRef(null);
+  const requestRef = useRef(0);
+  const emptyResponsesRef = useRef(0);
+  const initialSnapshotRef = useRef(cachedNotificationSnapshot());
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [items, setItems] = useState(() => initialSnapshotRef.current?.items || []);
+  const [unreadCount, setUnreadCount] = useState(() => Number(initialSnapshotRef.current?.unreadCount || 0));
   const [loading, setLoading] = useState(false);
+  const itemsRef = useRef(items);
+  const unreadCountRef = useRef(unreadCount);
+
+  useEffect(() => { itemsRef.current = items; }, [items]);
+  useEffect(() => { unreadCountRef.current = unreadCount; }, [unreadCount]);
 
   const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
     try {
       const result = unwrapBase44FunctionResponse(await base44.functions.invoke("manageNotifications", { operation: "list" }));
-      setItems(Array.isArray(result?.items) ? result.items : []);
-      setUnreadCount(Number(result?.unreadCount || 0));
+      if (requestId !== requestRef.current || !Array.isArray(result?.items)) return;
+
+      const nextItems = result.items;
+      const nextUnreadCount = Number(result?.unreadCount || 0);
+
+      // Uma resposta vazia isolada não deve apagar a lista que o usuário já tinha na tela.
+      // Isso evita o "some e depois volta" quando duas cargas concorrem ou uma consulta oscila no mobile.
+      if (!nextItems.length && itemsRef.current.length) {
+        emptyResponsesRef.current += 1;
+        if (emptyResponsesRef.current < 2) return;
+      } else {
+        emptyResponsesRef.current = 0;
+      }
+
+      itemsRef.current = nextItems;
+      unreadCountRef.current = nextUnreadCount;
+      setItems(nextItems);
+      setUnreadCount(nextUnreadCount);
+      saveNotificationSnapshot(nextItems, nextUnreadCount);
     } catch {
-      // Notificações nunca devem bloquear o uso do Next OS.
+      // Mantém o último snapshot válido; notificações nunca devem piscar para vazio por falha de rede.
     }
   }, []);
 
@@ -59,7 +113,11 @@ export default function NotificationBell({ mobile = false }) {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     const onVisible = () => { if (document.visibilityState === "visible") void load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+    return () => {
+      requestRef.current += 1;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -77,8 +135,13 @@ export default function NotificationBell({ mobile = false }) {
 
   const markRead = async (item) => {
     if (!item?.read) {
-      setItems((current) => current.map((candidate) => candidate.key === item.key ? { ...candidate, read: true } : candidate));
-      setUnreadCount((current) => Math.max(0, current - 1));
+      const nextItems = itemsRef.current.map((candidate) => candidate.key === item.key ? { ...candidate, read: true } : candidate);
+      const nextUnreadCount = Math.max(0, unreadCountRef.current - 1);
+      itemsRef.current = nextItems;
+      unreadCountRef.current = nextUnreadCount;
+      setItems(nextItems);
+      setUnreadCount(nextUnreadCount);
+      saveNotificationSnapshot(nextItems, nextUnreadCount);
       void base44.functions.invoke("manageNotifications", { operation: "mark_read", key: item.key }).catch(() => undefined);
     }
     setOpen(false);
@@ -87,8 +150,12 @@ export default function NotificationBell({ mobile = false }) {
 
   const markAll = async () => {
     if (!unreadKeys.length) return;
-    setItems((current) => current.map((item) => ({ ...item, read: true })));
+    const nextItems = itemsRef.current.map((item) => ({ ...item, read: true }));
+    itemsRef.current = nextItems;
+    unreadCountRef.current = 0;
+    setItems(nextItems);
     setUnreadCount(0);
+    saveNotificationSnapshot(nextItems, 0);
     await base44.functions.invoke("manageNotifications", { operation: "mark_all_read", keys: unreadKeys }).catch(() => undefined);
   };
 
