@@ -167,10 +167,16 @@ export default function OSLayout() {
     }))
     .filter((group) => group.items.length > 0);
 
+  const activeNavTarget = visibleGroups
+    .flatMap((group) => group.items || [])
+    .map((item) => item.to)
+    .filter((to) => to === "/os" ? pathname === "/os" : pathname === to || pathname.startsWith(`${to}/`))
+    .sort((left, right) => right.length - left.length)[0] || "";
+
+  const isNavItemActive = (to) => activeNavTarget === to;
+
   const isGroupActive = (group) =>
-    group.items?.some((item) =>
-      item.to === "/os" ? pathname === "/os" : pathname.startsWith(item.to)
-    );
+    group.items?.some((item) => isNavItemActive(item.to));
 
   const toggleGroup = (label) =>
     setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
@@ -201,7 +207,7 @@ export default function OSLayout() {
         {visibleGroups.map((group) => {
           if (group.single) {
             const Icon = group.icon;
-            const active = pathname === group.to || pathname.startsWith(group.to + "/");
+            const active = isNavItemActive(group.to);
             return (
               <Link key={group.to} to={group.to} onClick={() => setMobileOpen(false)}
                 title={isCollapsed ? group.label : undefined}
@@ -234,7 +240,7 @@ export default function OSLayout() {
               {(expanded || isCollapsed) && (
                 <div className={isCollapsed ? "" : "mt-0.5 space-y-0.5"}>
                   {group.items.map(({ icon: Icon, label, to, section }, index) => {
-                    const active = to === "/os" ? pathname === "/os" : pathname.startsWith(to);
+                    const active = isNavItemActive(to);
                     const showSection = !isCollapsed && section && section !== group.items[index - 1]?.section;
                     return (
                       <div key={to}>
