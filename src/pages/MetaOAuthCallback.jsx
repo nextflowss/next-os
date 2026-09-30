@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { socialPublishingService } from "@/services/social/social-publishing.service";
 import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
+import { publicUrl } from "@/lib/public-origin";
 
 export default function MetaOAuthCallback() {
   const [status, setStatus] = useState("loading");
@@ -39,7 +40,7 @@ export default function MetaOAuthCallback() {
         await socialPublishingService.completeConnection({
           code,
           state,
-          redirectUri: `${window.location.origin}/oauth/meta/callback`,
+          redirectUri: publicUrl("/oauth/meta/callback"),
         });
         if (!active) return;
         setStatus("success");
