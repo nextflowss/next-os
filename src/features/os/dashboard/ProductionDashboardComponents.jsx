@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Info, UserRound } from "lucide-react";
 import { humanMonthRef } from "@/lib/nextos";
 import { formatCycleOperationalIssues } from "@/services/producao/production-state";
+import { clientDisplayName } from "@/lib/client-display";
 
 const KPI_TONES = {
   cyan: "border-next-cyan/20 bg-next-cyan/5 text-next-cyan",
@@ -114,7 +115,7 @@ export function ProductionKpiGrid({ items, partialByEntity = {} }) {
 
 function compactCycleContext(item) {
   const cycleName = String(item?.cycle?.nome_ciclo || "").trim();
-  const clientName = String(item?.client?.nome || "").trim();
+  const clientName = clientDisplayName(item?.client, "");
   const monthLabel = item?.cycle?.mes_referencia ? humanMonthRef(item.cycle.mes_referencia) : "";
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
   const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
@@ -137,7 +138,7 @@ export function CycleHealthList({ items }) {
           <Link key={item.cycle.id} to="/os/ciclos" className="block rounded-xl border border-border bg-secondary/40 p-4 transition hover:border-next-pink/30 hover:bg-secondary/70">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">{item.client?.nome || "Sem cliente"}</p>
+                <p className="truncate text-sm font-semibold text-foreground">{clientDisplayName(item.client, "Sem cliente")}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{compactCycleContext(item)}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Responsável: <span className={item.responsible?.unassigned || item.responsible?.inactive ? "font-semibold text-orange-400" : "text-foreground"}>{item.responsible?.name || "Sem responsável"}{item.responsible?.inactive ? " · sem acesso ativo" : ""}</span>
