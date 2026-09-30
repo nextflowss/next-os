@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, Facebook, Instagram, Loader2, UploadCloud } from "lucide-react";
+import { CalendarClock, Instagram, Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -61,13 +61,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
 
   useEffect(() => {
     if (!selectedChannel) return;
-    setNetworks((current) => {
-      if (selectedChannel.instagramUserId) {
-        if (current.includes("instagram")) return current;
-        return ["instagram"];
-      }
-      return ["facebook"];
-    });
+    setNetworks(selectedChannel.instagramUserId ? ["instagram"] : []);
   }, [selectedChannel?.id, selectedChannel?.instagramUserId]);
 
   const toggleNetwork = (network) => {
@@ -144,7 +138,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><CalendarClock className="h-4 w-4" /></div>
         <div>
           <p className="text-sm font-bold text-foreground">Publicação social</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem do ativo Meta vinculado ao cliente. Quando houver Instagram profissional, ele é priorizado; a equipe só confirma rede, data, hora e arquivo.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">O destino vem do ativo Meta vinculado ao cliente. A publicação automática está habilitada para Instagram profissional; a equipe só confirma data, hora e arquivo.</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">Responsável pela publicação: <span className="font-semibold text-foreground">{publicationResponsibles.length ? publicationResponsibles.join(", ") : "não definido na tarefa de publicação"}</span>.</p>
         </div>
       </div>
@@ -164,7 +158,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
         <div className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold text-muted-foreground">Destino<select value={channelId} onChange={(event) => setChannelId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground">{channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.facebookPageName}{channel.instagramUsername ? ` · @${channel.instagramUsername.replace(/^@/, "")}` : ""}</option>)}</select></label>
-            <div className="text-xs font-semibold text-muted-foreground">Publicar em<div className="mt-1.5 flex gap-2"><button type="button" onClick={() => toggleNetwork("facebook")} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs ${networks.includes("facebook") ? "border-blue-400/40 bg-blue-400/10 text-blue-300" : "border-border text-muted-foreground"}`}><Facebook className="h-4 w-4" /> Facebook</button><button type="button" disabled={!selectedChannel?.instagramUserId} onClick={() => toggleNetwork("instagram")} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs disabled:opacity-30 ${networks.includes("instagram") ? "border-pink-400/40 bg-pink-400/10 text-pink-300" : "border-border text-muted-foreground"}`}><Instagram className="h-4 w-4" /> Instagram</button></div></div>
+            <div className="text-xs font-semibold text-muted-foreground">Publicar em<div className="mt-1.5 flex gap-2"><button type="button" disabled={!selectedChannel?.instagramUserId} onClick={() => toggleNetwork("instagram")} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs disabled:opacity-30 ${networks.includes("instagram") ? "border-pink-400/40 bg-pink-400/10 text-pink-300" : "border-border text-muted-foreground"}`}><Instagram className="h-4 w-4" /> Instagram</button></div></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-muted-foreground">Data<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" /></label><label className="text-xs font-semibold text-muted-foreground">Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" /></label></div>
           <label className="block text-xs font-semibold text-muted-foreground">Legenda<textarea rows={4} value={caption} onChange={(event) => setCaption(event.target.value)} className="mt-1.5 w-full resize-none rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" /></label>
