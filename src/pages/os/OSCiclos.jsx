@@ -27,6 +27,7 @@ import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -71,11 +72,12 @@ const SAUDE_LABELS = {
 
 function cycleCardTitle(ciclo, cliente) {
   const cycleName = String(ciclo?.nome_ciclo || "").trim();
-  const clientName = String(cliente?.nome || "").trim();
+  const clientName = clientDisplayName(cliente, "");
+  const clientAliases = clientDisplayAliases(cliente);
   const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
   if (!cycleName) return clientName || "Ciclo";
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
-  const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
+  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
   const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
   if (clientName && (repeatsClient || repeatsMonth)) return clientName;
   return cycleName;
@@ -225,7 +227,7 @@ export default function OSCiclos() {
     const responsibleIds = Array.isArray(c.responsaveis_ids) && c.responsaveis_ids.length ? c.responsaveis_ids : [c.responsavel_id].filter(Boolean);
     const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
     const searchTerm = search.toLowerCase();
-    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(searchTerm) || cliente?.nome?.toLowerCase().includes(searchTerm) || responsibleNames.some((name) => String(name).toLowerCase().includes(searchTerm));
+    const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(searchTerm) || clientDisplayName(cliente, "").toLowerCase().includes(searchTerm) || responsibleNames.some((name) => String(name).toLowerCase().includes(searchTerm));
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
     const matchStatus = statusFilter === "todos" || cycleWorkflowStatus(c.status_do_ciclo) === statusFilter;
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
@@ -423,7 +425,8 @@ export default function OSCiclos() {
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
             const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
             const cardTitle = cycleCardTitle(ciclo, cliente);
-            const showClientMeta = Boolean(cliente?.nome && cardTitle !== cliente.nome);
+            const clientLabel = clientDisplayName(cliente, "");
+            const showClientMeta = Boolean(clientLabel && cardTitle !== clientLabel);
             const roteiroSummary = roteiroSummaryByCycle.get(ciclo.id) || { count: 0, label: "Não gerado", conversaId: "" };
             return (
               <div
@@ -437,7 +440,7 @@ export default function OSCiclos() {
                       <h3 className="text-lg font-bold text-foreground">{cardTitle}</h3>
                     </div>
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
-                      {showClientMeta ? <span>{cliente.nome}</span> : null}
+                      {showClientMeta ? <span>{clientLabel}</span> : null}
                       {showClientMeta ? <span>·</span> : null}
                       <span>{humanMonthRef(ciclo.mes_referencia)} · limite {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
