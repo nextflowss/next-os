@@ -297,6 +297,15 @@ function scriptApprovalStatus(value: unknown) {
   return ["aguardando_cliente", "ajuste_solicitado", "aprovado"].includes(status) ? status : "aguardando_cliente";
 }
 
+function isVideoDeliverable(item: any) {
+  return ["video_curto", "reels", "storytelling", "video_institucional"].includes(safeText(item?.tipo_de_peca, 80));
+}
+
+function safeDriveFileUrl(value: unknown) {
+  const url = safeText(value, 5000);
+  return /^https:\/\/drive\.google\.com\//i.test(url) ? url : "";
+}
+
 async function listDeliverableFiles(base44: any, empresaId: string, folderId: unknown) {
   const id = safeText(folderId, 200);
   if (!id || !empresaId) return [];
@@ -967,13 +976,16 @@ export async function handleRequest(request: Request) {
         const status = pieceWorkflowStatus(piece.status_da_peca);
         const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
         if (status === "aguardando_aprovacao") {
+          const directFileUrl = safeDriveFileUrl(piece.link_do_arquivo);
+          const video = isVideoDeliverable(piece);
           items.push({
-            key: `portal:piece:approval:${piece.id}:${safeText(piece.status_override_em || piece.updated_date || piece.created_date, 80)}`,
+            key: `portal:piece:approval:${piece.id}:${safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80)}`,
             type: "entregavel",
-            title: "Entregável disponível para aprovação",
-            message: label,
-            createdAt: safeText(piece.status_override_em || piece.updated_date || piece.created_date, 80),
-            target: "deliverables",
+            title: directFileUrl ? (video ? "Novo vídeo disponível" : "Novo arquivo disponível") : "Entregável disponível para aprovação",
+            message: directFileUrl ? `${label} · ${video ? "Toque para assistir no Google Drive" : "Toque para abrir no Google Drive"}` : label,
+            createdAt: safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80),
+            target: directFileUrl ? "drive" : "deliverables",
+            url: directFileUrl,
             priority: "alta",
           });
         } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10)) {
