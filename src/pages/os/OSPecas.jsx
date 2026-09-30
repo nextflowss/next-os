@@ -604,7 +604,7 @@ export default function OSPecas() {
                           </a>
                         ) : null}
                         {hasCaption ? (
-                          <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-3 text-[11px] font-semibold text-next-cyan">
+                          <button type="button" onClick={() => void handleCopyCaption(peca)} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[11px] font-semibold text-muted-foreground transition hover:border-foreground/20 hover:bg-secondary hover:text-foreground">
                             <Copy className="h-3 w-3" /> Copiar legenda
                           </button>
                         ) : null}
