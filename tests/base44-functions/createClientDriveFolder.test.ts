@@ -311,6 +311,39 @@ Deno.test("cria a estrutura v6 simplificada com pastas de imagens", async () => 
   assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
 });
 
+Deno.test("sincronização libera PDFs Cliente existentes como reader sem abrir PDF Produção", async () => {
+  const state = setup({
+    roteiros: [
+      {
+        id: "roteiro-1",
+        empresa_id: "empresa-teste",
+        ciclo_mensal_id: "ciclo-1",
+        drive_cliente_pdf_file_id: "pdf-cliente-1",
+        drive_producao_pdf_file_id: "pdf-producao-1",
+      },
+      {
+        id: "roteiro-2",
+        empresa_id: "empresa-teste",
+        ciclo_mensal_id: "ciclo-1",
+        drive_pdf_file_id: "pdf-cliente-legado",
+        drive_producao_pdf_file_id: "",
+      },
+    ],
+  });
+
+  const response = await result(await handleRequest(request(), state.dependencies));
+  const clientOne = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-1");
+  const clientLegacy = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-legado");
+  const production = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-producao-1");
+
+  assertEquals(response.status, 200);
+  assertEquals(clientOne.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(clientLegacy.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(clientOne[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
+  assertEquals(clientLegacy[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
+  assertEquals(production.length, 0);
+});
+
 Deno.test("cria Gravação N conforme entregáveis graváveis do produto do ciclo", async () => {
   const state = setup({
     ciclo: { produto_id: "produto-1" },
