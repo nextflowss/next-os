@@ -197,6 +197,32 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
   return shortcuts;
 }
 
+export function getLatestProductionScriptLink(generations = [], cycleId = "") {
+  const normalizedCycleId = String(cycleId || "");
+  const candidates = (Array.isArray(generations) ? generations : [])
+    .filter((item) => {
+      const url = String(item?.drive_producao_pdf_url || "").trim();
+      if (!url) return false;
+      if (!normalizedCycleId) return true;
+      return String(item?.ciclo_mensal_id || "") === normalizedCycleId;
+    })
+    .sort((a, b) => {
+      const bDate = String(b?.drive_producao_pdf_saved_at || b?.ultima_revisao_em || b?.gerado_em || b?.updated_date || b?.created_date || "");
+      const aDate = String(a?.drive_producao_pdf_saved_at || a?.ultima_revisao_em || a?.gerado_em || a?.updated_date || a?.created_date || "");
+      return bDate.localeCompare(aDate);
+    });
+
+  const latest = candidates[0];
+  if (!latest) return null;
+  return {
+    key: "roteiro_producao",
+    url: String(latest.drive_producao_pdf_url || "").trim(),
+    fileId: String(latest.drive_producao_pdf_file_id || "").trim(),
+    label: "Roteiro de produção",
+    generationId: latest.id || "",
+  };
+}
+
 export function getCycleDriveFolder(cycle = {}) {
   return {
     folderId: cycle.driveFolderId || "",
