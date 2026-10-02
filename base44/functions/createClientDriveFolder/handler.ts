@@ -400,8 +400,11 @@ async function migrateExistingProductionPdfs(
   const rows = typeof roteiroEntity?.filter === "function"
     ? await roteiroEntity.filter({ empresa_id: empresaId, ciclo_mensal_id: cicloId }, "-gerado_em", 500).catch(() => [])
     : [];
-  const knownIds = new Set((Array.isArray(rows) ? rows : [])
+  const knownProductionIds = new Set((Array.isArray(rows) ? rows : [])
     .map((row: any) => String(row?.drive_producao_pdf_file_id || "").trim())
+    .filter(Boolean));
+  const knownClientIds = new Set((Array.isArray(rows) ? rows : [])
+    .map((row: any) => String(row?.drive_cliente_pdf_file_id || "").trim())
     .filter(Boolean));
 
   const escapedParent = escapeDriveQuery(scriptsFolderId);
@@ -420,11 +423,18 @@ async function migrateExistingProductionPdfs(
     if (!fileId) continue;
     const role = String(file?.appProperties?.nextos_file_role || "");
     const name = String(file?.name || "").toLowerCase();
-    const isProduction = knownIds.has(fileId)
+    const isProduction = knownProductionIds.has(fileId)
       || role === "roteiro_producao_pdf"
       || name.includes("producao")
       || name.includes("produção");
-    if (!isProduction) continue;
+    const isClient = knownClientIds.has(fileId)
+      || role === "roteiro_cliente_pdf"
+      || name.includes("cliente");
+
+    // 01_ROTEIROS será público. Por segurança, só permanece nele o que é
+    // reconhecido explicitamente como material do cliente. Produção e arquivos
+    // legados sem classificação ficam na pasta interna privada.
+    if (isClient && !isProduction) continue;
     await moveFileBetweenFolders(fileId, scriptsFolderId, productionFolderId, accessToken, fetchImpl);
     await removeAnyonePermission(fileId, accessToken, fetchImpl);
   }
