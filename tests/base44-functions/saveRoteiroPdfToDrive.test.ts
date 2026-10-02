@@ -24,6 +24,7 @@ function pdfRequest(options: {
   conversaId?: string;
   pecaId?: string;
   folderId?: string;
+  fileRole?: "cliente" | "producao";
 } = {}) {
   const form = new FormData();
   form.append("pdf", new File([
@@ -34,6 +35,7 @@ function pdfRequest(options: {
   form.append("conversaId", options.conversaId || "conversa-1");
   if (options.pecaId !== "") form.append("pecaId", options.pecaId || "peca-1");
   if (options.folderId) form.append("folderId", options.folderId);
+  if (options.fileRole) form.append("fileRole", options.fileRole);
   return new Request("http://nextos.test/saveRoteiroPdfToDrive", { method: "POST", body: form });
 }
 
@@ -80,13 +82,19 @@ function setup(options: {
   };
   const calls: Array<{ url: string; method: string; body: BodyInit | null | undefined; authorization: string }> = [];
   const fetchImpl: typeof fetch = options.fetch || (async (input, init = {}) => {
+    const url = String(input);
+    const method = init.method || "GET";
     calls.push({
-      url: String(input),
-      method: init.method || "GET",
+      url,
+      method,
       body: init.body,
       authorization: new Headers(init.headers).get("authorization") || "",
     });
-    if ((init.method || "GET") === "GET") return Response.json({ files: [] });
+    if (url.includes("/permissions")) {
+      if (method === "GET") return Response.json({ permissions: [] });
+      return Response.json({ id: "permission-anyone-reader" });
+    }
+    if (method === "GET") return Response.json({ files: [] });
     return Response.json({ id: conversa.drive_pdf_file_id || "drive-file-1", webViewLink: "https://drive.google.com/file/d/drive-file-1/view" });
   });
   const dependencies: SaveRoteiroPdfDependencies = {
