@@ -292,7 +292,7 @@ Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handler
   assertEquals(calls, []);
 });
 
-Deno.test("cria a estrutura v6 simplificada com pastas de imagens", async () => {
+Deno.test("cria a estrutura v7 com roteiros públicos e produção interna privada", async () => {
   const state = setup();
   const response = await result(await handleRequest(request(), state.dependencies));
 
