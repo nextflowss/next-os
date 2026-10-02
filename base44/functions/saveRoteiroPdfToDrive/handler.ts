@@ -97,6 +97,51 @@ async function readJson(response: Response): Promise<any> {
   }
 }
 
+type DrivePermission = {
+  id?: string;
+  type?: string;
+  role?: string;
+  allowFileDiscovery?: boolean;
+};
+
+async function ensureAnyoneReader(fileId: string, accessToken: string, fetchImpl: typeof fetch) {
+  const listParams = new URLSearchParams({
+    fields: "permissions(id,type,role,allowFileDiscovery)",
+    supportsAllDrives: "true",
+  });
+  const listResponse = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(fileId)}/permissions?${listParams}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const listData = await readJson(listResponse);
+  if (!listResponse.ok) {
+    throw new SafeFunctionError(503, "O PDF foi salvo, mas não foi possível liberar a leitura para o cliente.", "DRIVE_SHARE_FAILED");
+  }
+
+  const permissions = Array.isArray(listData?.permissions) ? listData.permissions as DrivePermission[] : [];
+  const existing = permissions.find((permission) => permission.type === "anyone");
+  if (existing?.role === "reader" && existing.allowFileDiscovery !== true) return;
+
+  const params = new URLSearchParams({ supportsAllDrives: "true" });
+  const permissionUrl = existing?.id
+    ? `${DRIVE_API}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(existing.id)}?${params}`
+    : `${DRIVE_API}/${encodeURIComponent(fileId)}/permissions?${params}`;
+  const permissionBody = existing?.id
+    ? { role: "reader", allowFileDiscovery: false }
+    : { type: "anyone", role: "reader", allowFileDiscovery: false };
+  const permissionResponse = await fetchImpl(permissionUrl, {
+    method: existing?.id ? "PATCH" : "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(permissionBody),
+  });
+  if (!permissionResponse.ok) {
+    throw new SafeFunctionError(503, "O PDF foi salvo, mas não foi possível liberar a leitura para o cliente.", "DRIVE_SHARE_FAILED");
+  }
+}
+
 async function uploadPdf(options: {
   pdf: File;
   fileName: string;
@@ -366,6 +411,9 @@ export async function handleRequest(
 
     const fileId = String(uploaded?.id || "");
     if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o arquivo salvo.", "INVALID_DRIVE_RESPONSE");
+    if (fileRole === "cliente") {
+      await ensureAnyoneReader(fileId, accessToken, fetchImpl);
+    }
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
     await entities.ConversaIA.update(conversaId, {
       drive_pdf_file_id: fileId,
