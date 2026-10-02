@@ -301,13 +301,22 @@ Deno.test("cria a estrutura v6 simplificada com pastas de imagens", async () => 
   assertEquals(response.body.message, "Estrutura do Drive criada com sucesso.");
   assertEquals(state.drive.creates, [
     "Cliente Exato", "01_ATIVOS_FIXOS", "2027", "2027-03", "01_ROTEIROS",
-    "02_SELECIONADOS", "03_ENTREGAVEIS", "Imagens", "Imagens",
+    "02_SELECIONADOS", "03_ENTREGAVEIS", "04_PRODUCAO_INTERNA", "Imagens", "Imagens",
   ]);
-  assertEquals(state.cliente.driveStructureVersion, 6);
-  assertEquals(state.ciclo.driveStructureVersion, 6);
+  assertEquals(state.cliente.driveStructureVersion, 7);
+  assertEquals(state.ciclo.driveStructureVersion, 7);
   assertEquals(state.ciclo.driveEntregaveisVideoFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.driveEntregaveisFlyerFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
+  const scriptsPermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveRoteirosFolderId);
+  const deliverablePermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveEntregaveisFolderId);
+  const productionFolder = [...state.drive.folders.values()].find((folder) => folder.name === "04_PRODUCAO_INTERNA");
+  const productionPermissions = state.drive.permissionCalls.filter((call) => call.fileId === productionFolder?.id);
+  assertEquals(scriptsPermissions.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(deliverablePermissions.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(scriptsPermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
+  assertEquals(deliverablePermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
+  assertEquals(productionPermissions.map((call) => call.method), ["GET"]);
   assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
 });
 
@@ -397,7 +406,7 @@ Deno.test("corrige referências duplicadas de papéis diferentes sem colapsar pa
     nextos_client_id: "cliente-1",
     ...(cycleId ? { nextos_cycle_id: cycleId } : {}),
     nextos_folder_role: role,
-    nextos_structure_version: "6",
+    nextos_structure_version: "7",
   });
   const drive = driveMock([
     { id: "client-root", name: "Cliente Exato", parentId: "parent-root", appProperties: props("client_root") },
