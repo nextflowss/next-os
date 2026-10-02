@@ -4,7 +4,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 6;
+const STRUCTURE_VERSION = 7;
 
 type DriveFile = {
   id: string;
@@ -351,6 +351,83 @@ async function ensureAnyoneReader(folderId: string, accessToken: string, fetchIm
     accessToken,
     fetchImpl,
   );
+}
+
+async function removeAnyonePermission(fileId: string, accessToken: string, fetchImpl: typeof fetch) {
+  const permissions = await listPermissions(fileId, accessToken, fetchImpl);
+  for (const permission of permissions.filter((item) => item.type === "anyone" && item.id)) {
+    const params = new URLSearchParams({ supportsAllDrives: "true" });
+    await driveJson(
+      `${DRIVE_API}/files/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(String(permission.id))}?${params}`,
+      { method: "DELETE" },
+      accessToken,
+      fetchImpl,
+    );
+  }
+}
+
+async function moveFileBetweenFolders(
+  fileId: string,
+  sourceFolderId: string,
+  targetFolderId: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+) {
+  const params = new URLSearchParams({
+    addParents: targetFolderId,
+    removeParents: sourceFolderId,
+    fields: "id,parents",
+    supportsAllDrives: "true",
+  });
+  await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?${params}`,
+    { method: "PATCH" },
+    accessToken,
+    fetchImpl,
+  );
+}
+
+async function migrateExistingProductionPdfs(
+  base44: any,
+  empresaId: string,
+  cicloId: string,
+  scriptsFolderId: string,
+  productionFolderId: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+) {
+  const roteiroEntity = base44.asServiceRole.entities.RoteiroGeracao;
+  const rows = typeof roteiroEntity?.filter === "function"
+    ? await roteiroEntity.filter({ empresa_id: empresaId, ciclo_mensal_id: cicloId }, "-gerado_em", 500).catch(() => [])
+    : [];
+  const knownIds = new Set((Array.isArray(rows) ? rows : [])
+    .map((row: any) => String(row?.drive_producao_pdf_file_id || "").trim())
+    .filter(Boolean));
+
+  const escapedParent = escapeDriveQuery(scriptsFolderId);
+  const params = new URLSearchParams({
+    q: `'${escapedParent}' in parents and trashed = false`,
+    fields: "files(id,name,appProperties)",
+    pageSize: "500",
+    spaces: "drive",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  const data = await driveJson(`${DRIVE_API}/files?${params}`, { method: "GET" }, accessToken, fetchImpl);
+  const files = Array.isArray(data?.files) ? data.files : [];
+  for (const file of files) {
+    const fileId = String(file?.id || "").trim();
+    if (!fileId) continue;
+    const role = String(file?.appProperties?.nextos_file_role || "");
+    const name = String(file?.name || "").toLowerCase();
+    const isProduction = knownIds.has(fileId)
+      || role === "roteiro_producao_pdf"
+      || name.includes("producao")
+      || name.includes("produção");
+    if (!isProduction) continue;
+    await moveFileBetweenFolders(fileId, scriptsFolderId, productionFolderId, accessToken, fetchImpl);
+    await removeAnyonePermission(fileId, accessToken, fetchImpl);
+  }
 }
 
 async function ensureExistingClientPdfReaders(
@@ -703,6 +780,15 @@ export async function ensureClientDriveStructure(
         if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
       }
 
+      const productionInternal = await ensureFolder({
+        name: "04_PRODUCAO_INTERNA",
+        parentId: monthFolder.folder.id,
+        appProperties: folderProperties(clienteId, "cycle_internal_production", ciclo?.id),
+        accessToken,
+        fetchImpl,
+      });
+      folderExistence.push(productionInternal.alreadyExisted);
+
       if (ciclo) {
         const selectedImages = await ensureFolder({
           name: "Imagens",
@@ -763,6 +849,7 @@ export async function ensureClientDriveStructure(
         childIds.driveRoteirosFolderId,
         childIds.driveProjetosFolderId,
         childIds.driveEntregaveisFolderId,
+        productionInternal.folder.id,
       ].filter(Boolean);
       for (const folderId of operationalFolderIds) {
         for (const email of teamEmails) {
@@ -770,11 +857,24 @@ export async function ensureClientDriveStructure(
         }
       }
 
-      // Somente a pasta de entregáveis finais recebe acesso público de leitura.
-      // Roteiros, selecionados e ativos fixos continuam restritos à equipe.
+      // A produção interna é separada antes de liberar a pasta de roteiros ao cliente.
+      await removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl);
+      if (ciclo) {
+        await migrateExistingProductionPdfs(
+          base44,
+          empresaId,
+          ciclo.id,
+          childIds.driveRoteirosFolderId,
+          productionInternal.folder.id,
+          accessToken,
+          fetchImpl,
+        );
+      }
+
+      // Pastas consumidas pelo Portal do Cliente ficam públicas somente como leitor.
+      // Selecionados, ativos fixos, pasta mensal, ano e produção interna permanecem privados.
+      await ensureAnyoneReader(childIds.driveRoteirosFolderId, accessToken, fetchImpl);
       await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
-      // PDFs explicitamente destinados ao cliente ficam públicos como leitores,
-      // sem abrir a pasta 01_ROTEIROS nem alterar os editores nomeados da equipe.
       if (ciclo) {
         await ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl);
       }
