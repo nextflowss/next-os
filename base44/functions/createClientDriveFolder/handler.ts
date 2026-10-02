@@ -842,7 +842,7 @@ export async function ensureClientDriveStructure(
         }
       }
 
-      // Estrutura v6: não existe pasta de brutos no fluxo operacional.
+      // Estrutura v7: não existe pasta de brutos no fluxo operacional.
       // Vídeos e fotos permanecem no dispositivo de captura até a seleção; somente
       // os materiais escolhidos para edição são enviados para 02_SELECIONADOS.
       // Dentro de 02_SELECIONADOS, cada entregável gravável recebe uma pasta
