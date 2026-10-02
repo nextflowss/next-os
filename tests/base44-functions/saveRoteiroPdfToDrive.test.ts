@@ -81,7 +81,7 @@ function setup(options: {
     cleanup: () => undefined,
   };
   const calls: Array<{ url: string; method: string; body: BodyInit | null | undefined; authorization: string }> = [];
-  const fetchImpl: typeof fetch = options.fetch || (async (input, init = {}) => {
+  const fetchImpl: typeof fetch = async (input, init = {}) => {
     const url = String(input);
     const method = init.method || "GET";
     calls.push({
@@ -90,13 +90,14 @@ function setup(options: {
       body: init.body,
       authorization: new Headers(init.headers).get("authorization") || "",
     });
+    if (options.fetch) return options.fetch(input, init);
     if (url.includes("/permissions")) {
       if (method === "GET") return Response.json({ permissions: [] });
       return Response.json({ id: "permission-anyone-reader" });
     }
     if (method === "GET") return Response.json({ files: [] });
     return Response.json({ id: conversa.drive_pdf_file_id || "drive-file-1", webViewLink: "https://drive.google.com/file/d/drive-file-1/view" });
-  });
+  };
   const dependencies: SaveRoteiroPdfDependencies = {
     createClient: () => client,
     fetch: fetchImpl,
@@ -144,11 +145,14 @@ Deno.test("exige que a peça enviada seja a peça vinculada à conversa", async 
 Deno.test("upload novo usa exclusivamente a pasta 01_ROTEIROS do backend", async () => {
   const state = setup();
   const response = await result(await handleRequest(pdfRequest({ folderId: "folder-atacante" }), state.dependencies));
-  const uploadCall = state.calls.find((call) => call.method === "POST");
+  const uploadCall = state.calls.find((call) => call.method === "POST" && call.url.includes("/upload/drive/v3/files"));
   const multipartText = await (uploadCall?.body as Blob).text();
+  const permissionCalls = state.calls.filter((call) => call.url.includes("/permissions"));
 
   assertEquals(response.status, 200);
-  assertEquals(state.calls.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(state.calls.filter((call) => call.url.includes("/upload/drive/v3/files")).map((call) => call.method), ["POST"]);
+  assertEquals(permissionCalls.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(JSON.parse(String(permissionCalls[1]?.body || "{}")), { type: "anyone", role: "reader", allowFileDiscovery: false });
   assert(multipartText.includes("folder-backend"));
   assert(!multipartText.includes("folder-atacante"));
   assertEquals(state.updates.conversa.length, 1);
@@ -159,48 +163,63 @@ Deno.test("upload novo usa exclusivamente a pasta 01_ROTEIROS do backend", async
 });
 
 Deno.test("atualiza o mesmo fileId com PATCH e não cria duplicata", async () => {
-  const state = setup({ conversa: { drive_pdf_file_id: "drive-existing" } });
+  const state = setup({
+    fetch: async (input, init = {}) => {
+      const url = String(input);
+      const method = init.method || "GET";
+      if (url.includes("/permissions")) return method === "GET" ? Response.json({ permissions: [] }) : Response.json({ id: "permission" });
+      if (method === "GET") return Response.json({ files: [{ id: "drive-existing" }] });
+      return Response.json({ id: "drive-existing", webViewLink: "https://drive.google.com/file/d/drive-existing/view" });
+    },
+  });
   const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+  const uploadCalls = state.calls.filter((call) => call.url.includes("/upload/drive/v3/files"));
 
   assertEquals(response.status, 200);
   assertEquals(response.body.updatedExisting, true);
-  assertEquals(state.calls.length, 1);
-  assertEquals(state.calls[0].method, "PATCH");
-  assert(state.calls[0].url.includes("/drive-existing?"));
+  assertEquals(uploadCalls.map((call) => call.method), ["PATCH"]);
+  assert(uploadCalls[0].url.includes("/drive-existing?"));
 });
 
 Deno.test("arquivo remoto removido é recriado uma única vez após 404", async () => {
-  const methods: string[] = [];
   const state = setup({
-    conversa: { drive_pdf_file_id: "drive-removido" },
-    fetch: async (_input, init = {}) => {
-      methods.push(init.method || "GET");
-      if (methods.length === 1) return Response.json({ error: "not found" }, { status: 404 });
+    fetch: async (input, init = {}) => {
+      const url = String(input);
+      const method = init.method || "GET";
+      if (url.includes("/permissions")) return method === "GET" ? Response.json({ permissions: [] }) : Response.json({ id: "permission" });
+      if (method === "GET") return Response.json({ files: [{ id: "drive-removido" }] });
+      if (method === "PATCH") return Response.json({ error: "not found" }, { status: 404 });
       return Response.json({ id: "drive-recriado", webViewLink: "https://drive.google.com/file/d/drive-recriado/view" });
     },
   });
   const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+  const uploadMethods = state.calls
+    .filter((call) => call.url.includes("/upload/drive/v3/files"))
+    .map((call) => call.method);
 
   assertEquals(response.status, 200);
-  assertEquals(methods, ["PATCH", "POST"]);
+  assertEquals(uploadMethods, ["PATCH", "POST"]);
   assertEquals(response.body.fileId, "drive-recriado");
   assertEquals(response.body.updatedExisting, false);
 });
 
 Deno.test("recupera por appProperties um upload persistido apenas no Drive", async () => {
-  const methods: string[] = [];
   const state = setup({
-    fetch: async (_input, init = {}) => {
+    fetch: async (input, init = {}) => {
+      const url = String(input);
       const method = init.method || "GET";
-      methods.push(method);
+      if (url.includes("/permissions")) return method === "GET" ? Response.json({ permissions: [] }) : Response.json({ id: "permission" });
       if (method === "GET") return Response.json({ files: [{ id: "drive-recuperado" }] });
       return Response.json({ id: "drive-recuperado", webViewLink: "https://drive.google.com/file/d/drive-recuperado/view" });
     },
   });
   const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+  const uploadMethods = state.calls
+    .filter((call) => call.url.includes("/upload/drive/v3/files"))
+    .map((call) => call.method);
 
   assertEquals(response.status, 200);
-  assertEquals(methods, ["GET", "PATCH"]);
+  assertEquals(uploadMethods, ["PATCH"]);
   assertEquals(response.body.fileId, "drive-recuperado");
   assertEquals(response.body.updatedExisting, true);
 });
