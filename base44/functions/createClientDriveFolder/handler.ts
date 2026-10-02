@@ -404,7 +404,12 @@ async function migrateExistingProductionPdfs(
     .map((row: any) => String(row?.drive_producao_pdf_file_id || "").trim())
     .filter(Boolean));
   const knownClientIds = new Set((Array.isArray(rows) ? rows : [])
-    .map((row: any) => String(row?.drive_cliente_pdf_file_id || "").trim())
+    .map((row: any) => {
+      const clientId = String(row?.drive_cliente_pdf_file_id || "").trim();
+      if (clientId) return clientId;
+      const productionId = String(row?.drive_producao_pdf_file_id || "").trim();
+      return productionId ? "" : String(row?.drive_pdf_file_id || "").trim();
+    })
     .filter(Boolean));
 
   const escapedParent = escapeDriveQuery(scriptsFolderId);
@@ -429,7 +434,8 @@ async function migrateExistingProductionPdfs(
       || name.includes("produção");
     const isClient = knownClientIds.has(fileId)
       || role === "roteiro_cliente_pdf"
-      || name.includes("cliente");
+      || name.includes("cliente")
+      || /^roteiros?[_ -]/.test(name);
 
     // 01_ROTEIROS será público. Por segurança, só permanece nele o que é
     // reconhecido explicitamente como material do cliente. Produção e arquivos
