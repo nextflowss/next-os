@@ -19,9 +19,12 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 }
 
 type Folder = { id: string; name: string; parentId: string; appProperties: Record<string, string>; trashed?: boolean };
+type MockPermission = { id: string; type: string; role: string; emailAddress?: string; allowFileDiscovery?: boolean };
 
 function driveMock(seed: Folder[] = [], failOnceForName = "") {
   const folders = new Map(seed.map((folder) => [folder.id, { ...folder }]));
+  const permissionsByFile = new Map<string, MockPermission[]>();
+  const permissionCalls: Array<{ fileId: string; permissionId: string; method: string; body: any }> = [];
   const creates: string[] = [];
   const patches: string[] = [];
   let nextId = seed.length + 1;
@@ -31,7 +34,26 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
     const url = new URL(String(input));
     const method = init.method || "GET";
     const fileMatch = url.pathname.match(/\/drive\/v3\/files\/([^/]+)$/);
-    if (url.pathname.endsWith("/permissions")) return Response.json({ id: "permission" });
+    const permissionMatch = url.pathname.match(/\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/);
+    if (permissionMatch) {
+      const fileId = decodeURIComponent(permissionMatch[1]);
+      const permissionId = permissionMatch[2] ? decodeURIComponent(permissionMatch[2]) : "";
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      permissionCalls.push({ fileId, permissionId, method, body });
+      const current = permissionsByFile.get(fileId) || [];
+      if (method === "GET") return Response.json({ permissions: current });
+      if (method === "PATCH" && permissionId) {
+        const updated = current.map((permission) => permission.id === permissionId ? { ...permission, ...(body || {}) } : permission);
+        permissionsByFile.set(fileId, updated);
+        return Response.json(updated.find((permission) => permission.id === permissionId) || { id: permissionId, ...(body || {}) });
+      }
+      if (method === "POST") {
+        const permission = { id: `permission-${fileId}-${current.length + 1}`, ...(body || {}) } as MockPermission;
+        permissionsByFile.set(fileId, [...current, permission]);
+        return Response.json(permission);
+      }
+      return Response.json({ id: permissionId || "permission" });
+    }
 
     if (fileMatch && method === "GET") {
       const folder = folders.get(decodeURIComponent(fileMatch[1]));
@@ -80,7 +102,7 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
     throw new Error(`Unexpected Drive request: ${method} ${url}`);
   };
 
-  return { folders, creates, patches, fetch };
+  return { folders, permissionsByFile, permissionCalls, creates, patches, fetch };
 }
 
 function setup(options: {
@@ -88,6 +110,7 @@ function setup(options: {
   ciclo?: Record<string, unknown>;
   product?: Record<string, unknown>;
   pieces?: Record<string, unknown>[];
+  roteiros?: Record<string, unknown>[];
   user?: Record<string, unknown> | null;
   connector?: "ok" | "missing";
   parentId?: string;
@@ -129,6 +152,12 @@ function setup(options: {
         PecaConteudo: {
           filter: async (query: Record<string, unknown>) => (options.pieces || []).filter((piece) => (
             !query.ciclo_mensal_id || String(piece.ciclo_mensal_id || "") === String(query.ciclo_mensal_id)
+          )),
+        },
+        RoteiroGeracao: {
+          filter: async (query: Record<string, unknown>) => (options.roteiros || []).filter((row) => (
+            (!query.empresa_id || String(row.empresa_id || "") === String(query.empresa_id))
+            && (!query.ciclo_mensal_id || String(row.ciclo_mensal_id || "") === String(query.ciclo_mensal_id))
           )),
         },
       }, user, accessRole),
