@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTaskDriveShortcuts, getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask } from "./driveFolders";
+import { getLatestProductionScriptLink, getTaskDriveShortcuts, getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask } from "./driveFolders";
 
 const cycle = {
   mes_referencia: "2027-03",
@@ -60,5 +60,35 @@ describe("resolução de pastas do Drive", () => {
     const inconsistentCycle = { ...cycle, driveEntregaveisFolderId: "projects" };
     const shortcuts = getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, inconsistentCycle, client);
     expect(shortcuts.map((item) => item.folderId)).toEqual(["projects", "scripts"]);
+  });
+
+  it("abre o PDF de produção mais recente do ciclo", () => {
+    const generations = [
+      {
+        id: "old",
+        ciclo_mensal_id: "cycle-1",
+        drive_producao_pdf_url: "https://drive.google.com/file/d/old/view",
+        drive_producao_pdf_saved_at: "2026-09-20T10:00:00.000Z",
+      },
+      {
+        id: "new",
+        ciclo_mensal_id: "cycle-1",
+        drive_producao_pdf_url: "https://drive.google.com/file/d/new/view",
+        drive_producao_pdf_saved_at: "2026-10-02T10:00:00.000Z",
+      },
+      {
+        id: "other-cycle",
+        ciclo_mensal_id: "cycle-2",
+        drive_producao_pdf_url: "https://drive.google.com/file/d/other/view",
+        drive_producao_pdf_saved_at: "2026-10-03T10:00:00.000Z",
+      },
+    ];
+
+    expect(getLatestProductionScriptLink(generations, "cycle-1")).toEqual(expect.objectContaining({
+      generationId: "new",
+      url: "https://drive.google.com/file/d/new/view",
+      label: "Roteiro de produção",
+    }));
+    expect(getLatestProductionScriptLink(generations, "missing")).toBeNull();
   });
 });
