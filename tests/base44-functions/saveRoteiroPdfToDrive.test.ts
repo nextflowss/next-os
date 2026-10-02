@@ -224,6 +224,43 @@ Deno.test("recupera por appProperties um upload persistido apenas no Drive", asy
   assertEquals(response.body.updatedExisting, true);
 });
 
+Deno.test("PDF Cliente converte acesso público writer em reader sem tocar nos editores nomeados", async () => {
+  const state = setup({
+    fetch: async (input, init = {}) => {
+      const url = String(input);
+      const method = init.method || "GET";
+      if (url.includes("/permissions")) {
+        if (method === "GET") {
+          return Response.json({ permissions: [
+            { id: "editor-1", type: "user", role: "writer", emailAddress: "equipe@next.test" },
+            { id: "public-1", type: "anyone", role: "writer", allowFileDiscovery: true },
+          ] });
+        }
+        return Response.json({ id: "public-1" });
+      }
+      if (method === "GET") return Response.json({ files: [] });
+      return Response.json({ id: "drive-client-pdf", webViewLink: "https://drive.google.com/file/d/drive-client-pdf/view" });
+    },
+  });
+
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+  const permissionPatch = state.calls.find((call) => call.method === "PATCH" && call.url.includes("/permissions/public-1"));
+  const permissionDeletes = state.calls.filter((call) => call.method === "DELETE" && call.url.includes("/permissions"));
+
+  assertEquals(response.status, 200);
+  assert(permissionPatch, "Permissão pública existente deveria ser reduzida para reader");
+  assertEquals(JSON.parse(String(permissionPatch?.body || "{}")), { role: "reader", allowFileDiscovery: false });
+  assertEquals(permissionDeletes.length, 0);
+});
+
+Deno.test("PDF Produção continua privado e não cria permissão pública", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(pdfRequest({ fileRole: "producao" }), state.dependencies));
+
+  assertEquals(response.status, 200);
+  assertEquals(state.calls.filter((call) => call.url.includes("/permissions")).length, 0);
+});
+
 Deno.test("bloqueia usuário sem permissão e conector indisponível sem vazar credenciais", async () => {
   const forbidden = setup({ user: { id: "user-2", email: "outra@next.test", role: "user" } });
   const forbiddenResponse = await result(await handleRequest(pdfRequest(), forbidden.dependencies));
