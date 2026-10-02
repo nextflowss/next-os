@@ -5,6 +5,8 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_API = "https://www.googleapis.com/drive/v3/files";
 const PDF_MIME = "application/pdf";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const PRODUCTION_FOLDER_NAME = "04_PRODUCAO_INTERNA";
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 export type SaveRoteiroPdfDependencies = {
@@ -140,6 +142,119 @@ async function ensureAnyoneReader(fileId: string, accessToken: string, fetchImpl
   if (!permissionResponse.ok) {
     throw new SafeFunctionError(503, "O PDF foi salvo, mas não foi possível liberar a leitura para o cliente.", "DRIVE_SHARE_FAILED");
   }
+}
+
+async function removeAnyonePermission(fileId: string, accessToken: string, fetchImpl: typeof fetch) {
+  const params = new URLSearchParams({
+    fields: "permissions(id,type,role)",
+    supportsAllDrives: "true",
+  });
+  const response = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(fileId)}/permissions?${params}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const data = await readJson(response);
+  if (!response.ok) throw new SafeFunctionError(503, "Não foi possível proteger o arquivo de produção no Drive.", "DRIVE_PRIVACY_FAILED");
+  const permissions = Array.isArray(data?.permissions) ? data.permissions as DrivePermission[] : [];
+  for (const permission of permissions.filter((item) => item.type === "anyone" && item.id)) {
+    const deleteParams = new URLSearchParams({ supportsAllDrives: "true" });
+    const deleteResponse = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(String(permission.id))}?${deleteParams}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (!deleteResponse.ok) throw new SafeFunctionError(503, "Não foi possível proteger o arquivo de produção no Drive.", "DRIVE_PRIVACY_FAILED");
+  }
+}
+
+async function ensureProductionFolder(options: {
+  cycleFolderId: string;
+  clienteId: string;
+  cicloId: string;
+  accessToken: string;
+  fetchImpl: typeof fetch;
+}) {
+  const appProperties = {
+    nextos_client_id: options.clienteId,
+    nextos_cycle_id: options.cicloId,
+    nextos_folder_role: "cycle_internal_production",
+  };
+  const escapedParent = escapeDriveQuery(options.cycleFolderId);
+  const query = [
+    `mimeType = '${FOLDER_MIME}'`,
+    "trashed = false",
+    `'${escapedParent}' in parents`,
+    `appProperties has { key='nextos_client_id' and value='${escapeDriveQuery(options.clienteId)}' }`,
+    `appProperties has { key='nextos_cycle_id' and value='${escapeDriveQuery(options.cicloId)}' }`,
+    `appProperties has { key='nextos_folder_role' and value='cycle_internal_production' }`,
+  ].join(" and ");
+  const listParams = new URLSearchParams({
+    q: query,
+    fields: "files(id,name,appProperties)",
+    pageSize: "10",
+    spaces: "drive",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+  });
+  const listResponse = await options.fetchImpl(`${DRIVE_API}?${listParams}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const listData = await readJson(listResponse);
+  if (!listResponse.ok) throw new SafeFunctionError(503, "Não foi possível localizar a pasta privada de produção.", "DRIVE_LOOKUP_FAILED");
+  let folder = Array.isArray(listData?.files) ? listData.files[0] || null : null;
+
+  if (!folder) {
+    const createParams = new URLSearchParams({ fields: "id,name", supportsAllDrives: "true" });
+    const createResponse = await options.fetchImpl(`${DRIVE_API}?${createParams}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${options.accessToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: PRODUCTION_FOLDER_NAME,
+        mimeType: FOLDER_MIME,
+        parents: [options.cycleFolderId],
+        appProperties,
+      }),
+    });
+    folder = await readJson(createResponse);
+    if (!createResponse.ok || !folder?.id) {
+      throw new SafeFunctionError(503, "Não foi possível criar a pasta privada de produção.", "DRIVE_FOLDER_CREATE_FAILED");
+    }
+  }
+
+  await removeAnyonePermission(String(folder.id), options.accessToken, options.fetchImpl);
+  return String(folder.id);
+}
+
+async function ensureFileInFolder(options: {
+  fileId: string;
+  targetFolderId: string;
+  accessToken: string;
+  fetchImpl: typeof fetch;
+}) {
+  const getParams = new URLSearchParams({ fields: "id,parents", supportsAllDrives: "true" });
+  const getResponse = await options.fetchImpl(`${DRIVE_API}/${encodeURIComponent(options.fileId)}?${getParams}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const current = await readJson(getResponse);
+  if (!getResponse.ok) throw new SafeFunctionError(503, "Não foi possível verificar a pasta do PDF de produção.", "DRIVE_LOOKUP_FAILED");
+  const parents = Array.isArray(current?.parents) ? current.parents.map(String) : [];
+  if (parents.includes(options.targetFolderId)) return;
+
+  const moveParams = new URLSearchParams({
+    addParents: options.targetFolderId,
+    ...(parents.length ? { removeParents: parents.join(",") } : {}),
+    fields: "id,parents",
+    supportsAllDrives: "true",
+  });
+  const moveResponse = await options.fetchImpl(`${DRIVE_API}/${encodeURIComponent(options.fileId)}?${moveParams}`, {
+    method: "PATCH",
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  if (!moveResponse.ok) throw new SafeFunctionError(503, "Não foi possível mover o PDF para a pasta privada de produção.", "DRIVE_MOVE_FAILED");
 }
 
 async function uploadPdf(options: {
@@ -332,7 +447,7 @@ export async function handleRequest(
     ) {
       throw new SafeFunctionError(400, "Cliente, ciclo, peça e conversa não possuem um vínculo válido.", "INVALID_RELATIONSHIP");
     }
-    if (!ciclo.driveRoteirosFolderId) {
+    if (!ciclo.driveRoteirosFolderId || !ciclo.driveFolderId) {
       throw new SafeFunctionError(409, "Crie a estrutura do Drive para este ciclo antes de salvar.", "DRIVE_STRUCTURE_REQUIRED");
     }
 
@@ -368,8 +483,17 @@ export async function handleRequest(
 
     const savedAt = now().toISOString();
     const fileName = sanitizeFileName(form.get("fileName") || defaultFileName(cliente, conversa, peca, now()));
-    const recoveredFile = await findExistingPdf({
-      folderId: ciclo.driveRoteirosFolderId,
+    const targetFolderId = fileRole === "producao"
+      ? await ensureProductionFolder({
+        cycleFolderId: String(ciclo.driveFolderId),
+        clienteId,
+        cicloId,
+        accessToken,
+        fetchImpl,
+      })
+      : String(ciclo.driveRoteirosFolderId);
+    let recoveredFile = await findExistingPdf({
+      folderId: targetFolderId,
       conversaId,
       clienteId,
       fileRole,
@@ -377,7 +501,21 @@ export async function handleRequest(
       accessToken,
       fetchImpl,
     });
-    const existingFileId = String(recoveredFile?.id || "");
+    if (!recoveredFile && fileRole === "producao") {
+      recoveredFile = await findExistingPdf({
+        folderId: String(ciclo.driveRoteirosFolderId),
+        conversaId,
+        clienteId,
+        fileRole,
+        generationId: generation?.id || "",
+        accessToken,
+        fetchImpl,
+      });
+    }
+    const storedRoleFileId = fileRole === "producao"
+      ? String(generation?.drive_producao_pdf_file_id || "")
+      : String(generation?.drive_cliente_pdf_file_id || "");
+    const existingFileId = storedRoleFileId || String(recoveredFile?.id || "");
     let updatedExisting = Boolean(existingFileId);
     let uploaded;
     try {
@@ -385,7 +523,7 @@ export async function handleRequest(
         pdf,
         fileName,
         fileRole,
-        folderId: ciclo.driveRoteirosFolderId,
+        folderId: targetFolderId,
         existingFileId,
         conversaId,
         clienteId,
@@ -400,7 +538,7 @@ export async function handleRequest(
         pdf,
         fileName,
         fileRole,
-        folderId: ciclo.driveRoteirosFolderId,
+        folderId: targetFolderId,
         conversaId,
         clienteId,
         generationId: generation?.id || "",
@@ -413,6 +551,9 @@ export async function handleRequest(
     if (!fileId) throw new SafeFunctionError(503, "O Google Drive não retornou o arquivo salvo.", "INVALID_DRIVE_RESPONSE");
     if (fileRole === "cliente") {
       await ensureAnyoneReader(fileId, accessToken, fetchImpl);
+    } else {
+      await ensureFileInFolder({ fileId, targetFolderId, accessToken, fetchImpl });
+      await removeAnyonePermission(fileId, accessToken, fetchImpl);
     }
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
     await entities.ConversaIA.update(conversaId, {
