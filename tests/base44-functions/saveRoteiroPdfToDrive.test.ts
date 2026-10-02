@@ -49,7 +49,7 @@ function setup(options: {
   fetch?: typeof fetch;
 } = {}) {
   const cliente: Record<string, any> = { id: "cliente-1", nome: "Cliente", responsavel_interno: "owner@next.test", ...(options.cliente || {}) };
-  const ciclo: Record<string, any> = { id: "ciclo-1", cliente_id: "cliente-1", mes_referencia: "2027-03", driveRoteirosFolderId: "folder-backend", ...(options.ciclo || {}) };
+  const ciclo: Record<string, any> = { id: "ciclo-1", cliente_id: "cliente-1", mes_referencia: "2027-03", driveFolderId: "cycle-folder", driveRoteirosFolderId: "folder-backend", ...(options.ciclo || {}) };
   const conversa: Record<string, any> = { id: "conversa-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1", created_by: "owner@next.test", titulo: "Roteiro", ...(options.conversa || {}) };
   const peca: Record<string, any> = { id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça", ...(options.peca || {}) };
   const updates = { conversa: [] as Record<string, unknown>[], peca: [] as Record<string, unknown>[], audit: [] as Record<string, unknown>[] };
@@ -253,12 +253,21 @@ Deno.test("PDF Cliente converte acesso público writer em reader sem tocar nos e
   assertEquals(permissionDeletes.length, 0);
 });
 
-Deno.test("PDF Produção continua privado e não cria permissão pública", async () => {
+Deno.test("PDF Produção vai para pasta privada separada e não cria permissão pública", async () => {
   const state = setup();
   const response = await result(await handleRequest(pdfRequest({ fileRole: "producao" }), state.dependencies));
+  const folderCreate = state.calls.find((call) => call.method === "POST" && call.url.includes("/drive/v3/files?") && !call.url.includes("/upload/"));
+  const folderBody = folderCreate?.body ? JSON.parse(String(folderCreate.body)) : {};
+  const publicPermissionWrites = state.calls.filter((call) => (
+    call.url.includes("/permissions")
+    && ["POST", "PATCH"].includes(call.method)
+    && String(call.body || "").includes('"type":"anyone"')
+  ));
 
   assertEquals(response.status, 200);
-  assertEquals(state.calls.filter((call) => call.url.includes("/permissions")).length, 0);
+  assertEquals(folderBody.name, "04_PRODUCAO_INTERNA");
+  assertEquals(folderBody.parents, ["cycle-folder"]);
+  assertEquals(publicPermissionWrites.length, 0);
 });
 
 Deno.test("bloqueia usuário sem permissão e conector indisponível sem vazar credenciais", async () => {
