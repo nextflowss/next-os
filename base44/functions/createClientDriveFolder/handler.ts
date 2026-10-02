@@ -374,7 +374,14 @@ async function ensureExistingClientPdfReaders(
   }).filter(Boolean))];
 
   for (const fileId of fileIds) {
-    await ensureAnyoneReader(String(fileId), accessToken, fetchImpl);
+    try {
+      await ensureAnyoneReader(String(fileId), accessToken, fetchImpl);
+    } catch (error) {
+      // Referências antigas podem apontar para PDFs já removidos do Drive.
+      // Isso não deve impedir a sincronização do restante da estrutura.
+      if (error instanceof SafeFunctionError && error.code === "DRIVE_FOLDER_NOT_FOUND") continue;
+      throw error;
+    }
   }
   return fileIds.length;
 }
