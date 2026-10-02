@@ -258,7 +258,7 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
           )}
         </div>
 
-        <div className="min-h-0 flex-1 bg-foreground/5 p-2 sm:p-3">
+        <div className="min-h-0 flex-1 overflow-hidden bg-foreground/5 p-2 sm:p-3" data-pdf-preview-viewport>
           {preparing ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-next-pink" />
@@ -272,10 +272,10 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
               data={objectUrl}
               type="application/pdf"
               aria-label={`Documento PDF: ${title}`}
-              className="pointer-events-auto h-full min-h-[20rem] w-full rounded-xl bg-white outline-none"
+              className="pointer-events-auto h-full min-h-0 w-full rounded-xl bg-white outline-none"
               data-pdf-preview-object
             >
-              <div className="flex h-full min-h-[20rem] flex-col items-center justify-center gap-2 rounded-xl bg-card p-6 text-center" data-pdf-inline-fallback>
+              <div className="flex h-full min-h-0 flex-col items-center justify-center gap-2 rounded-xl bg-card p-6 text-center" data-pdf-inline-fallback>
                 <p className="text-sm font-semibold text-foreground">Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.</p>
                 <p className="text-xs text-muted-foreground">Use o botão “Baixar PDF” abaixo.</p>
               </div>
@@ -284,7 +284,7 @@ export function PdfPreviewDialog({ status, objectUrl, title, pdfBlob, driveSave,
         </div>
 
         {!preparing && (
-          <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:px-5">
+          <div className="flex flex-shrink-0 flex-col gap-3 border-t border-border px-4 py-3 sm:px-5" data-pdf-preview-actions>
             <DriveSaveControls blob={pdfBlob} driveSave={driveSave} />
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground">Fechar</button>
