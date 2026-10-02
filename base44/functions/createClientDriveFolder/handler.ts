@@ -256,11 +256,12 @@ type DrivePermission = {
   type?: string;
   role?: string;
   emailAddress?: string;
+  allowFileDiscovery?: boolean;
 };
 
 async function listPermissions(folderId: string, accessToken: string, fetchImpl: typeof fetch): Promise<DrivePermission[]> {
   const params = new URLSearchParams({
-    fields: "permissions(id,type,role,emailAddress)",
+    fields: "permissions(id,type,role,emailAddress,allowFileDiscovery)",
     supportsAllDrives: "true",
   });
   const data = await driveJson(
@@ -322,7 +323,7 @@ async function ensureUserPermission(
 async function ensureAnyoneReader(folderId: string, accessToken: string, fetchImpl: typeof fetch) {
   const permissions = await listPermissions(folderId, accessToken, fetchImpl);
   const existing = permissions.find((permission) => permission.type === "anyone");
-  if (existing && ["reader", "writer"].includes(String(existing.role || ""))) return;
+  if (existing?.role === "reader" && existing.allowFileDiscovery !== true) return;
 
   if (existing?.id) {
     const params = new URLSearchParams({ supportsAllDrives: "true" });
@@ -350,6 +351,32 @@ async function ensureAnyoneReader(folderId: string, accessToken: string, fetchIm
     accessToken,
     fetchImpl,
   );
+}
+
+async function ensureExistingClientPdfReaders(
+  base44: any,
+  empresaId: string,
+  cicloId: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+) {
+  const roteiroEntity = base44.asServiceRole.entities.RoteiroGeracao;
+  if (!cicloId || typeof roteiroEntity?.filter !== "function") return 0;
+
+  const rows = await roteiroEntity
+    .filter({ empresa_id: empresaId, ciclo_mensal_id: cicloId }, "-gerado_em", 500)
+    .catch(() => []);
+  const fileIds = [...new Set((Array.isArray(rows) ? rows : []).map((row: any) => {
+    const clientPdfId = String(row?.drive_cliente_pdf_file_id || "").trim();
+    if (clientPdfId) return clientPdfId;
+    const productionPdfId = String(row?.drive_producao_pdf_file_id || "").trim();
+    return productionPdfId ? "" : String(row?.drive_pdf_file_id || "").trim();
+  }).filter(Boolean))];
+
+  for (const fileId of fileIds) {
+    await ensureAnyoneReader(String(fileId), accessToken, fetchImpl);
+  }
+  return fileIds.length;
 }
 
 async function resolveTeamEmails(base44: any, empresaId: string, envGet: (name: string) => string | undefined) {
@@ -739,6 +766,11 @@ export async function ensureClientDriveStructure(
       // Somente a pasta de entregáveis finais recebe acesso público de leitura.
       // Roteiros, selecionados e ativos fixos continuam restritos à equipe.
       await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
+      // PDFs explicitamente destinados ao cliente ficam públicos como leitores,
+      // sem abrir a pasta 01_ROTEIROS nem alterar os editores nomeados da equipe.
+      if (ciclo) {
+        await ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl);
+      }
 
       const syncedAt = now().toISOString();
       const fullCycleUpdate = {
