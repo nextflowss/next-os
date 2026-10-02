@@ -413,6 +413,10 @@ describe("prévia PDF", () => {
     expect(document.querySelector("object")?.getAttribute("data")).toBe("blob:nextos-pdf");
     expect(document.querySelector("[data-pdf-preview-host]")?.style.pointerEvents).toBe("auto");
     expect(document.querySelector("[data-pdf-preview-object]")?.getAttribute("tabindex")).toBe("0");
+    expect(document.querySelector("[data-pdf-preview-viewport]")?.className).toContain("overflow-hidden");
+    expect(document.querySelector("[data-pdf-preview-object]")?.className).toContain("min-h-0");
+    expect(document.querySelector("[data-pdf-preview-object]")?.className).not.toContain("min-h-[20rem]");
+    expect(document.querySelector("[data-pdf-preview-actions]")?.className).toContain("flex-shrink-0");
     expect(document.body.textContent).toContain("Não foi possível exibir a prévia, mas o arquivo está pronto para baixar.");
     expect(document.body.textContent).toContain("Imprimir PDF");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
