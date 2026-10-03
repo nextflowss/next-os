@@ -665,6 +665,10 @@ export default function OSTarefas() {
                       const peca = getPeca(tarefa.peca_conteudo_id);
                       const driveFolder = resolveDriveFolderForTask(tarefa, ciclo || {}, peca || {}, projeto || {});
                       const driveShortcuts = getTaskDriveShortcuts(tarefa, ciclo || {}, cliente || {}, peca || {}, projeto || {});
+                      const productionScript = getLatestProductionScriptLink(roteiroGeracoes, ciclo?.id || "");
+                      const showProductionScript = Boolean(productionScript?.url)
+                        && ["gravacao", "edicao"].includes(String(tarefa.tipo || ""))
+                        && !isSchedulingTask(tarefa);
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
@@ -751,6 +755,17 @@ export default function OSTarefas() {
                                     <FolderOpen className="h-3 w-3" /> Arquivos
                                   </a>
                                 ) : null}
+                                {showProductionScript ? (
+                                  <a
+                                    href={productionScript.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Abrir roteiro de produção no Drive"
+                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/5 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/10"
+                                  >
+                                    <FileText className="h-3 w-3" /> Roteiro
+                                  </a>
+                                ) : null}
                                 <TaskStatusControl
                                   task={tarefa}
                                   effectiveStatus={effectiveStatus}
@@ -798,6 +813,7 @@ export default function OSTarefas() {
             pecas={pecas}
             tarefas={tarefas}
             agenda={agenda}
+            roteiroGeracoes={roteiroGeracoes}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
             onSaved={load}
