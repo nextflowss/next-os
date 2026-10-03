@@ -483,8 +483,8 @@ export default function OSCiclos() {
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
                     label={`Drive · ${humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "ciclo"}`}
                     loading={driveSyncingId === ciclo.id}
-                    onCreate={ciclo.driveStructureVersion < 2 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
-                    createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
+                    onCreate={Number(ciclo.driveStructureVersion || 0) < 8 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
+                    createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : ciclo.driveFolderId ? "Atualizar estrutura do Drive" : "Criar estrutura do Drive"}
                   />
                 </div>
 
@@ -774,8 +774,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               label={`Pasta mensal ${form.mes_referencia || ""}`.trim()}
               description="Este link é gerado automaticamente a partir de mes_referencia e não pode ser editado."
               loading={saving}
-              onCreate={form.driveStructureVersion < 2 || form.driveStructureStatus === "error" || !form.driveFolderId ? () => void handleRetryDrive() : undefined}
-              createLabel={form.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : "Criar estrutura do Drive"}
+              onCreate={Number(form.driveStructureVersion || 0) < 8 || form.driveStructureStatus === "error" || !form.driveFolderId ? () => void handleRetryDrive() : undefined}
+              createLabel={form.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : form.driveFolderId ? "Atualizar estrutura do Drive" : "Criar estrutura do Drive"}
             />
             <Field label="Observações / pendências">
               <textarea rows={4} value={form.observacoes_pendencias || ""} onChange={(event) => setForm((current) => ({ ...current, observacoes_pendencias: event.target.value }))} className={`${inputClass} resize-none`} />
