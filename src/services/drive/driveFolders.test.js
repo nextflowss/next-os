@@ -37,7 +37,7 @@ describe("resolução de pastas do Drive", () => {
     expect(resolveDriveFolderForPiece({ status_da_peca: "producao", tipo_de_peca: "reels" }, cycle)).toEqual({
       folderId: "projects",
       url: "https://drive.google.com/drive/folders/projects",
-      label: "02_SELECIONADOS · Para edição",
+      label: "03_SELECIONADOS · Para edição",
     });
     expect(getCycleDriveFolder(cycle).url).toBe("https://drive.test/month");
   });
