@@ -49,11 +49,11 @@ export function getCycleRawVideoFolder(cycle = {}) {
 }
 
 export function getCycleSelectionFolder(cycle = {}) {
-  return folder(cycle.driveProjetosFolderId, "02_SELECIONADOS · Para edição");
+  return folder(cycle.driveProjetosFolderId, "03_SELECIONADOS · Para edição");
 }
 
 export function getCycleDeliverablesFolder(cycle = {}) {
-  return folder(cycle.driveEntregaveisFolderId, "03_ENTREGAVEIS · Finais");
+  return folder(cycle.driveEntregaveisFolderId, "04_ENTREGAVEIS · Finais");
 }
 
 export function getCycleDeliverablesFlyerFolder(cycle = {}) {
