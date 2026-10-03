@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, CheckCircle2, Circle, ExternalLink, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
+import { CalendarDays, CheckCircle2, Circle, ExternalLink, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
@@ -10,7 +10,7 @@ import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { formatDateBR } from "@/lib/date-format";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
+import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import {
   activeCyclePieces,
   getTaskCompletionRequirements,
@@ -77,6 +77,25 @@ function StatusLine({ done, title, detail }) {
   );
 }
 
+function ProductionScriptLink({ script }) {
+  if (!script?.url) return null;
+  return (
+    <a
+      href={script.url}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-center gap-3 rounded-xl border border-next-cyan/20 bg-next-cyan/[0.05] p-3 transition hover:bg-next-cyan/[0.09]"
+    >
+      <FileText className="h-4 w-4 shrink-0 text-next-cyan" />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-foreground">Roteiro de produção</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Abrir o PDF usado na gravação e na edição.</p>
+      </div>
+      <ExternalLink className="h-4 w-4 shrink-0 text-next-cyan" />
+    </a>
+  );
+}
+
 function ModalShell({ task, cliente, ciclo, onClose, onOpenAdvanced, children }) {
   return (
     <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
@@ -112,6 +131,7 @@ export function OperationalCycleTaskModal({
   pecas = [],
   tarefas = [],
   agenda = [],
+  roteiroGeracoes = [],
   ensureDrive,
   onClose,
   onSaved,
@@ -153,6 +173,7 @@ export function OperationalCycleTaskModal({
 
   const driveFolder = resolveDriveFolderForTask(task, ciclo || {}, {}, {});
   const driveShortcuts = getTaskDriveShortcuts(task, ciclo || {}, cliente || {}, {}, {});
+  const productionScript = getLatestProductionScriptLink(roteiroGeracoes, ciclo?.id || "");
   const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, ciclo || {}, cliente || {}, {});
 
   const refreshAndClose = async () => {
