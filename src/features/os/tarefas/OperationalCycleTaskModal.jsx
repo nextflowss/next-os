@@ -412,6 +412,7 @@ export function OperationalCycleTaskModal({
                   createLabel="Preparar pasta"
                 />
               )}
+              <ProductionScriptLink script={productionScript} />
             </div>
             {driveUploadTarget ? (
               <div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
@@ -426,6 +427,31 @@ export function OperationalCycleTaskModal({
 
         {kind === "edicao" ? (
           <div className="space-y-4">
+            <div className="rounded-xl border border-border bg-secondary/60 p-4">
+              <p className="text-sm font-semibold text-foreground">Materiais da edição</p>
+              <p className="mt-1 text-xs text-muted-foreground">Abra os materiais selecionados e o roteiro de produção antes de editar.</p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
+                <DriveFolderLink
+                  key={shortcut.key}
+                  url={shortcut.url}
+                  label={shortcut.label}
+                  loading={ensureDrive?.isPending}
+                  onCreate={!shortcut.url ? () => void ensureDriveStructure() : undefined}
+                  createLabel="Preparar pasta"
+                />
+              )) : (
+                <DriveFolderLink
+                  url={driveFolder.url}
+                  label={driveFolder.label || "Selecionados para edição"}
+                  loading={ensureDrive?.isPending}
+                  onCreate={!driveFolder.url ? () => void ensureDriveStructure() : undefined}
+                  createLabel="Preparar pasta"
+                />
+              )}
+              <ProductionScriptLink script={productionScript} />
+            </div>
             <div className="flex items-center justify-between rounded-xl border border-next-cyan/20 bg-next-cyan/5 px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-foreground">Arquivos finais</p>
