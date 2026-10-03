@@ -265,7 +265,7 @@ Deno.test("PDF Produção vai para pasta privada separada e não cria permissão
   ));
 
   assertEquals(response.status, 200);
-  assertEquals(folderBody.name, "04_PRODUCAO_INTERNA");
+  assertEquals(folderBody.name, "02_ROTEIROS_PRODUCAO");
   assertEquals(folderBody.parents, ["cycle-folder"]);
   assertEquals(publicPermissionWrites.length, 0);
 });
