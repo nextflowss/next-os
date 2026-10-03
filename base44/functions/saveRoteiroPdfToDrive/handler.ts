@@ -252,35 +252,6 @@ async function ensureProductionFolder(options: {
   return String(folder.id);
 }
 
-async function ensureFileInFolder(options: {
-  fileId: string;
-  targetFolderId: string;
-  accessToken: string;
-  fetchImpl: typeof fetch;
-}) {
-  const getParams = new URLSearchParams({ fields: "id,parents", supportsAllDrives: "true" });
-  const getResponse = await options.fetchImpl(`${DRIVE_API}/${encodeURIComponent(options.fileId)}?${getParams}`, {
-    method: "GET",
-    headers: { authorization: `Bearer ${options.accessToken}` },
-  });
-  const current = await readJson(getResponse);
-  if (!getResponse.ok) throw new SafeFunctionError(503, "Não foi possível verificar a pasta do PDF de produção.", "DRIVE_LOOKUP_FAILED");
-  const parents = Array.isArray(current?.parents) ? current.parents.map(String) : [];
-  if (parents.includes(options.targetFolderId)) return;
-
-  const moveParams = new URLSearchParams({
-    addParents: options.targetFolderId,
-    ...(parents.length ? { removeParents: parents.join(",") } : {}),
-    fields: "id,parents",
-    supportsAllDrives: "true",
-  });
-  const moveResponse = await options.fetchImpl(`${DRIVE_API}/${encodeURIComponent(options.fileId)}?${moveParams}`, {
-    method: "PATCH",
-    headers: { authorization: `Bearer ${options.accessToken}` },
-  });
-  if (!moveResponse.ok) throw new SafeFunctionError(503, "Não foi possível mover o PDF para a pasta privada de produção.", "DRIVE_MOVE_FAILED");
-}
-
 async function uploadPdf(options: {
   pdf: File;
   fileName: string;
@@ -576,7 +547,9 @@ export async function handleRequest(
     if (fileRole === "cliente") {
       await ensureAnyoneReader(fileId, accessToken, fetchImpl);
     } else {
-      await ensureFileInFolder({ fileId, targetFolderId, accessToken, fetchImpl });
+      // Não movimentamos PDFs existentes ao atualizar o arquivo: o fileId e a
+      // localização atual permanecem intactos. PDFs novos já nascem na pasta
+      // 02_ROTEIROS_PRODUCAO privada.
       await removeAnyonePermission(fileId, accessToken, fetchImpl);
     }
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
