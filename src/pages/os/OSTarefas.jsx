@@ -761,7 +761,7 @@ export default function OSTarefas() {
                                     target="_blank"
                                     rel="noreferrer"
                                     title="Abrir roteiro de produção no Drive"
-                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/5 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/10"
+                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
                                   >
                                     <FileText className="h-3 w-3" /> Roteiro
                                   </a>
