@@ -4,7 +4,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const STRUCTURE_VERSION = 7;
+const STRUCTURE_VERSION = 8;
 
 type DriveFile = {
   id: string;
@@ -778,8 +778,8 @@ export async function ensureClientDriveStructure(
 
       const childSpecs = [
         { name: "01_ROTEIROS", parentId: monthFolder.folder.id, field: "driveRoteirosFolderId", role: "cycle_scripts" },
-        { name: "02_SELECIONADOS", parentId: monthFolder.folder.id, field: "driveProjetosFolderId", role: "cycle_projects" },
-        { name: "03_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
+        { name: "03_SELECIONADOS", parentId: monthFolder.folder.id, field: "driveProjetosFolderId", role: "cycle_projects" },
+        { name: "04_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
       ];
       const childIds: Record<string, string> = {};
       for (const spec of childSpecs) {
@@ -797,7 +797,7 @@ export async function ensureClientDriveStructure(
       }
 
       const productionInternal = await ensureFolder({
-        name: "04_PRODUCAO_INTERNA",
+        name: "02_ROTEIROS_PRODUCAO",
         parentId: monthFolder.folder.id,
         appProperties: folderProperties(clienteId, "cycle_internal_production", ciclo?.id),
         accessToken,
@@ -842,16 +842,16 @@ export async function ensureClientDriveStructure(
         }
       }
 
-      // Estrutura v7: não existe pasta de brutos no fluxo operacional.
+      // Estrutura v8: não existe pasta de brutos no fluxo operacional.
       // Vídeos e fotos permanecem no dispositivo de captura até a seleção; somente
-      // os materiais escolhidos para edição são enviados para 02_SELECIONADOS.
-      // Dentro de 02_SELECIONADOS, cada entregável gravável recebe uma pasta
-      // "Gravação N" e todo ciclo recebe "Imagens". Em 03_ENTREGAVEIS, "Imagens"
+      // os materiais escolhidos para edição são enviados para 03_SELECIONADOS.
+      // Dentro de 03_SELECIONADOS, cada entregável gravável recebe uma pasta
+      // "Gravação N" e todo ciclo recebe "Imagens". Em 04_ENTREGAVEIS, "Imagens"
       // separa capas e demais arquivos finais de imagem.
       // Campos legados de brutos permanecem no banco apenas por compatibilidade,
       // mas não são criados, atualizados nem exibidos em novos fluxos.
 
-      // Arquivos finais ficam diretamente em 03_ENTREGAVEIS.
+      // Arquivos finais ficam diretamente em 04_ENTREGAVEIS.
       // Os campos legados VIDEO/FLYER continuam apontando para a pasta raiz para
       // preservar compatibilidade sem criar novas subdivisões.
       if (ciclo) await cicloEntity.update(ciclo.id, {
