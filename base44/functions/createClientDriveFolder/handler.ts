@@ -366,86 +366,6 @@ async function removeAnyonePermission(fileId: string, accessToken: string, fetch
   }
 }
 
-async function moveFileBetweenFolders(
-  fileId: string,
-  sourceFolderId: string,
-  targetFolderId: string,
-  accessToken: string,
-  fetchImpl: typeof fetch,
-) {
-  const params = new URLSearchParams({
-    addParents: targetFolderId,
-    removeParents: sourceFolderId,
-    fields: "id,parents",
-    supportsAllDrives: "true",
-  });
-  await driveJson(
-    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?${params}`,
-    { method: "PATCH" },
-    accessToken,
-    fetchImpl,
-  );
-}
-
-async function migrateExistingProductionPdfs(
-  base44: any,
-  empresaId: string,
-  cicloId: string,
-  scriptsFolderId: string,
-  productionFolderId: string,
-  accessToken: string,
-  fetchImpl: typeof fetch,
-) {
-  const roteiroEntity = base44.asServiceRole.entities.RoteiroGeracao;
-  const rows = typeof roteiroEntity?.filter === "function"
-    ? await roteiroEntity.filter({ empresa_id: empresaId, ciclo_mensal_id: cicloId }, "-gerado_em", 500).catch(() => [])
-    : [];
-  const knownProductionIds = new Set((Array.isArray(rows) ? rows : [])
-    .map((row: any) => String(row?.drive_producao_pdf_file_id || "").trim())
-    .filter(Boolean));
-  const knownClientIds = new Set((Array.isArray(rows) ? rows : [])
-    .map((row: any) => {
-      const clientId = String(row?.drive_cliente_pdf_file_id || "").trim();
-      if (clientId) return clientId;
-      const productionId = String(row?.drive_producao_pdf_file_id || "").trim();
-      return productionId ? "" : String(row?.drive_pdf_file_id || "").trim();
-    })
-    .filter(Boolean));
-
-  const escapedParent = escapeDriveQuery(scriptsFolderId);
-  const params = new URLSearchParams({
-    q: `'${escapedParent}' in parents and trashed = false`,
-    fields: "files(id,name,appProperties)",
-    pageSize: "500",
-    spaces: "drive",
-    supportsAllDrives: "true",
-    includeItemsFromAllDrives: "true",
-  });
-  const data = await driveJson(`${DRIVE_API}/files?${params}`, { method: "GET" }, accessToken, fetchImpl);
-  const files = Array.isArray(data?.files) ? data.files : [];
-  for (const file of files) {
-    const fileId = String(file?.id || "").trim();
-    if (!fileId) continue;
-    const role = String(file?.appProperties?.nextos_file_role || "");
-    const name = String(file?.name || "").toLowerCase();
-    const isProduction = knownProductionIds.has(fileId)
-      || role === "roteiro_producao_pdf"
-      || name.includes("producao")
-      || name.includes("produção");
-    const isClient = knownClientIds.has(fileId)
-      || role === "roteiro_cliente_pdf"
-      || name.includes("cliente")
-      || /^roteiros?[_ -]/.test(name);
-
-    // 01_ROTEIROS será público. Por segurança, só permanece nele o que é
-    // reconhecido explicitamente como material do cliente. Produção e arquivos
-    // legados sem classificação ficam na pasta interna privada.
-    if (isClient && !isProduction) continue;
-    await moveFileBetweenFolders(fileId, scriptsFolderId, productionFolderId, accessToken, fetchImpl);
-    await removeAnyonePermission(fileId, accessToken, fetchImpl);
-  }
-}
-
 async function ensureExistingClientPdfReaders(
   base44: any,
   empresaId: string,
@@ -873,19 +793,10 @@ export async function ensureClientDriveStructure(
         }
       }
 
-      // A produção interna é separada antes de liberar a pasta de roteiros ao cliente.
+      // A pasta de produção fica privada. A sincronização nunca move arquivos
+      // existentes entre pastas: preservamos IDs, links e a organização já usada
+      // pelo Portal do Cliente. Novos PDFs de produção já nascem no destino correto.
       await removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl);
-      if (ciclo) {
-        await migrateExistingProductionPdfs(
-          base44,
-          empresaId,
-          ciclo.id,
-          childIds.driveRoteirosFolderId,
-          productionInternal.folder.id,
-          accessToken,
-          fetchImpl,
-        );
-      }
 
       // Pastas consumidas pelo Portal do Cliente ficam públicas somente como leitor.
       // Selecionados, ativos fixos, pasta mensal, ano e produção interna permanecem privados.
