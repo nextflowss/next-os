@@ -563,6 +563,40 @@ describe("prévia PDF", () => {
     expect(document.querySelector("[data-pdf-preview-dialog]")).not.toBeNull();
   });
 
+  it("mostra o destino correto para PDF Cliente e PDF Produção", async () => {
+    const { previewPdfHtml } = await import("./pdfDownload");
+
+    await act(async () => {
+      await previewPdfHtml({
+        buildPdfBlob: async () => new Blob(["pdf-cliente"]),
+        driveSave: {
+          clienteId: "cliente-1",
+          cycleId: "ciclo-1",
+          fileRole: "cliente",
+          cycles: [{ id: "ciclo-1", nome_ciclo: "Março", driveRoteirosFolderId: "scripts" }],
+          onEnsure: vi.fn(),
+          onSave: vi.fn(),
+        },
+      });
+    });
+    expect(document.body.textContent).toContain("Salvar manualmente na pasta 01_ROTEIROS do ciclo vinculado.");
+
+    await act(async () => {
+      await previewPdfHtml({
+        buildPdfBlob: async () => new Blob(["pdf-producao"]),
+        driveSave: {
+          clienteId: "cliente-1",
+          cycleId: "ciclo-1",
+          fileRole: "producao",
+          cycles: [{ id: "ciclo-1", nome_ciclo: "Março", driveRoteirosFolderId: "scripts" }],
+          onEnsure: vi.fn(),
+          onSave: vi.fn(),
+        },
+      });
+    });
+    expect(document.body.textContent).toContain("Salvar manualmente na pasta 02_ROTEIROS_PRODUCAO do ciclo vinculado.");
+  });
+
   it("cria a estrutura e continua o upload sem perder o Blob", async () => {
     const pdfBlob = new Blob(["pdf-retido"], { type: "application/pdf" });
     const onEnsure = vi.fn().mockResolvedValue({ ciclo: { driveRoteirosFolderId: "scripts" } });
@@ -615,7 +649,7 @@ describe("prévia PDF", () => {
     fireEvent.change(selects[0], { target: { value: "cliente-1" } });
     fireEvent.change(selects[1], { target: { value: "ciclo-1" } });
     fireEvent.change(selects[2], { target: { value: "peca-1" } });
-    await act(async () => { fireEvent.click(button("Criar 01_ROTEIROS e salvar")); await Promise.resolve(); });
+    await act(async () => { fireEvent.click(button("Criar estrutura e salvar")); await Promise.resolve(); });
 
     const context = { clienteId: "cliente-1", cycleId: "ciclo-1", pieceId: "peca-1" };
     expect(onEnsure).toHaveBeenCalledWith(context);
