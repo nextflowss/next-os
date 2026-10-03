@@ -204,6 +204,30 @@ async function ensureProductionFolder(options: {
   let folder = Array.isArray(listData?.files) ? listData.files[0] || null : null;
 
   if (!folder) {
+    const nameQuery = [
+      `mimeType = '${FOLDER_MIME}'`,
+      "trashed = false",
+      `'${escapedParent}' in parents`,
+      `name = '${escapeDriveQuery(PRODUCTION_FOLDER_NAME)}'`,
+    ].join(" and ");
+    const byNameParams = new URLSearchParams({
+      q: nameQuery,
+      fields: "files(id,name,appProperties)",
+      pageSize: "10",
+      spaces: "drive",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    const byNameResponse = await options.fetchImpl(`${DRIVE_API}?${byNameParams}`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${options.accessToken}` },
+    });
+    const byNameData = await readJson(byNameResponse);
+    if (!byNameResponse.ok) throw new SafeFunctionError(503, "Não foi possível localizar a pasta privada de produção.", "DRIVE_LOOKUP_FAILED");
+    folder = Array.isArray(byNameData?.files) ? byNameData.files[0] || null : null;
+  }
+
+  if (!folder) {
     const createParams = new URLSearchParams({ fields: "id,name", supportsAllDrives: "true" });
     const createResponse = await options.fetchImpl(`${DRIVE_API}?${createParams}`, {
       method: "POST",
