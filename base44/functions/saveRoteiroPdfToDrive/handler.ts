@@ -6,7 +6,7 @@ const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_API = "https://www.googleapis.com/drive/v3/files";
 const PDF_MIME = "application/pdf";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const PRODUCTION_FOLDER_NAME = "04_PRODUCAO_INTERNA";
+const PRODUCTION_FOLDER_NAME = "02_ROTEIROS_PRODUCAO";
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 export type SaveRoteiroPdfDependencies = {
