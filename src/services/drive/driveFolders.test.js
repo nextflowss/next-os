@@ -51,15 +51,15 @@ describe("resolução de pastas do Drive", () => {
 
   it("cada etapa mostra somente os materiais necessários para executar o trabalho", () => {
     const client = { driveAtivosFixosFolderId: "fixed" };
-    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Gravar, selecionar e enviar materiais para edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "roteiros"]);
-    expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, cycle, client).map((item) => item.key)).toEqual(["selecao", "roteiros"]);
+    expect(getTaskDriveShortcuts({ tipo: "gravacao", titulo: "Gravar, selecionar e enviar materiais para edição" }, cycle, client).map((item) => item.key)).toEqual(["selecao"]);
+    expect(getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, cycle, client).map((item) => item.key)).toEqual(["selecao"]);
   });
 
   it("não repete a mesma pasta quando referências de papéis diferentes coincidem", () => {
     const client = { driveAtivosFixosFolderId: "fixed" };
     const inconsistentCycle = { ...cycle, driveEntregaveisFolderId: "projects" };
     const shortcuts = getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, inconsistentCycle, client);
-    expect(shortcuts.map((item) => item.folderId)).toEqual(["projects", "scripts"]);
+    expect(shortcuts.map((item) => item.folderId)).toEqual(["projects"]);
   });
 
   it("abre o PDF de produção mais recente do ciclo", () => {
