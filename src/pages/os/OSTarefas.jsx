@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -14,7 +14,7 @@ import { MetricGrid } from "@/components/os/MetricGrid";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
+import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -240,6 +240,7 @@ export default function OSTarefas() {
   const [ciclos, setCiclos] = useState([]);
   const [projetos, setProjetos] = useState([]);
   const [pecas, setPecas] = useState([]);
+  const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
   const [agenda, setAgenda] = useState([]);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState(() => searchParams.get("ciclo") || "todos");
@@ -265,14 +266,15 @@ export default function OSTarefas() {
     setLoading(true);
     try {
       const data = await authorizedDataService.listResources(
-        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "Agenda"],
-        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca", Agenda: "data" },
+        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"],
+        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca", RoteiroGeracao: "-gerado_em", Agenda: "data" },
       );
       const tarefasData = data.Tarefa || [];
       const clientesData = data.Cliente || [];
       const ciclosData = data.CicloMensal || [];
       const projetosData = data.Projeto || [];
       const pecasData = data.PecaConteudo || [];
+      const roteiroGeracoesData = data.RoteiroGeracao || [];
       const agendaData = data.Agenda || [];
       setAgenda(agendaData.filter((item) => item.arquivado !== true));
       setTarefas(tarefasData.filter((item) => item.arquivado !== true));
@@ -280,6 +282,7 @@ export default function OSTarefas() {
       setCiclos(ciclosData.filter((item) => item.arquivado !== true));
       setProjetos(projetosData.filter((item) => item.arquivado !== true));
       setPecas(pecasData.filter((item) => item.arquivado !== true));
+      setRoteiroGeracoes(roteiroGeracoesData);
     } finally {
       setLoading(false);
     }
