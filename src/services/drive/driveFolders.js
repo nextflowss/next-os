@@ -174,12 +174,10 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
 
   if (type === "gravacao" && !/agendar|agenda|data\/hora/.test(title)) {
     add("selecao", getCycleSelectionFolder(cycle), "Selecionados para edição");
-    add("roteiros", folder(cycle.driveRoteirosFolderId, "01_ROTEIROS"), "Roteiros para gravação");
   }
 
   if (["edicao", "producao"].includes(type)) {
     add("selecao", getCycleSelectionFolder(cycle), "Selecionados para edição");
-    add("roteiros", folder(cycle.driveRoteirosFolderId, "01_ROTEIROS"), "Roteiros para edição");
   }
 
   if (["revisao", "aprovacao", "publicacao"].includes(type)) {
