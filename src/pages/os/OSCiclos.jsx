@@ -29,6 +29,7 @@ import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { publicUrl } from "@/lib/public-origin";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -284,7 +285,8 @@ export default function OSCiclos() {
     setCopyingId(ciclo.id);
     try {
       const { url } = await getPermanentPortalLink(ciclo);
-      await navigator.clipboard.writeText(url);
+      const copied = await copyTextToClipboard(url);
+      if (!copied) throw new Error("O navegador bloqueou a cópia automática. Use Compartilhar portal.");
       toast.success("Link do Portal copiado.");
     } catch (error) {
       toast.error(error?.message || "Não foi possível copiar o link do Portal.");
