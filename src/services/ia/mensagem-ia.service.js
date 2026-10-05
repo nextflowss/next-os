@@ -18,9 +18,8 @@ export const mensagemIAService = {
   },
 
   async listByConversa(conversaId, limit = 300) {
-    const records = await authorizedDataService.listResource("MensagemIA", "ordem");
+    const records = await authorizedDataService.listRelatedRecords("MensagemIA", "conversa_id", conversaId, "ordem");
     return records
-      .filter((record) => record.conversa_id === conversaId)
       .sort((left, right) => {
         const leftCreated = left.created_date ? new Date(left.created_date).getTime() : 0;
         const rightCreated = right.created_date ? new Date(right.created_date).getTime() : 0;
