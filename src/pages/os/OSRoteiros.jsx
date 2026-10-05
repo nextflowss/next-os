@@ -105,6 +105,7 @@ export default function OSRoteiros() {
       setActiveContext(EMPTY_CONTEXT);
       setChatKey((k) => k + 1);
     } else {
+      setNewChatError("");
       if (updatedConversation) setActiveContext(contextFromConversation(updatedConversation));
       setActiveConversaId(id);
       rememberActiveConversaId(id);
