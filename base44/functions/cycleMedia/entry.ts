@@ -157,7 +157,7 @@ export default async function (request: Request): Promise<Response> {
       }
 
       const pieceStatus = safeText(piece.status_da_peca, 80);
-      if (!["aprovacao", "aprovado", "publicado"].includes(pieceStatus)) {
+      if (!["aguardando_aprovacao", "aprovacao", "aprovado", "publicado"].includes(pieceStatus)) {
         return jsonError(404, "Mídia indisponível para este entregável.", "MEDIA_NOT_RELEASED");
       }
 
