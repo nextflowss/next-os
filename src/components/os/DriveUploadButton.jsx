@@ -104,23 +104,36 @@ export function DriveUploadButton({
     setUploadedFile(null);
     setProgress({ phase: "preparing", percent: 0 });
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const totalBytes = files.reduce((total, file) => total + file.size, 0);
+    let result = null;
     try {
-      const result = multiple
+      result = multiple
         ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) })
         : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) });
-      const totalBytes = files.reduce((total, file) => total + file.size, 0);
-      await onUploaded?.(result);
-      setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
-      setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
-      if (result?.replacementWarning) toast.warning(result.replacementWarning);
-      else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
     } catch (error) {
       setProgress({ phase: "error", percent: 0 });
-      toast.error(error?.message || "O arquivo pode ter sido enviado ao Drive, mas o Next não conseguiu confirmar o vínculo com o entregável.");
-    } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
+      toast.error(error?.message || "O arquivo pode ter sido enviado ao Drive, mas o Next não conseguiu confirmar o vínculo com o entregável.");
+      return;
     }
+
+    setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
+    setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
+    setUploading(false);
+    if (inputRef.current) inputRef.current.value = "";
+
+    try {
+      await onUploaded?.(result);
+    } catch (error) {
+      toast.warning(error?.message
+        ? `Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização: ${error.message}`
+        : "Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização. Reabra o entregável para sincronizar.");
+      return;
+    }
+
+    if (result?.replacementWarning) toast.warning(result.replacementWarning);
+    else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
   };
 
   const handleRemove = async () => {
