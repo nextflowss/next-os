@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Clipboard, ExternalLink, FolderOpen, Loader2 } from "lucide-react";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 export function DriveFolderLink({
   url,
@@ -14,7 +15,8 @@ export function DriveFolderLink({
 
   const copyLink = async () => {
     if (!url) return;
-    await navigator.clipboard.writeText(url);
+    const didCopy = await copyTextToClipboard(url);
+    if (!didCopy) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   };
