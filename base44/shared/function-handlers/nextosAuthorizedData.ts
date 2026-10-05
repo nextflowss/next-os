@@ -30,6 +30,8 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
   Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id", "financeiro_origem_id"],
+  ConversaIA: ["cliente_id", "ciclo_mensal_id", "peca_conteudo_id"],
+  MensagemIA: ["conversa_id"],
   RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
 };
 
@@ -1048,9 +1050,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
-      const records = resource === "Financeiro"
+      let records = resource === "Financeiro"
         ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
         : (Array.isArray(rows) ? rows : []);
+      if (OWNED_READ_RESOURCES.has(resource)) {
+        const visibility = await Promise.all(records.map(async (record: any) => ({
+          record,
+          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record),
+        })));
+        records = visibility.filter((item) => item.visible).map((item) => item.record);
+      }
       if (records.length >= 500) {
         throw new SafeDataError(
           409,
