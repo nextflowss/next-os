@@ -229,6 +229,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     async function initConversa() {
       setLoadingHistory(true);
+      setError("");
       try {
         let current;
         if (activeConversaId) {
