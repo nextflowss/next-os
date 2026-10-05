@@ -228,6 +228,55 @@ Deno.test("conversas e mensagens ficam limitadas ao proprietario autenticado", a
   assertEquals(forbidden.status, 403);
 });
 
+Deno.test("leitura relacionada de Roteiros IA busca somente a conversa solicitada sem expor chats privados", async () => {
+  const state = setup();
+  state.stores.ConversaIA.push(
+    {
+      id: "shared-cycle",
+      empresa_id: "empresa-a",
+      titulo: "Pacote do cliente",
+      tipo: "roteiro",
+      status: "ativa",
+      cliente_id: "client-1",
+      ciclo_mensal_id: "cycle-1",
+      nextos_owner_user_id: "user-2",
+      nextos_owner_email: "other@next.test",
+    },
+    {
+      id: "private-cycle",
+      empresa_id: "empresa-a",
+      titulo: "Chat privado",
+      tipo: "roteiro",
+      status: "ativa",
+      ciclo_mensal_id: "cycle-1",
+      nextos_owner_user_id: "user-2",
+      nextos_owner_email: "other@next.test",
+    },
+  );
+  state.stores.MensagemIA.push(
+    { id: "shared-message", empresa_id: "empresa-a", conversa_id: "shared-cycle", role: "assistant", conteudo: "Roteiro compartilhado", ordem: 1 },
+    { id: "private-message", empresa_id: "empresa-a", conversa_id: "private-cycle", role: "assistant", conteudo: "Mensagem privada", ordem: 1 },
+  );
+
+  const conversations = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "ConversaIA", field: "ciclo_mensal_id", value: "cycle-1",
+  }), state.deps));
+  assertEquals(conversations.status, 200);
+  assertEquals(conversations.body.records.map((item: any) => item.id), ["shared-cycle"]);
+
+  const sharedMessages = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "MensagemIA", field: "conversa_id", value: "shared-cycle", sort: "ordem",
+  }), state.deps));
+  assertEquals(sharedMessages.status, 200);
+  assertEquals(sharedMessages.body.records.map((item: any) => item.id), ["shared-message"]);
+
+  const privateMessages = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "MensagemIA", field: "conversa_id", value: "private-cycle", sort: "ordem",
+  }), state.deps));
+  assertEquals(privateMessages.status, 200);
+  assertEquals(privateMessages.body.records, []);
+});
+
 Deno.test("campos desconhecidos sao rejeitados mesmo quando undefined no cliente", async () => {
   const state = setup();
   const response = await result(await handleRequest(request({ operation: "command", resource: "PecaConteudo", action: "create", data: { nome_peca: "Peca", orcamento: null } }), state.deps));
