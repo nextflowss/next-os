@@ -18,7 +18,11 @@ export const conversaIAService = {
   },
 
   async filter(filter, sort, limit) {
-    const records = await authorizedDataService.listResource("ConversaIA", sort);
+    const relationField = ["peca_conteudo_id", "ciclo_mensal_id", "cliente_id"]
+      .find((field) => String(filter?.[field] || "").trim());
+    const records = relationField
+      ? await authorizedDataService.listRelatedRecords("ConversaIA", relationField, filter[relationField], sort)
+      : await authorizedDataService.listResource("ConversaIA", sort);
     return records
       .filter((record) => Object.entries(filter || {}).every(([key, value]) => record?.[key] === value))
       .slice(0, Math.min(Number(limit) || 500, 500));
