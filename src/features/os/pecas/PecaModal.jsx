@@ -205,7 +205,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 roteiro_drive_saved_at: new Date().toISOString(),
                 status_roteiro: "gerado",
             }, { deferProductionSync: true }));
-            await queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+            void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
             toast.success("Roteiro externo vinculado a este entregável.");
         } catch (error) {
             toast.error(error?.message || "Não foi possível vincular o roteiro externo.");
@@ -269,7 +269,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         const afterPiece = { ...peca, tipo_de_peca: pendingFormat, nome_peca: nextName };
         try {
             const reconciliation = await reconcilePieceTasksAfterFormatChange({ beforePiece: peca, afterPiece, ciclo: selectedCycle });
-            await queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
+            void queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
             if (reconciliation.archived || reconciliation.created) {
                 toast.success(`Formato atualizado: ${reconciliation.archived} tarefa(s) antiga(s) arquivada(s) e ${reconciliation.created} nova(s) criada(s).`);
             }
@@ -603,7 +603,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                           }
                         : item)
                       : current);
-                    await queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+                    void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                   onRemoved={(result) => {
                     setValue("link_do_arquivo", "", { shouldDirty: false });
