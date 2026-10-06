@@ -752,11 +752,27 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       return;
     }
 
+    const aiOrder = msgOrder + 1;
+    const optimisticId = `roteiro-revision-pending-${Date.now()}`;
+    const previousMsgOrder = msgOrder;
+    const previousDraftPackage = draftPackage;
+    const previousApprovedPackage = approvedPackage;
+    const previousApprovedPackageMessageId = approvedPackageMessageId;
+    const previousGenerationHistory = generationHistory;
+
     setSavingRevision(true);
     setRoteiroEditorError("");
+    setMsgOrder(aiOrder);
+    setMessages((prev) => [...prev, { id: optimisticId, role: "assistant", content: revised }]);
+    if (packageMode) {
+      setDraftPackage(parsed);
+      setApprovedPackage([]);
+      setApprovedPackageMessageId("");
+    }
+    setRoteiroEditorOpen(false);
+
     try {
-      const aiOrder = msgOrder + 1;
-      await saveMessage(conversaId, "assistant", revised, aiOrder);
+      const saved = await saveMessage(conversaId, "assistant", revised, aiOrder);
       let nextGenerationHistory = generationHistory;
       if (generationHistory.length > 0) {
         const revisedGeneration = await registerLatestRoteiroRevision(conversaId);
@@ -772,19 +788,21 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         possui_roteiros: true,
         quantidade_roteiros: currentTotal,
       });
-      if (packageMode) {
-        setDraftPackage(parsed);
-        setApprovedPackage([]);
-        setApprovedPackageMessageId("");
-      }
-      setMsgOrder(aiOrder);
-      setMessages((prev) => [...prev, { role: "assistant", content: revised }]);
+      setMessages((prev) => prev.map((message) => message.id === optimisticId
+        ? { ...message, id: saved?.id || optimisticId }
+        : message));
       setConversa((current) => ({ ...current, ...updated }));
       onConversaChange?.(conversaId, updated);
       if (!packageMode) onRoteirosSalvos?.();
-      setRoteiroEditorOpen(false);
     } catch (revisionError) {
+      setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
+      setMsgOrder(previousMsgOrder);
+      setDraftPackage(previousDraftPackage);
+      setApprovedPackage(previousApprovedPackage);
+      setApprovedPackageMessageId(previousApprovedPackageMessageId);
+      setGenerationHistory(previousGenerationHistory);
       setRoteiroEditorError(revisionError?.message || "Não foi possível salvar a versão revisada.");
+      setRoteiroEditorOpen(true);
     } finally {
       setSavingRevision(false);
     }
