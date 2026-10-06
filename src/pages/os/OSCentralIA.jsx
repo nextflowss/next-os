@@ -35,13 +35,13 @@ const ACTION_QUERY_KEYS = {
   Trabalho: [nextOsKeys.trabalhos()],
 };
 
-async function invalidateActionResults(queryClient, results) {
+function invalidateActionResults(queryClient, results) {
   const queryKeys = [["central-ia-context"]];
   for (const result of results) {
     if (result?.success !== false) queryKeys.push(...(ACTION_QUERY_KEYS[result?.entity] || []));
   }
   const uniqueKeys = [...new Map(queryKeys.map((key) => [JSON.stringify(key), key])).values()];
-  await Promise.all(uniqueKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  void Promise.all(uniqueKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -181,7 +181,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
             executionResults.push({ success: false, operation: action.operation, entity: action.entity, error: execErr.message });
           }
         }
-        await invalidateActionResults(queryClient, executionResults);
+        invalidateActionResults(queryClient, executionResults);
       }
 
       const isReport = detectReport(cleanText);
@@ -241,7 +241,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     let result;
     try {
       result = await executeAction(confirmAction, { humanConfirmed: true });
-      await invalidateActionResults(queryClient, [result]);
+      invalidateActionResults(queryClient, [result]);
     } catch (err) {
       result = { success: false, operation: confirmAction.operation, entity: confirmAction.entity, error: err.message };
     }
