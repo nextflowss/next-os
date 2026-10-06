@@ -181,7 +181,7 @@ export default function OSMensuracao() {
   const [form, setForm] = useState(EMPTY_FORM);
 
   const load = async () => {
-    setLoading(true);
+    if (!items.length) setLoading(true);
     setError("");
     try {
       const data = await authorizedDataService.listResources(["MidiaPortfolio", "Cliente", "PecaConteudo", "CicloMensal"]);
@@ -261,6 +261,8 @@ export default function OSMensuracao() {
       setError("Selecione o cliente antes de salvar a mensuração.");
       return;
     }
+    const formSnapshot = { ...form };
+    const itemsSnapshot = items;
     setSaving(true);
     setError("");
     try {
@@ -299,11 +301,22 @@ export default function OSMensuracao() {
         metricas_json: JSON.stringify({ ...raw, mensuracao: measurement }),
         sincronizado_em: new Date().toISOString(),
       };
-      if (form.id) await authorizedDataService.command("MidiaPortfolio", "update", { id: form.id, data: payload });
-      else await authorizedDataService.command("MidiaPortfolio", "create", { data: payload });
+      const tempId = form.id || `optimistic-measurement-${Date.now()}`;
+      const optimistic = { ...(previous || {}), ...payload, id: tempId, __optimistic: true };
+      setItems((current) => form.id
+        ? current.map((item) => item.id === form.id ? optimistic : item)
+        : [optimistic, ...current]);
       setModal(false);
-      await load();
+
+      const saved = form.id
+        ? await authorizedDataService.command("MidiaPortfolio", "update", { id: form.id, data: payload })
+        : await authorizedDataService.command("MidiaPortfolio", "create", { data: payload });
+      setItems((current) => current.map((item) => item.id === tempId ? { ...item, ...(saved || {}), __optimistic: false } : item));
+      void load();
     } catch (saveError) {
+      setItems(itemsSnapshot);
+      setForm(formSnapshot);
+      setModal(true);
       setError(saveError?.message || "Não foi possível salvar a mensuração.");
     } finally {
       setSaving(false);
@@ -315,7 +328,7 @@ export default function OSMensuracao() {
     setError("");
     try {
       await invokeNextOSBackendFunction("syncInstagramPortfolio", {});
-      await load();
+      void load();
     } catch (syncError) {
       setError(syncError?.message || "Não foi possível sincronizar o Instagram.");
     } finally {
@@ -352,7 +365,7 @@ export default function OSMensuracao() {
 
       {error ? <div className="mb-5 rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-200">{error}</div> : null}
 
-      {loading ? <LoadingBlock /> : activeTab === "overview" ? (
+      {loading && items.length === 0 ? <LoadingBlock /> : activeTab === "overview" ? (
         <Overview totals={totals} avgScore={avgScore} count={measuredItems.length} ranked={ranked} clientMap={clientMap} pieceMap={pieceMap} onOpen={openEdit} />
       ) : activeTab === "contents" ? (
         <ContentList items={ranked} clientMap={clientMap} pieceMap={pieceMap} onOpen={openEdit} />
