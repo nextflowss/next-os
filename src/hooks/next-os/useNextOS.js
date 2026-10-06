@@ -38,6 +38,10 @@ function invalidate(queryClient, keys) {
     // e fazem rollback se o servidor rejeitar a operação.
     void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
+
+function optimisticId(prefix) {
+    return `optimistic-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 export function useClientes(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
@@ -220,12 +224,35 @@ export function useSavePecaMutation() {
             const result = id ? await atualizarPeca(id, data) : await criarPeca(data);
             return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
-        onSuccess: async (saved, variables) => {
+        onMutate: ({ id, data }) => {
+            const key = nextOsKeys.pecas();
+            const previous = queryClient.getQueryData(key);
+            const tempId = id || optimisticId("peca");
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => {
+                if (id) {
+                    return current.map((item) => item.id === id
+                        ? normalizePecaStatusRecord({ ...item, ...data, id })
+                        : item);
+                }
+                return [...current, normalizePecaStatusRecord({ ...data, id: tempId, __optimistic: true })];
+            });
+            return { previous, tempId };
+        },
+        onSuccess: (saved, variables, context) => {
+            const key = nextOsKeys.pecas();
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === (variables.id || context?.tempId)
+                    ? normalizePecaStatusRecord({ ...item, ...saved, __optimistic: false })
+                    : item
+            )));
             invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success(variables.id ? "Entregável atualizado com sucesso." : "Entregável criado com sucesso.");
             for (const warning of saved?.__commandWarnings || []) toast.warning(warning);
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.pecas(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useDeletePecaMutation() {
@@ -235,12 +262,21 @@ export function useDeletePecaMutation() {
             const result = await arquivarPeca(pecaId);
             return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
-        onSuccess: async (archived) => {
+        onMutate: (pecaId) => {
+            const key = nextOsKeys.pecas();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.filter((item) => item.id !== pecaId));
+            return { previous };
+        },
+        onSuccess: (archived) => {
             invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Entregável excluído com sucesso.");
             for (const warning of archived?.__commandWarnings || []) toast.warning(warning);
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.pecas(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useTogglePublishedPecaMutation() {
@@ -290,11 +326,28 @@ export function useSaveCatalogoMutation() {
                 : await criarProdutoOferta(data);
             return unwrapCommandResult(result);
         },
-        onSuccess: async (_, variables) => {
+        onMutate: ({ id, data }) => {
+            const key = nextOsKeys.catalogo();
+            const previous = queryClient.getQueryData(key);
+            const tempId = id || optimisticId("catalogo");
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => {
+                if (id) return current.map((item) => item.id === id ? { ...item, ...data, id } : item);
+                return [...current, { ...data, id: tempId, __optimistic: true }];
+            });
+            return { previous, tempId };
+        },
+        onSuccess: (saved, variables, context) => {
+            const key = nextOsKeys.catalogo();
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === (variables.id || context?.tempId) ? { ...item, ...saved, __optimistic: false } : item
+            )));
             invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success(variables.id ? "Produto atualizado com sucesso." : "Produto criado com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.catalogo(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useSeedCatalogoMutation() {
@@ -312,22 +365,44 @@ export function useArchiveCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (/** @type {{ id: string, motivo?: string }} */ archive) => unwrapCommandResult(await arquivarProdutoOferta(archive.id, archive.motivo)),
-        onSuccess: async () => {
+        onMutate: (archive) => {
+            const key = nextOsKeys.catalogo();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === archive.id ? { ...item, arquivado: true, motivo_arquivamento: archive.motivo || item.motivo_arquivamento } : item
+            )));
+            return { previous };
+        },
+        onSuccess: () => {
             invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto arquivado com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.catalogo(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useRestoreCatalogoMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await restaurarProdutoOferta(catalogoId)),
-        onSuccess: async () => {
+        onMutate: (catalogoId) => {
+            const key = nextOsKeys.catalogo();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === catalogoId ? { ...item, arquivado: false, motivo_arquivamento: "" } : item
+            )));
+            return { previous };
+        },
+        onSuccess: () => {
             invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto restaurado com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.catalogo(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useToggleCatalogoVisibilityMutation() {
@@ -367,22 +442,48 @@ export function useSaveClienteMutation() {
                 : await criarCliente(data);
             return unwrapCommandResult(result);
         },
-        onSuccess: async (_, variables) => {
+        onMutate: ({ id, data }) => {
+            const key = nextOsKeys.clientes();
+            const previous = queryClient.getQueryData(key);
+            const tempId = id || optimisticId("cliente");
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => {
+                if (id) return current.map((item) => item.id === id ? { ...item, ...data, id } : item);
+                return [...current, { ...data, id: tempId, __optimistic: true }];
+            });
+            return { previous, tempId };
+        },
+        onSuccess: (saved, variables, context) => {
+            const key = nextOsKeys.clientes();
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === (variables.id || context?.tempId) ? { ...item, ...saved, __optimistic: false } : item
+            )));
             invalidate(queryClient, [nextOsKeys.clientes()]);
             toast.success(variables.id ? "Cliente atualizado com sucesso." : "Cliente criado com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.clientes(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useDeleteClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await arquivarCliente(clienteId)),
-        onSuccess: async () => {
+        onMutate: (clienteId) => {
+            const key = nextOsKeys.clientes();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.filter((item) => item.id !== clienteId));
+            return { previous };
+        },
+        onSuccess: () => {
             invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
             toast.success("Cliente excluído com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.clientes(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useGeneratePieceTasksMutation() {
