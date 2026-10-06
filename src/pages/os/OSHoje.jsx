@@ -1,7 +1,8 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { concluirTarefa, iniciarTarefa } from "@/commands/producao/tarefa.commands";
 import { ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
@@ -22,6 +23,7 @@ import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
 import { useAuth } from "@/lib/AuthContext";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { responsibleIdentity } from "@/lib/responsible-users";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -51,7 +53,8 @@ export default function OSHoje() {
     refetchAll,
   } = useDashboardPageData();
   const [filters, setFilters] = useState({ focus: "all", owner: "all", client: "all" });
-  const [actionTaskId, setActionTaskId] = useState("");
+  const taskSyncingRef = useRef(new Set());
+  const queryClient = useQueryClient();
 
   const operations = useMemo(() => buildTodayOperations({ tarefas, pecas, today }), [tarefas, pecas, today]);
   const identityValues = useMemo(() => [accessProfile?.id, user?.id, user?.email, user?.full_name].filter(Boolean), [accessProfile?.id, user?.id, user?.email, user?.full_name]);
@@ -75,17 +78,35 @@ export default function OSHoje() {
     && !hasTodayAgenda;
 
   const runTaskAction = async (task, action) => {
-    setActionTaskId(task.id);
+    if (!task?.id || taskSyncingRef.current.has(task.id)) return;
+    const queryKey = nextOsKeys.tarefas();
+    const previous = queryClient.getQueryData(queryKey);
+    taskSyncingRef.current.add(task.id);
+
+    const optimisticPatch = action === "start"
+      ? { status: "em_andamento", concluida: false }
+      : { status: "concluida", concluida: true, data_conclusao: today };
+
+    queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+      item.id === task.id ? { ...item, ...optimisticPatch } : item
+    )));
+
     try {
       const result = action === "start" ? await iniciarTarefa(task.id) : await concluirTarefa(task.id);
-      unwrapCommandResult(result);
+      const updated = unwrapCommandResult(result);
+      queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+        item.id === task.id ? { ...item, ...updated } : item
+      )));
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       toast.success(action === "start" ? "Tarefa iniciada." : "Tarefa concluída.");
-      await refetchAll();
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+      void queryClient.invalidateQueries({ queryKey: nextOsKeys.ciclos() });
     } catch (caught) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       toast.error(caught?.message || "Não foi possível atualizar a tarefa.");
     } finally {
-      setActionTaskId("");
+      taskSyncingRef.current.delete(task.id);
     }
   };
 
@@ -131,7 +152,7 @@ export default function OSHoje() {
                 piecesById={piecesById}
                 onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
                 onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
-                actionTaskId={actionTaskId}
+                actionTaskId=""
                 responsibleDirectory={responsibleDirectory}
               /> : null}
               <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
