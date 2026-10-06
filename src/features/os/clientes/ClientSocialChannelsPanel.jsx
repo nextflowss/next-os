@@ -29,12 +29,18 @@ export function ClientSocialChannelsPanel({ clientId }) {
   const available = useMemo(() => channels.filter((item) => !item.clientId && item.status === "active"), [channels]);
 
   const link = async (channelId) => {
+    const previous = channels;
+    const makeDefault = linked.length === 0;
     setBusyId(channelId);
+    setChannels((current) => current.map((channel) => channel.id === channelId
+      ? { ...channel, clientId, isDefault: makeDefault }
+      : channel));
     try {
-      await socialPublishingService.linkChannel(channelId, clientId, linked.length === 0);
+      await socialPublishingService.linkChannel(channelId, clientId, makeDefault);
       toast.success("Canal vinculado ao cliente.");
-      await load();
+      void load();
     } catch (error) {
+      setChannels(previous);
       toast.error(error?.message || "Não foi possível vincular o canal.");
     } finally {
       setBusyId("");
@@ -42,12 +48,17 @@ export function ClientSocialChannelsPanel({ clientId }) {
   };
 
   const unlink = async (channelId) => {
+    const previous = channels;
     setBusyId(channelId);
+    setChannels((current) => current.map((channel) => channel.id === channelId
+      ? { ...channel, clientId: "", isDefault: false }
+      : channel));
     try {
       await socialPublishingService.unlinkChannel(channelId);
       toast.success("Canal desvinculado.");
-      await load();
+      void load();
     } catch (error) {
+      setChannels(previous);
       toast.error(error?.message || "Não foi possível desvincular o canal.");
     } finally {
       setBusyId("");
@@ -74,7 +85,7 @@ export function ClientSocialChannelsPanel({ clientId }) {
         <p className="text-sm font-semibold text-foreground">Redes sociais do cliente</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">Vincule a Página/Instagram correto. Os entregáveis deste cliente usarão esse destino na programação de publicação.</p>
       </div>
-      {loading ? <p className="text-xs text-muted-foreground">Carregando canais...</p> : (
+      {loading && channels.length === 0 ? <p className="text-xs text-muted-foreground">Carregando canais...</p> : (
         <div className="space-y-3">
           {linked.length ? <div className="space-y-2">{linked.map((channel) => <Channel key={channel.id} channel={channel} linkedToClient />)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">Nenhuma rede vinculada a este cliente.</p>}
           {available.length && canUpdate ? <details className="rounded-xl border border-border bg-card p-3"><summary className="cursor-pointer text-xs font-semibold text-next-cyan">Vincular outro canal ({available.length})</summary><div className="mt-3 space-y-2">{available.map((channel) => <Channel key={channel.id} channel={channel} linkedToClient={false} />)}</div></details> : null}
