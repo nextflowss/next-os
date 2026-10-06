@@ -42,7 +42,7 @@ export function SocialIntegrationsPanel() {
     try {
       await socialPublishingService.refreshChannels();
       toast.success("Páginas e contas do Instagram atualizadas.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível atualizar as contas.");
     } finally {
@@ -55,12 +55,18 @@ export function SocialIntegrationsPanel() {
       toast.error("Desvincule esta conta do cliente antes de ocultá-la.");
       return;
     }
+    const previous = data;
     setBusy(`hide:${channel.id}`);
+    setData((current) => current ? {
+      ...current,
+      channels: (current.channels || []).map((item) => item.id === channel.id ? { ...item, hidden: true } : item),
+    } : current);
     try {
       await socialPublishingService.hideChannel(channel.id);
       toast.success("Conta removida da gestão. Ela continuará oculta mesmo ao atualizar as contas.");
-      await load();
+      void load();
     } catch (error) {
+      setData(previous);
       toast.error(error?.message || "Não foi possível ocultar esta conta.");
     } finally {
       setBusy("");
@@ -68,12 +74,18 @@ export function SocialIntegrationsPanel() {
   };
 
   const restoreChannel = async (channel) => {
+    const previous = data;
     setBusy(`restore:${channel.id}`);
+    setData((current) => current ? {
+      ...current,
+      channels: (current.channels || []).map((item) => item.id === channel.id ? { ...item, hidden: false } : item),
+    } : current);
     try {
       await socialPublishingService.restoreChannel(channel.id);
       toast.success("Conta restaurada para a gestão.");
-      await load();
+      void load();
     } catch (error) {
+      setData(previous);
       toast.error(error?.message || "Não foi possível restaurar esta conta.");
     } finally {
       setBusy("");
@@ -85,8 +97,9 @@ export function SocialIntegrationsPanel() {
     setBusy("disconnect");
     try {
       await socialPublishingService.disconnect();
+      setData((current) => current ? { ...current, connection: { ...(current.connection || {}), status: "inactive" } } : current);
       toast.success("Conta Meta desconectada.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível desconectar a Meta.");
     } finally {
@@ -118,7 +131,7 @@ export function SocialIntegrationsPanel() {
         )}
       </div>
 
-      {loading ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
+      {loading && !data ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
         <>
           {connectionActive ? (
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
