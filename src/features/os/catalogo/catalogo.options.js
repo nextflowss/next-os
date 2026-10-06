@@ -59,6 +59,10 @@ export const PROJECT_COMPONENT_OPTIONS = [
   { value: "analytics_pixel", label: "Analytics / Pixel" },
   { value: "seo", label: "SEO" },
   { value: "sistema_app", label: "Sistema / App personalizado" },
+  { value: "implantacao_sistemas", label: "Implantação de sistemas" },
+  { value: "consultoria_processos", label: "Consultoria de processos" },
+  { value: "identidade_visual", label: "Identidade visual" },
+  { value: "design_grafico", label: "Design gráfico" },
   { value: "treinamento", label: "Treinamento" },
   { value: "care_continuado", label: "Suporte de desenvolvimento" },
 ];
