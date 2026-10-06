@@ -171,29 +171,22 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
         : await authorizedDataService.command("Agenda", "create", { data });
       let calendarSynced = false;
       if (savedAgenda?.id) {
-        try {
-          await base44.functions.invoke("syncGoogleAgenda", { agendaId: savedAgenda.id });
-          calendarSynced = true;
-        } catch {
-          calendarSynced = false;
-        }
+        void base44.functions.invoke("syncGoogleAgenda", { agendaId: savedAgenda.id })
+          .then(() => { calendarSynced = true; })
+          .catch(() => { calendarSynced = false; });
       }
       if (linkedTask?.id && linkedTask?.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(linkedTask?.titulo || ""))) {
-        try {
-          await concluirTarefa(linkedTask.id);
-        } catch (completionError) {
+        void concluirTarefa(linkedTask.id).catch((completionError) => {
           toast.warning(completionError?.message || "A data foi salva, mas a tarefa ainda precisa ser concluída.");
-        }
+        });
       }
       if (data.ciclo_mensal_id) {
-        try {
-          await productionStateService.recalculateCycle(data.ciclo_mensal_id, { reason: "agenda_updated" });
-        } catch {
+        void productionStateService.recalculateCycle(data.ciclo_mensal_id, { reason: "agenda_updated" }).catch(() => {
           toast.warning("Agenda salva, mas o status automático do ciclo será recalculado na próxima atualização.");
-        }
+        });
       }
       toast.success(`${event?.id ? "Agendamento atualizado" : isStandalone ? "Tarefa e agendamento criados" : "Nova data adicionada à agenda"}.${calendarSynced ? " Google Agenda sincronizado." : ""}`);
-      await onSaved();
+      void onSaved();
       onClose();
     } catch (error) {
       toast.error(error?.message || "Não foi possível salvar o agendamento.");
