@@ -160,8 +160,8 @@ export default function UsuariosAcessosPanel() {
       } else {
         toast.success("Já existe uma solicitação de convite registrada para este usuário.");
       }
-      await load();
-      await refreshAccess();
+      void load();
+      void refreshAccess();
     } catch (error) {
       toast.error(error?.message || "Não foi possível solicitar o convite Base44.");
     } finally {
@@ -178,8 +178,8 @@ export default function UsuariosAcessosPanel() {
       } else {
         toast.success("Acesso reativado.");
       }
-      await load();
-      await refreshAccess();
+      void load();
+      void refreshAccess();
     } catch (error) {
       toast.error(error?.message || "Não foi possível reativar o acesso.");
     } finally {
