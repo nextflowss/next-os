@@ -6,6 +6,7 @@ const PUBLIC_FIELDS = new Set([
   "telefone_whatsapp",
   "instagram",
   "site",
+  "necessidade_principal",
   "investe_em_marketing",
   "faturamento_mensal",
 ]);
@@ -133,6 +134,7 @@ function normalizePayload(payload: unknown) {
     telefone_whatsapp: requiredText(record.telefone_whatsapp, "telefone_whatsapp", 40),
     instagram: optionalText(record.instagram, 160),
     site: optionalText(record.site, 500),
+    necessidade_principal: requiredText(record.necessidade_principal, "necessidade_principal", 160),
     investe_em_marketing: optionalText(record.investe_em_marketing, 120),
     faturamento_mensal: optionalText(record.faturamento_mensal, 120),
     status: "lead",
