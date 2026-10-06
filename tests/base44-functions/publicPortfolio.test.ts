@@ -56,11 +56,12 @@ function setup(options: { fail?: boolean } = {}) {
     createClient: () => ({
       asServiceRole: {
         entities: {
-          Trabalho: { list: async () => { if (options.fail) throw new Error("private-database-error"); return works; } },
-          MidiaPortfolio: { list: async () => media },
-          Catalogo: { list: async () => [
-            { id: "plan-visible", nome_produto: "Plano Authority", visivel_no_site: true, status: "ativo", ordem_exibicao_site: 1, internal_secret: "private" },
-            { id: "plan-hidden", nome_produto: "Plano interno", visivel_no_site: false, status: "ativo" },
+          Empresa: { filter: async () => [{ id: "empresa-1", is_plataforma: true, status: "ativa" }] },
+          Trabalho: { filter: async () => { if (options.fail) throw new Error("private-database-error"); return works; } },
+          MidiaPortfolio: { filter: async () => media, update: async () => ({}) },
+          Catalogo: { filter: async () => [
+            { id: "plan-visible", empresa_id: "empresa-1", nome_produto: "Plano Authority", visivel_no_site: true, status: "ativo", ordem_exibicao_site: 1, internal_secret: "private" },
+            { id: "plan-hidden", empresa_id: "empresa-1", nome_produto: "Plano interno", visivel_no_site: false, status: "ativo" },
           ] },
         },
       },
