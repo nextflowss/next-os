@@ -4,6 +4,7 @@ import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 import WorksShowcaseSection from "../components/WorksShowcaseSection";
 import { usePublicPortfolio } from "../hooks/usePublicPortfolio";
+import { clients as clientBrands } from "../data/clientsData";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 36 },
@@ -28,14 +29,7 @@ const paths = [
   { title: "Projetos", desc: "Para implantações e soluções com escopo, começo, meio e fim.", cta: "Ver projetos" },
 ];
 
-const clients = [
-  { name: "RX Sports", sector: "Fitness" },
-  { name: "Hunt Prime", sector: "E-commerce" },
-  { name: "Day Delight", sector: "Gastronomia" },
-  { name: "Grill Master", sector: "Restaurante" },
-  { name: "Clínica Prime", sector: "Saúde" },
-  { name: "Kamaleões", sector: "Criatividade" },
-];
+const clients = clientBrands.slice(0, 6);
 
 export default function Home() {
   const { works, isLoading, error } = usePublicPortfolio();
@@ -143,7 +137,7 @@ export default function Home() {
               <motion.div key={client.name} initial={{ opacity: 0, scale: 0.9 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ delay: index * 0.05 }} className="rounded-xl border border-border bg-card p-4 text-center">
                 <div className="mb-1 text-xl font-black text-foreground/60">{client.name.charAt(0)}</div>
                 <div className="text-[10px] font-bold text-foreground/60">{client.name}</div>
-                <div className="mt-1 text-[9px] text-muted-foreground">{client.sector}</div>
+                <div className="mt-1 text-[9px] text-muted-foreground">{client.since}</div>
               </motion.div>
             ))}
           </div>
