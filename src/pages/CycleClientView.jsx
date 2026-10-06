@@ -345,8 +345,9 @@ export default function CycleClientView() {
       void queryClient.invalidateQueries({ queryKey: portalQueryKey });
       return result;
     } catch (error) {
-      if (isApproval && previousData) queryClient.setQueryData(portalQueryKey, previousData);
-      if (pending && !isLikelyNetworkInterruption(error)) clearPendingPortalApproval(token, pending);
+      const interrupted = isLikelyNetworkInterruption(error);
+      if (isApproval && previousData && !interrupted) queryClient.setQueryData(portalQueryKey, previousData);
+      if (pending && !interrupted) clearPendingPortalApproval(token, pending);
       throw error;
     }
   };
@@ -381,8 +382,9 @@ export default function CycleClientView() {
       setScriptFeedbackText("");
       void queryClient.invalidateQueries({ queryKey: portalQueryKey });
     } catch (error) {
-      if (isApproval && previousData) queryClient.setQueryData(portalQueryKey, previousData);
-      if (pending && !isLikelyNetworkInterruption(error)) clearPendingPortalApproval(token, pending);
+      const interrupted = isLikelyNetworkInterruption(error);
+      if (isApproval && previousData && !interrupted) queryClient.setQueryData(portalQueryKey, previousData);
+      if (pending && !interrupted) clearPendingPortalApproval(token, pending);
       setScriptErrorId(scriptId);
       setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
     } finally {
