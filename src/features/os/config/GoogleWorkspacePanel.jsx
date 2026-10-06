@@ -48,8 +48,9 @@ export function GoogleWorkspacePanel() {
     setBusy("disconnect");
     try {
       await googleWorkspaceService.disconnect();
+      setData((current) => current ? { ...current, connection: { ...(current.connection || {}), status: "inactive" } } : current);
       toast.success("Google Workspace desconectado.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível desconectar o Google.");
     } finally {
@@ -58,12 +59,18 @@ export function GoogleWorkspacePanel() {
   };
 
   const saveSetting = async (patch) => {
+    const previous = data;
     setBusy("settings");
+    setData((current) => current ? {
+      ...current,
+      connection: { ...(current.connection || {}), ...patch },
+    } : current);
     try {
       await googleWorkspaceService.updateSettings(patch);
-      await load();
+      void load();
       toast.success("Integração Google atualizada.");
     } catch (error) {
+      setData(previous);
       toast.error(error?.message || "Não foi possível atualizar a integração Google.");
     } finally {
       setBusy("");
@@ -86,7 +93,7 @@ export function GoogleWorkspacePanel() {
         {active ? <span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span> : <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">Não conectado</span>}
       </div>
 
-      {loading ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
+      {loading && !data ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
         <>
           {!data?.googleAppConfigured ? <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">Configure as credenciais OAuth do Google no backend para liberar o login por empresa.</p> : null}
 
