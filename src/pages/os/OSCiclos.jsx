@@ -245,10 +245,10 @@ export default function OSCiclos() {
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [ciclos, responsibleDirectory]);
 
-  const handleLifecycleSuccess = async (result) => {
-    await load();
+  const handleLifecycleSuccess = (result) => {
+    void load();
     const keys = cycleCascadeInvalidationKeys(result?.operation);
-    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 
   const handleEnsureDrive = async (ciclo) => {
