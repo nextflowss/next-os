@@ -1,0 +1,104 @@
+{
+  "name": "WebPushSubscription",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "usuario_id": {
+      "type": "string",
+      "title": "Usu\u00e1rio / alvo"
+    },
+    "client_id": {
+      "type": "string",
+      "title": "Cliente",
+      "default": ""
+    },
+    "audience": {
+      "type": "string",
+      "title": "P\u00fablico",
+      "enum": [
+        "internal",
+        "portal"
+      ]
+    },
+    "endpoint": {
+      "type": "string",
+      "title": "Push endpoint",
+      "maxLength": 5000
+    },
+    "p256dh": {
+      "type": "string",
+      "title": "Chave P-256",
+      "maxLength": 1000
+    },
+    "auth": {
+      "type": "string",
+      "title": "Auth secret",
+      "maxLength": 1000
+    },
+    "target_url": {
+      "type": "string",
+      "title": "URL de abertura",
+      "maxLength": 5000
+    },
+    "user_agent": {
+      "type": "string",
+      "title": "Navegador / dispositivo",
+      "maxLength": 1200
+    },
+    "platform": {
+      "type": "string",
+      "title": "Plataforma",
+      "maxLength": 120
+    },
+    "active": {
+      "type": "boolean",
+      "title": "Ativa",
+      "default": true
+    },
+    "subscribed_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Inscrita em"
+    },
+    "last_seen_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltima confirma\u00e7\u00e3o"
+    },
+    "disabled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Desativada em"
+    },
+    "failure_count": {
+      "type": "number",
+      "title": "Falhas",
+      "default": 0
+    },
+    "last_error": {
+      "type": "string",
+      "title": "\u00daltimo erro",
+      "maxLength": 1000
+    }
+  },
+  "required": [
+    "empresa_id",
+    "usuario_id",
+    "audience",
+    "endpoint",
+    "p256dh",
+    "auth",
+    "target_url",
+    "active",
+    "subscribed_at"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
