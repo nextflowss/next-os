@@ -236,26 +236,31 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             return false;
         }
     };
-    const onSubmit = handleSubmit(async (values) => {
+    const onSubmit = handleSubmit((values) => {
         if (!canSave) return;
-        const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
-        if (!isEditing && saved?.id) {
-            toast.success("Contrato salvo. Gere a cobrança e o ciclo manualmente quando cada etapa estiver pronta.");
-            reset(getContratoDefaultValues(undefined));
-        }
+        const saving = saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
         onOpenChange(false);
+        void saving
+            .then((saved) => {
+                if (!isEditing && saved?.id) {
+                    toast.success("Contrato salvo. Gere a cobrança e o ciclo manualmente quando cada etapa estiver pronta.");
+                    reset(getContratoDefaultValues(undefined));
+                }
+            })
+            .catch(() => onOpenChange(true));
     });
     const handleEnsureDrive = async () => {
         if (!selectedClient?.id) return;
         const result = await ensureDriveStructure.mutateAsync({ clienteId: selectedClient.id });
         setDriveOverrides((current) => ({ ...current, [selectedClient.id]: result?.cliente || {} }));
     };
-    const handleDelete = async () => {
+    const handleDelete = () => {
         if (!contrato?.id)
             return;
-        await deleteContrato.mutateAsync({ id: contrato.id, clientId: contrato.cliente_id });
         setDeleteDialogOpen(false);
         onOpenChange(false);
+        void deleteContrato.mutateAsync({ id: contrato.id, clientId: contrato.cliente_id })
+            .catch(() => onOpenChange(true));
     };
     const isBusy = saveContrato.isPending || deleteContrato.isPending;
     const clienteBloqueado = Boolean(contrato?.id) || !canSave;
