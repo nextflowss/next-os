@@ -60,7 +60,7 @@ export default function OSProjetos() {
   const [structureDialog, setStructureDialog] = useState(null);
 
   const load = async () => {
-    setLoading(true);
+    if (!projetos.length) setLoading(true);
     try {
       const resources = ["Projeto", "Cliente", "Catalogo", "Tarefa", "PecaConteudo"];
       if (canAccessModule("financeiro")) resources.push("Financeiro");
@@ -107,7 +107,7 @@ export default function OSProjetos() {
     try {
       await driveService.ensureClientStructure({ clienteId: projeto.cliente_id, projetoId: projeto.id });
       toast.success("Drive do projeto sincronizado.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível criar o Drive do projeto.");
     } finally { setDriveSyncingId(""); }
@@ -135,9 +135,12 @@ export default function OSProjetos() {
       saude_financeira: "em_dia",
       observacoes: "Conta a receber gerada manualmente a partir do projeto.",
     }));
-    if (result?.id) await syncFinancialRecord(result.id);
+    if (result?.id) {
+      setFinanceiro((current) => [...current, result]);
+      void syncFinancialRecord(result.id);
+    }
     toast.success("Conta a receber criada no Financeiro.");
-    await load();
+    void load();
   };
 
   return <div className="os-page">
@@ -243,13 +246,13 @@ export default function OSProjetos() {
       </article>;
     })}</div>}
 
-    {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} /> : null}
+    {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} /> : null}
     {lifecycleDialog ? <ProjectLifecycleDialog action={lifecycleDialog.action} projeto={lifecycleDialog.projeto} open onOpenChange={(open) => { if (!open) setLifecycleDialog(null); }} onSuccess={load} /> : null}
     {structureDialog ? <ProjectStructureDialog projeto={structureDialog.projeto} produto={structureDialog.produto} tarefas={tarefas.filter((item) => item.projeto_id === structureDialog.projeto.id)} onClose={() => setStructureDialog(null)} onSuccess={load} /> : null}
   </div>;
 }
 
-function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, onClose, onSave }) {
+function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, onClose, onSave, onFailure }) {
   const [form, setForm] = useState(projeto || initial || {});
   const [saving, setSaving] = useState(false);
   const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
@@ -274,9 +277,13 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
           custo_interno: Number(form.custo_interno || 0),
         } : {}),
       };
+      onClose();
       await authorizedDataService.command("Projeto", form.id ? "update" : "create", { ...(form.id ? { id: form.id } : {}), data });
-      await onSave(); onClose();
-    } catch (error) { toast.error(error?.message || "Não foi possível salvar o projeto."); }
+      void onSave();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível salvar o projeto.");
+      onFailure?.();
+    }
     finally { setSaving(false); }
   };
   return <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
