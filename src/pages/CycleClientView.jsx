@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -171,6 +171,8 @@ export default function CycleClientView() {
   const [contractPdfBusy, setContractPdfBusy] = useState("");
   const [contractActionError, setContractActionError] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const replayingApprovalsRef = useRef(false);
+
   useEffect(() => {
     const previousTitle = document.title;
     return () => { document.title = previousTitle; };
@@ -261,6 +263,53 @@ export default function CycleClientView() {
       };
     });
   };
+
+  useEffect(() => {
+    if (!token || !portalSession) return undefined;
+
+    const replayPendingApprovals = async () => {
+      if (replayingApprovalsRef.current || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      const pending = readPendingPortalApprovals(token);
+      if (!pending.length) return;
+
+      replayingApprovalsRef.current = true;
+      try {
+        for (const item of pending) {
+          try {
+            const payload = {
+              operation: item.operation,
+              token,
+              session: portalSession,
+              cycleId: item.cycleId,
+              ...(item.operation === "client_approve_script"
+                ? { scriptId: item.targetId }
+                : { pieceId: item.targetId }),
+            };
+            await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", payload));
+            clearPendingPortalApproval(token, item);
+          } catch (error) {
+            if (!isLikelyNetworkInterruption(error)) clearPendingPortalApproval(token, item);
+          }
+        }
+        void queryClient.invalidateQueries({ queryKey: portalQueryKey });
+      } finally {
+        replayingApprovalsRef.current = false;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void replayPendingApprovals();
+    };
+    const onOnline = () => void replayPendingApprovals();
+
+    void replayPendingApprovals();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [token, portalSession, selectedCycleId, queryClient]);
 
   const runClientAction = async (operation, pieceId, comment = "") => {
     const cycleId = query.data?.cycle?.id || selectedCycleId;
