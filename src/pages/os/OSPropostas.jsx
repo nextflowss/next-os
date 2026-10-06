@@ -488,24 +488,38 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
       return;
     }
 
+    const aiOrder = msgOrder + 1;
+    const optimisticId = `revision-pending-${Date.now()}`;
+    const previousMsgOrder = msgOrder;
+
+    // A revisão passa a ser a versão visível imediatamente. A gravação persiste
+    // em seguida; se falhar, o item otimista é removido e o editor reabre.
     setSavingRevision(true);
     setProposalEditorError("");
+    setMsgOrder(aiOrder);
+    setMessages((prev) => [...prev, {
+      id: optimisticId,
+      role: "assistant",
+      content: revised,
+      ts: new Date(),
+    }]);
+    setProposalEditorOpen(false);
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+
     try {
-      const aiOrder = msgOrder + 1;
-      const saved = await saveMessage(conversaId, "assistant", revised, aiOrder);
-      const updated = await updateConversa(conversaId, revised, { possui_relatorio: true });
-      setMsgOrder(aiOrder);
-      setMessages((prev) => [...prev, {
-        id: saved?.id || `revision-${Date.now()}`,
-        role: "assistant",
-        content: revised,
-        ts: saved?.created_date ? new Date(saved.created_date) : new Date(),
-      }]);
+      const [saved, updated] = await Promise.all([
+        saveMessage(conversaId, "assistant", revised, aiOrder),
+        updateConversa(conversaId, revised, { possui_relatorio: true }),
+      ]);
+      setMessages((prev) => prev.map((message) => message.id === optimisticId
+        ? { ...message, id: saved?.id || optimisticId, ts: saved?.created_date ? new Date(saved.created_date) : message.ts }
+        : message));
       onConversaChange?.(conversaId, updated);
-      setProposalEditorOpen(false);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);
     } catch (revisionError) {
+      setMessages((prev) => prev.filter((message) => message.id !== optimisticId));
+      setMsgOrder(previousMsgOrder);
       setProposalEditorError(revisionError?.message || "Não foi possível salvar a versão revisada da proposta.");
+      setProposalEditorOpen(true);
     } finally {
       setSavingRevision(false);
     }
