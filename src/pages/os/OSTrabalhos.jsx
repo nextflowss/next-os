@@ -24,7 +24,7 @@ export default function OSTrabalhos() {
   const [editingCollaboration, setEditingCollaboration] = useState(null);
 
   const load = async () => {
-    setLoading(true);
+    if (!items.length && !mediaItems.length) setLoading(true);
     try {
       const data = await authorizedDataService.listResources(["Trabalho", "Cliente", "MidiaPortfolio"]);
       const trabalhosData = data.Trabalho || [];
@@ -49,8 +49,8 @@ export default function OSTrabalhos() {
     try {
       const result = await invokeNextOSBackendFunction("syncInstagramPortfolio", {});
       setInstagramSyncInfo(result || null);
-      await load();
       setActiveTab("instagram");
+      void load();
     } catch (error) {
       setInstagramSyncInfo(null);
       setInstagramSyncError(error?.message || "Não foi possível sincronizar o Instagram.");
@@ -61,8 +61,14 @@ export default function OSTrabalhos() {
   };
 
   const updateMedia = async (id, patch) => {
-    await authorizedDataService.command("MidiaPortfolio", "update", { id, data: patch });
+    const previous = mediaItems;
     setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+    try {
+      await authorizedDataService.command("MidiaPortfolio", "update", { id, data: patch });
+    } catch (error) {
+      setMediaItems(previous);
+      setInstagramSyncError(error?.message || "Não foi possível atualizar a mídia.");
+    }
   };
 
   const openCollaborationModal = (item = null) => {
@@ -89,24 +95,26 @@ export default function OSTrabalhos() {
     }
     setInstagramSyncError("");
     setInstagramSyncInfo({ ...(result || {}), collaborationImport: true });
-    await load();
     setActiveTab("instagram");
     setShowCollabModal(false);
+    void load();
     setEditingCollaboration(null);
     return result;
   };
 
   const deleteCollaboration = async (media) => {
     if (!media?.id || !window.confirm("Excluir esta colaboração do portfólio?")) return;
+    const previous = mediaItems;
     setInstagramSyncError("");
+    setMediaItems((current) => current.filter((item) => item.id !== media.id));
+    setInstagramSyncInfo({ ok: true, collaborationImport: true, collaborationDeleted: true, total: 1 });
     try {
       await invokeNextOSBackendFunction("syncInstagramPortfolio", {
         operation: "delete_collaboration",
         collaboration: { id: media.id },
       });
-      setMediaItems((current) => current.filter((item) => item.id !== media.id));
-      setInstagramSyncInfo({ ok: true, collaborationImport: true, collaborationDeleted: true, total: 1 });
     } catch (error) {
+      setMediaItems(previous);
       setInstagramSyncInfo(null);
       setInstagramSyncError(error?.message || "Não foi possível excluir esta colaboração.");
       setActiveTab("instagram");
@@ -152,7 +160,7 @@ export default function OSTrabalhos() {
         </div>
       )}
 
-      {loading ? (
+      {loading && items.length === 0 && mediaItems.length === 0 ? (
         <div className="flex items-center justify-center h-48">
           <div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" />
         </div>
@@ -191,7 +199,7 @@ export default function OSTrabalhos() {
         </div>
       )}
 
-      {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} />}
+      {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} />}
       {showCollabModal && <CollaborationModal key={editingCollaboration?.id || "new-collaboration"} initialItem={editingCollaboration} trabalhos={displayedItems} onClose={() => { setShowCollabModal(false); setEditingCollaboration(null); }} onResolve={resolveCollaboration} onSave={saveCollaboration} />}
     </div>
   );
@@ -531,7 +539,7 @@ function CollaborationMetricField({ label, metric, form, setForm, automatic }) {
   );
 }
 
-function TrabalhoModal({ item, clientes, onClose, onSave }) {
+function TrabalhoModal({ item, clientes, onClose, onSave, onFailure }) {
   const [form, setForm] = useState(item || { nome_do_trabalho: "", categoria: "", visivel_no_site: true, destaque_home: false });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -557,14 +565,15 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
         visivel_no_site: form.visivel_no_site === true,
         ordem_exibicao: Number(form.ordem_exibicao || 0),
       };
+      onClose();
       const result = form.id
         ? await atualizarTrabalho(form.id, payload)
         : await criarTrabalho(payload);
       unwrapCommandResult(result);
-      await onSave();
-      onClose();
+      void onSave();
     } catch (error) {
       setSaveError(error?.message || "Não foi possível salvar o case.");
+      onFailure?.();
     } finally {
       setSaving(false);
     }
@@ -574,18 +583,28 @@ function TrabalhoModal({ item, clientes, onClose, onSave }) {
     if (!form.id) return;
     const motivo = window.prompt("Motivo do arquivamento (opcional):", form.motivo_arquivamento || "");
     if (motivo === null) return;
-    const result = await arquivarTrabalho(form.id, motivo);
-    unwrapCommandResult(result);
-    onSave();
     onClose();
+    try {
+      const result = await arquivarTrabalho(form.id, motivo);
+      unwrapCommandResult(result);
+      void onSave();
+    } catch (error) {
+      setSaveError(error?.message || "Não foi possível arquivar o case.");
+      onFailure?.();
+    }
   };
 
   const handleRestore = async () => {
     if (!form.id || !window.confirm("Restaurar este trabalho?")) return;
-    const result = await restaurarTrabalho(form.id);
-    unwrapCommandResult(result);
-    onSave();
     onClose();
+    try {
+      const result = await restaurarTrabalho(form.id);
+      unwrapCommandResult(result);
+      void onSave();
+    } catch (error) {
+      setSaveError(error?.message || "Não foi possível restaurar o case.");
+      onFailure?.();
+    }
   };
 
   return (
