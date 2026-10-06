@@ -152,6 +152,32 @@ function selectedPortalCycle(context: any, body: any) {
   return context?.currentCycle || context?.anchorCycle || null;
 }
 
+async function resolvePortalActionContext(entities: any, token: string, requestedCycleId: string) {
+  const shares = await entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []);
+  const share = Array.isArray(shares) ? shares[0] || null : null;
+  if (!share) return null;
+
+  const empresaId = safeText(share.empresa_id, 120);
+  const cycleId = safeText(requestedCycleId || share.cycle_id, 120);
+  if (!empresaId || !cycleId) return null;
+
+  const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+  if (!cycle || String(cycle.empresa_id || "") !== empresaId) return null;
+
+  let clientId = safeText(share.client_id, 120);
+  if (!clientId) {
+    const anchorCycle = cycleId === String(share.cycle_id || "")
+      ? cycle
+      : await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
+    clientId = safeText(anchorCycle?.cliente_id, 120);
+    if (!clientId || String(anchorCycle?.empresa_id || "") !== empresaId) return null;
+    await entities.CycleShare.update(share.id, { client_id: clientId }).catch(() => undefined);
+  }
+
+  if (String(cycle.cliente_id || "") !== clientId) return null;
+  return { share, empresaId, clientId, cycle };
+}
+
 async function requirePortalSession(entities: any, body: any, share: any, cycle: any) {
   const token = safeText(body?.token, 200);
   const clientId = safeText(share?.client_id || cycle?.cliente_id, 120);
