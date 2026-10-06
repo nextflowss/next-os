@@ -168,7 +168,7 @@ export default function OSContratos() {
     try {
       const result = await undoContractTermination(contrato);
       toast.success(`Encerramento desfeito. ${result.cyclesRestored} ciclo(s) e ${result.accountsReopened} cobrança(s) restaurados.`);
-      await refetchAll();
+      void refetchAll();
     } catch (error) {
       toast.error(error?.message || "Não foi possível desfazer o encerramento.");
     } finally {
@@ -491,7 +491,7 @@ export default function OSContratos() {
           cliente={activationDialog.cliente}
           produto={activationDialog.produto}
           onClose={() => setActivationDialog(null)}
-          onSuccess={async () => { await refetchAll(); }}
+          onSuccess={async () => { void refetchAll(); }}
         />
       ) : null}
 
@@ -530,7 +530,7 @@ export default function OSContratos() {
           produto={terminationDialog.produto}
           cliente={terminationDialog.cliente}
           onClose={() => setTerminationDialog(null)}
-          onSuccess={async () => { setTerminationDialog(null); await refetchAll(); }}
+          onSuccess={async () => { setTerminationDialog(null); void refetchAll(); }}
         />
       ) : null}
     </div>
