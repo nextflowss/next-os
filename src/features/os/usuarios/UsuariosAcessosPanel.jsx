@@ -90,7 +90,7 @@ export default function UsuariosAcessosPanel() {
   const [confirmationText, setConfirmationText] = useState("");
 
   const load = async () => {
-    setLoading(true);
+    if (!profiles.length) setLoading(true);
     try {
       const result = await accessService.listProfiles();
       setProfiles(result?.profiles || []);
@@ -107,9 +107,16 @@ export default function UsuariosAcessosPanel() {
 
   const run = async (work, success) => {
     setSaving(true);
-    try { await work(); toast.success(success); await load(); await refreshAccess(); }
-    catch (error) { toast.error(error?.message || "Não foi possível concluir a operação."); }
-    finally { setSaving(false); }
+    try {
+      await work();
+      toast.success(success);
+      void load();
+      void refreshAccess();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível concluir a operação.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const create = (draft) => run(async () => {
@@ -225,7 +232,7 @@ export default function UsuariosAcessosPanel() {
 
       <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar nome ou e-mail" className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
 
-      {loading ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
+      {loading && profiles.length === 0 ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
         <div className="space-y-3">
           {filtered.map((profile) => editing?.id === profile.id && policy ? (
             <ProfileForm key={profile.id} initial={{ ...profile }} policy={policy} onCancel={() => setEditing(null)} onSave={update} saving={saving} />
