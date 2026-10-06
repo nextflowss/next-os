@@ -1,0 +1,59 @@
+{
+  "name": "WebPushDelivery",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "subscription_id": {
+      "type": "string",
+      "title": "Assinatura"
+    },
+    "notification_key": {
+      "type": "string",
+      "title": "Chave da notifica\u00e7\u00e3o",
+      "maxLength": 700
+    },
+    "audience": {
+      "type": "string",
+      "title": "P\u00fablico",
+      "enum": [
+        "internal",
+        "portal"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "sent",
+        "failed"
+      ]
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Processada em"
+    },
+    "error_code": {
+      "type": "string",
+      "title": "Erro",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "empresa_id",
+    "subscription_id",
+    "notification_key",
+    "audience",
+    "status",
+    "sent_at"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
