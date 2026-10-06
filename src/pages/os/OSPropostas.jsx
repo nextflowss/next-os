@@ -298,7 +298,7 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
 
 // ─── PropostasChat ────────────────────────────────────────────────────────────
 
-function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) {
+function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, conversationPending = false }) {
   const [messages, setMessages] = useState([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -315,7 +315,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
   const searchCtxRef = useRef({ done: false, text: "" });
   const bottomRef = useRef(null);
   const companyIdentityReady = hasCompleteProposalCompanyIdentity(ctx?.companyIdentity);
-  const interactionDisabled = ctxLoading || !companyIdentityReady;
+  const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending;
 
   useEffect(() => {
     async function init() {
@@ -324,6 +324,11 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
       setProposalCode("");
       setMsgOrder(0);
       searchCtxRef.current = { done: false, text: "" };
+      if (conversationPending && !activeConversaId) {
+        setConversaId(null);
+        setLoadingHistory(false);
+        return;
+      }
       try {
         if (activeConversaId) {
           const conversa = await ensureProposalCode(await getConversaById(activeConversaId));
@@ -375,21 +380,18 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading }) 
     setLoading(true);
 
     if (conversaId) {
-      try {
-        await Promise.all([
-          saveMessage(conversaId, "user", userText, userOrder),
-          updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova proposta") }),
-        ]);
-        onConversaChange?.(conversaId);
-      } catch (persistError) {
-        console.error("Erro ao salvar mensagem da proposta", safeErrorLog(persistError, "Falha ao salvar histórico da proposta."));
-        setMessages((prev) => [
-          ...prev,
-          { id: Date.now() + 2, role: "assistant", content: "Não consegui salvar esta conversa no histórico. Tente novamente antes de atualizar a página.", ts: new Date() },
-        ]);
-        setLoading(false);
-        return;
-      }
+      void Promise.all([
+        saveMessage(conversaId, "user", userText, userOrder),
+        updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova proposta") }),
+      ])
+        .then(() => onConversaChange?.(conversaId))
+        .catch((persistError) => {
+          console.error("Erro ao salvar mensagem da proposta", safeErrorLog(persistError, "Falha ao salvar histórico da proposta."));
+          setMessages((prev) => [
+            ...prev,
+            { id: Date.now() + 2, role: "assistant", content: "A resposta continua normalmente, mas não consegui sincronizar esta mensagem com o histórico. Tente novamente antes de atualizar a página.", ts: new Date() },
+          ]);
+        });
     }
 
     try {
@@ -672,6 +674,8 @@ export default function OSPropostas() {
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [creatingChat, setCreatingChat] = useState(false);
+  const [newChatError, setNewChatError] = useState("");
   const { data: ctx, isLoading: ctxLoading } = usePropostaContext();
 
   const handleConversaChange = (id) => {
@@ -694,12 +698,27 @@ export default function OSPropostas() {
     setMobileSidebarOpen(false);
   };
 
-  const handleNewChat = async () => {
-    const nova = await createNewConversa("proposta");
-    setActiveConversaId(nova.id);
+  const handleNewChat = () => {
+    if (creatingChat) return;
+    const previousId = activeConversaId;
+    setCreatingChat(true);
+    setNewChatError("");
+    setActiveConversaId(null);
     setChatKey((k) => k + 1);
-    setSidebarRefresh((r) => r + 1);
     setMobileSidebarOpen(false);
+
+    void createNewConversa("proposta")
+      .then((nova) => {
+        setActiveConversaId(nova.id);
+        setSidebarRefresh((r) => r + 1);
+        setChatKey((k) => k + 1);
+      })
+      .catch((error) => {
+        setNewChatError(error?.message || "Não foi possível criar a nova proposta.");
+        setActiveConversaId(previousId);
+        setChatKey((k) => k + 1);
+      })
+      .finally(() => setCreatingChat(false));
   };
 
   return (
@@ -720,7 +739,7 @@ export default function OSPropostas() {
           </div>
         </div>
         {ctxLoading ? <Loader2 className="hidden h-4 w-4 shrink-0 animate-spin text-muted-foreground sm:block" aria-label="Carregando base de leads" /> : null}
-        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={() => void handleNewChat()} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
@@ -741,8 +760,10 @@ export default function OSPropostas() {
           onConversaChange={handleConversaChange}
           ctx={ctx}
           ctxLoading={ctxLoading}
+          conversationPending={creatingChat}
         />
       </div>
+      {newChatError ? <p className="mt-2 text-xs text-red-400">{newChatError}</p> : null}
       <MobileChatDrawer open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)}>
         <ConversasSidebar activeConversaId={activeConversaId} onSelect={handleSelectConversa} onNewChat={handleNewChat} refresh={sidebarRefresh} tipo="proposta" />
       </MobileChatDrawer>
