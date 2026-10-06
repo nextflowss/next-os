@@ -97,17 +97,18 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
     const statusOptions = useMemo(() => ["lead", "ativo", "pausado", "encerrado"], []);
 
-    const onSubmit = handleSubmit(async (values) => {
+    const onSubmit = handleSubmit((values) => {
         const { id: _id, ...data } = values;
-        await saveCliente.mutateAsync({ id: cliente?.id, data });
+        const saving = saveCliente.mutateAsync({ id: cliente?.id, data });
         onOpenChange(false);
+        void saving.catch(() => onOpenChange(true));
     });
 
-    const handleDelete = async () => {
+    const handleDelete = () => {
         if (!cliente?.id) return;
-        await deleteCliente.mutateAsync(cliente.id);
         setDeleteDialogOpen(false);
         onOpenChange(false);
+        void deleteCliente.mutateAsync(cliente.id).catch(() => onOpenChange(true));
     };
 
     const isBusy = saveCliente.isPending || deleteCliente.isPending || portalPinSaving;
