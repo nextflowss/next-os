@@ -118,7 +118,7 @@ export function useSaveContratoMutation() {
             return created;
         },
         onSuccess: async (_, variables) => {
-            await invalidate(queryClient, [
+            invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
                 nextOsKeys.tarefas(),
@@ -143,7 +143,7 @@ export function useDeleteContratoMutation() {
             return true;
         },
         onSuccess: async () => {
-            await invalidate(queryClient, [
+            invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
                 nextOsKeys.tarefas(),
@@ -160,7 +160,7 @@ export function useActivateContractMutation() {
     return useMutation({
         mutationFn: (/** @type {ActivateContractMutationVariables} */ variables) => activateContractFlow(variables),
         onSuccess: async (result) => {
-            await invalidate(queryClient, [
+            invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.clientes(),
                 nextOsKeys.ciclos(),
@@ -218,7 +218,7 @@ export function useSavePecaMutation() {
             return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
         onSuccess: async (saved, variables) => {
-            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
+            invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success(variables.id ? "Entregável atualizado com sucesso." : "Entregável criado com sucesso.");
             for (const warning of saved?.__commandWarnings || []) toast.warning(warning);
         },
@@ -233,7 +233,7 @@ export function useDeletePecaMutation() {
             return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
         onSuccess: async (archived) => {
-            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
+            invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.clientes()]);
             toast.success("Entregável excluído com sucesso.");
             for (const warning of archived?.__commandWarnings || []) toast.warning(warning);
         },
@@ -288,7 +288,7 @@ export function useSaveCatalogoMutation() {
             return unwrapCommandResult(result);
         },
         onSuccess: async (_, variables) => {
-            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
+            invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success(variables.id ? "Produto atualizado com sucesso." : "Produto criado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -299,7 +299,7 @@ export function useSeedCatalogoMutation() {
     return useMutation({
         mutationFn: async () => seedCatalogDefaults(),
         onSuccess: async (result) => {
-            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
+            invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success(`Catálogo sincronizado. ${result.created.length} criados e ${result.updated.length} atualizados.`);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -310,7 +310,7 @@ export function useArchiveCatalogoMutation() {
     return useMutation({
         mutationFn: async (/** @type {{ id: string, motivo?: string }} */ archive) => unwrapCommandResult(await arquivarProdutoOferta(archive.id, archive.motivo)),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
+            invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto arquivado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -321,7 +321,7 @@ export function useRestoreCatalogoMutation() {
     return useMutation({
         mutationFn: async (/** @type {string} */ catalogoId) => unwrapCommandResult(await restaurarProdutoOferta(catalogoId)),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
+            invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Produto restaurado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -365,7 +365,7 @@ export function useSaveClienteMutation() {
             return unwrapCommandResult(result);
         },
         onSuccess: async (_, variables) => {
-            await invalidate(queryClient, [nextOsKeys.clientes()]);
+            invalidate(queryClient, [nextOsKeys.clientes()]);
             toast.success(variables.id ? "Cliente atualizado com sucesso." : "Cliente criado com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -376,7 +376,7 @@ export function useDeleteClienteMutation() {
     return useMutation({
         mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await arquivarCliente(clienteId)),
         onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
+            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
             toast.success("Cliente excluído com sucesso.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
@@ -387,7 +387,7 @@ export function useGeneratePieceTasksMutation() {
     return useMutation({
         mutationFn: gerarTarefasDaPeca,
         onSuccess: async (result) => {
-            await invalidate(queryClient, [nextOsKeys.tarefas(), nextOsKeys.ciclos()]);
+            invalidate(queryClient, [nextOsKeys.tarefas(), nextOsKeys.ciclos()]);
             const createdCount = result?.created?.length || 0;
             toast.success(createdCount > 0 ? `${createdCount} tarefa(s) criada(s).` : "As tarefas do entregável já estavam completas.");
             if (result?.warning) toast.warning(result.warning);
@@ -407,7 +407,7 @@ export function useRecalculatePieceStatusMutation() {
         },
         onSuccess: async (result) => {
             if (result?.cancelled) return;
-            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
+            invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
             toast.success("Status do entregável recalculado.");
             for (const warning of result?.warnings || []) toast.warning(warning);
         },
@@ -419,7 +419,7 @@ export function useResumePieceAutomaticStatusMutation() {
     return useMutation({
         mutationFn: (/** @type {string} */ pieceId) => productionStateService.resumeAutomaticStatus("piece", pieceId),
         onSuccess: async (result) => {
-            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
+            invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos(), nextOsKeys.tarefas()]);
             toast.success("Status automático retomado.");
             for (const warning of result?.warnings || []) toast.warning(warning);
         },
@@ -438,7 +438,7 @@ export function useRecalculateCycleStatusMutation() {
         },
         onSuccess: async (result) => {
             if (result?.cancelled) return;
-            await invalidate(queryClient, [nextOsKeys.ciclos(), nextOsKeys.pecas(), nextOsKeys.tarefas()]);
+            invalidate(queryClient, [nextOsKeys.ciclos(), nextOsKeys.pecas(), nextOsKeys.tarefas()]);
             toast.success("Status do ciclo recalculado.");
             for (const warning of result?.warnings || []) toast.warning(warning);
         },
@@ -460,7 +460,7 @@ export function useEnsureDriveStructureMutation() {
                     ciclo.id === variables.cicloId ? { ...ciclo, ...result.ciclo } : ciclo
                 )));
             }
-            await invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
+            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
             if (!result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
         },
         onError: (error) => toast.error(getErrorMessage(error)),
