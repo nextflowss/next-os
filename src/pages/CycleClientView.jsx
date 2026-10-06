@@ -204,8 +204,10 @@ export default function CycleClientView() {
     retry: 1,
   });
 
+  const notificationsQueryKey = ["cycle-client-notifications", token, portalSession, query.data?.cycle?.id || selectedCycleId];
+
   const notificationsQuery = useQuery({
-    queryKey: ["cycle-client-notifications", token, portalSession, query.data?.cycle?.id || selectedCycleId],
+    queryKey: notificationsQueryKey,
     enabled: Boolean(token && portalSession && query.data?.cycle),
     queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
       operation: "portal_notifications",
@@ -574,14 +576,25 @@ export default function CycleClientView() {
     }
 
     if (!item?.read) {
-      await base44.functions.invoke("cycleShare", {
+      queryClient.setQueryData(notificationsQueryKey, (current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          unreadCount: Math.max(0, Number(current.unreadCount || 0) - 1),
+          items: Array.isArray(current.items)
+            ? current.items.map((notification) => notification.key === item.key ? { ...notification, read: true } : notification)
+            : current.items,
+        };
+      });
+      void base44.functions.invoke("cycleShare", {
         operation: "portal_mark_notification_read",
         token,
         session: portalSession,
         cycleId: query.data?.cycle?.id || selectedCycleId,
         key: item.key,
-      }).catch(() => undefined);
-      await notificationsQuery.refetch();
+      }).finally(() => {
+        void queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
+      });
     }
     if (directDriveUrl) {
       setNotificationsOpen(false);
@@ -598,17 +611,29 @@ export default function CycleClientView() {
     }, 80);
   };
 
-  const markAllPortalNotificationsRead = async () => {
+  const markAllPortalNotificationsRead = () => {
     const keys = notificationItems.filter((item) => !item.read).map((item) => item.key);
     if (!keys.length) return;
-    await base44.functions.invoke("cycleShare", {
+    const keySet = new Set(keys);
+    queryClient.setQueryData(notificationsQueryKey, (current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        unreadCount: 0,
+        items: Array.isArray(current.items)
+          ? current.items.map((notification) => keySet.has(notification.key) ? { ...notification, read: true } : notification)
+          : current.items,
+      };
+    });
+    void base44.functions.invoke("cycleShare", {
       operation: "portal_mark_all_notifications_read",
       token,
       session: portalSession,
       cycleId: query.data?.cycle?.id || selectedCycleId,
       keys,
-    }).catch(() => undefined);
-    await notificationsQuery.refetch();
+    }).finally(() => {
+      void queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
+    });
   };
 
   const nextRecording = Array.isArray(schedule)
