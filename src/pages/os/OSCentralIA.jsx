@@ -77,7 +77,7 @@ const WELCOME_MSG = {
 
 // ─── Chat component ───────────────────────────────────────────────────────────
 
-function CentralIAChat({ activeConversaId, onConversaChange }) {
+function CentralIAChat({ activeConversaId, onConversaChange, conversationPending = false }) {
   const [messages, setMessages] = useState([WELCOME_MSG]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -94,6 +94,11 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
       setLoadingHistory(true);
       setMessages([WELCOME_MSG]);
       setMsgOrder(0);
+      if (conversationPending && !activeConversaId) {
+        setConversaId(null);
+        setLoadingHistory(false);
+        return;
+      }
       try {
         if (activeConversaId) {
           setConversaId(activeConversaId);
@@ -315,10 +320,10 @@ function CentralIAChat({ activeConversaId, onConversaChange }) {
         <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
             placeholder="Digite um comando... (Enter para enviar)"
-            rows={2} disabled={loading}
+            rows={2} disabled={loading || conversationPending}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
-          <AudioTranscriptionButton disabled={loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
-          <button type="button" onClick={() => void sendMessage()} disabled={loading || !input.trim()}
+          <AudioTranscriptionButton disabled={loading || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+          <button type="button" onClick={() => void sendMessage()} disabled={loading || conversationPending || !input.trim()}
             className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>
@@ -422,6 +427,8 @@ export default function OSCentralIA() {
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [creatingChat, setCreatingChat] = useState(false);
+  const [newChatError, setNewChatError] = useState("");
 
   const handleConversaChange = (id) => {
     setSidebarRefresh((r) => r + 1);
@@ -443,12 +450,27 @@ export default function OSCentralIA() {
     setMobileSidebarOpen(false);
   };
 
-  const handleNewChat = async () => {
-    const nova = await createNewConversa("central_ia");
-    setActiveConversaId(nova.id);
+  const handleNewChat = () => {
+    if (creatingChat) return;
+    const previousId = activeConversaId;
+    setCreatingChat(true);
+    setNewChatError("");
+    setActiveConversaId(null);
     setChatKey((k) => k + 1);
-    setSidebarRefresh((r) => r + 1);
     setMobileSidebarOpen(false);
+
+    void createNewConversa("central_ia")
+      .then((nova) => {
+        setActiveConversaId(nova.id);
+        setSidebarRefresh((r) => r + 1);
+        setChatKey((k) => k + 1);
+      })
+      .catch((error) => {
+        setNewChatError(error?.message || "Não foi possível criar a nova conversa.");
+        setActiveConversaId(previousId);
+        setChatKey((k) => k + 1);
+      })
+      .finally(() => setCreatingChat(false));
   };
 
   return (
@@ -468,7 +490,7 @@ export default function OSCentralIA() {
             <p className="hidden text-xs text-muted-foreground sm:block">Consulta, automação e relatórios</p>
           </div>
         </div>
-        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={() => void handleNewChat()} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
@@ -487,8 +509,10 @@ export default function OSCentralIA() {
           key={chatKey}
           activeConversaId={activeConversaId}
           onConversaChange={handleConversaChange}
+          conversationPending={creatingChat}
         />
       </div>
+      {newChatError ? <p className="mt-2 text-xs text-red-400">{newChatError}</p> : null}
       <MobileChatDrawer open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)}>
         <ConversasSidebar activeConversaId={activeConversaId} onSelect={handleSelectConversa} onNewChat={handleNewChat} refresh={sidebarRefresh} tipo="central_ia" />
       </MobileChatDrawer>
