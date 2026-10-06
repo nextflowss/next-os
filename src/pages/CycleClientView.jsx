@@ -235,30 +235,32 @@ export default function CycleClientView() {
 
   const patchDeliverableApproval = (pieceId, statusKey, status) => {
     queryClient.setQueryData(portalQueryKey, (current) => {
-      if (!current) return current;
+      const snapshot = /** @type {any} */ (current);
+      if (!snapshot) return current;
       return {
-        ...current,
-        deliverables: Array.isArray(current.deliverables)
-          ? current.deliverables.map((piece) => String(piece?.id || "") === String(pieceId)
+        ...snapshot,
+        deliverables: Array.isArray(snapshot.deliverables)
+          ? snapshot.deliverables.map((piece) => String(piece?.id || "") === String(pieceId)
             ? { ...piece, statusKey, status }
             : piece)
-          : current.deliverables,
+          : snapshot.deliverables,
       };
     });
   };
 
   const patchScriptApproval = (scriptId, approvalStatus) => {
     queryClient.setQueryData(portalQueryKey, (current) => {
-      if (!current) return current;
+      const snapshot = /** @type {any} */ (current);
+      if (!snapshot) return current;
       return {
-        ...current,
+        ...snapshot,
         scripts: {
-          ...(current.scripts || {}),
-          items: Array.isArray(current.scripts?.items)
-            ? current.scripts.items.map((script) => String(script?.id || "") === String(scriptId)
+          ...(snapshot.scripts || {}),
+          items: Array.isArray(snapshot.scripts?.items)
+            ? snapshot.scripts.items.map((script) => String(script?.id || "") === String(scriptId)
               ? { ...script, approvalStatus }
               : script)
-            : current.scripts?.items,
+            : snapshot.scripts?.items,
         },
       };
     });
