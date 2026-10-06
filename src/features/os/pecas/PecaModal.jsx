@@ -253,40 +253,52 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             publicado: values.status_da_peca === "publicado",
         };
         const { id: _id, ...data } = payload;
-        await savePeca.mutateAsync({ id: peca?.id, data });
-        if (!isEditing) {
-            reset(getPecaDefaultValues(undefined));
-        }
+        const saving = savePeca.mutateAsync({ id: peca?.id, data });
         onOpenChange(false);
+        void saving
+            .then(() => {
+                if (!isEditing) reset(getPecaDefaultValues(undefined));
+            })
+            .catch(() => onOpenChange(true));
     });
     const handleFormatChange = async () => {
         if (!peca?.id || !pendingFormat || pendingFormat === currentPieceType) {
             setFormatDialogOpen(false);
             return;
         }
-        const nextName = renameStandardPieceForFormat(watch("nome_peca") || peca.nome_peca, currentPieceType, pendingFormat);
-        await savePeca.mutateAsync({ id: peca.id, data: { tipo_de_peca: pendingFormat, nome_peca: nextName } });
-        const afterPiece = { ...peca, tipo_de_peca: pendingFormat, nome_peca: nextName };
-        try {
-            const reconciliation = await reconcilePieceTasksAfterFormatChange({ beforePiece: peca, afterPiece, ciclo: selectedCycle });
-            void queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
-            if (reconciliation.archived || reconciliation.created) {
-                toast.success(`Formato atualizado: ${reconciliation.archived} tarefa(s) antiga(s) arquivada(s) e ${reconciliation.created} nova(s) criada(s).`);
-            }
-            for (const warning of reconciliation.warnings || []) toast.warning(warning);
-        } catch (error) {
-            toast.warning(`O formato foi alterado, mas as tarefas não puderam ser reconciliadas automaticamente: ${error?.message || "erro inesperado"}`);
-        }
-        setValue("tipo_de_peca", /** @type {any} */ (pendingFormat), { shouldDirty: false });
+        const previousType = currentPieceType;
+        const previousName = watch("nome_peca") || peca.nome_peca;
+        const nextName = renameStandardPieceForFormat(previousName, currentPieceType, pendingFormat);
+        const nextFormat = pendingFormat;
+        setValue("tipo_de_peca", /** @type {any} */ (nextFormat), { shouldDirty: false });
         setValue("nome_peca", nextName, { shouldDirty: false });
         setFormatDialogOpen(false);
+
+        void savePeca.mutateAsync({ id: peca.id, data: { tipo_de_peca: nextFormat, nome_peca: nextName } })
+            .then(async () => {
+                const afterPiece = { ...peca, tipo_de_peca: nextFormat, nome_peca: nextName };
+                try {
+                    const reconciliation = await reconcilePieceTasksAfterFormatChange({ beforePiece: peca, afterPiece, ciclo: selectedCycle });
+                    void queryClient.invalidateQueries({ queryKey: nextOsKeys.tarefas() });
+                    if (reconciliation.archived || reconciliation.created) {
+                        toast.success(`Formato atualizado: ${reconciliation.archived} tarefa(s) antiga(s) arquivada(s) e ${reconciliation.created} nova(s) criada(s).`);
+                    }
+                    for (const warning of reconciliation.warnings || []) toast.warning(warning);
+                } catch (error) {
+                    toast.warning(`O formato foi alterado, mas as tarefas não puderam ser reconciliadas automaticamente: ${error?.message || "erro inesperado"}`);
+                }
+            })
+            .catch(() => {
+                setValue("tipo_de_peca", /** @type {any} */ (previousType), { shouldDirty: false });
+                setValue("nome_peca", previousName, { shouldDirty: false });
+            });
     };
     const handleDelete = async () => {
         if (!peca?.id)
             return;
-        await deletePeca.mutateAsync(peca.id);
         setDeleteDialogOpen(false);
         onOpenChange(false);
+        void deletePeca.mutateAsync(peca.id).catch(() => onOpenChange(true));
     };
     const isBusy = savePeca.isPending || deletePeca.isPending;
     return (<>
