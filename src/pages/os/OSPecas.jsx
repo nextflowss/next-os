@@ -591,7 +591,6 @@ export default function OSPecas() {
                       </div>
                       <PieceStatusControl
                         status={pieceStatus}
-                        disabled={Boolean(statusUpdatingId)}
                         canEdit={canPerform("update", "PecaConteudo")}
                         onChange={(nextStatus) => handleQuickStatus(peca, nextStatus)}
                         pieceName={peca.nome_peca}
@@ -642,10 +641,9 @@ export default function OSPecas() {
                           <button
                             type="button"
                             onClick={() => void handleQuickStatus(peca, "publicado")}
-                            disabled={Boolean(statusUpdatingId)}
-                            className="inline-flex h-8 items-center justify-center rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/15 disabled:cursor-wait disabled:opacity-60"
+                            className="inline-flex h-8 items-center justify-center rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/15"
                           >
-                            {statusUpdatingId === peca.id ? "Publicando..." : "Marcar publicado"}
+                            Marcar publicado
                           </button>
                         ) : null}
                         {peca.status_override_ativo ? (
