@@ -76,7 +76,10 @@ export function useResponsibleDirectory(resource) {
     return useQuery({
         queryKey: nextOsKeys.responsibleDirectory(resource),
         queryFn: () => accessService.listResponsibleDirectory(resource),
-        staleTime: 60_000,
+        // Responsáveis mudam pouco; manter o diretório quente evita seletores
+        // voltarem para "Carregando..." a cada modal/navegação.
+        staleTime: 10 * 60_000,
+        gcTime: 30 * 60_000,
     });
 }
 export function useConversasIA(tipo = "roteiro") {
