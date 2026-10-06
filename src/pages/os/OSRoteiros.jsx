@@ -181,7 +181,7 @@ export default function OSRoteiros() {
             <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">Crie roteiros para Reels, TikTok, Stories e Ads.</p>
           </div>
         </div>
-        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={() => void handleNewChat()} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 xl:hidden"><Plus className="h-3.5 w-3.5" />{creatingChat ? "Criando..." : "Novo"}</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
       </div>
 
       {/* Main layout: sidebar + chat */}
@@ -211,6 +211,7 @@ export default function OSRoteiros() {
             cicloPautas={selectedCiclo?.pautas_mes || ""}
             activeConversaId={activeConversaId}
             onConversaChange={handleConversaChange}
+            conversationPending={creatingChat}
             showHeader={false}
           />
         </div>
