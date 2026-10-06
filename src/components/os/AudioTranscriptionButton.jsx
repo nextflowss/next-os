@@ -5,9 +5,54 @@ import { transcribeAudioFile } from "@/services/ai/nextosAIClient";
 const MAX_SECONDS = 120;
 const MIME_TYPES = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg"];
 const EXTENSIONS = { "audio/mp4": "m4a", "audio/webm": "webm", "audio/ogg": "ogg" };
+const MICROPHONE_GRANT_KEY = "nextos_microphone_granted_v1";
+
 export function selectAudioMimeType(MediaRecorderImpl = globalThis.MediaRecorder) { return MIME_TYPES.find((mime) => MediaRecorderImpl?.isTypeSupported?.(mime)) || ""; }
+
+function isIOS() {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
+    || (navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints || 0) > 1);
+}
+
+function isStandalone() {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  return navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches === true;
+}
+
+function rememberedMicrophoneGrant() {
+  try { return window.localStorage.getItem(MICROPHONE_GRANT_KEY) === "1"; } catch { return false; }
+}
+
+function rememberMicrophoneGrant() {
+  try { window.localStorage.setItem(MICROPHONE_GRANT_KEY, "1"); } catch {}
+}
+
+export async function getMicrophonePermissionState() {
+  try {
+    const status = await navigator.permissions?.query?.({ name: "microphone" });
+    return status?.state || "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function permissionHelp() {
+  if (isIOS()) {
+    const appHint = isStandalone()
+      ? "Se ainda aparecer, abra o Safari uma vez para alterar a permissão do site."
+      : "Depois, prefira abrir o Next OS pelo ícone da Tela de Início.";
+    return `No iPhone: abra nextflowss.com no Safari, toque no Menu da Página > Mais > Microfone > Permitir. ${appHint}`;
+  }
+  return "Libere o microfone nas permissões deste site e marque a opção de permitir sempre, quando disponível.";
+}
+
 function errorMessage(error) {
-  if (error?.name === "NotAllowedError") return "Permissão do microfone negada.";
+  if (error?.name === "NotAllowedError") {
+    return rememberedMicrophoneGrant()
+      ? `O navegador voltou a pedir acesso ao microfone. ${permissionHelp()}`
+      : `Permissão do microfone negada. ${permissionHelp()}`;
+  }
   if (error?.name === "NotSupportedError") return "Gravação de áudio não suportada neste navegador.";
   return error?.message || "Não foi possível transcrever este áudio.";
 }
@@ -22,7 +67,19 @@ export function AudioTranscriptionButton({ onTranscribed, disabled = false }) {
     if (disabled || !["idle", "error"].includes(state)) return;
     if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) { setState("error"); setMessage("Gravação de áudio não suportada neste navegador."); return; }
     try {
-      cancelledRef.current = false; setMessage(""); setState("starting"); const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); streamRef.current = stream;
+      cancelledRef.current = false;
+      const permissionState = await getMicrophonePermissionState();
+      if (permissionState === "denied") {
+        setState("error");
+        setMessage(`O microfone está bloqueado para este site. ${permissionHelp()}`);
+        return;
+      }
+      const repeatedSafariPrompt = permissionState === "prompt" && rememberedMicrophoneGrant() && isIOS();
+      setMessage(repeatedSafariPrompt ? `O Safari está configurado como “Perguntar”. ${permissionHelp()}` : "");
+      setState("starting");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      rememberMicrophoneGrant();
+      streamRef.current = stream;
       const mimeType = selectAudioMimeType(); const media = new MediaRecorder(stream, mimeType ? { mimeType } : undefined); recorderRef.current = media; chunksRef.current = [];
       media.ondataavailable = (event) => { if (event.data?.size) chunksRef.current.push(event.data); };
       media.onstop = async () => {
@@ -36,5 +93,5 @@ export function AudioTranscriptionButton({ onTranscribed, disabled = false }) {
     } catch (error) { release(); setState("error"); setMessage(errorMessage(error)); }
   };
   if (state === "recording") return <div className="os-ai-audio-control os-ai-audio-control--recording flex items-center gap-1"><span className="text-xs text-red-400">Gravando {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span><button type="button" onClick={stop} className="rounded-lg bg-red-500 p-2 text-white" aria-label="Parar gravação"><Square className="h-4 w-4" /></button><button type="button" onClick={cancel} className="rounded-lg border p-2" aria-label="Cancelar gravação"><X className="h-4 w-4" /></button></div>;
-  return <div className="os-ai-audio-control flex items-center gap-1"><button type="button" onClick={start} disabled={disabled || ["starting", "transcribing"].includes(state)} className="os-ai-audio-button flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-secondary text-foreground disabled:opacity-50" aria-label={state === "error" ? "Tentar gravar novamente" : "Gravar áudio"}><Mic className="h-4 w-4" /></button>{state === "starting" && <span className="text-xs text-muted-foreground">Abrindo microfone…</span>}{state === "transcribing" && <span className="text-xs text-muted-foreground">Transcrevendo…</span>}{state === "error" && <span className="max-w-48 text-xs text-red-400">{message}</span>}</div>;
+  return <div className="os-ai-audio-control flex items-center gap-1"><button type="button" onClick={start} disabled={disabled || ["starting", "transcribing"].includes(state)} className="os-ai-audio-button flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-secondary text-foreground disabled:opacity-50" aria-label={state === "error" ? "Tentar gravar novamente" : "Gravar áudio"}><Mic className="h-4 w-4" /></button>{state === "starting" && <span className="max-w-64 text-xs text-muted-foreground">{message || "Abrindo microfone…"}</span>}{state === "transcribing" && <span className="text-xs text-muted-foreground">Transcrevendo…</span>}{state === "error" && <span className="max-w-64 text-xs text-red-400">{message}</span>}</div>;
 }
