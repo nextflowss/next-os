@@ -19,7 +19,7 @@ export default function SiteFooter() {
         <div className="flex flex-col items-start gap-5">
           <NextLogo size="xl" />
           <p className="max-w-xs text-sm leading-relaxed text-foreground/50">
-            Estratégia, tráfego e comunicação para marcas que querem crescer de verdade — e não apenas aparecer.
+            Marketing, audiovisual, tráfego pago, sistemas e inteligência artificial conectados ao crescimento do negócio.
           </p>
           <a
             href="https://wa.me/5598991733625"
@@ -52,7 +52,7 @@ export default function SiteFooter() {
             <MessageCircle className="h-4 w-4 text-green-500" />
             WhatsApp
           </a>
-          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-foreground/60 hover:text-foreground">
+          <a href="https://instagram.com/nextflowss" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-foreground/60 hover:text-foreground">
             <Instagram className="h-4 w-4 text-next-pink" />
             Instagram
           </a>
