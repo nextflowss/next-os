@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { queryClientInstance } from "@/lib/query-client";
 import { toast } from "sonner";
 import { CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
@@ -146,7 +146,7 @@ export default function OSPecas() {
   const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
   const statusSyncingRef = useRef(new Set());
   const reconciledBundleRef = useRef("");
-  const queryClient = useQueryClient();
+  const queryClient = queryClientInstance;
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
