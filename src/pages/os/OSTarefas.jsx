@@ -263,7 +263,7 @@ export default function OSTarefas() {
   const requestedView = searchParams.get("view") || "";
 
   const load = async () => {
-    setLoading(true);
+    if (!tarefas.length) setLoading(true);
     try {
       const data = await authorizedDataService.listResources(
         ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"],
@@ -342,7 +342,7 @@ export default function OSTarefas() {
     const clienteId = tarefa.cliente_id || ciclo?.cliente_id || projeto?.cliente_id;
     if (!clienteId || (!ciclo?.id && !projeto?.id)) return;
     await ensureDrive.mutateAsync({ clienteId, ...(ciclo?.id ? { cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia } : { projetoId: projeto.id }) });
-    await load();
+    void load();
   };
 
   const responsaveis = useMemo(() => [...new Map(tarefas.flatMap((task) => (
@@ -586,7 +586,7 @@ export default function OSTarefas() {
         </FilterDisclosure>
       </div>
 
-      {loading ? (
+      {loading && tarefas.length === 0 ? (
         <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" /></div>
       ) : filtered.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-10 text-center text-muted-foreground">Nenhuma tarefa encontrada.</div>
@@ -831,6 +831,7 @@ export default function OSTarefas() {
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
             onSave={load}
+            onFailure={() => setModal(modal)}
           />
         )
       )}
@@ -838,7 +839,7 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave }) {
+function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure }) {
   const { canPerform, isAdmin } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
@@ -897,7 +898,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       clienteId: selectedCliente.id,
       ...(selectedCycle?.id ? { cicloId: selectedCycle.id, mesReferencia: selectedCycle.mes_referencia } : { projetoId: selectedProject.id }),
     });
-    await onSave();
+    void onSave();
   };
 
   useEffect(() => {
@@ -945,6 +946,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       };
       if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
       if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
+      onClose();
       const result = form.id ? await atualizarTarefa(form.id, payload) : await criarTarefa(payload);
       const savedTask = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
@@ -967,10 +969,10 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         });
       }
 
-      await onSave();
-      onClose();
+      void onSave();
     } catch (error) {
       toast.error(error?.message || "Não foi possível salvar a tarefa.");
+      onFailure?.();
     } finally {
       setSaving(false);
     }
@@ -979,13 +981,14 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const handleDelete = async () => {
     if (!form.id || !window.confirm("Arquivar esta tarefa?")) return;
     try {
+      onClose();
       const result = await arquivarTarefa(form.id);
       unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
-      await onSave();
-      onClose();
+      void onSave();
     } catch (error) {
       toast.error(error?.message || "Não foi possível arquivar a tarefa.");
+      onFailure?.();
     }
   };
 
