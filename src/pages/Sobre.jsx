@@ -3,17 +3,17 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
 
 const principles = [
-  { title: "Estratégia antes da execução", desc: "Antes de produzir, entendemos o negócio, o momento da marca e o que precisa acontecer depois da comunicação." },
-  { title: "Clareza para vender valor", desc: "Sua empresa pode entregar muito bem e ainda assim parecer igual às outras. Nosso trabalho é tornar esse valor visível e fácil de entender." },
-  { title: "Execução conectada", desc: "Conteúdo, tráfego e posicionamento precisam conversar entre si. Quando cada frente trabalha isolada, o marketing perde força." },
-  { title: "Parceria próxima", desc: "A gente não quer ser só quem recebe uma demanda. Queremos entender o cenário, questionar quando necessário e construir junto." },
+  { title: "Estratégia antes da execução", desc: "Antes de indicar conteúdo, tráfego, IA ou sistema, entendemos o problema do negócio e o resultado que precisa ser alcançado." },
+  { title: "Marketing que gera demanda", desc: "Conteúdo, audiovisual, design e tráfego pago trabalham juntos para tornar a marca mais clara, presente e capaz de gerar oportunidades." },
+  { title: "Tecnologia que reduz atrito", desc: "Agentes de IA, automações, sites e sistemas entram quando ajudam a vender, atender ou operar melhor — não só porque a tecnologia existe." },
+  { title: "Implantação com acompanhamento", desc: "Quando a solução já existe, ajudamos a escolher, configurar, integrar e treinar a equipe para colocar a operação para funcionar." },
 ];
 
 const frustrations = [
-  "Você investe, mas não consegue enxergar o que realmente está funcionando.",
-  "Sua comunicação não mostra a qualidade que existe por trás do seu negócio.",
-  "Cada fornecedor faz uma parte e ninguém olha para o todo.",
-  "Você sente que precisa crescer no digital, mas não sabe qual deveria ser o próximo passo.",
+  "Você investe em marketing ou tráfego pago, mas não consegue enxergar o que realmente está funcionando.",
+  "Seu atendimento depende demais de WhatsApp manual, memória e tarefas repetitivas.",
+  "Você usa sistemas e ferramentas, mas eles não estão bem implantados ou não conversam entre si.",
+  "Você sabe que precisa avançar no digital, mas não sabe se o próximo passo é marketing, IA, automação ou sistema.",
 ];
 
 export default function Sobre() {
@@ -25,11 +25,11 @@ export default function Sobre() {
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <p className="mb-6 text-xs font-bold uppercase tracking-widest text-next-pink">Sobre nós</p>
             <h1 className="mb-7 max-w-4xl text-3xl font-black leading-[1.04] sm:text-5xl">
-              A Next nasceu de uma pergunta:
-              <span className="mt-3 block bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">por que tanto marketing não gera direção?</span>
+              A Next nasceu para conectar o que normalmente fica separado:
+              <span className="mt-3 block bg-gradient-to-r from-next-pink to-next-cyan bg-clip-text text-transparent">marketing, tecnologia e operação.</span>
             </h1>
             <p className="max-w-3xl text-base leading-relaxed text-foreground/60 sm:text-lg">
-              Vimos empresas produzindo, anunciando e contratando serviços sem uma direção clara. A Next nasceu para conectar essas pontas.
+              Vimos empresas contratando conteúdo, tráfego, sistemas e ferramentas em lugares diferentes, sem alguém conectando tudo ao objetivo do negócio. A Next nasceu para ocupar esse espaço.
             </p>
           </motion.div>
         </div>
@@ -39,10 +39,10 @@ export default function Sobre() {
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-16">
           <motion.div initial={{ opacity: 0, x: -30 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }}>
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">A dor que deu origem à Next</p>
-            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Marketing deveria trazer clareza.</h2>
+            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Crescimento precisa de clareza antes de ferramenta.</h2>
             <div className="space-y-4 text-base leading-relaxed text-foreground/60">
-              <p>Quando cada ação acontece sem um objetivo comum, a empresa se movimenta — mas não sabe se está avançando.</p>
-              <p>Por isso, começamos pelo problema do negócio. Depois decidimos o que comunicar, produzir e anunciar.</p>
+              <p>Quando cada frente trabalha com um objetivo diferente, a empresa se movimenta — mas cria retrabalho, custo e pouca previsibilidade.</p>
+              <p>Por isso, começamos pelo problema do negócio. Depois decidimos se a resposta passa por comunicação, tráfego pago, audiovisual, IA, automação, site, sistema ou implantação.</p>
             </div>
           </motion.div>
 
@@ -65,7 +65,7 @@ export default function Sobre() {
         <div className="mx-auto max-w-5xl">
           <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-12 max-w-3xl">
             <p className="mb-4 text-xs font-bold uppercase tracking-widest text-next-pink">O que fazemos diferente</p>
-            <h2 className="text-3xl font-black leading-tight sm:text-5xl">Marketing é parte do negócio.</h2>
+            <h2 className="text-3xl font-black leading-tight sm:text-5xl">Marketing, tecnologia e operação fazem parte do mesmo negócio.</h2>
           </motion.div>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {principles.map((item, index) => (
@@ -82,18 +82,18 @@ export default function Sobre() {
       <section className="border-t border-border px-4 py-16 sm:py-24">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
           <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
-            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Quando o marketing vira esforço sem direção</p>
-            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Fazer mais não adianta quando você não sabe o que está funcionando.</h2>
+            <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Quando cada frente trabalha isolada</p>
+            <h2 className="mb-6 text-2xl font-black leading-tight sm:text-4xl">Fazer mais não adianta quando marketing, atendimento e operação não se conectam.</h2>
             <div className="space-y-4 text-base leading-relaxed text-foreground/60">
-              <p>Post, anúncio, vídeo, campanha. A empresa investe, a equipe executa — mas o resultado continua difícil de enxergar.</p>
-              <p>O problema nem sempre é falta de ação. Muitas vezes é falta de prioridade, conexão e direção.</p>
-              <p>É aí que a Next entra: organiza o cenário, define o que vem primeiro e conecta estratégia, criação, mídia e execução em torno do que precisa gerar resultado.</p>
+              <p>Post, anúncio, vídeo, CRM, WhatsApp, planilha, sistema. A empresa adiciona ferramentas e fornecedores, mas continua dependendo de processos manuais e decisões soltas.</p>
+              <p>O problema nem sempre é falta de ação. Muitas vezes é falta de prioridade, integração e direção.</p>
+              <p>É aí que a Next entra: organiza o cenário e conecta marketing digital e tráfego pago, audiovisual, design, IA, automações e sistemas em torno do que precisa gerar resultado.</p>
             </div>
           </motion.div>
           <motion.div initial={{ opacity: 0, scale: 0.96 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} className="rounded-3xl border border-next-pink/20 bg-gradient-to-br from-next-pink/10 via-card to-next-cyan/5 p-8">
             <p className="mb-3 text-xs font-bold uppercase tracking-widest text-next-pink">O que precisa mudar</p>
-            <p className="text-2xl font-black leading-tight">Seu marketing precisa parar de consumir energia sem mostrar para onde está levando.</p>
-            <p className="mt-4 text-sm leading-relaxed text-foreground/55">Menos ações soltas. Mais clareza sobre o que fazer, por que fazer e o que precisa melhorar.</p>
+            <p className="text-2xl font-black leading-tight">Sua empresa precisa de menos ações soltas e mais soluções que conversem entre si.</p>
+            <p className="mt-4 text-sm leading-relaxed text-foreground/55">Mais clareza sobre o que fazer, por que fazer e qual resultado cada frente precisa entregar.</p>
           </motion.div>
         </div>
       </section>
@@ -101,7 +101,7 @@ export default function Sobre() {
       <section className="border-t border-border px-4 py-20 text-center sm:py-28">
         <motion.div initial={{ opacity: 0, scale: 0.94 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} className="mx-auto max-w-3xl">
           <p className="mb-5 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Agora queremos entender a sua história</p>
-          <h2 className="mb-5 text-3xl font-black leading-tight sm:text-5xl">Qual parte do seu marketing hoje mais precisa de direção?</h2>
+          <h2 className="mb-5 text-3xl font-black leading-tight sm:text-5xl">Qual parte do seu negócio mais precisa avançar agora?</h2>
           <p className="mx-auto mb-9 max-w-2xl text-base leading-relaxed text-foreground/55">Conte um pouco sobre o seu momento. A gente organiza o cenário e ajuda a identificar o próximo passo mais coerente.</p>
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <Link to="/quiz" className="inline-flex items-center justify-center gap-2 rounded-full bg-next-pink px-8 py-4 font-semibold text-white shadow-lg shadow-next-pink/30 transition-all hover:scale-105 hover:bg-next-pink/90">Encontrar meu próximo passo <ArrowRight className="h-4 w-4" /></Link>
