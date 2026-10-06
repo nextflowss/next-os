@@ -820,33 +820,51 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       return;
     }
 
+    const previousApprovedPackage = approvedPackage;
+    const previousApprovedPackageMessageId = approvedPackageMessageId;
+    const previousPreservedPackageNumbers = preservedPackageNumbers;
+    const previousMsgOrder = msgOrder;
+    const previousConversa = conversa;
+    const approvalOrder = msgOrder + 1;
+    const sourceMessageId = generationHistory.at(-1)?.mensagem_assistente_id || "";
+    const marker = makePackageApprovalMarker({ videos: draftPackage, sourceMessageId });
+    const approvedSnapshot = JSON.parse(JSON.stringify(draftPackage));
+
+    // Confirma a escolha na interface imediatamente. Persistência e sincronização
+    // seguem em segundo plano visual, com rollback se o servidor rejeitar.
     setApprovingPackage(true);
+    setApprovedPackage(approvedSnapshot);
+    setApprovedPackageMessageId(sourceMessageId);
+    setPreservedPackageNumbers([]);
+    setMsgOrder(approvalOrder);
+    toast.success(`Pacote aprovado: ${draftPackage.length} roteiro(s).`);
+
     try {
-      const approvalOrder = msgOrder + 1;
-      const sourceMessageId = generationHistory.at(-1)?.mensagem_assistente_id || "";
-      const marker = makePackageApprovalMarker({ videos: draftPackage, sourceMessageId });
-      const savedMarker = await saveMessage(conversaId, "system", marker, approvalOrder);
-      const syncResult = await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
-      const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
-        possui_roteiros: true,
-        quantidade_roteiros: draftPackage.length,
-      });
-      const approvedSnapshot = JSON.parse(JSON.stringify(draftPackage));
-      setApprovedPackage(approvedSnapshot);
+      const [savedMarker, syncResult, updated] = await Promise.all([
+        saveMessage(conversaId, "system", marker, approvalOrder),
+        sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId),
+        updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
+          possui_roteiros: true,
+          quantidade_roteiros: draftPackage.length,
+        }),
+      ]);
       setApprovedPackageMessageId(sourceMessageId || savedMarker?.id || "");
-      setPreservedPackageNumbers([]);
-      setMsgOrder(approvalOrder);
       setConversa((current) => ({ ...current, ...updated }));
       onConversaChange?.(conversaId, updated);
       onRoteirosSalvos?.();
       const linkedCount = Number(syncResult?.linked || 0);
-      toast.success(`Pacote aprovado: ${draftPackage.length} roteiro(s).`, {
-        description: linkedCount > 0
-          ? `O Next organizou ${linkedCount} entregável(is) internamente. Agora gere o PDF de Produção — ele é o documento da equipe.`
-          : "Pacote final liberado. Agora gere o PDF de Produção para a equipe.",
-      });
+      if (linkedCount > 0) {
+        toast.message("Sincronização concluída", {
+          description: `${linkedCount} entregável(is) organizados. Agora gere o PDF de Produção.`,
+        });
+      }
     } catch (approvalError) {
-      toast.error(approvalError?.message || "Não foi possível aprovar o pacote.");
+      setApprovedPackage(previousApprovedPackage);
+      setApprovedPackageMessageId(previousApprovedPackageMessageId);
+      setPreservedPackageNumbers(previousPreservedPackageNumbers);
+      setMsgOrder(previousMsgOrder);
+      setConversa(previousConversa);
+      toast.error(approvalError?.message || "A aprovação não foi sincronizada e foi desfeita.");
     } finally {
       setApprovingPackage(false);
     }
