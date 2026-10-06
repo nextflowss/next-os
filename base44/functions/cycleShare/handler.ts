@@ -644,10 +644,9 @@ export async function handleRequest(request: Request) {
       const token = safeText(body?.token, 200);
       const scriptId = safeText(body?.scriptId, 120);
       if (!token || !scriptId) return Response.json({ error: "Link ou roteiro inválido." }, { status: 400 });
-      const context = await resolvePortalContext(entities, token);
+      const context = await resolvePortalActionContext(entities, token, safeText(body?.cycleId, 120));
       if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-      const { share, empresaId } = context;
-      const cycle = selectedPortalCycle(context, body);
+      const { share, empresaId, cycle } = context;
       const cycleId = safeText(cycle?.id, 120);
       const generation = await entities.RoteiroGeracao.get(scriptId).catch(() => null);
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
@@ -791,10 +790,9 @@ export async function handleRequest(request: Request) {
       const token = safeText(body?.token, 200);
       const pieceId = safeText(body?.pieceId, 120);
       if (!token || !pieceId) return Response.json({ error: "Link ou entregável inválido." }, { status: 400 });
-      const context = await resolvePortalContext(entities, token);
+      const context = await resolvePortalActionContext(entities, token, safeText(body?.cycleId, 120));
       if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-      const { share, empresaId } = context;
-      const cycle = selectedPortalCycle(context, body);
+      const { share, empresaId, cycle } = context;
       const cycleId = safeText(cycle?.id, 120);
       const piece = await entities.PecaConteudo.get(pieceId).catch(() => null);
       if (!cycle || cycle.arquivado === true || String(cycle.empresa_id || "") !== empresaId) {
