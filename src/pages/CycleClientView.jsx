@@ -387,8 +387,10 @@ export default function CycleClientView() {
       const interrupted = isLikelyNetworkInterruption(error);
       if (isApproval && previousData && !interrupted) queryClient.setQueryData(portalQueryKey, previousData);
       if (pending && !interrupted) clearPendingPortalApproval(token, pending);
-      setScriptErrorId(scriptId);
-      setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
+      if (!interrupted) {
+        setScriptErrorId(scriptId);
+        setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
+      }
     } finally {
       setScriptBusyId("");
     }
