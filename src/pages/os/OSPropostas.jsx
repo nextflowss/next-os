@@ -135,6 +135,7 @@ function formatClienteBlock(c) {
     c.instagram && `Instagram: ${c.instagram}`,
     c.site && `Site: ${c.site}`,
     c.cidade && `Cidade: ${c.cidade}`,
+    c.necessidade_principal && `Necessidade principal: ${c.necessidade_principal}`,
     c.faturamento_mensal && `Faturamento mensal: ${c.faturamento_mensal}`,
     c.investe_em_marketing && `Investe em marketing: ${c.investe_em_marketing}`,
     c.observacoes && `Observações: ${c.observacoes}`,
