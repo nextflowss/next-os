@@ -112,6 +112,23 @@ const TABS = [
   { key: "projetos", label: "Projetos", desc: "Escopo fechado" },
 ];
 
+const PROJECT_GROUPS = [
+  { key: "ia", label: "IA & Automação", desc: "Agentes de IA, WhatsApp inteligente, bots, automações e integrações." },
+  { key: "web", label: "Web & Presença Digital", desc: "Sites institucionais, landing pages e estruturas digitais para vender e captar." },
+  { key: "sistemas", label: "Sistemas & Implantação", desc: "Sistemas personalizados, ERP/CRM, implantação, consultoria e treinamento operacional." },
+  { key: "marketing", label: "Marketing & Mídia Paga", desc: "Gestão de tráfego pago em Meta, Google, TikTok e operações combinadas." },
+  { key: "design", label: "Design & Identidade", desc: "Logotipo, identidade visual e sistema de marca para dar consistência à comunicação." },
+];
+
+function getProjectGroup(product) {
+  const name = String(product?.nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/identidade|design|logotipo/.test(name)) return "design";
+  if (/midia paga|trafego/.test(name)) return "marketing";
+  if (/business setup ai|ai engine|automacao whatsapp|agente/.test(name)) return "ia";
+  if (/web start|site|landing/.test(name)) return "web";
+  return "sistemas";
+}
+
 // ─── ProductCard ──────────────────────────────────────────────────────────────
 
 function ProductCard({ product, onSelect }) {
@@ -385,7 +402,7 @@ export default function Produtos() {
                   {activeTab === "projetos" && (
                     <div className="mb-8 p-6 rounded-3xl bg-next-cyan/[0.07] border border-next-cyan/20 shadow-[0_18px_70px_rgba(0,224,255,0.06)]">
                       <p className="text-next-cyan text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Linha Projetos</p>
-                      <p className="text-foreground/75 text-sm leading-relaxed">Projetos com escopo fechado, prazo definido e entrega completa. Atendimento especializado — valores sob diagnóstico.</p>
+                      <p className="text-foreground/75 text-sm leading-relaxed">Projetos com escopo fechado para IA e automação, web, sistemas e implantação, marketing e mídia paga ou design. O valor depende do diagnóstico e da complexidade do projeto.</p>
                     </div>
                   )}
                   {activeTab === "onedemand" && (
@@ -399,6 +416,26 @@ export default function Produtos() {
                   {currentProducts.length === 0 ? (
                     <div className="text-center py-16 text-muted-foreground text-sm">
                       Nenhum produto disponível no momento.
+                    </div>
+                  ) : activeTab === "projetos" ? (
+                    <div className="space-y-12">
+                      {PROJECT_GROUPS.map((group) => {
+                        const groupProducts = currentProducts.filter((product) => getProjectGroup(product) === group.key);
+                        if (groupProducts.length === 0) return null;
+                        return (
+                          <section key={group.key}>
+                            <div className="mb-5">
+                              <h2 className="text-xl font-black text-foreground">{group.label}</h2>
+                              <p className="mt-1 max-w-3xl text-sm leading-relaxed text-foreground/55">{group.desc}</p>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch">
+                              {groupProducts.map((product) => (
+                                <ProductCard key={product.id} product={product} onSelect={setSelected} />
+                              ))}
+                            </div>
+                          </section>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch">
