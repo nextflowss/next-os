@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
@@ -81,6 +81,52 @@ function scriptApprovalMeta(status) {
   return { label: "Aguardando aprovação", className: "border-next-cyan/25 bg-next-cyan/10 text-next-cyan" };
 }
 
+const PORTAL_APPROVAL_QUEUE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function portalApprovalQueueKey(token) {
+  return `nextos:portal-pending-approvals:${String(token || "")}`;
+}
+
+function readPendingPortalApprovals(token) {
+  if (typeof window === "undefined" || !token) return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(portalApprovalQueueKey(token)) || "[]");
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    return parsed.filter((item) => item?.operation && item?.targetId && item?.cycleId && now - Number(item.createdAt || 0) < PORTAL_APPROVAL_QUEUE_MAX_AGE_MS);
+  } catch {
+    return [];
+  }
+}
+
+function writePendingPortalApprovals(token, items) {
+  if (typeof window === "undefined" || !token) return;
+  try {
+    if (items.length) window.localStorage.setItem(portalApprovalQueueKey(token), JSON.stringify(items));
+    else window.localStorage.removeItem(portalApprovalQueueKey(token));
+  } catch {
+    // O Portal continua funcional mesmo se o navegador bloquear armazenamento local.
+  }
+}
+
+function rememberPendingPortalApproval(token, item) {
+  const current = readPendingPortalApprovals(token);
+  const next = current.filter((entry) => !(entry.operation === item.operation && entry.targetId === item.targetId && entry.cycleId === item.cycleId));
+  next.push({ ...item, createdAt: Date.now() });
+  writePendingPortalApprovals(token, next);
+}
+
+function clearPendingPortalApproval(token, item) {
+  const next = readPendingPortalApprovals(token).filter((entry) => !(entry.operation === item.operation && entry.targetId === item.targetId && entry.cycleId === item.cycleId));
+  writePendingPortalApprovals(token, next);
+}
+
+function isLikelyNetworkInterruption(error) {
+  const message = String(error?.message || error || "").toLowerCase();
+  return typeof navigator !== "undefined" && navigator.onLine === false
+    || /network|failed to fetch|fetch failed|abort|offline|conex/.test(message);
+}
+
 function portalRelativeDate(value) {
   const parsed = Date.parse(String(value || ""));
   if (!Number.isFinite(parsed)) return "";
@@ -98,6 +144,7 @@ function portalRelativeDate(value) {
 
 export default function CycleClientView() {
   const { token } = useParams();
+  const queryClient = useQueryClient();
   const [financeVisible, setFinanceVisible] = useState(false);
   const [contractVisible, setContractVisible] = useState(false);
   const [tasksVisible, setTasksVisible] = useState(false);
@@ -129,8 +176,10 @@ export default function CycleClientView() {
     return () => { document.title = previousTitle; };
   }, []);
 
+  const portalQueryKey = ["cycle-client-view", token, portalSession, selectedCycleId];
+
   const query = useQuery({
-    queryKey: ["cycle-client-view", token, portalSession, selectedCycleId],
+    queryKey: portalQueryKey,
     enabled: Boolean(token && portalSession),
     queryFn: async () => unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "public_view", token, session: portalSession, ...(selectedCycleId ? { cycleId: selectedCycleId } : {}) })),
     staleTime: 15_000,
@@ -182,35 +231,100 @@ export default function CycleClientView() {
     setFinanceVisible(false);
   }, [query.data?.cycle?.id]);
 
+  const patchDeliverableApproval = (pieceId, statusKey, status) => {
+    queryClient.setQueryData(portalQueryKey, (current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        deliverables: Array.isArray(current.deliverables)
+          ? current.deliverables.map((piece) => String(piece?.id || "") === String(pieceId)
+            ? { ...piece, statusKey, status }
+            : piece)
+          : current.deliverables,
+      };
+    });
+  };
+
+  const patchScriptApproval = (scriptId, approvalStatus) => {
+    queryClient.setQueryData(portalQueryKey, (current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        scripts: {
+          ...(current.scripts || {}),
+          items: Array.isArray(current.scripts?.items)
+            ? current.scripts.items.map((script) => String(script?.id || "") === String(scriptId)
+              ? { ...script, approvalStatus }
+              : script)
+            : current.scripts?.items,
+        },
+      };
+    });
+  };
+
   const runClientAction = async (operation, pieceId, comment = "") => {
-    await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
-      operation,
-      token,
-      session: portalSession,
-      pieceId,
-      cycleId: query.data?.cycle?.id || selectedCycleId,
-      ...(comment ? { comment } : {}),
-    }));
-    await query.refetch();
+    const cycleId = query.data?.cycle?.id || selectedCycleId;
+    const isApproval = operation === "client_approve";
+    const previousData = isApproval ? queryClient.getQueryData(portalQueryKey) : null;
+    const pending = isApproval ? { operation, targetId: String(pieceId), cycleId: String(cycleId) } : null;
+
+    if (isApproval) {
+      rememberPendingPortalApproval(token, pending);
+      patchDeliverableApproval(pieceId, "aprovado", "Aprovado");
+    }
+
+    try {
+      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+        operation,
+        token,
+        session: portalSession,
+        pieceId,
+        cycleId,
+        ...(comment ? { comment } : {}),
+      }));
+      if (pending) clearPendingPortalApproval(token, pending);
+      if (operation === "client_request_changes") patchDeliverableApproval(pieceId, "producao", "Produção");
+      void queryClient.invalidateQueries({ queryKey: portalQueryKey });
+      return result;
+    } catch (error) {
+      if (isApproval && previousData) queryClient.setQueryData(portalQueryKey, previousData);
+      if (pending && !isLikelyNetworkInterruption(error)) clearPendingPortalApproval(token, pending);
+      throw error;
+    }
   };
 
   const runScriptAction = async (operation, scriptId, comment = "") => {
+    const cycleId = query.data?.cycle?.id || selectedCycleId;
+    const isApproval = operation === "client_approve_script";
+    const previousData = isApproval ? queryClient.getQueryData(portalQueryKey) : null;
+    const pending = isApproval ? { operation, targetId: String(scriptId), cycleId: String(cycleId) } : null;
+
     setScriptBusyId(scriptId);
     setScriptActionError("");
     setScriptErrorId("");
+
+    if (isApproval) {
+      rememberPendingPortalApproval(token, pending);
+      patchScriptApproval(scriptId, "aprovado");
+    }
+
     try {
       await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
         operation,
         token,
         session: portalSession,
         scriptId,
-        cycleId: query.data?.cycle?.id || selectedCycleId,
+        cycleId,
         ...(comment ? { comment } : {}),
       }));
+      if (pending) clearPendingPortalApproval(token, pending);
+      if (operation === "client_request_script_changes") patchScriptApproval(scriptId, "ajuste_solicitado");
       setScriptFeedbackId("");
       setScriptFeedbackText("");
-      await query.refetch();
+      void queryClient.invalidateQueries({ queryKey: portalQueryKey });
     } catch (error) {
+      if (isApproval && previousData) queryClient.setQueryData(portalQueryKey, previousData);
+      if (pending && !isLikelyNetworkInterruption(error)) clearPendingPortalApproval(token, pending);
       setScriptErrorId(scriptId);
       setScriptActionError(error?.message || "Não foi possível concluir esta ação agora.");
     } finally {
