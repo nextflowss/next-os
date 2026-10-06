@@ -99,6 +99,7 @@ export default function OSHoje() {
       )));
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       toast.success(action === "start" ? "Tarefa iniciada." : "Tarefa concluída.");
+      void refetchAll();
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
       void queryClient.invalidateQueries({ queryKey: nextOsKeys.ciclos() });
