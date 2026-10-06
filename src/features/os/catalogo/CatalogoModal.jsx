@@ -28,7 +28,7 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
 
   const isEditing = Boolean(item?.id);
   const isBusy = saveCatalogo.isPending || archiveCatalogo.isPending || restoreCatalogo.isPending;
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit((values) => {
     const { id: _id, ...cleanValues } = values;
     const payload = toCatalogPayload(cleanValues);
     if (!canManageSite) {
@@ -37,24 +37,26 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
       delete payload.visivel_no_site;
       delete payload.destaque_site;
     }
-    await saveCatalogo.mutateAsync({ id: item?.id, data: payload });
-    if (!isEditing) reset(getCatalogoDefaultValues(undefined));
+    const saving = saveCatalogo.mutateAsync({ id: item?.id, data: payload });
     onOpenChange(false);
+    void saving
+      .then(() => { if (!isEditing) reset(getCatalogoDefaultValues(undefined)); })
+      .catch(() => onOpenChange(true));
   });
 
   const handleArchive = async () => {
     if (!item?.id) return;
     const motivo = window.prompt("Motivo do arquivamento (opcional):", item.motivo_arquivamento || "");
     if (motivo === null) return;
-    await archiveCatalogo.mutateAsync({ id: item.id, motivo });
     setArchiveDialogOpen(false);
     onOpenChange(false);
+    void archiveCatalogo.mutateAsync({ id: item.id, motivo }).catch(() => onOpenChange(true));
   };
 
-  const handleRestore = async () => {
+  const handleRestore = () => {
     if (!item?.id) return;
-    await restoreCatalogo.mutateAsync(item.id);
     onOpenChange(false);
+    void restoreCatalogo.mutateAsync(item.id).catch(() => onOpenChange(true));
   };
 
   return (<>
