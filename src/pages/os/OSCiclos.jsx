@@ -676,21 +676,17 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
         }
       }
       if (cycleForDrive && modal.mode === "edit") {
-        try {
-          const driveResult = await driveService.ensureClientStructure({
-            clienteId: cycleForDrive.cliente_id,
-            cicloId: cycleForDrive.id,
-            mesReferencia: cycleForDrive.mes_referencia,
-          });
-          cycleForDrive = { ...cycleForDrive, ...(driveResult?.ciclo || {}) };
-          setForm((current) => ({ ...current, ...cycleForDrive }));
-        } catch (error) {
-          setDriveWarning(error.message || "O ciclo foi salvo, mas a estrutura do Drive não pôde ser criada.");
-          await onSave();
-          return;
-        }
+        void driveService.ensureClientStructure({
+          clienteId: cycleForDrive.cliente_id,
+          cicloId: cycleForDrive.id,
+          mesReferencia: cycleForDrive.mes_referencia,
+        }).then((driveResult) => {
+          if (driveResult?.ciclo) setForm((current) => ({ ...current, ...driveResult.ciclo }));
+        }).catch((error) => {
+          toast.warning(error.message || "O ciclo foi salvo, mas a estrutura do Drive ainda não ficou pronta.");
+        });
       }
-      await onSave();
+      void onSave();
       onClose();
     } catch (error) {
       window.alert(error.message || "Não foi possível salvar o ciclo.");
@@ -713,7 +709,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       setCreatedCycle(updated);
       setForm((current) => ({ ...current, ...updated }));
       setDriveWarning("");
-      await onSave();
+      void onSave();
       onClose();
     } catch (error) {
       setDriveWarning(error.message || "Não foi possível criar a estrutura do Drive.");
