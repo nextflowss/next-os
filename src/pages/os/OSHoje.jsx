@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import { queryClientInstance } from "@/lib/query-client";
 
 import { concluirTarefa, iniciarTarefa } from "@/commands/producao/tarefa.commands";
 import { ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
@@ -54,7 +54,7 @@ export default function OSHoje() {
   } = useDashboardPageData();
   const [filters, setFilters] = useState({ focus: "all", owner: "all", client: "all" });
   const taskSyncingRef = useRef(new Set());
-  const queryClient = useQueryClient();
+  const queryClient = queryClientInstance;
 
   const operations = useMemo(() => buildTodayOperations({ tarefas, pecas, today }), [tarefas, pecas, today]);
   const identityValues = useMemo(() => [accessProfile?.id, user?.id, user?.email, user?.full_name].filter(Boolean), [accessProfile?.id, user?.id, user?.email, user?.full_name]);
