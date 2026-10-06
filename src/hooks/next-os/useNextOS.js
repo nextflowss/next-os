@@ -114,17 +114,29 @@ export function useSaveContratoMutation() {
         ) => {
             if (id) {
                 const updated = unwrapCommandResult(await atualizarContrato(id, data));
-                if (updated.cliente_id)
-                    await syncClientStatusById(updated.cliente_id);
+                if (updated.cliente_id) void syncClientStatusById(updated.cliente_id);
                 return updated;
             }
             const codigo_contrato = data.codigo_contrato || (await getNextContractCode());
             const created = unwrapCommandResult(await criarContrato({ ...data, codigo_contrato }));
-            if (created.cliente_id)
-                await syncClientStatusById(created.cliente_id);
+            if (created.cliente_id) void syncClientStatusById(created.cliente_id);
             return created;
         },
-        onSuccess: async (_, variables) => {
+        onMutate: ({ id, data }) => {
+            const key = nextOsKeys.contratos();
+            const previous = queryClient.getQueryData(key);
+            const tempId = id || optimisticId("contrato");
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => {
+                if (id) return current.map((item) => item.id === id ? { ...item, ...data, id } : item);
+                return [...current, { ...data, id: tempId, __optimistic: true }];
+            });
+            return { previous, tempId };
+        },
+        onSuccess: (saved, variables, context) => {
+            const key = nextOsKeys.contratos();
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === (variables.id || context?.tempId) ? { ...item, ...saved, __optimistic: false } : item
+            )));
             invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
@@ -134,7 +146,10 @@ export function useSaveContratoMutation() {
             ]);
             if (!variables.silent) toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.contratos(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useDeleteContratoMutation() {
@@ -145,11 +160,16 @@ export function useDeleteContratoMutation() {
             { id, clientId }
         ) => {
             unwrapCommandResult(await excluirContratoPermanentemente(id));
-            if (clientId)
-                await syncClientStatusById(clientId);
+            if (clientId) void syncClientStatusById(clientId);
             return true;
         },
-        onSuccess: async () => {
+        onMutate: ({ id }) => {
+            const key = nextOsKeys.contratos();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.filter((item) => item.id !== id));
+            return { previous };
+        },
+        onSuccess: () => {
             invalidate(queryClient, [
                 nextOsKeys.contratos(),
                 nextOsKeys.ciclos(),
@@ -159,7 +179,10 @@ export function useDeleteContratoMutation() {
             ]);
             toast.success("Contrato excluído permanentemente.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.contratos(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useActivateContractMutation() {
