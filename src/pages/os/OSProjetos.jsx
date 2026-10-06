@@ -171,7 +171,7 @@ export default function OSProjetos() {
       </FilterDisclosure>
     </div>
 
-    {loading ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
+    {loading && projetos.length === 0 ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
       const cliente = clientes.find((c) => c.id === projeto.cliente_id);
       const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
