@@ -268,9 +268,18 @@ export default function CycleClientView() {
     if (!token || !portalSession) return undefined;
 
     const replayPendingApprovals = async () => {
-      if (replayingApprovalsRef.current || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
       const pending = readPendingPortalApprovals(token);
       if (!pending.length) return;
+
+      const activeCycleId = String(query.data?.cycle?.id || selectedCycleId || "");
+      pending
+        .filter((item) => !activeCycleId || String(item.cycleId) === activeCycleId)
+        .forEach((item) => {
+          if (item.operation === "client_approve_script") patchScriptApproval(item.targetId, "aprovado");
+          else patchDeliverableApproval(item.targetId, "aprovado", "Aprovado");
+        });
+
+      if (replayingApprovalsRef.current || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
 
       replayingApprovalsRef.current = true;
       try {
@@ -309,7 +318,7 @@ export default function CycleClientView() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("online", onOnline);
     };
-  }, [token, portalSession, selectedCycleId, queryClient]);
+  }, [token, portalSession, selectedCycleId, query.data?.cycle?.id, queryClient]);
 
   const runClientAction = async (operation, pieceId, comment = "") => {
     const cycleId = query.data?.cycle?.id || selectedCycleId;
