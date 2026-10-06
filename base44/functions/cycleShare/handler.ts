@@ -660,12 +660,7 @@ export async function handleRequest(request: Request) {
 
       const timestamp = new Date().toISOString();
       const currentStatus = scriptApprovalStatus(generation.aprovacao_cliente_status);
-      const taskRows = await entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
-      let scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
-        task?.arquivado !== true
-        && String(task?.tipo || "") === "roteiro"
-        && !String(task?.peca_conteudo_id || "").trim(),
-      );
+      let scriptTask: any = null;
 
       if (operation === "client_approve_script") {
         if (currentStatus === "aprovado") return Response.json({ ok: true, status: "aprovado", idempotent: true });
@@ -678,7 +673,15 @@ export async function handleRequest(request: Request) {
           aprovacao_cliente_atualizado_em: timestamp,
         });
 
-        const allRows = await entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200).catch(() => []);
+        const [allRows, taskRows] = await Promise.all([
+          entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
+          entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100).catch(() => []),
+        ]);
+        scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
+          task?.arquivado !== true
+          && String(task?.tipo || "") === "roteiro"
+          && !String(task?.peca_conteudo_id || "").trim(),
+        ) || null;
         const clientScripts = (Array.isArray(allRows) ? allRows : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
         const allApproved = clientScripts.length > 0 && clientScripts.every((item: any) => item.id === scriptId || scriptApprovalStatus(item.aprovacao_cliente_status) === "aprovado");
         if (allApproved && scriptTask?.id) {
@@ -729,6 +732,13 @@ export async function handleRequest(request: Request) {
         aprovacao_cliente_atualizado_em: timestamp,
         aprovacao_cliente_em: "",
       });
+
+      const taskRows = await entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
+      scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
+        task?.arquivado !== true
+        && String(task?.tipo || "") === "roteiro"
+        && !String(task?.peca_conteudo_id || "").trim(),
+      ) || null;
 
       const taskNote = `[Portal Cliente ${timestamp.slice(0, 16).replace("T", " ")}] Ajuste de roteiro: ${comment}`;
       if (scriptTask?.id) {
