@@ -127,7 +127,7 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange }) {
+export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false }) {
   // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -230,6 +230,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     async function initConversa() {
       setLoadingHistory(true);
       setError("");
+      if (conversationPending && !activeConversaId) {
+        setConversaId(null);
+        setConversa(null);
+        setLoadingHistory(false);
+        return;
+      }
       try {
         let current;
         if (activeConversaId) {
