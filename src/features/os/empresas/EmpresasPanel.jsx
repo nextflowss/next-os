@@ -26,7 +26,7 @@ export default function EmpresasPanel() {
   const [form, setForm] = useState(emptyForm());
 
   const load = async () => {
-    setLoading(true);
+    if (!companies.length) setLoading(true);
     try {
       const result = await tenantService.list();
       setCompanies(result?.companies || []);
@@ -51,7 +51,7 @@ export default function EmpresasPanel() {
       toast.success("Empresa criada no Next OS.");
       setForm(emptyForm());
       setCreating(false);
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível criar a empresa.");
     } finally {
@@ -60,13 +60,17 @@ export default function EmpresasPanel() {
   };
 
   const changeStatus = async (company) => {
+    const previous = companies;
+    const nextStatus = company.status === "ativa" ? "suspensa" : "ativa";
     setSaving(true);
+    setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, status: nextStatus } : item));
     try {
       if (company.status === "ativa") await tenantService.suspend(company.id);
       else await tenantService.reactivate(company.id);
       toast.success(company.status === "ativa" ? "Empresa suspensa." : "Empresa reativada.");
-      await load();
+      void load();
     } catch (error) {
+      setCompanies(previous);
       toast.error(error?.message || "Não foi possível alterar a empresa.");
     } finally {
       setSaving(false);
@@ -75,12 +79,15 @@ export default function EmpresasPanel() {
 
   const changePlan = async (company, plano) => {
     if (!plano || plano === company.plano) return;
+    const previous = companies;
     setSaving(true);
+    setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, plano } : item));
     try {
       await tenantService.updatePlan(company.id, plano);
       toast.success("Plano da empresa atualizado.");
-      await load();
+      void load();
     } catch (error) {
+      setCompanies(previous);
       toast.error(error?.message || "Não foi possível alterar o plano.");
     } finally {
       setSaving(false);
@@ -119,7 +126,7 @@ export default function EmpresasPanel() {
 
       <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar empresa" className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
 
-      {loading ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando empresas...</div> : (
+      {loading && companies.length === 0 ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando empresas...</div> : (
         <div className="grid gap-3 lg:grid-cols-2">
           {filtered.map((company) => (
             <article key={company.id} className="os-company-card rounded-2xl border border-border bg-card p-5">
