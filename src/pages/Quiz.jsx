@@ -7,6 +7,20 @@ import NextLogo from "../components/NextLogo";
 
 const questions = [
 {
+  id: "necessidade_principal",
+  label: "O que você precisa resolver agora?",
+  type: "radio",
+  options: [
+  "Marketing digital e tráfego pago",
+  "Conteúdo, audiovisual, foto, vídeo ou drone",
+  "Agente de IA, bot ou automação no WhatsApp",
+  "Site, landing page, sistema ou aplicativo",
+  "Implantação de sistema, consultoria ou treinamento",
+  "Logotipo, identidade visual ou design",
+  "Ainda não sei — quero orientação"],
+  required: true
+},
+{
   id: "nome",
   label: "Qual é o seu nome?",
   type: "text",
@@ -43,7 +57,7 @@ const questions = [
 },
 {
   id: "investe_em_marketing",
-  label: "Você já investe em marketing para a sua marca/empresa?",
+  label: "Hoje sua empresa investe em marketing digital ou mídia paga?",
   type: "radio",
   options: [
   "Ainda não",
@@ -51,8 +65,11 @@ const questions = [
   "Sim, de R$2.000 a R$5.000 / mês",
   "Sim, de R$5.000 a R$10.000 / mês",
   "Sim, acima de R$10.000 / mês"],
-
-  required: true
+  required: true,
+  when: (answers) => [
+    "Marketing digital e tráfego pago",
+    "Conteúdo, audiovisual, foto, vídeo ou drone",
+  ].includes(answers.necessidade_principal)
 },
 {
   id: "faturamento_mensal",
@@ -68,7 +85,7 @@ const questions = [
   required: true
 }];
 
-/** @typedef {Partial<Record<"nome" | "email" | "telefone_whatsapp" | "instagram" | "site" | "investe_em_marketing" | "faturamento_mensal", string>>} QuizAnswers */
+/** @typedef {Partial<Record<"necessidade_principal" | "nome" | "email" | "telefone_whatsapp" | "instagram" | "site" | "investe_em_marketing" | "faturamento_mensal", string>>} QuizAnswers */
 
 export default function Quiz() {
   const [started, setStarted] = useState(false);
@@ -78,8 +95,9 @@ export default function Quiz() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
 
-  const current = questions[step];
-  const total = questions.length;
+  const activeQuestions = questions.filter((question) => !question.when || question.when(answers));
+  const current = activeQuestions[step];
+  const total = activeQuestions.length;
   const progress = step / total * 100;
 
   const updateAnswer = (value) => {
@@ -108,12 +126,13 @@ export default function Quiz() {
     setSubmitting(true);
     setError("");
     const payload = {
+      necessidade_principal: answers.necessidade_principal,
       nome: answers.nome,
       email: answers.email,
       telefone_whatsapp: answers.telefone_whatsapp,
       instagram: answers.instagram || "",
       site: answers.site || "",
-      investe_em_marketing: answers.investe_em_marketing,
+      investe_em_marketing: answers.investe_em_marketing || "",
       faturamento_mensal: answers.faturamento_mensal,
     };
     try {
