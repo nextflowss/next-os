@@ -109,6 +109,11 @@ describe("AudioTranscriptionButton", () => {
     base44Mocks.transcribeAudioFile.mockReset().mockResolvedValue("texto transcrito");
     base44Mocks.persistAudio.mockReset();
     base44Mocks.persistEvent.mockReset();
+    window.localStorage.clear();
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: undefined,
+    });
     installMedia();
   });
 
@@ -147,8 +152,30 @@ describe("AudioTranscriptionButton", () => {
     expect(getUserMedia).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Gravar áudio" }));
 
-    expect(await screen.findByText("Permissão do microfone negada.")).toBeTruthy();
+    expect(await screen.findByText(/Permissão do microfone negada/)).toBeTruthy();
     expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+  });
+
+  it("não abre o microfone quando o navegador informa permissão bloqueada", async () => {
+    const { getUserMedia } = installMedia();
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: { query: vi.fn().mockResolvedValue({ state: "denied" }) },
+    });
+    render(<AudioTranscriptionButton onTranscribed={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Gravar áudio" }));
+
+    expect(await screen.findByText(/O microfone está bloqueado para este site/)).toBeTruthy();
+    expect(getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("lembra localmente que o microfone já foi autorizado após iniciar gravação", async () => {
+    render(<AudioTranscriptionButton onTranscribed={vi.fn()} />);
+
+    await startRecording();
+
+    expect(window.localStorage.getItem("nextos_microphone_granted_v1")).toBe("1");
   });
 
   it("inicia, mostra duração e bloqueia outra gravação enquanto grava", async () => {
