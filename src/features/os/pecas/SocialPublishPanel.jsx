@@ -111,7 +111,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
         mediaType,
       });
       toast.success("Publicação programada.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível programar a publicação.");
     } finally {
@@ -124,7 +124,7 @@ export function SocialPublishPanel({ piece, clientId, publicationResponsibles = 
     try {
       await socialPublishingService.cancelPublication(publicationId);
       toast.success("Publicação cancelada.");
-      await load();
+      void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível cancelar a publicação.");
     } finally {
