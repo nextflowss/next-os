@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
-import { normalizePecaStatus, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
+import { normalizePecaStatus, normalizePecaStatusRecord, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
@@ -20,6 +21,7 @@ import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } f
 import { driveService } from "@/services/drive/drive.service";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -142,8 +144,9 @@ export default function OSPecas() {
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
   const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
-  const [statusUpdatingId, setStatusUpdatingId] = useState("");
+  const statusSyncingRef = useRef(new Set());
   const reconciledBundleRef = useRef("");
+  const queryClient = useQueryClient();
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
@@ -320,22 +323,42 @@ export default function OSPecas() {
   };
   const handleQuickStatus = async (peca, nextStatus) => {
     const currentStatus = normalizePecaStatus(peca?.status_da_peca);
-    if (!peca?.id || currentStatus === nextStatus || statusUpdatingId) return;
-    setStatusUpdatingId(peca.id);
+    if (!peca?.id || currentStatus === nextStatus || statusSyncingRef.current.has(peca.id)) return;
+
+    const queryKey = nextOsKeys.pecas();
+    const previous = queryClient.getQueryData(queryKey);
+    statusSyncingRef.current.add(peca.id);
+
+    queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+      item.id === peca.id
+        ? normalizePecaStatusRecord({
+            ...item,
+            status_da_peca: nextStatus,
+            publicado: nextStatus === "publicado",
+            status_source: "manual",
+          })
+        : item
+    )));
+
     try {
       const result = nextStatus === "aprovado"
         ? await confirmarAprovacaoPeca(peca.id)
         : nextStatus === "publicado"
           ? await confirmarPublicacaoPeca(peca.id)
           : await atualizarPeca(peca.id, { status_da_peca: nextStatus });
-      unwrapCommandResult(result);
+      const updated = unwrapCommandResult(result);
+      queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+        item.id === peca.id ? normalizePecaStatusRecord({ ...item, ...updated }) : item
+      )));
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
-      await refetchAll();
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: nextOsKeys.ciclos() });
       toast.success("Status do entregável atualizado.");
     } catch (error) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       toast.error(error?.message || "Não foi possível alterar o status do entregável.");
     } finally {
-      setStatusUpdatingId("");
+      statusSyncingRef.current.delete(peca.id);
     }
   };
   const handleCopyCaption = async (peca) => {
