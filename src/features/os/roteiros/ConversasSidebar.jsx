@@ -52,13 +52,17 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   const handleDelete = async (e, id) => {
     e.stopPropagation();
     if (!window.confirm("Excluir esta conversa? Esta ação não pode ser desfeita.")) return;
+    const previous = conversations;
     setDeleting(id);
+    setConversations((current) => current.filter((c) => c.id !== id));
+    if (activeConversaId === id) onNewChat();
     try {
       await deleteConversa(id);
-      setConversations((prev) => prev.filter((c) => c.id !== id));
-      if (activeConversaId === id) onNewChat();
-    } catch {}
-    finally { setDeleting(null); }
+    } catch {
+      setConversations(previous);
+    } finally {
+      setDeleting(null);
+    }
   };
 
   const filtered = conversations.filter((c) => {
@@ -112,7 +116,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
 
       {/* List */}
       <div className="flex-1 overflow-y-auto py-1">
-        {loading ? (
+        {loading && conversations.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <RefreshCw className="h-3.5 w-3.5 animate-spin" />
             Carregando...
