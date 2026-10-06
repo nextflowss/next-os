@@ -130,23 +130,33 @@ export default function OSRoteiros() {
     }
   };
 
-  const handleNewChat = async () => {
+  const handleNewChat = () => {
     if (creatingChat) return;
+    const previousId = activeConversaId;
+    const previousContext = activeContext;
     setCreatingChat(true);
     setNewChatError("");
-    try {
-      const conversa = await createNewConversa("roteiro");
-      setActiveContext(EMPTY_CONTEXT);
-      setActiveConversaId(conversa.id);
-      rememberActiveConversaId(conversa.id);
-      setChatKey((key) => key + 1);
-      setSidebarRefresh((value) => value + 1);
-      setMobileSidebarOpen(false);
-    } catch (error) {
-      setNewChatError(error.message || "Não foi possível criar a conversa.");
-    } finally {
-      setCreatingChat(false);
-    }
+    setActiveContext(EMPTY_CONTEXT);
+    setActiveConversaId(null);
+    rememberActiveConversaId(null);
+    setChatKey((key) => key + 1);
+    setMobileSidebarOpen(false);
+
+    void createNewConversa("roteiro")
+      .then((conversa) => {
+        setActiveConversaId(conversa.id);
+        rememberActiveConversaId(conversa.id);
+        setSidebarRefresh((value) => value + 1);
+        setChatKey((key) => key + 1);
+      })
+      .catch((error) => {
+        setNewChatError(error?.message || "Não foi possível criar a conversa.");
+        setActiveContext(previousContext);
+        setActiveConversaId(previousId);
+        rememberActiveConversaId(previousId);
+        setChatKey((key) => key + 1);
+      })
+      .finally(() => setCreatingChat(false));
   };
 
   return (
