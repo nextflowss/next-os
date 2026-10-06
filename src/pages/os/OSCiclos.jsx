@@ -150,7 +150,7 @@ export default function OSCiclos() {
   const [saudeFilter, setSaudeFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const load = async () => {
-    setLoading(true);
+    if (!ciclos.length) setLoading(true);
     try {
       const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
       const [data, conversasData] = await Promise.all([
@@ -259,7 +259,7 @@ export default function OSCiclos() {
         cicloId: ciclo.id,
         mesReferencia: ciclo.mes_referencia,
       });
-      await load();
+      void load();
     } catch (error) {
       window.alert(error.message || "Não foi possível criar a estrutura do Drive.");
     } finally {
@@ -397,7 +397,7 @@ export default function OSCiclos() {
         </FilterDisclosure>
       </div>
 
-      {loading ? (
+      {loading && ciclos.length === 0 ? (
         <div className="flex h-48 items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" />
         </div>
