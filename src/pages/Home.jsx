@@ -11,16 +11,15 @@ const fadeUp = {
 };
 
 const pains = [
-  { title: "Você posta, mas não sabe se isso traz cliente", desc: "Conteúdo sem direção vira esforço constante sem clareza do que realmente funciona." },
-  { title: "Seu negócio é bom, mas isso não aparece no digital", desc: "Quando a comunicação não transmite valor, o cliente compara só preço — e você perde espaço." },
-  { title: "Marketing virou uma lista de tarefas soltas", desc: "Vídeo, tráfego, design e estratégia desconectados consomem tempo e dificultam enxergar resultado." },
+  { title: "Seu marketing aparece, mas não vira oportunidade", desc: "Conteúdo e tráfego pago sem uma direção comum geram movimento, mas não necessariamente crescimento." },
+  { title: "Seu atendimento e sua operação dependem demais de trabalho manual", desc: "WhatsApp, follow-up, organização de leads e tarefas repetitivas podem consumir tempo que deveria estar no negócio." },
+  { title: "Ferramentas, fornecedores e processos não conversam entre si", desc: "Marketing, design, sistemas e atendimento desconectados criam retrabalho e deixam oportunidades pelo caminho." },
 ];
 
 const solutions = [
-  { title: "Posicionamento", desc: "Organizamos a mensagem da sua marca para que o mercado entenda por que escolher você." },
-  { title: "Conteúdo", desc: "Transformamos estratégia em vídeos e conteúdos que explicam, geram interesse e mantêm sua marca presente." },
-  { title: "Tráfego", desc: "Levamos a comunicação certa para pessoas com maior chance de virar oportunidade comercial." },
-  { title: "Acompanhamento", desc: "Analisamos o que está acontecendo e ajustamos o caminho para o marketing evoluir com o negócio." },
+  { title: "Marketing & Audiovisual", desc: "Estratégia, conteúdo, vídeo, fotografia, drone, design e tráfego pago em Meta, Google e TikTok para gerar atenção e demanda." },
+  { title: "IA & Automação", desc: "Agentes de IA, bots, WhatsApp inteligente, automações e integrações para atender, qualificar e executar processos com menos trabalho manual." },
+  { title: "Sistemas & Implantação", desc: "Sites, landing pages, sistemas, apps e implantação de plataformas com consultoria, configuração e treinamento operacional." },
 ];
 
 const paths = [
@@ -55,13 +54,13 @@ export default function Home() {
         </div>
 
         <motion.div variants={{ show: { transition: { staggerChildren: 0.11 } } }} initial="hidden" animate="show" className="relative mx-auto mt-8 flex max-w-5xl flex-col items-center gap-6 text-center sm:mt-0">
-          <motion.p variants={fadeUp} className="text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Marketing precisa gerar movimento</motion.p>
+          <motion.p variants={fadeUp} className="text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Marketing, tecnologia e inteligência artificial</motion.p>
           <motion.h1 variants={fadeUp} className="text-[2.15rem] font-black leading-tight tracking-tight sm:text-5xl lg:text-8xl">
-            Mais que posts.<br />
-            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">Sua marca precisa vender.</span>
+            Crescimento não vem<br />
+            <span className="bg-gradient-to-r from-next-pink via-next-purple to-next-cyan bg-clip-text text-transparent">de uma frente só.</span>
           </motion.h1>
-          <motion.p variants={fadeUp} className="max-w-2xl text-base font-bold leading-relaxed text-foreground/60 sm:text-xl">
-            A Next conecta estratégia, conteúdo e tráfego<br className="hidden sm:block" /> para transformar atenção em cliente.
+          <motion.p variants={fadeUp} className="max-w-3xl text-base font-bold leading-relaxed text-foreground/60 sm:text-xl">
+            A Next conecta marketing digital, audiovisual, tráfego pago, sistemas e agentes de IA para ajudar empresas a vender, atender e operar melhor.
           </motion.p>
           <motion.div variants={fadeUp} className="mt-2 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link to="/quiz" className="inline-flex items-center justify-center gap-2 rounded-full bg-next-pink px-7 py-3.5 text-sm font-semibold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90 sm:px-9 sm:py-4 sm:text-base">
@@ -79,7 +78,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl">
           <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="mb-10 max-w-3xl">
             <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Talvez você já tenha sentido isso</p>
-            <h2 className="text-3xl font-black leading-tight sm:text-5xl">O problema nem sempre é falta de marketing. É marketing sem direção.</h2>
+            <h2 className="text-3xl font-black leading-tight sm:text-5xl">O problema nem sempre é falta de esforço. É crescimento sem conexão.</h2>
           </motion.div>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {pains.map((item, index) => (
@@ -97,11 +96,11 @@ export default function Home() {
         <div className="mx-auto max-w-6xl">
           <div className="mb-12 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-end">
             <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}>
-              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Como a Next resolve</p>
-              <h2 className="text-3xl font-black leading-tight sm:text-5xl">Em vez de ações soltas, construímos um caminho.</h2>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-next-cyan">Como a Next atua</p>
+              <h2 className="text-3xl font-black leading-tight sm:text-5xl">Três frentes conectadas ao mesmo objetivo: fazer o negócio avançar.</h2>
             </motion.div>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {solutions.map((item, index) => (
               <motion.div key={item.title} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }} className="group rounded-2xl border border-border bg-card p-6 transition-all hover:border-next-pink/30">
                 <div className="mb-5 text-xs font-black tracking-widest text-next-pink">0{index + 1}</div>
@@ -180,13 +179,13 @@ export default function Home() {
           <motion.div initial={{ opacity: 0, scale: 0.95 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }}>
             <p className="mb-6 text-[10px] font-bold uppercase tracking-[0.28em] text-next-pink">Próximo passo</p>
             <h2 className="mx-auto mb-5 max-w-4xl text-3xl font-black leading-tight sm:text-4xl lg:text-5xl">
-              Seu marketing pode parar de ser<span className="hidden sm:inline"><br /></span> uma dúvida e virar um plano.
+              Seu próximo passo pode parar de ser<span className="hidden sm:inline"><br /></span> uma dúvida e virar um plano.
             </h2>
             <p className="mx-auto mb-9 max-w-4xl text-base leading-relaxed text-foreground/55 lg:text-lg">
-              Conte onde sua empresa está hoje. A gente ajuda a identificar qual solução faz mais sentido<span className="hidden sm:inline"><br /></span> para o momento — sem empurrar um pacote maior do que você precisa.
+              Conte o que sua empresa precisa resolver agora. A gente identifica se o melhor caminho passa por marketing e tráfego pago, audiovisual, IA, automação, sistemas ou implantação — sem empurrar uma solução maior do que você precisa.
             </p>
             <div className="flex flex-col justify-center gap-3 sm:flex-row">
-              <Link to="/quiz" className="inline-flex items-center justify-center gap-3 rounded-full bg-next-pink px-8 py-4 text-base font-bold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90">Encontrar minha estratégia <ArrowRight className="h-5 w-5" /></Link>
+              <Link to="/quiz" className="inline-flex items-center justify-center gap-3 rounded-full bg-next-pink px-8 py-4 text-base font-bold text-white shadow-2xl shadow-next-pink/25 transition-all hover:scale-105 hover:bg-next-pink/90">Encontrar o melhor caminho <ArrowRight className="h-5 w-5" /></Link>
               <a href="https://wa.me/5598991733625" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center rounded-full border border-border bg-card px-8 py-4 text-base font-semibold text-foreground transition-colors hover:border-foreground/20">Falar com a Next</a>
             </div>
           </motion.div>
