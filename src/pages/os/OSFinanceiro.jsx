@@ -689,7 +689,7 @@ export default function OSFinanceiro() {
           company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
           onClose={() => setSettlementModal(null)}
           onChanged={async () => {
-            await load();
+            void load();
             const refreshed = await authorizedDataService.getRecord("Financeiro", settlementModal.id).catch(() => null);
             if (refreshed?.id) setSettlementModal(normalizeFinancial(refreshed));
           }}
