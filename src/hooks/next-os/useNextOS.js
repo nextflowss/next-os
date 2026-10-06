@@ -32,8 +32,11 @@ function getErrorMessage(error) {
         return error.message;
     return "Ocorreu um erro inesperado.";
 }
-async function invalidate(queryClient, keys) {
-    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+function invalidate(queryClient, keys) {
+    // A confirmação da ação não deve ficar bloqueada esperando revalidação de tela.
+    // As queries são atualizadas em segundo plano; mutações críticas usam cache otimista
+    // e fazem rollback se o servidor rejeitar a operação.
+    void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 export function useClientes(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled });
@@ -242,16 +245,34 @@ export function useTogglePublishedPecaMutation() {
     return useMutation({
         mutationFn: async (/** @type {TogglePublishedPecaMutationVariables} */ peca) => {
             // quando marcar como publicado: status_da_peca vira "publicado";
-            // ao desmarcar, regride para o último status oficial antes da publicação
+            // ao desmarcar, regride para "aprovado"
             const result = await alterarPublicacaoPeca(peca.id, peca.status_da_peca !== "publicado");
             return { ...unwrapCommandResult(result), __commandWarnings: result.meta?.warnings || [] };
         },
-        onSuccess: async (updated) => {
-            await invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos()]);
+        onMutate: (peca) => {
+            const key = nextOsKeys.pecas();
+            const previous = queryClient.getQueryData(key);
+            const nextStatus = peca.status_da_peca === "publicado" ? "aprovado" : "publicado";
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === peca.id
+                    ? normalizePecaStatusRecord({ ...item, status_da_peca: nextStatus, publicado: nextStatus === "publicado" })
+                    : item
+            )));
+            return { previous };
+        },
+        onSuccess: (updated) => {
+            const key = nextOsKeys.pecas();
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
+                item.id === updated.id ? normalizePecaStatusRecord({ ...item, ...updated }) : item
+            )));
+            invalidate(queryClient, [nextOsKeys.pecas(), nextOsKeys.ciclos()]);
             toast.success("Status do entregável atualizado.");
             for (const warning of updated?.__commandWarnings || []) toast.warning(warning);
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.pecas(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useSaveCatalogoMutation() {
@@ -310,11 +331,25 @@ export function useToggleCatalogoVisibilityMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (/** @type {ToggleCatalogoVisibilityMutationVariables} */ item) => unwrapCommandResult(await atualizarProdutoOferta(item.id, { visivel_no_site: !item.visivel_no_site })),
-        onSuccess: async () => {
-            await invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
+        onMutate: (item) => {
+            const key = nextOsKeys.catalogo();
+            const previous = queryClient.getQueryData(key);
+            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((product) => (
+                product.id === item.id ? { ...product, visivel_no_site: !item.visivel_no_site } : product
+            )));
+            return { previous };
+        },
+        onSuccess: (updated) => {
+            queryClient.setQueryData(nextOsKeys.catalogo(), (/** @type {any[]} */ current = []) => current.map((product) => (
+                product.id === updated.id ? { ...product, ...updated } : product
+            )));
+            invalidate(queryClient, [nextOsKeys.catalogo(), ["catalogo-publico"]]);
             toast.success("Visibilidade atualizada.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        onError: (error, _variables, context) => {
+            if (context?.previous) queryClient.setQueryData(nextOsKeys.catalogo(), context.previous);
+            toast.error(getErrorMessage(error));
+        },
     });
 }
 export function useSaveClienteMutation() {
