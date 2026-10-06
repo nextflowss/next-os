@@ -13,7 +13,8 @@ function setup(options: { fail?: boolean; auditFail?: boolean } = {}) {
         entities: {
           Cliente: { create: async (data: any) => { if (options.fail) throw new Error("secret-database-error"); const row = { id: "client-1", ...data }; clients.push(row); return row; } },
           EventoSistema: { create: async (data: any) => { if (options.auditFail) throw new Error("audit-private-error"); events.push(data); return data; } },
-          AppConfig: { list: async () => [{ config_key: "next_legal_contracting_party", email: "next@example.com" }] },
+          Empresa: { filter: async () => [{ id: "empresa-1", is_plataforma: true, status: "ativa" }] },
+          AppConfig: { filter: async () => [{ config_key: "next_legal_contracting_party", email: "next@example.com" }] },
         },
         integrations: { Core: { SendEmail: async (data: any) => { emails.push(data); return { ok: true }; } } },
       },
