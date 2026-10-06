@@ -13,7 +13,10 @@ vi.mock("@/services/clientes/public-lead.service", () => ({
 async function completeQuiz() {
   fireEvent.click(screen.getByRole("button", { name: "Iniciar análise" }));
 
-  fireEvent.change(screen.getByPlaceholderText("Seu nome completo"), { target: { value: "Maria Silva" } });
+  fireEvent.click(screen.getByRole("button", { name: "Marketing digital e tráfego pago" }));
+  fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+  fireEvent.change(await screen.findByPlaceholderText("Seu nome completo"), { target: { value: "Maria Silva" } });
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
   fireEvent.change(await screen.findByPlaceholderText("seu@email.com"), { target: { value: "maria@example.com" } });
@@ -48,6 +51,7 @@ describe("Quiz", () => {
 
     expect(await screen.findByText("Parabéns!")).toBeTruthy();
     expect(mocks.capture).toHaveBeenCalledWith({
+      necessidade_principal: "Marketing digital e tráfego pago",
       nome: "Maria Silva",
       email: "maria@example.com",
       telefone_whatsapp: "98999999999",
