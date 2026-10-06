@@ -30,7 +30,7 @@ function request(body: Record<string, unknown>) {
   return new Request("http://nextos.test/capturePublicLead", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
-const valid = { nome: "Lead", email: "Lead@Example.com", telefone_whatsapp: "11999999999", instagram: "@lead", site: "https://example.com", investe_em_marketing: "sim", faturamento_mensal: "10k" };
+const valid = { necessidade_principal: "Marketing digital e tráfego pago", nome: "Lead", email: "Lead@Example.com", telefone_whatsapp: "11999999999", instagram: "@lead", site: "https://example.com", investe_em_marketing: "sim", faturamento_mensal: "10k" };
 
 Deno.test("captura publica aceita apenas payload minimo e fixa metadados internos", async () => {
   const state = setup();
