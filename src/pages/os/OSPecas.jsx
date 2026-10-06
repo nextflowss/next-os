@@ -251,7 +251,7 @@ export default function OSPecas() {
         const cleared = results.filter((result) => result.status === "fulfilled" && (result.value?.cleared || result.value?.linked === false)).length;
         if (cleared > 0) {
           toast.info(cleared === 1 ? "Um arquivo removido do Drive foi desvinculado." : `${cleared} arquivos removidos do Drive foram desvinculados.`);
-          await refetchAll();
+          void refetchAll();
         }
       })
       .finally(() => {
@@ -301,11 +301,20 @@ export default function OSPecas() {
   const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
   const handleEdit = (peca) => { setSelectedPeca(peca); setModalOpen(true); };
   const handleRescheduleBatch = async (pieces, newDate, oldDate) => {
+    const queryKey = nextOsKeys.pecas();
+    const previous = queryClient.getQueryData(queryKey);
+    const ids = new Set(pieces.map((piece) => piece.id));
+
+    queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+      ids.has(item.id) ? { ...item, data_publicacao_prevista: newDate } : item
+    )));
+
     try {
       await Promise.all(pieces.map(async (piece) => unwrapCommandResult(await atualizarPeca(piece.id, { data_publicacao_prevista: newDate }))));
-      await refetchAll();
+      void queryClient.invalidateQueries({ queryKey });
       toast.success(`${pieces.length} entregável(is) reagendado(s) de ${formatDateBR(oldDate)} para ${formatDateBR(newDate)}.`);
     } catch (error) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       toast.error(error?.message || "Não foi possível reagendar o lote editorial.");
       throw error;
     }
