@@ -68,7 +68,7 @@ function setup(options: { fail?: boolean } = {}) {
       cleanup: () => { cleaned = true; },
     }),
   };
-  return { deps, wasCleaned: () => cleaned };
+  return { deps, works, media, wasCleaned: () => cleaned };
 }
 
 async function result(response: Response) {
@@ -88,6 +88,20 @@ Deno.test("portfolio público retorna somente registros visíveis e campos sanit
     available: { views: true, reach: false },
   });
   assert(state.wasCleaned());
+});
+
+Deno.test("capa manual prevalece sobre thumbnail automatica e fallback usa thumbnail estavel", async () => {
+  const state = setup();
+  state.media[0].thumbnail_storage_url = "https://cdn.example.com/stable.jpg";
+  const request = new Request("http://nextos.test/publicPortfolio");
+
+  const manual = await result(await handleRequest(request, state.deps));
+  assertEquals(manual.body.works[0].capa, "https://cdn.example.com/cover.jpg");
+  assertEquals(manual.body.media[0].thumbnail_url, "https://cdn.example.com/stable.jpg");
+
+  state.works[0].capa = "";
+  const automatic = await result(await handleRequest(request, state.deps));
+  assertEquals(automatic.body.works[0].capa, "https://cdn.example.com/stable.jpg");
 });
 
 Deno.test("catálogo público usa a função já publicada e remove campos privados", async () => {
