@@ -1225,7 +1225,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
-      let data = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
+      let data: Record<string, any> = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
       if (resource === "Financeiro") {
         data = {
           ...data,
@@ -1329,7 +1329,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         requirePieceWorkflowEvidence(current, { status_da_peca: "publicado" });
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
-        let data = normalizePayload(resource, body?.data, profile, action);
+        let data: Record<string, any> = normalizePayload(resource, body?.data, profile, action);
         if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
         if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
