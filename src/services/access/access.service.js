@@ -122,6 +122,9 @@ export const authorizedDataService = {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });
     return result?.record;
   },
+  async commitFinancialSplit(id) {
+    return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
+  },
   async command(resource, action, options = {}) {
     const result = await invoke("nextosAuthorizedData", {
       operation: "command", resource, action,
