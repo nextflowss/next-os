@@ -15,17 +15,17 @@ function classifyAuthError(error) {
 }
 
 function backendAccessError(error) {
-  const status = Number(error?.status);
-  if (status === 403) {
-    return { status: "denied", reason: "forbidden", error: { type: "access_denied", message: "Seu acesso ao Next OS não está liberado." } };
-  }
+  const status = accessErrorStatus(error);
+  // A Function resolve_current_access retorna HTTP 200 com allowed=false
+  // quando o perfil foi efetivamente negado. Um 401/403 de transporte/SDK
+  // não comprova revogação: nunca liberar módulos, mas oferecer revalidação.
   return {
     status: "backend_error",
     reason: "access_check_failed",
     error: {
       type: "backend_unavailable",
-      message: "Não foi possível validar seu acesso ao Next OS.",
-      status: Number.isFinite(status) ? status : undefined,
+      message: "Não foi possível confirmar seu acesso ao Next OS.",
+      status: status || undefined,
     },
   };
 }
