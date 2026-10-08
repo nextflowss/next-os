@@ -14,19 +14,34 @@ export function AccessDenied() {
 }
 
 export function AccessNotReleased() {
-  const { accessReason, logout } = useAuth();
+  const { accessReason, user, logout, refreshAccess, accessResolutionStatus } = useAuth();
   const blocked = accessReason === "suspenso" || accessReason === "revogado";
+  const checking = accessResolutionStatus === "loading";
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
       <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center">
         <LockKeyhole className="mx-auto mb-4 h-10 w-10 text-amber-400" />
         <h1 className="text-2xl font-black">Seu acesso ao Next OS não está liberado.</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          {blocked ? "Este acesso está suspenso ou revogado. Fale com um administrador." : "Fale com um administrador para autorizar este e-mail."}
+          {blocked
+            ? "Este acesso está suspenso ou revogado. Fale com um administrador."
+            : accessReason === "company_inactive"
+              ? "A empresa vinculada à sua conta está indisponível. Fale com um administrador."
+              : accessReason === "identity_mismatch"
+                ? "A identidade da sessão não corresponde ao cadastro autorizado. Confira a conta conectada."
+                : "Este e-mail ainda não foi autorizado neste ambiente. Confirme a conta conectada ou solicite autorização."}
         </p>
-        <button type="button" onClick={() => logout(true)} className="mt-6 rounded-xl border border-border bg-secondary px-4 py-2 text-sm font-semibold hover:border-next-pink/40">
-          Sair
-        </button>
+        {user?.email ? <p className="mt-3 break-all text-xs text-muted-foreground">Conta conectada: <span className="font-semibold text-foreground">{user.email}</span></p> : null}
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button type="button" disabled={checking} onClick={() => void refreshAccess()}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60">
+            <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
+            Verificar novamente
+          </button>
+          <button type="button" onClick={() => logout(true)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm font-semibold hover:border-next-pink/40">
+            Sair
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -41,7 +56,7 @@ export function AccessBackendUnavailable() {
         <ServerCrash className="mx-auto mb-4 h-10 w-10 text-amber-400" />
         <h1 className="text-2xl font-black">Não foi possível validar seu acesso ao Next OS.</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          O serviço de validação está indisponível. Nenhum módulo ou dado foi liberado.
+          Não foi possível confirmar o acesso nesta tentativa. Pode ser uma falha de sessão ou conexão; isso não significa que o cadastro tenha sido revogado. Nenhum módulo foi liberado.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button
