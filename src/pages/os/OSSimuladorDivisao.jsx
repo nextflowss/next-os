@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Calculator, Check, ChevronDown, CircleHelp, ClipboardList, Plus, RotateCcw, Save, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Calculator, Check, ChevronDown, CircleHelp, ClipboardList, Plus, Save, Trash2, Wallet } from "lucide-react";
 import { authorizedDataService } from "@/services/access/access.service";
 import { lancarDivisaoFinanceira, salvarDivisaoFinanceira } from "@/commands/financeiro/divisao.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
