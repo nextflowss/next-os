@@ -69,6 +69,7 @@ describe("simulador de divisão financeira", () => {
 
   it("seleciona templates condizentes com o catálogo Next", () => {
     expect(presetForProduct({ nome_produto: "Skyline Capture" })).toBe("audiovisual_drone");
+    expect(presetForProduct({ nome_produto: "Plano Authority", servicos_incluidos: ["reuniao_mensal", "captacao_lote", "edicao_profissional"] })).toBe("audiovisual");
     expect(presetForProduct({ nome_produto: "Sistema/App Personalizado", servicos_incluidos: ["IA e automação opcional"] })).toBe("sistemas");
     expect(presetForProduct({ nome_produto: "Identidade Visual" })).toBe("design");
     expect(presetForProduct({ nome_produto: "Gestão de Mídia Paga" })).toBe("trafego");
