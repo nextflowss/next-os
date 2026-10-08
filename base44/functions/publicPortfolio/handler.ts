@@ -342,8 +342,11 @@ export async function handleRequest(
         works: visibleWorks.map((work: Record<string, unknown>) => {
           const normalized = publicWork(work);
           const featured = featuredByWork.get(safeText(work.id, 100));
-          const stableCover = safeUrl(featured?.thumbnail_storage_url);
-          return stableCover ? { ...normalized, capa: stableCover } : normalized;
+          const stableCover = safeUrl(featured?.thumbnail_storage_url)
+            || safeUrl(stableVisibleMedia.find((item) =>
+              safeText(item.trabalho_id, 100) === safeText(work.id, 100) && safeUrl(item.thumbnail_storage_url)
+            )?.thumbnail_storage_url);
+          return { ...normalized, capa: normalized.capa || stableCover };
         }),
         media: stableVisibleMedia.map(publicMedia),
       },
