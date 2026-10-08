@@ -30,6 +30,7 @@ import OSCatalogo from "./pages/os/OSCatalogo";
 import OSCiclos from "./pages/os/OSCiclos";
 import OSTarefas from "./pages/os/OSTarefas";
 import OSFinanceiro from "./pages/os/OSFinanceiro";
+import OSSimuladorDivisao from "./pages/os/OSSimuladorDivisao";
 import OSContratos from "./pages/os/OSContratos";
 import OSPecas from "./pages/os/OSPecas";
 import OSHoje from "./pages/os/OSHoje";
@@ -136,6 +137,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/financeiro/receber" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/pagar" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/relatorios" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
+        <Route path="/os/financeiro/simulador" element={<ModuleRoute module="financeiro"><OSSimuladorDivisao /></ModuleRoute>} />
         <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
         <Route path="/os/mensuracao" element={<ModuleRoute module="pecas"><OSMensuracao /></ModuleRoute>} />
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><OSCentralIA /></ModuleRoute>} />
