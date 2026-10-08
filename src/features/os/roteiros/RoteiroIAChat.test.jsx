@@ -434,6 +434,10 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     expect(await screen.findByText("Ajuste solicitado no Portal do Cliente")).toBeTruthy();
     expect(screen.getByText("Mudar o gancho somente do V2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "V3 · Preservar" }));
+    expect(screen.getByRole("button", { name: "V3 · Revisar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar seleção automática" }));
+    expect(screen.getByRole("button", { name: "V3 · Preservar" })).toBeTruthy();
     const revisionButton = screen.getByRole("button", { name: "Gerar revisão solicitada" });
     expect(revisionButton.disabled).toBe(false);
     fireEvent.click(revisionButton);
