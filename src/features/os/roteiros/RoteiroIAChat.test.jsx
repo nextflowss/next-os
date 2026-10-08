@@ -69,6 +69,7 @@ vi.mock("./roteiroGenerationHistory", () => ({
 }));
 
 import { RoteiroIAChat } from "./RoteiroIAChat";
+import { makePackageApprovalMarker } from "./roteiroPackage";
 
 describe("RoteiroIAChat com contexto opcional", () => {
   beforeEach(() => {
@@ -386,6 +387,74 @@ describe("RoteiroIAChat com contexto opcional", () => {
       expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
       expect.any(Number),
     );
+  });
+
+  it("recebe ajuste do Portal, revisa só V2 e não cria outra geração nem envia PDF sem aprovação", async () => {
+    const videos = [1, 2, 3].map((num) => ({
+      num, titulo: `Vídeo ${num} original`, formato: "Reels", duracao_alvo: "20s",
+      takes: [{ fala: `Fala original ${num}`, imagem: "Cena simples" }],
+      legenda: `Legenda original ${num}`,
+    }));
+    const generation = {
+      id: "geracao-1", numero_geracao: 1, quantidade_roteiros: 3,
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+      aprovacao_cliente_status: "ajuste_solicitado",
+      aprovacao_cliente_comentario: "[2026-10-08 11:30] Mudar o gancho somente do V2",
+      ajuste_cliente_solicitado_em: "2026-10-08T11:30:00Z",
+      ultima_revisao_em: "2026-10-07T10:00:00Z",
+    };
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo", tipo: "roteiro", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.loadMessages.mockResolvedValueOnce([
+      { role: "assistant", conteudo: "**Vídeo 1**\\n**Take 1:** teste", ordem: 1 },
+      { role: "system", conteudo: makePackageApprovalMarker({ videos }), ordem: 2 },
+    ]);
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValueOnce([generation]);
+    mocks.sendMessageToAgent.mockResolvedValueOnce("PACOTE_REVISADO");
+    mocks.parseAgentResponse.mockReturnValueOnce({
+      type: "roteiros",
+      data: { ideias: [
+        { ...videos[0], titulo: "Vídeo 1 ALTERADO PELA IA" },
+        { ...videos[1], titulo: "Vídeo 2 corrigido", gancho: "Novo gancho" },
+        { ...videos[2], titulo: "Vídeo 3 ALTERADO PELA IA" },
+      ] },
+    });
+    mocks.registerLatestRoteiroRevision.mockResolvedValueOnce({
+      generation: { ...generation, ultima_revisao_em: "2026-10-08T12:00:00Z", revisoes: 1 },
+      generations: [{ ...generation, ultima_revisao_em: "2026-10-08T12:00:00Z", revisoes: 1 }],
+    });
+
+    render(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1"
+        clienteNome="Cliente" cicloNome="Março" showHeader={false}
+      />,
+    );
+
+    expect(await screen.findByText("Ajuste solicitado no Portal do Cliente")).toBeTruthy();
+    expect(screen.getByText("Mudar o gancho somente do V2")).toBeTruthy();
+    const revisionButton = screen.getByRole("button", { name: "Gerar revisão solicitada" });
+    expect(revisionButton.disabled).toBe(false);
+    fireEvent.click(revisionButton);
+
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    const prepared = mocks.sendMessageToAgent.mock.calls[0][0][0].content;
+    expect(prepared).toContain("REESCREVA SOMENTE: V2");
+    expect(prepared).toContain("PRESERVE SEM ALTERAÇÃO: V1, V3");
+    await waitFor(() => expect(mocks.registerLatestRoteiroRevision).toHaveBeenCalledWith("conversa-ciclo"));
+    expect(mocks.registerRoteiroGeneration).not.toHaveBeenCalled();
+    expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
+    expect(mocks.vincularPdfProducaoRoteiroAoPacote).not.toHaveBeenCalled();
+
+    const assistantContents = mocks.saveMessage.mock.calls
+      .filter((args) => args[1] === "assistant").map((args) => args[2]);
+    const updatedPackage = assistantContents.at(-1);
+    expect(updatedPackage).toContain("**Título do vídeo:** Vídeo 1 original");
+    expect(updatedPackage).toContain("**Título do vídeo:** Vídeo 2 corrigido");
+    expect(updatedPackage).toContain("**Título do vídeo:** Vídeo 3 original");
+    expect(updatedPackage).not.toContain("ALTERADO PELA IA");
+    expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
   });
 
   it("salva edição manual como nova versão e preserva a conversa", async () => {
