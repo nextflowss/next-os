@@ -42,7 +42,7 @@ describe("Simulador de Divisão — tela financeira", () => {
   it("vincula um ciclo, sugere funções do drone e gera quatro contas a pagar ao confirmar", async () => {
     render(<MemoryRouter><OSSimuladorDivisao /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Simulador de divisão" })).toBeTruthy();
-    const context = await screen.findByLabelText("Vincular a ciclo ou projeto");
+    const context = await screen.findByLabelText(/Vincular a ciclo ou projeto/);
     fireEvent.change(context, { target: { value: "ciclo:ciclo-01" } });
     await waitFor(() => expect(screen.getByDisplayValue("Skyline Capture")).toBeTruthy());
     expect(screen.getByDisplayValue("Piloto de drone")).toBeTruthy();
