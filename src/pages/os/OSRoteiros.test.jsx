@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -110,12 +110,11 @@ describe("OSRoteiros", () => {
 
     render(<OSRoteiros />);
 
-    await act(async () => { await Promise.resolve(); });
-    expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
+    await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
       clienteId: "cliente-1",
       cicloId: "ciclo-1",
       pecaId: "peca-1",
-    });
+    }));
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-peca|cliente-1|ciclo-1|peca-1");
   });
 
@@ -128,11 +127,11 @@ describe("OSRoteiros", () => {
     });
 
     render(<OSRoteiros />);
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("conversa-ajuste|cliente-1|ciclo-1|vazio"));
 
     expect(mocks.findPendingPortalScriptInCycle).toHaveBeenCalledWith("ciclo-1", "");
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
-    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ajuste|cliente-1|ciclo-1|vazio");
   });
 
   it("não abre uma conversa de outro ciclo mesmo que a geração sugira esse id", async () => {
@@ -144,12 +143,11 @@ describe("OSRoteiros", () => {
     });
 
     render(<OSRoteiros />);
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
     expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
       clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "",
     });
-    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|cliente-1|ciclo-1|vazio");
   });
 
   it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
