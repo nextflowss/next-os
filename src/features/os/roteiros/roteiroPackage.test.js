@@ -68,6 +68,11 @@ describe("roteiroPackage", () => {
     const plan = planPortalScriptRevision("Gostei do V1, altere só o V3", scripts);
     expect(plan.targets).toEqual([3]);
     expect(plan.preserved).toEqual([1, 2]);
+    const colloquial = planPortalScriptRevision("O V1 tá bom, ajusta só o V2", scripts);
+    expect(colloquial.targets).toEqual([2]);
+    expect(colloquial.preserved).toEqual([1, 3]);
+    const remainder = planPortalScriptRevision("Mantenha V1 e atualize os outros", scripts);
+    expect(remainder.targets).toEqual([2, 3]);
     const whole = planPortalScriptRevision("Deixe os roteiros mais naturais.", scripts);
     expect(whole.targets).toEqual([1, 2, 3]);
     expect(whole.preserved).toEqual([]);
