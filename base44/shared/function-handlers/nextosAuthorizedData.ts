@@ -1032,6 +1032,73 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json(operation === "get_company_branding" ? { companyBranding: companyIdentity } : { companyIdentity });
     }
 
+    if (operation === "commit_financial_split") {
+      requestedResource = "SimulacaoDivisao";
+      if (!canPerform(profile, "update", "SimulacaoDivisao") || !canPerform(profile, "create", "Financeiro")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const id = String(body?.id || "").trim();
+      if (!id) throw new SafeDataError(400, "Selecione uma simulação salva.", "SPLIT_ID_REQUIRED");
+      const simulation = requireTenantRecord(profile, await entities.SimulacaoDivisao.get(id).catch(() => null));
+      if (simulation.arquivado === true) throw new SafeDataError(409, "Simulação arquivada.", "SPLIT_ARCHIVED");
+      if (simulation.status === "lancada") {
+        return Response.json({ simulation: projectRecord("SimulacaoDivisao", simulation, profile), ids: simulation.financeiro_ids || [], alreadyLaunched: true });
+      }
+      await requireSplitContext(entities, profile, simulation);
+      const calculation = validatedFinancialSplit(simulation, true);
+      const paidLines = calculation.linhas.filter((line: any) => line.valor >= 0.01);
+      if (!paidLines.length) throw new SafeDataError(400, "Inclua ao menos uma função com pagamento.", "SPLIT_EMPTY_PAYMENT");
+      const alreadyCreated = new Set<string>((simulation.financeiro_ids || []).map(String));
+      try {
+        for (const line of paidLines) {
+          const key = `simulacao-divisao:${id}:${line.id}`;
+          const matches = await entities.Financeiro.filter({ empresa_id: empresaId, chave_idempotencia: key }, "-created_date", 5);
+          let payable = Array.isArray(matches) ? matches[0] : null;
+          if (!payable) {
+            payable = await entities.Financeiro.create({
+              empresa_id: empresaId,
+              registro_financeiro: `DIVISÃO | ${simulation.titulo} | ${line.cargo}`,
+              tipo_movimento: "saida", natureza: "conta_pagar",
+              origem_lancamento: simulation.ciclo_mensal_id ? "ciclo" : simulation.projeto_id ? "projeto" : "manual",
+              ciclo_mensal_id: simulation.ciclo_mensal_id || "",
+              projeto_id: simulation.projeto_id || "",
+              cliente_id: simulation.cliente_id || "",
+              contrato_id: simulation.contrato_id || "",
+              categoria: "Equipe / " + line.cargo,
+              favorecido: String(line.profissional).trim(),
+              descricao: `Remuneração ${line.cargo} — ${simulation.titulo}`,
+              observacoes: `Simulação ${id}. ${line.percentual}% dos ${100 - Number(simulation.reserva_percentual)}% de base operacional. Impostos e ferramentas são reservas, não pagamentos.`,
+              total_previsto: line.valor, saldo_aberto: line.valor, total_baixado: 0,
+              tipo_agendamento: "unica", data_vencimento: simulation.data_vencimento,
+              dre_classificacao: "custo_direto", status_pagamento: "pendente", saude_financeira: "em_dia",
+              chave_idempotencia: key,
+              lancado_por_id: String(profile.id || actorIdentifier(user)),
+              lancado_por_nome: String(profile.nome || user.full_name || user.email || "Usuário"),
+            });
+            try {
+              await appendEvent(entities, { empresaId, resource: "Financeiro", id: String(payable.id),
+                action: "create", actor: actorIdentifier(user), commandId: key, origin: "usuario" }, now);
+            } catch {
+              deps.log?.({ function: "nextosAuthorizedData", code: "SPLIT_FINANCE_AUDIT_FAILED", resource: "Financeiro" });
+            }
+          }
+          alreadyCreated.add(String(payable.id));
+        }
+        const updated = await entities.SimulacaoDivisao.update(id, {
+          status: "lancada", financeiro_ids: [...alreadyCreated], atualizado_em: now().toISOString(),
+        });
+        await appendEvent(entities, { empresaId, resource: "SimulacaoDivisao", id,
+          action: "update", actor: actorIdentifier(user), commandId: `lancar-simulacao-${id}`, origin: "usuario" }, now)
+          .catch(() => deps.log?.({ function: "nextosAuthorizedData", code: "SPLIT_AUDIT_FAILED" }));
+        return Response.json({ simulation: projectRecord("SimulacaoDivisao", updated, profile), ids: [...alreadyCreated], alreadyLaunched: false });
+      } catch {
+        await entities.SimulacaoDivisao.update(id, {
+          status: "parcial", financeiro_ids: [...alreadyCreated], atualizado_em: now().toISOString(),
+        }).catch(() => null);
+        throw new SafeDataError(409, "Alguns lançamentos podem ter sido criados. Abra a simulação e tente gerar novamente; o sistema reutilizará os registros existentes.", "SPLIT_PARTIAL_LAUNCH");
+      }
+    }
+
     if (operation === "list_resources") {
       if (!Array.isArray(body?.resources) || body.resources.length === 0 || body.resources.length > 10) {
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
