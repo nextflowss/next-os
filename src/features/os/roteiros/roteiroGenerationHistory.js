@@ -27,6 +27,21 @@ export async function listRoteiroGenerationsByConversation(conversaId) {
   return [...rows].sort((a, b) => Number(a.numero_geracao || 0) - Number(b.numero_geracao || 0));
 }
 
+// Resolve a conversa do PDF que o cliente devolveu, não apenas o chat ativo
+// mais recente. A leitura já é filtrada no backend pelo tenant e pelo módulo.
+export async function findPendingPortalScriptInCycle(cicloId, pecaId = "") {
+  if (!cicloId) return null;
+  const rows = await roteiroGeracaoService.listByCycle(cicloId);
+  const pending = (Array.isArray(rows) ? rows : [])
+    .filter((item) => item.aprovacao_cliente_status === "ajuste_solicitado"
+      && String(item.ciclo_mensal_id || "") === String(cicloId)
+      && String(item.peca_conteudo_id || "") === String(pecaId || "")
+      && Boolean(String(item.conversa_id || "").trim()))
+    .sort((a, b) => String(b.ajuste_cliente_solicitado_em || b.updated_date || "")
+      .localeCompare(String(a.ajuste_cliente_solicitado_em || a.updated_date || "")));
+  return pending[0] || null;
+}
+
 export async function registerRoteiroGeneration({
   conversa,
   quantidade,
