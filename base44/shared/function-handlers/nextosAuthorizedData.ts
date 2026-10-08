@@ -402,6 +402,41 @@ async function requireTenantReferences(entities: any, profile: any, data: Record
   }
 }
 
+function validatedFinancialSplit(input: any, forLaunch = false) {
+  try {
+    return validateFinancialSplit(input, { forLaunch });
+  } catch (error) {
+    throw new SafeDataError(400, error instanceof Error ? error.message : "Divisão financeira inválida.", "INVALID_FINANCIAL_SPLIT");
+  }
+}
+
+async function requireSplitContext(entities: any, profile: any, data: any) {
+  await requireTenantReferences(entities, profile, data);
+  const cycleId = String(data.ciclo_mensal_id || "").trim();
+  const projectId = String(data.projeto_id || "").trim();
+  const owner = cycleId
+    ? await entities.CicloMensal.get(cycleId)
+    : projectId ? await entities.Projeto.get(projectId) : null;
+  if ((cycleId || projectId) && (!owner || owner.arquivado === true)) {
+    throw new SafeDataError(400, "O ciclo ou projeto selecionado está indisponível.", "SPLIT_CONTEXT_INVALID");
+  }
+  if (owner) {
+    if (String(owner.cliente_id || "") !== String(data.cliente_id || "")) {
+      throw new SafeDataError(400, "O cliente deve corresponder ao ciclo ou projeto selecionado.", "SPLIT_CLIENT_MISMATCH");
+    }
+    if (String(owner.contrato_id || "") && String(data.contrato_id || "") !== String(owner.contrato_id)) {
+      throw new SafeDataError(400, "O contrato deve corresponder ao ciclo ou projeto selecionado.", "SPLIT_CONTRACT_MISMATCH");
+    }
+  }
+  if (data.contrato_id) {
+    const contract = await entities.Contrato.get(String(data.contrato_id));
+    if (!contract || contract.arquivado === true || contract.status_contrato === "encerrado" ||
+        String(contract.cliente_id || "") !== String(data.cliente_id || "")) {
+      throw new SafeDataError(400, "O contrato não corresponde ao cliente selecionado.", "SPLIT_CONTRACT_INVALID");
+    }
+  }
+}
+
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
