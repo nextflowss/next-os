@@ -432,3 +432,95 @@ Deno.test("tenant A nao lista, le, altera nem referencia registros do tenant B",
   assertEquals(forgedReference.status, 400);
   assertEquals(forgedReference.body.code, "TENANT_REFERENCE_FORBIDDEN");
 });
+
+function splitPayload() {
+  return {
+    titulo: "Captação aérea Outubro",
+    produto_catalogo_id: "",
+    ciclo_mensal_id: "cycle-1",
+    projeto_id: "",
+    cliente_id: "client-1",
+    contrato_id: "contract-1",
+    valor_bruto: 1000,
+    reserva_percentual: 30,
+    aliquota_imposto: 15.5,
+    custo_ferramentas: 60,
+    outras_despesas: 0,
+    data_vencimento: "2027-01-20",
+    linhas: [
+      { id: "gravacao", cargo: "Videomaker", profissional: "Joao", percentual: 25 },
+      { id: "edicao", cargo: "Editor de vídeo", profissional: "Maria", percentual: 25 },
+      { id: "estrategia", cargo: "Estratégia e operação", profissional: "Pedro", percentual: 15 },
+      { id: "drone", cargo: "Piloto de drone", profissional: "Pedro", percentual: 15 },
+    ],
+  };
+}
+
+Deno.test("simulação salva não gera contas; confirmação lança despesas do ciclo e é idempotente", async () => {
+  const state = setup({ role: "financeiro" });
+  const draft = await result(await handleRequest(request({
+    operation: "command", resource: "SimulacaoDivisao", action: "create", data: splitPayload(),
+  }), state.deps));
+  assertEquals(draft.status, 200);
+  assertEquals(draft.body.record.status, "rascunho");
+  assertEquals(state.stores.Financeiro.length, 0);
+
+  const id = draft.body.record.id;
+  const launched = await result(await handleRequest(request({ operation: "commit_financial_split", id }), state.deps));
+  assertEquals(launched.status, 200);
+  assertEquals(launched.body.simulation.status, "lancada");
+  assertEquals(state.stores.Financeiro.length, 4);
+  assertEquals(state.stores.Financeiro.map((row: any) => row.total_previsto), [175, 175, 105, 105]);
+  for (const row of state.stores.Financeiro) {
+    assertEquals(row.natureza, "conta_pagar");
+    assertEquals(row.ciclo_mensal_id, "cycle-1");
+    assertEquals(row.cliente_id, "client-1");
+    assertEquals(row.contrato_id, "contract-1");
+    assertEquals(row.status_pagamento, "pendente");
+    assert(row.chave_idempotencia.startsWith(`simulacao-divisao:${id}:`));
+  }
+  const replay = await result(await handleRequest(request({ operation: "commit_financial_split", id }), state.deps));
+  assertEquals(replay.status, 200);
+  assertEquals(replay.body.alreadyLaunched, true);
+  assertEquals(state.stores.Financeiro.length, 4);
+
+  const mutation = await result(await handleRequest(request({
+    operation: "command", resource: "SimulacaoDivisao", action: "update", id, data: { valor_bruto: 9999 },
+  }), state.deps));
+  assertEquals(mutation.status, 409);
+  assertEquals(state.stores.SimulacaoDivisao[0].valor_bruto, 1000);
+});
+
+Deno.test("divisão impede percentuais maiores que 100 e vínculos inconsistentes", async () => {
+  const state = setup({ role: "admin" });
+  const bad = splitPayload();
+  bad.linhas[0].percentual = 60;
+  const percentResponse = await result(await handleRequest(request({
+    operation: "command", resource: "SimulacaoDivisao", action: "create", data: bad,
+  }), state.deps));
+  assertEquals(percentResponse.status, 400);
+  assertEquals(percentResponse.body.code, "INVALID_FINANCIAL_SPLIT");
+  const second = { id: "client-2", empresa_id: "empresa-a", nome: "Outro cliente" };
+  state.stores.Cliente.push(second);
+  const mismatch = await result(await handleRequest(request({
+    operation: "command", resource: "SimulacaoDivisao", action: "create",
+    data: { ...splitPayload(), cliente_id: second.id },
+  }), state.deps));
+  assertEquals(mismatch.status, 400);
+  assertEquals(mismatch.body.code, "SPLIT_CLIENT_MISMATCH");
+  assertEquals(state.stores.SimulacaoDivisao.length, 0);
+  assertEquals(state.stores.Financeiro.length, 0);
+});
+
+Deno.test("produçao não pode ler nem lançar simuladores financeiros", async () => {
+  const state = setup({ role: "producao" });
+  state.stores.SimulacaoDivisao.push({ id: "split-1", empresa_id: "empresa-a", ...splitPayload(), status: "rascunho" });
+  const read = await result(await handleRequest(request({
+    operation: "get_record", resource: "SimulacaoDivisao", id: "split-1",
+  }), state.deps));
+  const launch = await result(await handleRequest(request({ operation: "commit_financial_split", id: "split-1" }), state.deps));
+  assertEquals(read.status, 403);
+  assertEquals(launch.status, 403);
+  assertEquals(state.stores.Financeiro.length, 0);
+});
+
