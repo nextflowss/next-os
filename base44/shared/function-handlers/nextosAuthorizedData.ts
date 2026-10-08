@@ -181,6 +181,12 @@ function projectRecord(resource: string, record: any, profile: any) {
     return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "historico_tarefas_total", "historico_tarefas_concluidas", "historico_pecas_total", "historico_pecas_concluidas", "historico_financeiro_total", "historico_financeiro_itens", "observacoes_pendencias", "descricao", "briefing_mensal", "pautas_mes", "briefing_atualizado_em", "responsavel_id", "responsaveis_ids", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveEntregaveisFlyerFolderId", "driveEntregaveisVideoFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
   }
   if (resource === "Tarefa") return pick(record, baseFields(resource).filter((field) => field !== "orcamento"));
+  // O feedback do Portal é leitura operacional para Roteiros IA; não deve entrar na
+  // allowlist de escrita, pois somente o Portal altera o status de aprovação.
+  if (resource === "RoteiroGeracao") return pick(record, [
+    ...baseFields(resource), "aprovacao_cliente_status", "aprovacao_cliente_comentario",
+    "ajuste_cliente_solicitado_em", "aprovacao_cliente_atualizado_em", "aprovacao_cliente_em",
+  ]);
   if (resource === "PecaConteudo") return pick(record, baseFields(resource));
   if (resource === "Trabalho") return pick(record, baseFields(resource));
   return pick(record, baseFields(resource));
