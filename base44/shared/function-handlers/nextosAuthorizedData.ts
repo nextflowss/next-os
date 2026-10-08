@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { validateFinancialSplit } from "../financial-split.ts";
 import {
   canAccessModule,
   canPerform,
@@ -12,11 +13,11 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command",
+  "get_mcp_access_context", "get_record", "command", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
-  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA", "RoteiroGeracao",
+  "PecaConteudo", "Financeiro", "SimulacaoDivisao", "ConversaIA", "MensagemIA", "RoteiroGeracao",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
@@ -30,6 +31,7 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
   Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id", "financeiro_origem_id"],
+  SimulacaoDivisao: ["ciclo_mensal_id", "projeto_id", "cliente_id"],
   ConversaIA: ["cliente_id", "ciclo_mensal_id", "peca_conteudo_id"],
   MensagemIA: ["conversa_id"],
   RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
@@ -54,6 +56,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_baixado", "saldo_aberto", "ultima_baixa_em", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
+  SimulacaoDivisao: ["titulo", "produto_catalogo_id", "cliente_id", "contrato_id", "ciclo_mensal_id", "projeto_id", "valor_bruto", "reserva_percentual", "aliquota_imposto", "custo_ferramentas", "outras_despesas", "data_vencimento", "linhas"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "codigo_proposta", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
   RoteiroGeracao: ["conversa_id", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "numero_geracao", "quantidade_roteiros", "titulos", "mensagem_usuario_id", "mensagem_assistente_id", "gerado_em", "revisoes", "ultima_revisao_em", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at", "drive_cliente_pdf_file_id", "drive_cliente_pdf_url", "drive_cliente_pdf_saved_at", "drive_producao_pdf_file_id", "drive_producao_pdf_url", "drive_producao_pdf_saved_at"],
@@ -125,7 +128,8 @@ function pick(record: any, fields: string[]) {
 function baseFields(resource: string) {
   const snapshotField = RESPONSIBLE_CONFIG[resource]?.snapshotField;
   const financeAuditFields = resource === "Financeiro" ? ["lancado_por_id", "lancado_por_nome"] : [];
-  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+  const splitFields = resource === "SimulacaoDivisao" ? ["status", "financeiro_ids", "criado_por", "atualizado_em"] : [];
+  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, ...splitFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
 function effectiveFinancialRecord(record: any) {
