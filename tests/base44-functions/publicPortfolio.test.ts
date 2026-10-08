@@ -12,7 +12,7 @@ function assertEquals(actual: unknown, expected: unknown) {
 
 function setup(options: { fail?: boolean } = {}) {
   let cleaned = false;
-  const works = [
+  const works: Record<string, unknown>[] = [
     {
       id: "work-visible",
       nome_do_trabalho: "Case público",
@@ -28,7 +28,7 @@ function setup(options: { fail?: boolean } = {}) {
       visivel_no_site: false,
     },
   ];
-  const media = [
+  const media: Record<string, unknown>[] = [
     {
       id: "media-visible",
       trabalho_id: "work-visible",
