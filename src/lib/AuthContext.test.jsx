@@ -181,7 +181,7 @@ describe("resolução de acesso após autenticação Base44", () => {
     fireEvent.click(screen.getByRole("button", { name: "logout" }));
     expect(screen.getByTestId("authenticated").textContent).toBe("false");
     expect(screen.getByTestId("user").textContent).toBe("");
-    expect(mocks.logout).toHaveBeenCalledWith("/");
+    expect(mocks.logout).toHaveBeenCalledWith("/entrar");
   });
 
   it("admin nativo sem perfil delega o bootstrap somente ao backend", async () => {
