@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import {
   BarChart3,
+  Calculator,
   BookMarked,
   BookOpen,
   Bot,
@@ -43,6 +44,7 @@ export const PRIMARY_FLOW_NAV_ITEMS = [
 export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ciclos", "tarefas", "pecas"].includes(item.module));
 
 const OS_PAGE_TITLES = [
+  ["/os/financeiro/simulador", "Simulador de Divisão"],
   ["/os/financeiro/relatorios", "Relatórios Financeiros"],
   ["/os/financeiro/receber", "Contas a Receber"],
   ["/os/financeiro/pagar", "Contas a Pagar"],
@@ -97,6 +99,7 @@ const navGroups = [
       { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
       { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
       { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
+      { icon: Calculator, label: "Simulador de divisão", to: "/os/financeiro/simulador", module: "financeiro" },
     ],
   },
   {
