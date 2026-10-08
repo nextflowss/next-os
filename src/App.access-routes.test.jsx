@@ -6,6 +6,8 @@ const authState = vi.hoisted(() => ({
   allowedModules: new Set(),
   accessResolutionStatus: "allowed",
   accessProfile: { status: "ativo" },
+  accessReason: "",
+  user: { email: "operador@exemplo.test" },
   refreshAccess: vi.fn(),
   logout: vi.fn(),
 }));
@@ -18,6 +20,8 @@ vi.mock("@/lib/AuthContext", () => ({
     authError: null,
     isAuthenticated: true,
     accessProfile: authState.accessProfile,
+    accessReason: authState.accessReason,
+    user: authState.user,
     accessResolutionStatus: authState.accessResolutionStatus,
     refreshAccess: authState.refreshAccess,
     logout: authState.logout,
@@ -73,6 +77,7 @@ afterEach(() => {
   authState.allowedModules = new Set();
   authState.accessResolutionStatus = "allowed";
   authState.accessProfile = { status: "ativo" };
+  authState.accessReason = "";
   authState.refreshAccess.mockClear();
   authState.logout.mockClear();
 });
@@ -158,6 +163,19 @@ describe("estados de resolução de acesso", () => {
     fireEvent.click(screen.getByRole("button", { name: /sair/i }));
     expect(authState.refreshAccess).toHaveBeenCalledTimes(1);
     expect(authState.logout).toHaveBeenCalledWith(true);
+  });
+
+  it("perfil realmente ausente mostra e-mail conectado e permite nova validação", async () => {
+    authState.accessResolutionStatus = "denied";
+    authState.accessProfile = null;
+    authState.accessReason = "profile_missing";
+    renderDirectUrl("/os/pecas", ["pecas"]);
+
+    expect(await screen.findByRole("heading", { name: /acesso ao next os não está liberado/i })).toBeTruthy();
+    expect(screen.getByText("operador@exemplo.test")).toBeTruthy();
+    expect(screen.queryByText("PECAS")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /verificar novamente/i }));
+    expect(authState.refreshAccess).toHaveBeenCalledTimes(1);
   });
 
   it("perfil suspenso permanece em /os sem liberar módulos", async () => {
