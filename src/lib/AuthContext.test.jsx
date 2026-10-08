@@ -105,14 +105,31 @@ describe("resolução de acesso após autenticação Base44", () => {
     expect(screen.getByTestId("access-error").textContent).toBe("backend_unavailable");
   });
 
-  it("403 da Function preserva a sessão e nega o acesso", async () => {
+  it("403 de transporte não é tratado como revogação e permite revalidar com segurança", async () => {
     mocks.me.mockResolvedValue(user);
-    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+    mocks.resolveCurrentAccess
+      .mockRejectedValueOnce(Object.assign(new Error("temporary forbidden"), { status: 403 }))
+      .mockResolvedValueOnce(resolved());
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("module").textContent).toBe("false");
+    expect(screen.getByTestId("access-error").textContent).toBe("backend_unavailable");
+
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(screen.getByTestId("module").textContent).toBe("true");
+  });
+
+  it("nega de verdade quando a Function confirma allowed=false para um perfil ausente", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue({ allowed: false, reason: "profile_missing", accessProfile: null });
     renderAuth();
 
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("denied"));
-    expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("false");
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
   });
 
   it("auth.me 401 limpa a sessão e pede autenticação", async () => {
