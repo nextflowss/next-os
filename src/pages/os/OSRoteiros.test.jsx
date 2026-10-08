@@ -47,7 +47,7 @@ import OSRoteiros from "./OSRoteiros";
 
 describe("OSRoteiros", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.findPendingPortalScriptInCycle.mockResolvedValue(null);
     window.history.replaceState({}, "", "/os/roteiros");
     window.localStorage.clear();
