@@ -450,6 +450,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
     ],
     Patrimonio: [["nome", "bem/ativo"], ["categoria", "categoria"], ["data_aquisicao", "data de aquisição"], ["valor_aquisicao", "valor de aquisição"]],
     Projeto: [["nome_projeto", "nome do projeto"], ["cliente_id", "cliente"]],
+    SimulacaoDivisao: [["titulo", "nome da simulação"]],
     CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
   };
@@ -1244,6 +1245,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       await requireTenantReferences(entities, profile, data);
+      if (resource === "SimulacaoDivisao") {
+        await requireSplitContext(entities, profile, data);
+        validatedFinancialSplit(data);
+        data = {
+          ...data, status: "rascunho", financeiro_ids: [],
+          criado_por: actorIdentifier(user), atualizado_em: now().toISOString(),
+          linhas: data.linhas.map((line: any) => ({ id: line.id, cargo: String(line.cargo).trim(),
+            profissional: String(line.profissional || "").trim(), percentual: Number(line.percentual) })),
+        };
+      }
       if (resource === "Financeiro") await requireGeneratedCashMovement(entities, profile, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
         const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
@@ -1272,6 +1283,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireCashLedgerImmutable(resource, current, action);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
+      if (resource === "SimulacaoDivisao" && current.status !== "rascunho" && action !== "restore") {
+        throw new SafeDataError(409, "Simulação já lançada ou parcialmente lançada. Os dados estão bloqueados para evitar pagamentos duplicados.", "SPLIT_IMMUTABLE");
+      }
       if (OWNED_MUTATION_RESOURCES.has(resource) && !(await canMutateSharedAIRecord(entities, resource, user, empresaId, current))) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
@@ -1314,6 +1328,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         await requireTenantReferences(entities, profile, { ...current, ...data });
+        if (resource === "SimulacaoDivisao") {
+          const merged = { ...current, ...data };
+          await requireSplitContext(entities, profile, merged);
+          validatedFinancialSplit(merged);
+          data = {
+            ...data, atualizado_em: now().toISOString(),
+            ...(data.linhas ? { linhas: data.linhas.map((line: any) => ({ id: line.id, cargo: String(line.cargo).trim(),
+              profissional: String(line.profissional || "").trim(), percentual: Number(line.percentual) })) } : {}),
+          };
+        }
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
