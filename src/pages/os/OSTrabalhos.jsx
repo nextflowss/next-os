@@ -65,6 +65,15 @@ export default function OSTrabalhos() {
     setMediaItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
     try {
       await authorizedDataService.command("MidiaPortfolio", "update", { id, data: patch });
+      if (patch.trabalho_id) {
+        const media = mediaItems.find((item) => item.id === id) || {};
+        const trabalho = items.find((item) => item.id === patch.trabalho_id);
+        const coverUrl = media.thumbnail_url || media.media_url || "";
+        if (trabalho && !trabalho.capa && coverUrl) {
+          await authorizedDataService.command("Trabalho", "update", { id: trabalho.id, data: { capa: coverUrl } });
+          setItems((current) => current.map((item) => item.id === trabalho.id ? { ...item, capa: coverUrl } : item));
+        }
+      }
     } catch (error) {
       setMediaItems(previous);
       setInstagramSyncError(error?.message || "Não foi possível atualizar a mídia.");
@@ -97,6 +106,15 @@ export default function OSTrabalhos() {
     setInstagramSyncInfo({ ...(result || {}), collaborationImport: true });
     setActiveTab("instagram");
     setShowCollabModal(false);
+    if (payload.trabalho_id) {
+      const trabalho = items.find((item) => item.id === payload.trabalho_id);
+      const coverUrl = payload.thumbnail_url || payload.media_url || "";
+      if (trabalho && !trabalho.capa && coverUrl) {
+        try {
+          await authorizedDataService.command("Trabalho", "update", { id: trabalho.id, data: { capa: coverUrl } });
+        } catch { /* capa é best-effort; o load() retonar o estado real */ }
+      }
+    }
     void load();
     setEditingCollaboration(null);
     return result;
