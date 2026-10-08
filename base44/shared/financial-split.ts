@@ -55,7 +55,7 @@ export function presetForProduct(product: any) {
   if (/sites|landing|web start/.test(name)) return "sites";
   if (/next ai engine|setup ai|automacao|agente|whatsapp/.test(name)) return "automacoes";
   if (/trafego|midia paga|ads|campanha|remarketing/.test(raw)) return "trafego";
-  if (/ia|automac|agente|bot|whatsapp/.test(raw) && !/reels|audiovisual|captac/.test(raw)) return "automacoes";
+  if (/\bia\b|automac|agente|bot|whatsapp/.test(raw) && !/reels|audiovisual|captac/.test(raw)) return "automacoes";
   if (/app personalizado|sistema\/app|front.end|back.end|banco de dados/.test(raw)) return "sistemas";
   if (/site|landing|pagina de vendas|web start/.test(raw)) return "sites";
   if (/implantac|consultoria de sistema|erp|crm/.test(raw)) return "implantacao";
