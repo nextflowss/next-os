@@ -7,6 +7,7 @@ import { ExternalLink, Instagram, Link2, Pencil, Plus, RefreshCw, Trash2, X } fr
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, getStoredGoogleDriveUrl, isGoogleDrivePreviewUrl } from "@/lib/google-drive-media";
 import { getInstagramEmbedUrl } from "@/lib/instagram-media";
+import { getAutomaticWorkCover } from "@/lib/portfolio-cover";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 
 export default function OSTrabalhos() {
@@ -217,7 +218,7 @@ export default function OSTrabalhos() {
         </div>
       )}
 
-      {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} />}
+      {modal && <TrabalhoModal item={modal.id ? modal : null} clientes={clientes} mediaItems={mediaItems} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} />}
       {showCollabModal && <CollaborationModal key={editingCollaboration?.id || "new-collaboration"} initialItem={editingCollaboration} trabalhos={displayedItems} onClose={() => { setShowCollabModal(false); setEditingCollaboration(null); }} onResolve={resolveCollaboration} onSave={saveCollaboration} />}
     </div>
   );
@@ -557,10 +558,13 @@ function CollaborationMetricField({ label, metric, form, setForm, automatic }) {
   );
 }
 
-function TrabalhoModal({ item, clientes, onClose, onSave, onFailure }) {
+function TrabalhoModal({ item, clientes, mediaItems, onClose, onSave, onFailure }) {
   const [form, setForm] = useState(item || { nome_do_trabalho: "", categoria: "", visivel_no_site: true, destaque_home: false });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [brokenCover, setBrokenCover] = useState("");
+  const automaticCover = getAutomaticWorkCover(form.id, mediaItems);
+  const previewCover = String(form.capa || "").trim() || automaticCover;
 
   const handleSave = async () => {
     setSaving(true);
@@ -577,7 +581,7 @@ function TrabalhoModal({ item, clientes, onClose, onSave, onFailure }) {
         servicos_prestados: String(form.servicos_prestados || ""),
         materiais_produzidos: String(form.materiais_produzidos || ""),
         resultados: String(form.resultados || ""),
-        capa: String(form.capa || "").trim(),
+        capa: previewCover,
         galeria: String(form.galeria || "").trim(),
         destaque_home: form.destaque_home === true,
         visivel_no_site: form.visivel_no_site === true,
@@ -642,7 +646,27 @@ function TrabalhoModal({ item, clientes, onClose, onSave, onFailure }) {
           </Field>
           <Field label="Categoria"><input value={form.categoria || ""} onChange={(e) => setForm((c) => ({ ...c, categoria: e.target.value }))} className={inputClass} /></Field>
           <Field label="Slug"><input value={form.slug || ""} onChange={(e) => setForm((c) => ({ ...c, slug: e.target.value }))} className={inputClass} /></Field>
-          <Field label="Capa"><input value={form.capa || ""} onChange={(e) => setForm((c) => ({ ...c, capa: e.target.value }))} className={inputClass} /></Field>
+          <div className="md:col-span-2 grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px]">
+            <div className="space-y-3 min-w-0">
+              <Field label="Capa (URL)">
+                <input value={form.capa || ""} onChange={(e) => setForm((c) => ({ ...c, capa: e.target.value }))} placeholder="Preenchida automaticamente a partir de uma mídia vinculada" className={inputClass} />
+              </Field>
+              <div className="rounded-xl border border-border bg-secondary/50 p-3">
+                <p className="mb-2 text-xs font-semibold text-foreground/80">Miniatura automática do case</p>
+                <input aria-label="Link da capa gerada automaticamente" value={automaticCover} readOnly placeholder="Vincule uma mídia visível no site para gerar a capa" className={`${inputClass} text-xs opacity-75`} />
+                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  <button type="button" disabled={!automaticCover} onClick={() => setForm((current) => ({ ...current, capa: automaticCover }))} className="text-xs font-semibold text-next-cyan disabled:opacity-40">Usar miniatura do vídeo</button>
+                  {automaticCover && <span className="text-[11px] text-muted-foreground">O link utiliza a miniatura estável quando disponível.</span>}
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">Sem URL personalizada, o link automático será aplicado ao salvar. Para trocar a capa, cole uma URL de imagem no campo acima. A mídia precisa estar vinculada a este case e marcada como visível no site.</p>
+              </div>
+            </div>
+            <div className="relative aspect-[4/5] overflow-hidden rounded-xl border border-border bg-black">
+              {previewCover && brokenCover !== previewCover
+                ? <img src={previewCover} alt="Prévia da capa do trabalho" className="h-full w-full object-cover" onError={() => setBrokenCover(previewCover)} />
+                : <div className="flex h-full items-center justify-center p-3 text-center text-xs text-muted-foreground">{previewCover ? "A capa não está acessível. Confira a URL ou use outra miniatura." : "Prévia da capa aparecerá aqui após vincular um vídeo ou informar uma imagem."}</div>}
+            </div>
+          </div>
           <Field label="Galeria (URLs separadas por vírgula)"><input value={form.galeria || ""} onChange={(e) => setForm((c) => ({ ...c, galeria: e.target.value }))} className={inputClass} /></Field>
         </div>
         <div className="space-y-3 mt-3">
