@@ -84,14 +84,19 @@ export function planPortalScriptRevision(storedComment = "", current = []) {
   const detected = resolveRevisionTargets(feedback, current);
   const mentioned = extractRequestedVideoNumbers(feedback).filter((number) => numbers.includes(number));
   const preservePhrases = /\b(?:preserv[ae]|preservar|manter|mantenha|n[aã]o\s+(?:mude|altere|mexa\s+em)|sem\s+alterar|exceto|menos)\s+(?:(?:o|a|os|as|do|da)\s+)?(?:(?:v[ií]deo|video)\s*)?V?\s*(\d+)\b/gi;
-  const preservedByText = [...feedback.matchAll(preservePhrases)].map((match) => Number(match[1]));
+  const approvedPhrases = /(?:\bV\s*|\bv[ií]deo\s*)(\d+)\s*(?:ficou|est[aá]|t[aá])\s*(?:bom|boa|legal|ok|perfeito|perfeita|aprovado|aprovada)/gi;
+  const preservedByText = [
+    ...[...feedback.matchAll(preservePhrases)].map((match) => Number(match[1])),
+    ...[...feedback.matchAll(approvedPhrases)].map((match) => Number(match[1])),
+  ];
   const explicitlyPreserved = [...new Set([...detected.preserved, ...preservedByText])]
     .filter((number) => numbers.includes(number));
   const detectedTargets = detected.targets.filter((number) => numbers.includes(number) && !explicitlyPreserved.includes(number));
+  const requestedMentioned = mentioned.filter((number) => !explicitlyPreserved.includes(number));
   const targets = detectedTargets.length
     ? detectedTargets
-    : mentioned.length
-      ? mentioned.filter((number) => !explicitlyPreserved.includes(number))
+    : requestedMentioned.length
+      ? requestedMentioned
       : numbers.filter((number) => !explicitlyPreserved.includes(number));
   const preserved = numbers.filter((number) => !targets.includes(number));
   return { feedback, targets, preserved, partial: mentioned.length > 0 && targets.length > 0 };
