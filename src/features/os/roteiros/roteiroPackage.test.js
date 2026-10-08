@@ -3,6 +3,9 @@ import {
   latestPackageApproval,
   makePackageApprovalMarker,
   mergeRoteiroPackage,
+  planPortalScriptRevision,
+  portalScriptRevisionPrompt,
+  latestPortalScriptComment,
   parsePackageApprovalMarker,
   resolveRevisionTargets,
 } from "./roteiroPackage";
@@ -47,6 +50,36 @@ describe("roteiroPackage", () => {
 
     expect(plan.preserved).toEqual([]);
     expect(plan.targets).toEqual([1, 2, 3]);
+  });
+
+  it("interpreta o ajuste do portal somente no V2 e preserva os demais", () => {
+    const scripts = [video(1, "V1 aprovado"), video(2, "V2 antigo"), video(3, "V3 aprovado")];
+    const stored = "[2026-10-07 10:00] Alterar todos\\n[2026-10-08 11:12] Mudar somente o gancho do vídeo 2";
+    expect(latestPortalScriptComment(stored)).toBe("Mudar somente o gancho do vídeo 2");
+    const plan = planPortalScriptRevision(stored, scripts);
+    expect(plan.targets).toEqual([2]);
+    expect(plan.preserved).toEqual([1, 3]);
+    expect(plan.partial).toBe(true);
+    expect(portalScriptRevisionPrompt(plan)).toContain("Altere somente: V2");
+  });
+
+  it("preserva explicitamente vídeos aprovados e não cria alvo sem pedido", () => {
+    const scripts = [video(1, "V1"), video(2, "V2"), video(3, "V3")];
+    const plan = planPortalScriptRevision("Gostei do V1, altere só o V3", scripts);
+    expect(plan.targets).toEqual([3]);
+    expect(plan.preserved).toEqual([1, 2]);
+    const whole = planPortalScriptRevision("Deixe os roteiros mais naturais.", scripts);
+    expect(whole.targets).toEqual([1, 2, 3]);
+    expect(whole.preserved).toEqual([]);
+    expect(whole.partial).toBe(false);
+  });
+
+  it("mantém as versões não solicitadas mesmo quando a IA modifica todos os vídeos", () => {
+    const scripts = [video(1, "V1"), video(2, "V2"), video(3, "V3")];
+    const plan = planPortalScriptRevision("Refaz só o vídeo 2", scripts);
+    const incoming = [video(1, "V1 adulterado"), video(2, "V2 revisado"), video(3, "V3 adulterado")];
+    const merged = mergeRoteiroPackage(scripts, incoming, plan.targets);
+    expect(merged.map((item) => item.titulo)).toEqual(["V1", "V2 revisado", "V3"]);
   });
 
   it("registra e recupera a aprovação final do pacote", () => {
