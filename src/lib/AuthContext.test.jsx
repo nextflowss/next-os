@@ -107,12 +107,15 @@ describe("resolução de acesso após autenticação Base44", () => {
 
   it("403 de transporte não é tratado como revogação e permite revalidar com segurança", async () => {
     mocks.me.mockResolvedValue(user);
+    const transient403 = Object.assign(new Error("temporary forbidden"), { status: 403 });
     mocks.resolveCurrentAccess
-      .mockRejectedValueOnce(Object.assign(new Error("temporary forbidden"), { status: 403 }))
+      .mockRejectedValueOnce(transient403)
+      .mockRejectedValueOnce(transient403)
+      .mockRejectedValueOnce(transient403)
       .mockResolvedValueOnce(resolved());
     renderAuth();
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4000 });
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("false");
     expect(screen.getByTestId("access-error").textContent).toBe("backend_unavailable");
