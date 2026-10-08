@@ -98,7 +98,7 @@ describe("resolução de acesso após autenticação Base44", () => {
     mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("backend detail"), { status }));
     renderAuth();
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4500 });
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("user").textContent).toBe(user.email);
     expect(screen.getByTestId("module").textContent).toBe("false");
@@ -108,18 +108,15 @@ describe("resolução de acesso após autenticação Base44", () => {
   it("403 de transporte não é tratado como revogação e permite revalidar com segurança", async () => {
     mocks.me.mockResolvedValue(user);
     const transient403 = Object.assign(new Error("temporary forbidden"), { status: 403 });
-    mocks.resolveCurrentAccess
-      .mockRejectedValueOnce(transient403)
-      .mockRejectedValueOnce(transient403)
-      .mockRejectedValueOnce(transient403)
-      .mockResolvedValueOnce(resolved());
+    mocks.resolveCurrentAccess.mockRejectedValue(transient403);
     renderAuth();
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4500 });
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("false");
     expect(screen.getByTestId("access-error").textContent).toBe("backend_unavailable");
 
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
     fireEvent.click(screen.getByRole("button", { name: "retry" }));
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("module").textContent).toBe("true");
@@ -146,16 +143,15 @@ describe("resolução de acesso após autenticação Base44", () => {
 
   it("retry após backend_error libera o perfil quando o backend volta", async () => {
     mocks.me.mockResolvedValue(user);
-    mocks.resolveCurrentAccess
-      .mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 500 }))
-      .mockResolvedValueOnce(resolved());
+    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("offline"), { status: 500 }));
     renderAuth();
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4500 });
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
     fireEvent.click(screen.getByRole("button", { name: "retry" }));
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(mocks.me).toHaveBeenCalledTimes(1);
-    expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(2);
+    expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(4);
   });
 
   it("revalida um perfil ativo sem recolocar as rotas no estado de loading", async () => {
@@ -181,7 +177,7 @@ describe("resolução de acesso após autenticação Base44", () => {
     mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("offline"), { status: 500 }));
     renderAuth();
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4500 });
     fireEvent.click(screen.getByRole("button", { name: "logout" }));
     expect(screen.getByTestId("authenticated").textContent).toBe("false");
     expect(screen.getByTestId("user").textContent).toBe("");
