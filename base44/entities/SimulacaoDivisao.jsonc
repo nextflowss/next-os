@@ -1,0 +1,114 @@
+{
+  "name": "SimulacaoDivisao",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string"
+    },
+    "titulo": {
+      "type": "string"
+    },
+    "produto_catalogo_id": {
+      "type": "string"
+    },
+    "cliente_id": {
+      "type": "string"
+    },
+    "contrato_id": {
+      "type": "string"
+    },
+    "ciclo_mensal_id": {
+      "type": "string"
+    },
+    "projeto_id": {
+      "type": "string"
+    },
+    "valor_bruto": {
+      "type": "number"
+    },
+    "reserva_percentual": {
+      "type": "number",
+      "default": 30
+    },
+    "aliquota_imposto": {
+      "type": "number",
+      "default": 15.5
+    },
+    "custo_ferramentas": {
+      "type": "number",
+      "default": 0
+    },
+    "outras_despesas": {
+      "type": "number",
+      "default": 0
+    },
+    "data_vencimento": {
+      "type": "string",
+      "format": "date"
+    },
+    "linhas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cargo": {
+            "type": "string"
+          },
+          "profissional": {
+            "type": "string"
+          },
+          "percentual": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "cargo",
+          "percentual"
+        ]
+      },
+      "default": []
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "rascunho",
+        "parcial",
+        "lancada"
+      ],
+      "default": "rascunho"
+    },
+    "financeiro_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "atualizado_em": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "criado_por": {
+      "type": "string"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "titulo",
+    "valor_bruto",
+    "linhas"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

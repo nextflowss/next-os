@@ -74,6 +74,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Agenda: ["hoje", "visao_geral", "tarefas", "central_ia_producao"],
   PecaConteudo: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Financeiro: ["financeiro"],
+  SimulacaoDivisao: ["financeiro"],
   ConversaIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
   MensagemIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
   RoteiroGeracao: ["roteiros_ia"],
@@ -151,7 +152,7 @@ export function canPerform(profile: any, action: string, resource: string) {
     if (resource === "Contrato") return ["create", "update"].includes(action);
     if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
   }
-  if (role === "financeiro" && ["Financeiro", "Patrimonio"].includes(resource)) {
+  if (role === "financeiro" && ["Financeiro", "Patrimonio", "SimulacaoDivisao"].includes(resource)) {
     return ["create", "update", "archive", "restore"].includes(action);
   }
   return false;
