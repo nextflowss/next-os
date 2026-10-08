@@ -524,3 +524,27 @@ Deno.test("produçao não pode ler nem lançar simuladores financeiros", async (
   assertEquals(state.stores.Financeiro.length, 0);
 });
 
+Deno.test("lançamento parcial recupera contas anteriores e cria só funções faltantes", async () => {
+  const state = setup({ role: "financeiro" });
+  const draft = await result(await handleRequest(request({
+    operation: "command", resource: "SimulacaoDivisao", action: "create", data: splitPayload(),
+  }), state.deps));
+  assertEquals(draft.status, 200);
+  const id = draft.body.record.id;
+  const previous = {
+    id: "payable-existing", empresa_id: "empresa-a", chave_idempotencia: `simulacao-divisao:${id}:gravacao`,
+    natureza: "conta_pagar", total_previsto: 175, status_pagamento: "pendente",
+  };
+  state.stores.Financeiro.push(previous);
+  state.stores.SimulacaoDivisao[0].status = "parcial";
+  state.stores.SimulacaoDivisao[0].financeiro_ids = [previous.id];
+  const recovered = await result(await handleRequest(request({
+    operation: "commit_financial_split", id,
+  }), state.deps));
+  assertEquals(recovered.status, 200);
+  assertEquals(recovered.body.simulation.status, "lancada");
+  assertEquals(state.stores.Financeiro.length, 4);
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.chave_idempotencia === previous.chave_idempotencia).length, 1);
+});
+
+
