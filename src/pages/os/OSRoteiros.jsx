@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
+import { findPendingPortalScriptInCycle } from "@/features/os/roteiros/roteiroGenerationHistory";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
@@ -66,7 +67,20 @@ export default function OSRoteiros() {
           || requestedPiece?.cliente_id
           || ciclos.find((cycle) => cycle.id === resolvedCycleId)?.cliente_id
           || "";
-        const conversa = await getOrCreateConversa({ clienteId: resolvedClientId, cicloId: resolvedCycleId, pecaId: requestedPecaId });
+        const pending = resolvedCycleId
+          ? await findPendingPortalScriptInCycle(resolvedCycleId, requestedPecaId).catch(() => null)
+          : null;
+        const pendingConversation = pending?.conversa_id
+          ? await getConversaById(pending.conversa_id).catch(() => null)
+          : null;
+        const pendingMatchesContext = pendingConversation?.tipo === "roteiro"
+          && pendingConversation?.status !== "excluida"
+          && String(pendingConversation?.cliente_id || "") === resolvedClientId
+          && String(pendingConversation?.ciclo_mensal_id || "") === resolvedCycleId
+          && String(pendingConversation?.peca_conteudo_id || "") === requestedPecaId;
+        const conversa = pendingMatchesContext
+          ? pendingConversation
+          : await getOrCreateConversa({ clienteId: resolvedClientId, cicloId: resolvedCycleId, pecaId: requestedPecaId });
         if (cancelled) return;
         setActiveContext(contextFromConversation(conversa));
         setActiveConversaId(conversa.id);
