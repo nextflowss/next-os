@@ -154,6 +154,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [approvedPackageMessageId, setApprovedPackageMessageId] = useState("");
   const [preservedPackageNumbers, setPreservedPackageNumbers] = useState([]);
   const [approvingPackage, setApprovingPackage] = useState(false);
+  const [portalTargetOverride, setPortalTargetOverride] = useState({ key: "", targets: [] });
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
   const pecas = usePecas().data || [];
@@ -843,11 +844,24 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const pendingPortalPlan = pendingPortalGeneration
     ? planPortalScriptRevision(pendingPortalGeneration.aprovacao_cliente_comentario, draftPackage)
     : null;
+  const portalRevisionKey = pendingPortalGeneration
+    ? `${pendingPortalGeneration.id}:${pendingPortalGeneration.ajuste_cliente_solicitado_em || ""}`
+    : "";
+  const portalNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
+  const portalTargets = portalTargetOverride.key === portalRevisionKey
+    ? portalTargetOverride.targets.filter((number) => portalNumbers.includes(number))
+    : (pendingPortalPlan?.targets || []);
+  const effectivePortalPlan = pendingPortalPlan ? {
+    ...pendingPortalPlan,
+    targets: portalTargets,
+    preserved: portalNumbers.filter((number) => !portalTargets.includes(number)),
+    partial: portalTargets.length < portalNumbers.length,
+  } : null;
   const portalRevisionWasGenerated = Boolean(pendingPortalGeneration?.ultima_revisao_em
     && pendingPortalGeneration?.ajuste_cliente_solicitado_em
     && Date.parse(pendingPortalGeneration.ultima_revisao_em) > Date.parse(pendingPortalGeneration.ajuste_cliente_solicitado_em));
   const portalRevisionIsLatest = pendingPortalGeneration?.id === generationHistory.at(-1)?.id;
-  const canGeneratePortalRevision = Boolean(packageMode && pendingPortalPlan?.feedback && pendingPortalPlan.targets.length
+  const canGeneratePortalRevision = Boolean(packageMode && effectivePortalPlan?.feedback && effectivePortalPlan.targets.length
     && portalRevisionIsLatest && !portalRevisionWasGenerated && configured && !loading && !loadingHistory);
 
   const conversationClientId = conversa?.cliente_id || "";
@@ -1092,12 +1106,37 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-amber-200">Ajuste solicitado no Portal do Cliente</p>
               <p className="mt-1 whitespace-pre-wrap break-words text-xs text-foreground/90">{pendingPortalPlan?.feedback || "O cliente solicitou um ajuste sem comentário disponível."}</p>
-              {pendingPortalPlan?.targets.length ? (
+              {effectivePortalPlan?.targets.length ? (
                 <p className="mt-2 text-[11px] text-muted-foreground">
-                  Revisar: <strong className="text-next-pink">{pendingPortalPlan.targets.map((number) => `V${number}`).join(", ")}</strong>
-                  {pendingPortalPlan.preserved.length ? <> · Preservar: <strong className="text-foreground">{pendingPortalPlan.preserved.map((number) => `V${number}`).join(", ")}</strong></> : null}
-                  {!pendingPortalPlan.partial ? " · Pedido sem vídeos específicos: revisão do pacote." : ""}
+                  Revisar: <strong className="text-next-pink">{effectivePortalPlan.targets.map((number) => `V${number}`).join(", ")}</strong>
+                  {effectivePortalPlan.preserved.length ? <> · Preservar: <strong className="text-foreground">{effectivePortalPlan.preserved.map((number) => `V${number}`).join(", ")}</strong></> : null}
+                  {!pendingPortalPlan.partial && portalTargetOverride.key !== portalRevisionKey ? " · Pedido sem vídeos específicos: revisão do pacote." : ""}
                 </p>
+              ) : null}
+              {portalRevisionIsLatest && !portalRevisionWasGenerated && draftPackage.length ? (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] text-muted-foreground">Confira a seleção: toque nos vídeos para marcar o que deve mudar.</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {draftPackage.map((video, index) => {
+                      const number = roteiroVideoNumber(video, index);
+                      const selected = portalTargets.includes(number);
+                      return (
+                        <button key={number} type="button" aria-pressed={selected}
+                          onClick={() => setPortalTargetOverride({
+                            key: portalRevisionKey,
+                            targets: selected ? portalTargets.filter((item) => item !== number) : [...portalTargets, number],
+                          })}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${selected ? "border-next-pink/35 bg-next-pink/10 text-next-pink" : "border-border bg-secondary/40 text-muted-foreground"}`}>
+                          V{number} · {selected ? "Revisar" : "Preservar"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {portalTargetOverride.key === portalRevisionKey ? (
+                    <button type="button" onClick={() => setPortalTargetOverride({ key: "", targets: [] })}
+                      className="mt-1.5 text-[10px] text-muted-foreground underline underline-offset-2">Restaurar seleção automática</button>
+                  ) : null}
+                </div>
               ) : null}
               <p className="mt-2 text-[11px] text-muted-foreground">
                 {portalRevisionWasGenerated
@@ -1113,8 +1152,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               <button type="button"
                 disabled={!canGeneratePortalRevision}
                 onClick={() => void handleSend({
-                  textOverride: portalScriptRevisionPrompt(pendingPortalPlan),
-                  revisionOverride: { targets: pendingPortalPlan.targets, preserved: pendingPortalPlan.preserved },
+                  textOverride: portalScriptRevisionPrompt(effectivePortalPlan),
+                  revisionOverride: { targets: effectivePortalPlan.targets, preserved: effectivePortalPlan.preserved },
                 })}
                 className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-next-pink px-3 text-xs font-semibold text-white disabled:opacity-40">
                 {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
