@@ -20,7 +20,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], SimulacaoDivisao: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
