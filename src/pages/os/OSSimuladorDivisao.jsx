@@ -198,8 +198,10 @@ export default function OSSimuladorDivisao() {
     if (launch && !window.confirm(`Criar ${total.linhas.filter(x => x.valor >= 0.01).length} conta(s) a pagar, totalizando ${formatCurrencyBRL(total.equipe)}, vinculadas à simulação? As contas ficarão pendentes, sem dar baixa no Caixa.`)) return;
 
     setBusy(launch ? "lancar" : "salvar");
+    let savedId = selectedId;
     try {
       const saved = unwrapCommandResult(await salvarDivisaoFinanceira(form, selectedId));
+      savedId = saved.id;
       setSelectedId(saved.id);
       setRecordStatus(saved.status || "rascunho");
       if (launch) {
@@ -211,6 +213,10 @@ export default function OSSimuladorDivisao() {
       }
       await load();
     } catch (error) {
+      if (launch && savedId) {
+        const current = await authorizedDataService.getRecord("SimulacaoDivisao", savedId).catch(() => null);
+        if (current?.status) setRecordStatus(current.status);
+      }
       toast.error(error?.message || "Não foi possível concluir a operação.");
       await load();
     } finally { setBusy(""); }
