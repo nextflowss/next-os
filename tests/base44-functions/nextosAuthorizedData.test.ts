@@ -20,7 +20,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -113,6 +113,35 @@ Deno.test("leitura relacionada filtra no backend e bloqueia campo ou conjunto in
   }), state.deps));
   assertEquals(limited.status, 409);
   assertEquals(limited.body.code, "RELATED_SCOPE_LIMIT");
+});
+
+Deno.test("Produção recebe feedback de roteiro do próprio tenant sem poder alterar aprovação", async () => {
+  const state = setup();
+  state.stores.RoteiroGeracao.push(
+    {
+      id: "script-a", empresa_id: "empresa-a", conversa_id: "shared-cycle", ciclo_mensal_id: "cycle-1",
+      aprovacao_cliente_status: "ajuste_solicitado",
+      aprovacao_cliente_comentario: "[2027-01-10 10:00] Alterar V2, manter V1",
+      ajuste_cliente_solicitado_em: "2027-01-10T10:00:00Z",
+      segredo_interno: "não expor",
+    },
+    { id: "script-b", empresa_id: "empresa-b", conversa_id: "other-cycle", ciclo_mensal_id: "cycle-1", aprovacao_cliente_comentario: "outra empresa" },
+  );
+  const related = await result(await handleRequest(request({
+    operation: "list_related_records", resource: "RoteiroGeracao", field: "ciclo_mensal_id", value: "cycle-1",
+  }), state.deps));
+  assertEquals(related.status, 200);
+  assertEquals(related.body.records.length, 1);
+  assertEquals(related.body.records[0].aprovacao_cliente_status, "ajuste_solicitado");
+  assertEquals(related.body.records[0].aprovacao_cliente_comentario, "[2027-01-10 10:00] Alterar V2, manter V1");
+  assert(!("segredo_interno" in related.body.records[0]));
+
+  const write = await result(await handleRequest(request({
+    operation: "command", resource: "RoteiroGeracao", action: "update", id: "script-a",
+    data: { aprovacao_cliente_status: "aprovado" },
+  }), state.deps));
+  assert(write.status >= 400);
+  assertEquals(state.stores.RoteiroGeracao[0].aprovacao_cliente_status, "ajuste_solicitado");
 });
 
 Deno.test("ADMIN não troca cliente de contrato com documento emitido", async () => {
