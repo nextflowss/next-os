@@ -47,7 +47,13 @@ export const SPLIT_PRESETS = {
 export function presetForProduct(product: any) {
   const raw = [product?.nome_produto, product?.slug, ...(product?.servicos_incluidos || []), ...(product?.recursos_projeto || [])].join(" ")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const name = [product?.nome_produto, product?.slug].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (/drone|aerea|skyline|visionary/.test(raw)) return "audiovisual_drone";
+  if (/sistema\/app|app personalizado|desenvolvimento de sistema/.test(name)) return "sistemas";
+  if (/implantacao|consultoria de sistemas|grow setup/.test(name)) return "implantacao";
+  if (/identidade visual|design grafico|redesign/.test(name)) return "design";
+  if (/sites|landing|web start/.test(name)) return "sites";
+  if (/next ai engine|setup ai|automacao|agente|whatsapp/.test(name)) return "automacoes";
   if (/trafego|midia paga|ads|campanha|remarketing/.test(raw)) return "trafego";
   if (/ia|automac|agente|bot|whatsapp/.test(raw) && !/reels|audiovisual|captac/.test(raw)) return "automacoes";
   if (/app personalizado|sistema\/app|front.end|back.end|banco de dados/.test(raw)) return "sistemas";
@@ -123,7 +129,7 @@ export function validateFinancialSplit(input: any, { forLaunch = false }: { forL
     if (forLaunch && value > 0 && (!String(line.profissional || "").trim() || String(line.profissional).length > 180)) throw new Error("Informe o favorecido de cada função remunerada.");
   }
   const output = calculateFinancialSplit(input);
-  if (output.percentual_equipes > 100.000001) throw new Error("A soma das participações não pode passar de 100% dos 70% disponíveis.");
+  if (output.percentual_equipes > 100.000001) throw new Error("A soma das participações não pode passar de 100% da base operacional.");
   if (output.caixa_total < 0) throw new Error("Os custos e participações ultrapassam o valor contratado.");
   if (forLaunch && !/^\d{4}-\d{2}-\d{2}$/.test(String(input?.data_vencimento || ""))) throw new Error("Informe a data de vencimento das despesas.");
   return output;
