@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import {
@@ -39,6 +39,7 @@ import {
   ArrowUpRight,
   BarChart3,
   CalendarRange,
+  Calculator,
   CheckCircle2,
   Download,
   HandCoins,
@@ -478,6 +479,11 @@ export default function OSFinanceiro() {
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground sm:text-sm">{config.description}</p>
           </div>
         </div>
+        {view === "pagar" && canPerform("create", "Financeiro") ? (
+          <Link to="/os/financeiro/simulador" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/25 bg-card px-3 text-xs font-bold text-next-pink sm:text-sm">
+            <Calculator className="h-4 w-4" /> Simulador de divisão
+          </Link>
+        ) : null}
         {view !== "relatorios" && canPerform("create", "Financeiro") ? (
           <button onClick={() => setModal(initialForView(view))} className="os-mobile-compact-action inline-flex items-center gap-2 rounded-xl bg-next-pink px-3.5 py-2 text-sm font-semibold text-white sm:px-4 sm:py-2.5">
             <Plus className="h-4 w-4" /> <span className="sm:hidden">{view === "caixa" ? "Novo lançamento" : "Nova conta"}</span><span className="hidden sm:inline">{view === "caixa" ? "Nova entrada/saída" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}</span>
