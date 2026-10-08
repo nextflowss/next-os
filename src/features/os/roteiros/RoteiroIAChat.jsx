@@ -19,7 +19,7 @@ import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
-import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
+import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -182,10 +182,23 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setGenerationHistory([]);
       return () => { active = false; };
     }
-    listRoteiroGenerationsByConversation(conversaId)
-      .then((rows) => { if (active) setGenerationHistory(rows); })
-      .catch(() => { if (active) setGenerationHistory([]); });
-    return () => { active = false; };
+    const refreshGenerations = () => {
+      void listRoteiroGenerationsByConversation(conversaId)
+        .then((rows) => { if (active) setGenerationHistory(rows); })
+        .catch(() => { if (active) setGenerationHistory([]); });
+    };
+    refreshGenerations();
+    // O cliente pode solicitar ajuste enquanto a equipe está em outro app.
+    const refreshOnResume = () => {
+      if (!document.visibilityState || document.visibilityState === "visible") refreshGenerations();
+    };
+    window.addEventListener("focus", refreshOnResume);
+    document.addEventListener("visibilitychange", refreshOnResume);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshOnResume);
+      document.removeEventListener("visibilitychange", refreshOnResume);
+    };
   }, [conversaId]);
 
   // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
@@ -414,8 +427,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return [{ role: "user", content }];
   };
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const handleSend = async ({ textOverride = "", revisionOverride = null } = {}) => {
+    const text = String(textOverride || input).trim();
     if (!text || loading) return;
     if (!conversaId) {
       setError("Inicie um novo chat antes de enviar a mensagem.");
@@ -427,7 +440,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     }
 
     setError("");
-    setInput("");
+    if (!textOverride) setInput("");
 
     const newMessages = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
@@ -449,15 +462,19 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
       const continuationRequest = packageMode && draftPackage.length > 0 && /\b(outros|outras|demais|restantes)\b/i.test(text);
-      const isRevisionRequest = isRejectedRevisionRequest(text) || continuationRequest;
-      const detectedPlan = resolveRevisionTargets(text, draftPackage);
-      const preserved = [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])];
+      const isRevisionRequest = Boolean(revisionOverride) || isRejectedRevisionRequest(text) || continuationRequest;
+      const detectedPlan = revisionOverride || resolveRevisionTargets(text, draftPackage);
+      const preserved = revisionOverride
+        ? [...(detectedPlan.preserved || [])]
+        : [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])];
       const allPackageNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
       const targets = detectedPlan.targets?.length
         ? detectedPlan.targets.filter((number) => !preserved.includes(number))
-        : isRevisionRequest && packageMode && draftPackage.length
-          ? allPackageNumbers.filter((number) => !preserved.includes(number))
-          : [];
+        : revisionOverride
+          ? []
+          : isRevisionRequest && packageMode && draftPackage.length
+            ? allPackageNumbers.filter((number) => !preserved.includes(number))
+            : [];
       const revisionPlan = { preserved, targets };
       if (packageMode && preserved.length > 0) setPreservedPackageNumbers(preserved);
       if (packageMode && isRevisionRequest && packageApproved) {
@@ -466,7 +483,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       }
 
       const strongNewGenerationIntent = hasStrongNewGenerationIntent(text);
-      const isNewGeneration = strongNewGenerationIntent && !(packageMode && isRevisionRequest && draftPackage.length > 0);
+      const isNewGeneration = !revisionOverride && strongNewGenerationIntent && !(packageMode && isRevisionRequest && draftPackage.length > 0);
       const shouldCreateGeneration = isNewGeneration || (!isRevisionRequest && generationHistory.length === 0);
 
       // Nova leva realmente começa do zero. Revisão parcial recebe o pacote atual e
@@ -818,6 +835,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     && JSON.stringify(approvedPackage) === JSON.stringify(draftPackage));
   const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
   const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
+  const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
+    item.aprovacao_cliente_status === "ajuste_solicitado"
+    && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
+    && String(item.peca_conteudo_id || "") === String(conversa?.peca_conteudo_id || pecaId || "")
+  );
+  const pendingPortalPlan = pendingPortalGeneration
+    ? planPortalScriptRevision(pendingPortalGeneration.aprovacao_cliente_comentario, draftPackage)
+    : null;
+  const portalRevisionWasGenerated = Boolean(pendingPortalGeneration?.ultima_revisao_em
+    && pendingPortalGeneration?.ajuste_cliente_solicitado_em
+    && Date.parse(pendingPortalGeneration.ultima_revisao_em) > Date.parse(pendingPortalGeneration.ajuste_cliente_solicitado_em));
+  const portalRevisionIsLatest = pendingPortalGeneration?.id === generationHistory.at(-1)?.id;
+  const canGeneratePortalRevision = Boolean(packageMode && pendingPortalPlan?.feedback && pendingPortalPlan.targets.length
+    && portalRevisionIsLatest && !portalRevisionWasGenerated && configured && !loading && !loadingHistory);
 
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
@@ -1055,6 +1086,45 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
+      {packageMode && pendingPortalGeneration ? (
+        <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.05] px-3 py-3" role="status">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-amber-200">Ajuste solicitado no Portal do Cliente</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-xs text-foreground/90">{pendingPortalPlan?.feedback || "O cliente solicitou um ajuste sem comentário disponível."}</p>
+              {pendingPortalPlan?.targets.length ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Revisar: <strong className="text-next-pink">{pendingPortalPlan.targets.map((number) => `V${number}`).join(", ")}</strong>
+                  {pendingPortalPlan.preserved.length ? <> · Preservar: <strong className="text-foreground">{pendingPortalPlan.preserved.map((number) => `V${number}`).join(", ")}</strong></> : null}
+                  {!pendingPortalPlan.partial ? " · Pedido sem vídeos específicos: revisão do pacote." : ""}
+                </p>
+              ) : null}
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                {portalRevisionWasGenerated
+                  ? "Revisão gerada. Confira, aprove o pacote internamente e salve o PDF Cliente atualizado no Drive para liberar uma nova aprovação."
+                  : !portalRevisionIsLatest
+                    ? "Este pedido pertence a uma geração anterior à versão ativa. Abra a geração correta antes de revisá-la."
+                    : !draftPackage.length
+                      ? "Aguardando carregar os roteiros do pacote original para preservar os vídeos."
+                      : "Confira os vídeos identificados. A IA só executa a revisão quando você confirmar."}
+              </p>
+            </div>
+            {!portalRevisionWasGenerated ? (
+              <button type="button"
+                disabled={!canGeneratePortalRevision}
+                onClick={() => void handleSend({
+                  textOverride: portalScriptRevisionPrompt(pendingPortalPlan),
+                  revisionOverride: { targets: pendingPortalPlan.targets, preserved: pendingPortalPlan.preserved },
+                })}
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-next-pink px-3 text-xs font-semibold text-white disabled:opacity-40">
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
+                Gerar revisão solicitada
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {packageMode && draftPackage.length > 0 && (
         <div className={`rounded-xl border px-3 py-3 ${packageApproved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1221,7 +1291,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <button
               type="button"
               aria-label="Enviar mensagem"
-              onClick={handleSend}
+              onClick={() => void handleSend()}
               disabled={!input.trim() || !hasApiKey || !conversaId || loading}
               className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
