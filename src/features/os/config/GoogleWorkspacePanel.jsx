@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CheckCircle2, Cloud, RefreshCw, Unplug } from "lucide-react";
+import { CalendarDays, CheckCircle2, Cloud, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
@@ -32,9 +32,6 @@ export function GoogleWorkspacePanel() {
   useEffect(() => { void load(); }, [load]);
 
   const connect = async () => {
-    if (data?.connection?.status === "active" && !window.confirm(
-      "Trocar a conta Google desta empresa? Os arquivos existentes continuam no Drive anterior e não são migrados automaticamente. Garanta o acesso às pastas antigas antes de trocar."
-    )) return;
     setBusy("connect");
     try {
       const redirectUri = publicUrl("/oauth/google/callback");
@@ -48,12 +45,12 @@ export function GoogleWorkspacePanel() {
   };
 
   const disconnect = async () => {
-    if (!window.confirm("Desconectar o Google Workspace desta empresa? O Drive deixará de funcionar e a sincronização opcional da Agenda será interrompida até reconectar.")) return;
+    if (!window.confirm("Sair da conta Google desta empresa? Os envios ao Drive e a Agenda ficarão pausados até conectar uma conta. Os arquivos antigos não serão apagados, mas conectar outro Google não transfere automaticamente arquivos ou permissões da conta anterior.")) return;
     setBusy("disconnect");
     try {
       await googleWorkspaceService.disconnect();
-      setData((current) => current ? { ...current, connection: { ...(current.connection || {}), status: "inactive" } } : current);
-      toast.success("Google Workspace desconectado.");
+      setData((current) => current ? { ...current, connection: { ...(current.connection || {}), status: "revoked" } } : current);
+      toast.success("Você saiu da conta Google desta empresa.");
       void load();
     } catch (error) {
       toast.error(error?.message || "Não foi possível desconectar o Google.");
@@ -83,7 +80,7 @@ export function GoogleWorkspacePanel() {
 
   const connection = data?.connection;
   const active = connection?.status === "active";
-  const expired = ["expired", "revoked", "error"].includes(connection?.status);
+  const expired = ["expired", "error"].includes(connection?.status);
   const oauthRedirectUri = data?.oauthRedirectUri || publicUrl("/oauth/google/callback");
   const copyOAuthRedirect = async () => {
     if (await copyTextToClipboard(oauthRedirectUri)) toast.success("URL de retorno copiada.");
@@ -106,7 +103,7 @@ export function GoogleWorkspacePanel() {
       {loading && !data ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
         <>
           {!data?.googleAppConfigured ? <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">A configuração OAuth da plataforma está incompleta. Informe o suporte da Next OS.</p> : null}
-          {expired ? <p role="status" className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-xs leading-5 text-amber-200">A autorização Google desta empresa precisa ser renovada. {isAdmin ? "Clique em Reconectar Google e escolha a conta desejada." : "Solicite a reconexão ao administrador desta empresa."} Os arquivos anteriores não foram excluídos.</p> : null}
+          {expired ? <p role="status" className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-xs leading-5 text-amber-200">A conexão Google desta empresa precisa de uma nova autorização. {isAdmin ? "Clique em Conectar Google e escolha a conta desejada." : "Solicite uma nova conexão ao administrador desta empresa."} Os arquivos anteriores não foram excluídos.</p> : null}
           {connection?.email ? <p className="mt-3 break-all text-xs text-muted-foreground">Última conta Google vinculada a esta empresa: <strong className="text-foreground">{connection.email}</strong></p> : null}
           {isPlatformAdmin && data?.googleAppConfigured ? (
             <div className="mt-4 rounded-xl border border-border bg-secondary/30 p-3">
@@ -157,11 +154,19 @@ export function GoogleWorkspacePanel() {
 
           {isAdmin ? (
             <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.googleAppConfigured} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{active ? "Trocar conta Google" : expired ? "Reconectar Google" : "Conectar Google"}</button>
-              {active ? <button type="button" onClick={() => void load()} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground disabled:opacity-50"><RefreshCw className="h-4 w-4" /> Atualizar</button> : null}
-              {active ? <button type="button" onClick={disconnect} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-red-500/20 px-4 py-2.5 text-sm text-red-400 disabled:opacity-50"><Unplug className="h-4 w-4" /> Desconectar</button> : null}
+              {active ? (
+                <button type="button" onClick={disconnect} disabled={Boolean(busy)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-red-500/20 bg-secondary px-4 py-2.5 text-sm font-semibold text-red-400 disabled:opacity-50">
+                  <LogOut className="h-4 w-4" /> Sair do Google
+                </button>
+              ) : (
+                <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.googleAppConfigured}
+                  className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                  Conectar Google
+                </button>
+              )}
             </div>
-          ) : <p className="mt-4 text-xs text-muted-foreground">Somente o administrador da empresa pode conectar ou trocar a conta Google.</p>}
+          ) : <p className="mt-4 text-xs text-muted-foreground">Somente o administrador da empresa pode conectar ou sair da conta Google.</p>}
         </>
       )}
     </section>
