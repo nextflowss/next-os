@@ -117,7 +117,7 @@ export function GoogleWorkspacePanel() {
                 <button type="button" onClick={() => void copyOAuthRedirect()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">Copiar URI</button>
               </div>
               {data?.oauthClientId ? <p className="mt-2 break-all text-[10px] text-muted-foreground">Cliente OAuth Web: {data.oauthClientId}</p> : null}
-              <p className="mt-2 text-[11px] text-muted-foreground">Erro 400 redirect_uri_mismatch: ajuste a URI neste cliente OAuth em Google Cloud Console → APIs e serviços → Credenciais. Não exige cadastrar cada usuário ou cada empresa separadamente no cliente OAuth.</p>
+              <p className="mt-2 text-[11px] text-muted-foreground">Erro 400 redirect_uri_mismatch: cadastre a URI acima neste cliente OAuth Web do <a className="underline underline-offset-2 text-next-cyan" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Cloud Console</a>. Uma única configuração atende a todos os assinantes; cada um autoriza sua própria conta. Para uso comercial, verifique também a publicação OAuth em Produção e a eventual verificação dos escopos.</p>
             </div>
           ) : null}
 
