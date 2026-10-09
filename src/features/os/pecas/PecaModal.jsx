@@ -103,6 +103,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [syncedProject, setSyncedProject] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
     const autoDriveSyncRef = useRef("");
+    const [driveSyncProblem, setDriveSyncProblem] = useState(null);
     const savePeca = useSavePecaMutation();
     const taskResponsibleDirectory = useResponsibleDirectory("Tarefa").data || [];
     const deletePeca = useDeletePecaMutation();
@@ -142,6 +143,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
     const finalUploadFolder = finalDeliverablesFolder.url ? finalDeliverablesFolder : currentDriveFolder;
     const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {}, effectiveProject || {});
+    const driveSetupKey = selectedCliente?.id && (selectedCycle?.id || selectedProject?.id)
+        ? `${selectedCliente.id}:${selectedCycle?.id ? "cycle" : "project"}:${selectedCycle?.id || selectedProject?.id}:v8`
+        : "";
+    const driveSyncWarning = driveSyncProblem?.key === driveSetupKey ? driveSyncProblem.message : "";
     const productionDriveCards = [
         { key: "selection", folder: selectionFolder, label: projectContext ? "Materiais do projeto" : "Selecionados para edição", description: projectContext ? "Arquivos de referência e materiais usados na execução deste projeto." : "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
@@ -174,12 +179,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const currentPieceType = watch("tipo_de_peca") || peca?.tipo_de_peca || "outro";
     const typeLabel = pieceFormatLabel(currentPieceType);
     const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
-    const handleEnsureDrive = async () => {
+    const handleEnsureDrive = async ({ silentError = false } = {}) => {
         if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
         const result = await ensureDrive.mutateAsync({
             clienteId: selectedCliente.id,
             ...(selectedCycle?.id ? { cicloId: selectedCycle.id, mesReferencia: selectedCycle.mes_referencia } : { projetoId: selectedProject.id }),
+            silentError,
         });
+        setDriveSyncProblem(null);
         if (result?.cliente) setSyncedCliente({ ...selectedCliente, id: selectedCliente.id, ...result.cliente });
         if (result?.ciclo) setSyncedCycle({ ...selectedCycle, id: selectedCycle.id, ...result.ciclo });
         if (result?.projeto) setSyncedProject({ ...selectedProject, id: selectedProject.id, ...result.projeto });
@@ -217,11 +224,20 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         const context = selectedCycle || selectedProject;
         const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 8 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= 8;
         if (!open || !selectedCliente?.id || !context?.id || (structureCurrent && fixedAssetsFolder.url && finalDeliverablesFolder.url) || ensureDrive.isPending) return;
-        const syncKey = `${selectedCliente.id}:${selectedCycle?.id ? "cycle" : "project"}:${context.id}:v8`; 
-        if (autoDriveSyncRef.current === syncKey) return;
+        const syncKey = driveSetupKey;
+        if (!syncKey || autoDriveSyncRef.current === syncKey) return;
+        // Uma tentativa passiva por contexto: uma falha de conexão não deve
+        // resetar esta chave e disparar a mesma mutação indefinidamente.
         autoDriveSyncRef.current = syncKey;
-        void handleEnsureDrive().catch(() => {
-            autoDriveSyncRef.current = "";
+        void handleEnsureDrive({ silentError: true }).catch((error) => {
+            const connectionLost = ["GOOGLE_NOT_CONNECTED", "GOOGLE_REFRESH_REVOKED", "GOOGLE_SERVICE_DISABLED"].includes(String(error?.code || ""))
+                || /conexão com o google workspace expirou|reconecte esta empresa/i.test(String(error?.message || ""));
+            setDriveSyncProblem({
+                key: syncKey,
+                message: connectionLost
+                    ? "Google Drive desconectado. Um administrador precisa reconectar a empresa em Configurações para enviar arquivos. A edição deste entregável continua disponível."
+                    : "A estrutura do Drive não pôde ser sincronizada. Você pode editar este entregável e tentar novamente em Pastas do Drive.",
+            });
         });
     }, [open, selectedCliente?.id, selectedCycle?.id, selectedProject?.id, selectedCycle?.mes_referencia, fixedAssetsFolder.url, finalDeliverablesFolder.url, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
     const onSubmit = handleSubmit(async (values) => {
@@ -533,6 +549,11 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
           ) : null}
 
           <div className="flex flex-col gap-3">
+            {driveSyncWarning ? (
+              <p role="status" className="order-1 rounded-xl border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+                {driveSyncWarning}
+              </p>
+            ) : null}
             <details className="order-2 rounded-2xl border border-border bg-secondary/35">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground [&::-webkit-details-marker]:hidden">
                 <span>Pastas do Drive</span>
@@ -546,7 +567,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     label={item.label}
                     description={item.description}
                     loading={ensureDrive.isPending}
-                    onCreate={!item.folder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive() : undefined}
+                    onCreate={!item.folder.url && selectedCliente?.id && (selectedCycle?.id || selectedProject?.id) ? () => void handleEnsureDrive().catch(() => undefined) : undefined}
                     createLabel="Criar estrutura"
                   />
                 ))}
