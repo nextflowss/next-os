@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoogleWorkspacePanel } from "./GoogleWorkspacePanel";
 
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listOptions: vi.fn(),
   isAdmin: true,
   isPlatformAdmin: true,
+  disconnect: vi.fn(),
 }));
 
 vi.mock("@/lib/AuthContext", () => ({
@@ -17,7 +18,7 @@ vi.mock("@/services/google/google-workspace.service", () => ({
     status: mocks.status,
     listOptions: mocks.listOptions,
     startConnection: vi.fn(),
-    disconnect: vi.fn(),
+    disconnect: mocks.disconnect,
     updateSettings: vi.fn(),
   },
 }));
@@ -42,7 +43,8 @@ describe("configuração Google multiempresa", () => {
     render(<GoogleWorkspacePanel />);
     expect(await screen.findByText("Reconexão necessária")).toBeTruthy();
     expect(screen.getByText("conta-next@example.test")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Reconectar Google" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conectar Google" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sair do Google|Trocar conta Google|Atualizar/i })).toBeNull();
     expect(screen.getByLabelText("URI de retorno Google OAuth").value)
       .toBe("https://nextflowss.com/oauth/google/callback");
     expect(screen.getByText(/Cliente OAuth Web:/)).toBeTruthy();
@@ -57,9 +59,52 @@ describe("configuração Google multiempresa", () => {
     });
     render(<GoogleWorkspacePanel />);
     await waitFor(() => expect(screen.getAllByText("cliente@example.test").length).toBeGreaterThan(0));
-    expect(screen.getByRole("button", { name: "Trocar conta Google" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair do Google" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Conectar Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
     expect(screen.queryByText(/Cliente OAuth Web:/)).toBeNull();
     expect(screen.queryByLabelText("URI de retorno Google OAuth")).toBeNull();
+  });
+
+  it("depois de sair, apresenta somente Conectar e preserva os dados anteriores", async () => {
+    mocks.status.mockResolvedValueOnce({
+      googleAppConfigured: true,
+      connection: { status: "active", email: "empresa@example.test", driveEnabled: true },
+    }).mockResolvedValue({
+      googleAppConfigured: true,
+      connection: { status: "revoked", email: "empresa@example.test", driveEnabled: true },
+    });
+    mocks.disconnect.mockResolvedValue({ ok: true });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<GoogleWorkspacePanel />);
+      fireEvent.click(await screen.findByRole("button", { name: "Sair do Google" }));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("arquivos antigos não serão apagados"));
+      await waitFor(() => expect(mocks.disconnect).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Conectar Google" })).toBeTruthy());
+      expect(screen.queryByRole("button", { name: "Sair do Google" })).toBeNull();
+      expect(screen.getByText("Não conectado")).toBeTruthy();
+      expect(screen.queryByText("Reconexão necessária")).toBeNull();
+      expect(screen.getByText("empresa@example.test")).toBeTruthy();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("cancelar a confirmação mantém a conta conectada", async () => {
+    mocks.status.mockResolvedValue({
+      googleAppConfigured: true,
+      connection: { status: "active", email: "empresa@example.test", driveEnabled: true },
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      render(<GoogleWorkspacePanel />);
+      fireEvent.click(await screen.findByRole("button", { name: "Sair do Google" }));
+      expect(mocks.disconnect).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Sair do Google" })).toBeTruthy();
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("equipe de produção não precisa nem pode reconectar a conta da empresa", async () => {
@@ -71,7 +116,8 @@ describe("configuração Google multiempresa", () => {
     });
     render(<GoogleWorkspacePanel />);
     await waitFor(() => expect(screen.getByText("Reconexão necessária")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Reconectar Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Conectar Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sair do Google" })).toBeNull();
     expect(screen.getByText(/Somente o administrador da empresa/)).toBeTruthy();
   });
 });
