@@ -3,7 +3,8 @@ import { Smartphone, X } from "lucide-react";
 
 function isInstalledApp() {
   if (typeof window === "undefined") return false;
-  return navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches === true;
+  const installedOnIOS = /** @type {Navigator & { standalone?: boolean }} */ (navigator).standalone === true;
+  return installedOnIOS || window.matchMedia?.("(display-mode: standalone)")?.matches === true;
 }
 
 export function ClientPortalInstallTip({ compact = false }) {
