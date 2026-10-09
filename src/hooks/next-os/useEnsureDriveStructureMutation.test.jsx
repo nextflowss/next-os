@@ -21,7 +21,7 @@ import { nextOsKeys } from "./queryKeys";
 import { useEnsureDriveStructureMutation } from "./useNextOS";
 
 describe("useEnsureDriveStructureMutation", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   it("atualiza o cache imediatamente e invalida clientes e ciclos", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -44,6 +44,39 @@ describe("useEnsureDriveStructureMutation", () => {
     expect(queryClient.getQueryData(nextOsKeys.ciclos())[0]).toEqual(expect.objectContaining({ driveFolderId: "month" }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: nextOsKeys.clientes() });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: nextOsKeys.ciclos() });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("A estrutura do Drive já estava criada.");
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("não exibe toast de erro em sincronização automática, mas permite erro na tentativa manual", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useEnsureDriveStructureMutation(), { wrapper });
+    mocks.ensure.mockRejectedValue(Object.assign(new Error("Google desconectado"), { code: "GOOGLE_NOT_CONNECTED" }));
+
+    await act(async () => {
+      await expect(result.current.mutateAsync({
+        clienteId: "cliente-1", cicloId: "ciclo-1", silentError: true,
+      })).rejects.toThrow("Google desconectado");
+    });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await expect(result.current.mutateAsync({
+        clienteId: "cliente-1", cicloId: "ciclo-1",
+      })).rejects.toThrow("Google desconectado");
+    });
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith("Google desconectado");
+  });
+
+  it("a criação manual bem-sucedida mantém seu aviso de sucesso", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    mocks.ensure.mockResolvedValue({ alreadyExisted: false, message: "Pastas criadas." });
+    const { result } = renderHook(() => useEnsureDriveStructureMutation(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ clienteId: "cliente-1", cicloId: "ciclo-1" });
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Pastas criadas.");
   });
 });
