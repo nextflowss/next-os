@@ -588,7 +588,7 @@ export function useEnsureDriveStructureMutation() {
                 )));
             }
             invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
-            if (!result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
+            if (!variables?.silentError && !result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
         },
         // Verificações automáticas e passivas não devem criar notificações em loop.
         // Tentativas solicitadas pelo usuário continuam exibindo o erro completo.
