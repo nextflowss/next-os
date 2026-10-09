@@ -13,7 +13,7 @@ export function portalManifestHref(token) {
 }
 
 function setManifest(href) {
-  const links = [...document.querySelectorAll('link[rel="manifest"]')];
+  const links = Array.from(document.querySelectorAll('link[rel="manifest"]'));
   links.forEach((link) => link.remove());
   if (!href) return;
   const link = document.createElement("link");
@@ -30,13 +30,13 @@ export function configureAppInstallManifest(pathname = window.location.pathname)
   const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
   if (!token) {
     setManifest(SITE_MANIFEST);
-    if (appleTitle) appleTitle.content = "Next OS";
+    if (appleTitle) appleTitle.setAttribute("content", "Next OS");
     return;
   }
 
   // Nunca oferecer o manifesto administrativo enquanto o cliente instala o Portal.
   setManifest("");
-  if (appleTitle) appleTitle.content = "Portal do Cliente";
+  if (appleTitle) appleTitle.setAttribute("content", "Portal do Cliente");
   document.title = "Portal do Cliente | Next";
 
   if (!("serviceWorker" in navigator)) return; // iOS/Web Clip: guarda URL atual.
