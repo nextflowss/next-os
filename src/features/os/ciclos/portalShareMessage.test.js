@@ -6,7 +6,7 @@ describe("mensagem resumida do Portal do Cliente", () => {
   it("inclui objetivo do portal, todos os módulos, link permanente, PIN e instalação", () => {
     const message = buildClientPortalMessage({ nome: "Gilielton Sousa" }, url, "5723");
     for (const label of ["serviços", "tarefas", "histórico", "agenda", "gravações",
-      "publicações", "roteiros", "vídeos", "aprovar", "ajustes", "arquivos",
+      "publicações", "reuniões", "roteiros", "vídeos", "aprovar", "ajustes", "arquivos", "pagamentos", "vencimentos",
       "cobranças", "contrato", "Adicionar à Tela de Início", "PIN:"]) {
       expect(message.toLowerCase()).toContain(label.toLowerCase());
     }
