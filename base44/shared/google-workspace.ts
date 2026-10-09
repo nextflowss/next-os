@@ -72,6 +72,21 @@ export async function verifyGoogleOauthState(value: unknown, secret: string) {
   catch { throw new GoogleWorkspaceError(400, "Estado OAuth Google inválido.", "GOOGLE_STATE_INVALID"); }
 }
 
+export function googleOAuthAuthorizationUrl(clientId: string, redirectUri: string, state: string) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: GOOGLE_WORKSPACE_SCOPES.join(" "),
+    access_type: "offline",
+    // Oferece escolha de conta a cada empresa e nas trocas autorizadas.
+    prompt: "consent select_account",
+    include_granted_scopes: "true",
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+}
+
 export function googleClientId(envGet: (name: string) => string | undefined) { return googleText(envGet("NEXT_GOOGLE_CLIENT_ID"), 500); }
 export function googleClientSecret(envGet: (name: string) => string | undefined) { return googleText(envGet("NEXT_GOOGLE_CLIENT_SECRET"), 5000); }
 export function googleEncryptionSecret(envGet: (name: string) => string | undefined) { return googleText(envGet("NEXTOS_GOOGLE_TOKEN_KEY") || envGet("NEXT_GOOGLE_CLIENT_SECRET"), 5000); }
