@@ -2,6 +2,7 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import {
   GOOGLE_WORKSPACE_SCOPES,
+  GOOGLE_OAUTH_REDIRECT_URI,
   GoogleWorkspaceError,
   activeGoogleConnection,
   createGoogleOauthState,
@@ -91,6 +92,9 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       return Response.json({
         googleAppConfigured: Boolean(clientId && clientSecret),
         tokenEncryptionConfigured: Boolean(encryptionSecret),
+        oauthRedirectUri: GOOGLE_OAUTH_REDIRECT_URI,
+        // ID público: permite identificar qual cliente OAuth Web configurar no Google Cloud.
+        oauthClientId: normalizeRole(profile?.papel) === "admin" && access.company?.is_plataforma === true ? clientId : "",
         connection: connection ? {
           status: googleText(connection.status, 40),
           email: googleText(connection.account_email, 320),
@@ -119,7 +123,9 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
         response_type: "code",
         scope: GOOGLE_WORKSPACE_SCOPES.join(" "),
         access_type: "offline",
-        prompt: "consent",
+        // Exibe a escolha de conta: o admin pode usar qualquer Google de sua empresa
+        // ou trocar a conta anterior, sem afetar tokens de outros workspaces.
+        prompt: "consent select_account",
         include_granted_scopes: "true",
         state,
       });
