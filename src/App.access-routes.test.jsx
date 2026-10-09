@@ -54,6 +54,7 @@ vi.mock("./pages/Produtos", () => ({ default: () => null }));
 vi.mock("./pages/Contato", () => ({ default: () => null }));
 vi.mock("./pages/Quiz", () => ({ default: () => null }));
 vi.mock("./pages/EntrarOS", () => ({ default: () => null }));
+vi.mock("./pages/CycleClientView", () => ({ default: () => <div>PORTAL_CLIENTE_PUBLICO</div> }));
 vi.mock("./pages/OAuthConsent", () => ({ default: () => <div>OAUTH_CONSENT</div> }));
 vi.mock("./pages/os/OSDashboard", () => ({ default: () => <div>VISAO_GERAL</div> }));
 vi.mock("./pages/os/OSClientes", () => ({ default: () => <div>CLIENTES</div> }));
@@ -95,6 +96,16 @@ async function expectDenied(path, modules) {
 }
 
 describe("rota pública de OAuth", () => {
+  it("abre o link permanente do Portal mesmo sem perfil administrativo", async () => {
+    authState.accessResolutionStatus = "denied";
+    authState.accessProfile = null;
+    const link = "/acompanhar/" + "a".repeat(64);
+    renderDirectUrl(link, []);
+    expect(await screen.findByText("PORTAL_CLIENTE_PUBLICO")).toBeTruthy();
+    expect(window.location.pathname).toBe(link);
+    expect(screen.queryByRole("heading", { name: /acesso negado/i })).toBeNull();
+  });
+
   it("mantém o consentimento fora da proteção de módulos", async () => {
     authState.accessResolutionStatus = "denied";
     authState.accessProfile = null;
