@@ -575,7 +575,7 @@ export function useRecalculateCycleStatusMutation() {
 export function useEnsureDriveStructureMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (/** @type {{ clienteId?: string, cicloId?: string, mesReferencia?: string }} */ variables) => driveService.ensureClientStructure(variables),
+        mutationFn: (/** @type {{ clienteId?: string, cicloId?: string, projetoId?: string, mesReferencia?: string, silentError?: boolean }} */ variables) => driveService.ensureClientStructure(variables),
         onSuccess: async (result, variables) => {
             if (result?.cliente) {
                 queryClient.setQueryData(nextOsKeys.clientes(), (/** @type {any[]} */ current = []) => current.map((cliente) => (
@@ -590,7 +590,11 @@ export function useEnsureDriveStructureMutation() {
             invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
             if (!result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
         },
-        onError: (error) => toast.error(getErrorMessage(error)),
+        // Verificações automáticas e passivas não devem criar notificações em loop.
+        // Tentativas solicitadas pelo usuário continuam exibindo o erro completo.
+        onError: (error, variables) => {
+            if (!variables?.silentError) toast.error(getErrorMessage(error));
+        },
     });
 }
 function getCommonState(queries) {
