@@ -12,6 +12,7 @@ import {
   getGoogleProfile,
   googleApiJson,
   googleClientId,
+  googleOAuthAuthorizationUrl,
   googleClientSecret,
   googleEncryptionSecret,
   googleText,
@@ -117,19 +118,10 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
       if (!clientId || !clientSecret) throw new GoogleWorkspaceError(503, "Configure NEXT_GOOGLE_CLIENT_ID e NEXT_GOOGLE_CLIENT_SECRET para liberar a conexão Google por empresa.", "GOOGLE_APP_NOT_CONFIGURED");
       const redirectUri = validateGoogleRedirectUri(body?.redirectUri, envGet);
       const state = await createGoogleOauthState({ empresaId, userId: googleText(user.id, 180), redirectUri, iat: now.getTime(), nonce: crypto.randomUUID() }, clientSecret);
-      const params = new URLSearchParams({
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        response_type: "code",
-        scope: GOOGLE_WORKSPACE_SCOPES.join(" "),
-        access_type: "offline",
-        // Exibe a escolha de conta: o admin pode usar qualquer Google de sua empresa
-        // ou trocar a conta anterior, sem afetar tokens de outros workspaces.
-        prompt: "consent select_account",
-        include_granted_scopes: "true",
-        state,
+      return Response.json({
+        authorizationUrl: googleOAuthAuthorizationUrl(clientId, redirectUri, state),
+        scopes: GOOGLE_WORKSPACE_SCOPES,
       });
-      return Response.json({ authorizationUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params}`, scopes: GOOGLE_WORKSPACE_SCOPES });
     }
 
     if (operation === "complete_connection") {
