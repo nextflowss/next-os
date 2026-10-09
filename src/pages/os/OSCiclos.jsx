@@ -612,6 +612,38 @@ export default function OSCiclos() {
         />
       ) : null}
 
+      {pendingPinShare ? (
+        <div className="fixed inset-0 z-[810] flex items-center justify-center bg-black/75 p-4">
+          <div role="dialog" aria-modal="true" aria-label="Compartilhar Portal com PIN"
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-base font-bold">Compartilhar Portal do Cliente</p>
+              <button type="button" aria-label="Cancelar compartilhamento"
+                onClick={() => { setPendingPinShare(null); setTypedSharePin(""); }}
+                disabled={checkingSharePin} className="rounded-lg p-2 text-muted-foreground disabled:opacity-40"><X className="h-4 w-4" /></button>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              O PIN atual já foi configurado e está protegido no sistema. Para enviá-lo junto do link, informe os quatro números. O Next OS validará o código sem alterar sua senha.
+            </p>
+            <input aria-label="PIN atual do Portal" inputMode="numeric" maxLength={4}
+              value={typedSharePin} onChange={(event) => setTypedSharePin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+              placeholder="PIN atual (4 números)" autoComplete="off"
+              className="mt-3 w-full rounded-xl border border-border bg-background p-3 text-center text-base tracking-widest text-foreground" />
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Se você não tem o PIN, pode enviar o link com a orientação de usar o código já entregue. Para trocar o PIN, use o ajuste específico do portal — ele não será redefinido aqui.
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <button type="button" disabled={checkingSharePin} onClick={() => void finishPendingPortalShare(false)}
+                className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-muted-foreground disabled:opacity-50">Enviar sem PIN</button>
+              <button type="button" disabled={checkingSharePin || typedSharePin.length !== 4} onClick={() => void finishPendingPortalShare(true)}
+                className="rounded-xl bg-next-pink px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">
+                {checkingSharePin ? "Validando..." : "Compartilhar com PIN"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {manualCopyUrl ? (
         <div className="fixed inset-0 z-[800] flex items-center justify-center bg-black/75 p-4">
           <div role="dialog" aria-modal="true" aria-label="Copiar link do Portal do Cliente"
