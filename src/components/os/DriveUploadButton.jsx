@@ -76,10 +76,10 @@ export function DriveUploadButton({
         });
         toast.info("Arquivo já enviado ao Drive foi recuperado e vinculado ao entregável.");
       })
-      .catch((error) => {
-        if (!["DRIVE_MANAGED_FILE_NOT_FOUND", "DRIVE_STRUCTURE_REQUIRED"].includes(String(error?.code || ""))) {
-          toast.warning(error?.message || "Não foi possível verificar se já havia um arquivo enviado.");
-        }
+      .catch(() => {
+        // Recuperação automática é uma consulta passiva: Google desconectado ou
+        // falha de rede não deve gerar avisos ao abrir cada entregável.
+        // Uma tentativa explícita de upload continuará exibindo o erro.
       })
       .finally(() => setChecking(false));
   }, [clienteId, cicloId, projetoId, pecaId, tarefaId, target, existingUrl, uploading, checking, onUploaded, existingLabel]);
