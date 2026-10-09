@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
-const source = readFileSync(new URL("../../public/service-worker.js", import.meta.url), "utf8");
+const source = readFileSync(resolve("public/service-worker.js"), "utf8");
 
 class TestResponse {
   constructor(body, options = {}) {
