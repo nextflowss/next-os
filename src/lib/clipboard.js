@@ -1,3 +1,23 @@
+// Chamado DIRETAMENTE no clique. No Safari o ClipboardItem aceita um Promise<Blob>
+// e permite buscar o link depois sem perder a ativação do gesto do usuário.
+export async function copyDeferredTextFromGesture(textPromise) {
+  const resolvedText = Promise.resolve(textPromise).then((value) => String(value ?? ""));
+  if (typeof ClipboardItem !== "undefined" && typeof navigator !== "undefined" && navigator.clipboard?.write) {
+    try {
+      const item = new ClipboardItem({
+        "text/plain": resolvedText.then((value) => new Blob([value], { type: "text/plain" })),
+      });
+      // É obrigatório iniciar write() antes do primeiro await.
+      await navigator.clipboard.write([item]);
+      return { copied: true, text: await resolvedText };
+    } catch {
+      // PWA/in-app pode bloquear a API. Não descartar o link preparado.
+    }
+  }
+  const text = await resolvedText;
+  return { copied: await copyTextToClipboard(text), text };
+}
+
 export async function copyTextToClipboard(value) {
   const text = String(value ?? "");
   if (!text) return false;
