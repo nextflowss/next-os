@@ -8,6 +8,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
+import { claimDriveAutoSetupAttempt } from "@/features/os/pecas/driveAutoSetup";
 import { useDeletePecaMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -102,7 +103,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const [syncedCycle, setSyncedCycle] = useState(null);
     const [syncedProject, setSyncedProject] = useState(null);
     const [syncedCliente, setSyncedCliente] = useState(null);
-    const autoDriveSyncRef = useRef("");
+    const autoDriveSyncRef = useRef(new Set());
     const [driveSyncProblem, setDriveSyncProblem] = useState(null);
     const savePeca = useSavePecaMutation();
     const taskResponsibleDirectory = useResponsibleDirectory("Tarefa").data || [];
@@ -225,10 +226,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 8 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= 8;
         if (!open || !selectedCliente?.id || !context?.id || (structureCurrent && fixedAssetsFolder.url && finalDeliverablesFolder.url) || ensureDrive.isPending) return;
         const syncKey = driveSetupKey;
-        if (!syncKey || autoDriveSyncRef.current === syncKey) return;
-        // Uma tentativa passiva por contexto: uma falha de conexão não deve
-        // resetar esta chave e disparar a mesma mutação indefinidamente.
-        autoDriveSyncRef.current = syncKey;
+        // Uma tentativa passiva por contexto: nem falhas de conexão nem
+        // mudanças de aba devem repetir a mutação e seus avisos.
+        if (!claimDriveAutoSetupAttempt(autoDriveSyncRef.current, syncKey)) return;
         void handleEnsureDrive({ silentError: true }).catch((error) => {
             const connectionLost = ["GOOGLE_NOT_CONNECTED", "GOOGLE_REFRESH_REVOKED", "GOOGLE_SERVICE_DISABLED"].includes(String(error?.code || ""))
                 || /conexão com o google workspace expirou|reconecte esta empresa/i.test(String(error?.message || ""));
