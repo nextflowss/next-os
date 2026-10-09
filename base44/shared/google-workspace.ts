@@ -2,6 +2,10 @@ export class GoogleWorkspaceError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
 }
 
+// Uma única URI pública do aplicativo é utilizada por todos os tenants.
+// A identidade da empresa é protegida no state OAuth, nunca na URL de callback.
+export const GOOGLE_OAUTH_REDIRECT_URI = "https://nextflowss.com/oauth/google/callback";
+
 export const GOOGLE_WORKSPACE_SCOPES = [
   "openid",
   "email",
@@ -76,7 +80,7 @@ export function validateGoogleRedirectUri(value: unknown, envGet: (name: string)
   const raw = googleText(value, 1500);
   try {
     const parsed = new URL(raw);
-    const expectedOrigin = "https://nextflowss.com";
+    const expectedOrigin = new URL(GOOGLE_OAUTH_REDIRECT_URI).origin;
     const local = ["localhost", "127.0.0.1"].includes(parsed.hostname);
     if ((!local && parsed.protocol !== "https:") || (local && !["http:", "https:"].includes(parsed.protocol))) throw new Error("protocol");
     if (parsed.pathname !== "/oauth/google/callback" || parsed.search || parsed.hash) throw new Error("path");
