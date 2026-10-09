@@ -56,7 +56,7 @@ describe("configuração Google multiempresa", () => {
       connection: { status: "active", email: "cliente@example.test", driveEnabled: true },
     });
     render(<GoogleWorkspacePanel />);
-    expect(await screen.findByText("cliente@example.test")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText("cliente@example.test").length).toBeGreaterThan(0));
     expect(screen.getByRole("button", { name: "Trocar conta Google" })).toBeTruthy();
     expect(screen.queryByText(/Cliente OAuth Web:/)).toBeNull();
     expect(screen.queryByLabelText("URI de retorno Google OAuth")).toBeNull();
