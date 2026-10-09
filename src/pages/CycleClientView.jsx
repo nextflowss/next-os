@@ -9,6 +9,8 @@ import { formatDateBR } from "@/lib/date-format";
 import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
+import { ClientPortalInstallTip } from "@/features/client/ClientPortalInstallTip";
+import { configureAppInstallManifest } from "@/lib/portal-pwa";
 import { downloadPdfHtmlDirect, previewPdfHtml } from "@/services/pdf/pdfDownload";
 import { contractDocumentWithAcceptanceToHtml } from "@/features/os/contratos/contractPdfTemplate";
 
@@ -172,6 +174,8 @@ export default function CycleClientView() {
   const [contractActionError, setContractActionError] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const replayingApprovalsRef = useRef(false);
+
+  useEffect(() => { configureAppInstallManifest(window.location.pathname); }, [token]);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -517,6 +521,7 @@ export default function CycleClientView() {
             {pinError ? <p role="alert" className="mt-2 text-center text-xs text-red-400">{pinError}</p> : null}
             <button type="submit" disabled={pinLoading || pin.length !== 4} className="mt-4 min-h-12 w-full rounded-2xl bg-next-purple px-4 py-3 text-sm font-black text-white disabled:opacity-50">{pinLoading ? "Verificando..." : "Acessar portal"}</button>
           </form>
+          <div className="mt-4 flex justify-center"><ClientPortalInstallTip /></div>
         </div>
       </main>
     );
@@ -655,7 +660,8 @@ export default function CycleClientView() {
             <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
             {companyDocument.value ? <p className="mt-1 hidden truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75 sm:block">{companyDocument.label} {companyDocument.value}</p> : null}
           </div>
-          <div className="relative flex shrink-0 items-center">
+          <div className="relative flex shrink-0 items-center gap-2">
+            <ClientPortalInstallTip compact />
             <div className="relative">
               <button
                 type="button"
