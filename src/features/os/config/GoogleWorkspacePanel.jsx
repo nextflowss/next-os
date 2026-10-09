@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { googleWorkspaceService } from "@/services/google/google-workspace.service";
 import { publicUrl } from "@/lib/public-origin";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
 export function GoogleWorkspacePanel() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isPlatformAdmin } = useAuth();
   const [data, setData] = useState(null);
   const [options, setOptions] = useState({ calendars: [] });
   const [loading, setLoading] = useState(true);
@@ -31,6 +32,9 @@ export function GoogleWorkspacePanel() {
   useEffect(() => { void load(); }, [load]);
 
   const connect = async () => {
+    if (data?.connection?.status === "active" && !window.confirm(
+      "Trocar a conta Google desta empresa? Os arquivos existentes continuam no Drive anterior e não são migrados automaticamente. Garanta o acesso às pastas antigas antes de trocar."
+    )) return;
     setBusy("connect");
     try {
       const redirectUri = publicUrl("/oauth/google/callback");
@@ -79,6 +83,12 @@ export function GoogleWorkspacePanel() {
 
   const connection = data?.connection;
   const active = connection?.status === "active";
+  const expired = ["expired", "revoked", "error"].includes(connection?.status);
+  const oauthRedirectUri = data?.oauthRedirectUri || publicUrl("/oauth/google/callback");
+  const copyOAuthRedirect = async () => {
+    if (await copyTextToClipboard(oauthRedirectUri)) toast.success("URL de retorno copiada.");
+    else toast.error("Não foi possível copiar a URL.");
+  };
 
   return (
     <section className="os-config-card mt-6 rounded-2xl border border-border bg-card p-6">
@@ -87,15 +97,29 @@ export function GoogleWorkspacePanel() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><Cloud className="h-5 w-5" /></div>
           <div>
             <h2 className="text-lg font-bold text-foreground">Google Workspace</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">O Google Drive é obrigatório para arquivos do Next OS. A Agenda é opcional e serve apenas para espelhar compromissos; lembretes e notificações são nativos do sistema.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Cada empresa conecta sua própria conta Google. A equipe autorizada usa o Drive da empresa pelo Next OS, sem precisar entrar no Gmail conectado. A Agenda é opcional.</p>
           </div>
         </div>
-        {active ? <span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span> : <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">Não conectado</span>}
+        {active ? <span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span> : <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">{expired ? "Reconexão necessária" : "Não conectado"}</span>}
       </div>
 
       {loading && !data ? <p className="mt-5 text-sm text-muted-foreground">Verificando integração...</p> : (
         <>
-          {!data?.googleAppConfigured ? <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">Configure as credenciais OAuth do Google no backend para liberar o login por empresa.</p> : null}
+          {!data?.googleAppConfigured ? <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">A configuração OAuth da plataforma está incompleta. Informe o suporte da Next OS.</p> : null}
+          {expired ? <p role="status" className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-xs leading-5 text-amber-200">A autorização Google desta empresa precisa ser renovada. {isAdmin ? "Clique em Reconectar Google e escolha a conta desejada." : "Solicite a reconexão ao administrador desta empresa."} Os arquivos anteriores não foram excluídos.</p> : null}
+          {connection?.email ? <p className="mt-3 break-all text-xs text-muted-foreground">Última conta Google vinculada a esta empresa: <strong className="text-foreground">{connection.email}</strong></p> : null}
+          {isPlatformAdmin && data?.googleAppConfigured ? (
+            <div className="mt-4 rounded-xl border border-border bg-secondary/30 p-3">
+              <p className="text-xs font-semibold text-foreground">Configuração OAuth da plataforma · Google Cloud</p>
+              <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Configure esta URI nos endereços de redirecionamento autorizados do cliente OAuth Web. É a mesma URI para todos os assinantes, mas cada empresa mantém sua própria conta, autorização e arquivos.</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input aria-label="URI de retorno Google OAuth" readOnly value={oauthRedirectUri} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground" />
+                <button type="button" onClick={() => void copyOAuthRedirect()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">Copiar URI</button>
+              </div>
+              {data?.oauthClientId ? <p className="mt-2 break-all text-[10px] text-muted-foreground">Cliente OAuth Web: {data.oauthClientId}</p> : null}
+              <p className="mt-2 text-[11px] text-muted-foreground">Erro 400 redirect_uri_mismatch: ajuste a URI neste cliente OAuth em Google Cloud Console → APIs e serviços → Credenciais. Não exige cadastrar cada usuário ou cada empresa separadamente no cliente OAuth.</p>
+            </div>
+          ) : null}
 
           {active ? (
             <>
@@ -133,7 +157,7 @@ export function GoogleWorkspacePanel() {
 
           {isAdmin ? (
             <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.googleAppConfigured} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{active ? "Trocar conta Google" : "Conectar Google"}</button>
+              <button type="button" onClick={connect} disabled={Boolean(busy) || !data?.googleAppConfigured} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{active ? "Trocar conta Google" : expired ? "Reconectar Google" : "Conectar Google"}</button>
               {active ? <button type="button" onClick={() => void load()} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground disabled:opacity-50"><RefreshCw className="h-4 w-4" /> Atualizar</button> : null}
               {active ? <button type="button" onClick={disconnect} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-red-500/20 px-4 py-2.5 text-sm text-red-400 disabled:opacity-50"><Unplug className="h-4 w-4" /> Desconectar</button> : null}
             </div>
