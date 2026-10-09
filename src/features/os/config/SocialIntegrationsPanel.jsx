@@ -121,7 +121,7 @@ export function SocialIntegrationsPanel() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><Link2 className="h-5 w-5" /></div>
           <div>
             <h2 className="text-lg font-bold text-foreground">Redes sociais</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Conecte a conta Meta desta empresa. O Next OS lista as Páginas administradas e permite vincular cada Página/Instagram ao cliente correto.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Cada empresa assinante conecta sua própria conta Meta, independente da Next Flows e das demais empresas. A equipe autorizada usa as Páginas e o Instagram vinculados sem fazer login na conta Meta do administrador.</p>
           </div>
         </div>
         {connectionActive ? (
