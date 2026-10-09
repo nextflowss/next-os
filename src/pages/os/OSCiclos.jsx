@@ -567,6 +567,32 @@ export default function OSCiclos() {
           onSuccess={handleLifecycleSuccess}
         />
       ) : null}
+
+      {manualCopyUrl ? (
+        <div className="fixed inset-0 z-[800] flex items-center justify-center bg-black/75 p-4">
+          <div role="dialog" aria-modal="true" aria-label="Copiar link do Portal do Cliente"
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-base font-bold">Link do Portal</p>
+              <button type="button" aria-label="Fechar janela de cópia" onClick={() => setManualCopyUrl("")}
+                className="rounded-lg border border-border p-2 text-muted-foreground"><X className="h-4 w-4" /></button>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              O navegador bloqueou a cópia automática. Toque em Copiar novamente ou mantenha o dedo sobre o link para selecionar e copiar.
+            </p>
+            <input aria-label="Link permanente para copiar" type="text" readOnly value={manualCopyUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              onClick={(event) => event.currentTarget.select()}
+              className="mt-3 w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+            <button type="button" onClick={() => void copyTextToClipboard(manualCopyUrl).then((ok) => {
+              if (ok) { toast.success("Link copiado."); setManualCopyUrl(""); }
+              else toast.info("Selecione o campo e copie pelo menu do navegador.");
+            })} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-next-pink px-4 py-3 text-sm font-semibold text-white">
+              <Copy className="h-4 w-4" /> Copiar link
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
