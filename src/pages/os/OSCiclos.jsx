@@ -29,7 +29,8 @@ import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { publicUrl } from "@/lib/public-origin";
-import { copyTextToClipboard } from "@/lib/clipboard";
+import { copyDeferredTextFromGesture, copyTextToClipboard } from "@/lib/clipboard";
+import { buildClientPortalMessage } from "@/features/os/ciclos/portalShareMessage";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -93,29 +94,6 @@ function normalizeWhatsAppNumber(value) {
   return digits;
 }
 
-function buildClientPortalMessage(cliente, ciclo, url, initialPin = "") {
-  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
-  const competencia = humanMonthRef(ciclo?.mes_referencia || "");
-  return [
-    `Olá, ${firstName}!`,
-    "",
-    "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
-    "",
-    "No portal você pode:",
-    "• acompanhar o andamento das tarefas e do mês atual;",
-    "• consultar meses anteriores no histórico;",
-    "• ver gravações, reuniões e publicações agendadas;",
-    "• revisar roteiros, aprovar ou solicitar ajustes;",
-    "• acessar entregáveis, vídeos e arquivos finais;",
-    "• consultar cobranças, pagamentos e vencimentos por competência;",
-    "• abrir o contrato quando precisar — ele fica oculto por padrão.",
-    "",
-    "Acesse seu portal:",
-    url,
-    ...(initialPin ? ["", `PIN de acesso: ${initialPin}`, "Guarde também este PIN: ele continua o mesmo nos próximos meses."] : ["", "Use o PIN do Portal que você já recebeu."]),
-  ].join("\n");
-}
-
 function buildWhatsAppShareUrl(phone, message) {
   const encodedMessage = encodeURIComponent(message);
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
@@ -141,6 +119,7 @@ export default function OSCiclos() {
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
   const [copyingId, setCopyingId] = useState("");
+  const [manualCopyUrl, setManualCopyUrl] = useState("");
   const [tarefasDialog, setTarefasDialog] = useState(null);
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [cycleView, setCycleView] = useState("active");
@@ -282,14 +261,20 @@ export default function OSCiclos() {
   };
 
   const handleCopyPortalLink = async (ciclo) => {
+    // Iniciar ClipboardItem no gesto: no Safari, aguardar o servidor primeiro
+    // provoca NotAllowedError mesmo com permissão de cópia.
+    const linkPromise = getPermanentPortalLink(ciclo).then(({ url }) => url);
+    const copyAttempt = copyDeferredTextFromGesture(linkPromise);
     setCopyingId(ciclo.id);
     try {
-      const { url } = await getPermanentPortalLink(ciclo);
-      const copied = await copyTextToClipboard(url);
-      if (!copied) throw new Error("O navegador bloqueou a cópia automática. Use Compartilhar portal.");
-      toast.success("Link do Portal copiado.");
+      const { copied, text: url } = await copyAttempt;
+      if (copied) toast.success("Link do Portal copiado.");
+      else {
+        setManualCopyUrl(url);
+        toast.info("Use o botão Copiar ou selecione o link exibido.");
+      }
     } catch (error) {
-      toast.error(error?.message || "Não foi possível copiar o link do Portal.");
+      toast.error(error?.message || "Não foi possível preparar o link do Portal.");
     } finally {
       setCopyingId("");
     }
@@ -307,7 +292,7 @@ export default function OSCiclos() {
     setSharingId(ciclo.id);
     try {
       const { result, url } = await getPermanentPortalLink(ciclo);
-      const message = buildClientPortalMessage(cliente, ciclo, url, result.initialPin || "");
+      const message = buildClientPortalMessage(cliente, url, result.initialPin || "");
       const whatsappUrl = buildWhatsAppShareUrl(phone, message);
 
       if (whatsappWindow) {
