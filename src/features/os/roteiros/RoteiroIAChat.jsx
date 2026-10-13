@@ -286,8 +286,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         // nem reutiliza um chat de peça quando a tela pediu o pacote do ciclo.
         const currentPieceId = String(current?.peca_conteudo_id || "").trim();
         const currentCycleId = String(current?.ciclo_mensal_id || "").trim();
+        const currentClientId = String(current?.cliente_id || "").trim();
+        const requestedClientId = String(clienteId || "").trim();
         const requestedPieceId = String(pecaId || "").trim();
         const requestedCycleId = String(cicloId || "").trim();
+        // Se a URL informa uma conversa, nunca trocar silenciosamente por
+        // outra nem abrir histórico de cliente/ciclo diferente.
+        if ((requestedClientId && currentClientId && requestedClientId !== currentClientId)
+          || (requestedCycleId && currentCycleId && requestedCycleId !== currentCycleId)) {
+          throw new Error("A conversa não pertence ao cliente ou ciclo solicitado.");
+        }
         const scopeMismatch = (requestedPieceId && currentCycleId && currentPieceId !== requestedPieceId)
           || (!requestedPieceId && requestedCycleId && currentPieceId);
 
@@ -442,7 +450,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
   const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false, monthlyTargetCount = 0 } = {}) => {
     const text = String(textOverride || input).trim();
-    if (!text || loading) return;
+    // Se a consulta falhou, o histórico anterior é desconhecido. Enviar agora
+    // poderia duplicar uma geração ou perder o contexto do pacote existente.
+    if (!text || loading || loadingHistory || historyLoadError) return;
     if (!conversaId) {
       setError("Inicie um novo chat antes de enviar a mensagem.");
       return;
@@ -652,7 +662,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     const request = monthlyGenerationRequest;
     if (!request?.id || request.id === lastMonthlyRequestRef.current) return;
-    if (!conversaId || loadingHistory || configured === null || loading) return;
+    if (!conversaId || loadingHistory || historyLoadError || configured === null || loading) return;
     if (request.conversaId !== conversaId ||
       request.clientId !== conversa?.cliente_id ||
       request.cycleId !== conversa?.ciclo_mensal_id ||
@@ -674,7 +684,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       monthlyTargetCount: request.count,
     });
   }, [monthlyGenerationRequest, conversaId, conversa?.cliente_id, conversa?.ciclo_mensal_id,
-    conversa?.peca_conteudo_id, loadingHistory, configured, loading]);
+    conversa?.peca_conteudo_id, loadingHistory, historyLoadError, configured, loading]);
 
   // Regenerar uma ideia específica sem resetar o chat
   const handleRegenerateIdea = async (index) => {
@@ -1384,18 +1394,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 e.currentTarget.style.height = "3rem";
                 e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 112)}px`;
               }}
-              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey
-                ? (cycleDataAvailable ? "Peça um ajuste ou uma nova orientação para o ciclo..." : "Qual conteúdo você quer criar?")
-                : "Configure a API Key primeiro"}
-              disabled={!hasApiKey || !conversaId || loading}
+              placeholder={historyLoadError ? "Recarregue a conversa para continuar" :
+                loadingHistory || conversationPending ? "Carregando conversa..." :
+                !conversaId ? "Inicie um novo chat" : hasApiKey
+                  ? (cycleDataAvailable ? "Peça um ajuste ou uma nova orientação para o ciclo..." : "Qual conteúdo você quer criar?")
+                  : "Configure a API Key primeiro"}
+              disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
             <button
               type="button"
               aria-label="Enviar mensagem"
               onClick={() => void handleSend()}
-              disabled={!input.trim() || !hasApiKey || !conversaId || loading}
+              disabled={!input.trim() || !hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
               className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
