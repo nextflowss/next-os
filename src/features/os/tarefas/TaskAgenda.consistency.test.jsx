@@ -1,0 +1,80 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ command: vi.fn(), create: vi.fn(), recalc: vi.fn(), error: vi.fn(), success: vi.fn() }));
+vi.mock("@/services/access/access.service", () => ({ authorizedDataService: { command: mocks.command } }));
+vi.mock("@/commands/producao/tarefa.commands", () => ({ criarTarefa: mocks.create }));
+vi.mock("@/services/producao/production-state.service", () => ({ productionStateService: { recalculateCycle: mocks.recalc } }));
+vi.mock("sonner", () => ({ toast: { error: mocks.error, success: mocks.success, warning: vi.fn() } }));
+vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: ({ value, onChange }) =>
+  <select aria-label="Responsavel" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Selecionar</option><option value="owner">Owner</option></select>,
+}));
+import { AgendaTaskModal } from "./TaskAgenda";
+
+const task = { id: "task", titulo: "Agendar gravação", tipo: "gravacao", ciclo_mensal_id: "cycle", cliente_id: "client", responsavel_id: "old", status: "pendente", prazo: "2026-10-31" };
+const event = { id: "agenda", titulo: "Gravação", tipo: "gravacao", data: "2026-10-14", hora_inicio: "09:00", status: "agendado", tarefa_id: "task", ciclo_mensal_id: "cycle", responsavel_id: "old" };
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.recalc.mockResolvedValue({ ok: true });
+  mocks.command.mockResolvedValue({ ...event, local: "Novo local" });
+  mocks.create.mockImplementation(async (data) => ({ success: true, data: { ...data, id: "new-task" }, meta: {} }));
+});
+
+describe("salvamento real do modal de agenda", () => {
+  it("envia somente o campo editado sem reenviar status e responsavel antigos", async () => {
+    const onSaved = vi.fn();
+    render(<AgendaTaskModal open task={task} event={event} onClose={vi.fn()} onSaved={onSaved} />);
+    fireEvent.change(screen.getByLabelText(/Local \/ endereço/), { target: { value: "Novo local" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mocks.command).toHaveBeenCalledWith("Agenda", "update", {
+      id: "agenda", data: { local: "Novo local" }, commandId: expect.stringMatching(/^agenda:/),
+    });
+    expect(onSaved.mock.calls[0][0].task).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("aguarda confirmacao, bloqueia clique duplo e nao mostra sucesso antecipado", async () => {
+    let resolveWrite;
+    mocks.command.mockImplementation(() => new Promise((resolve) => { resolveWrite = resolve; }));
+    const onClose = vi.fn();
+    render(<AgendaTaskModal open task={task} event={event} onClose={onClose} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Local \/ endereço/), { target: { value: "Novo local" } });
+    const button = screen.getByRole("button", { name: "Salvar alterações" });
+    fireEvent.click(button); fireEvent.click(button);
+    expect(mocks.command).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
+    await act(async () => resolveWrite({ ...event, local: "Novo local" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it("falha mantem o formulario e repete a mesma chave da intencao", async () => {
+    mocks.command.mockRejectedValueOnce(new Error("Falha temporaria"));
+    const onClose = vi.fn();
+    render(<AgendaTaskModal open task={task} event={event} onClose={onClose} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Local \/ endereço/), { target: { value: "Novo local" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Local \/ endereço/).value).toBe("Novo local");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.command.mock.calls[1][2].commandId).toBe(mocks.command.mock.calls[0][2].commandId);
+  });
+  it("nao duplica a tarefa avulsa quando apenas o agendamento falhou", async () => {
+    mocks.command.mockRejectedValueOnce(new Error("Falha na agenda"));
+    const onClose = vi.fn();
+    const { container } = render(<AgendaTaskModal open onClose={onClose} onSaved={vi.fn()}
+      cliente={{ id: "client", nome: "Cliente" }} clientes={[{ id: "client", nome: "Cliente" }]}
+      ciclos={[{ id: "cycle", nome_ciclo: "Outubro", cliente_id: "client" }]} />);
+    fireEvent.change(screen.getByLabelText(/^Ciclo$/), { target: { value: "cycle" } });
+    fireEvent.change(screen.getByLabelText("Responsavel"), { target: { value: "owner" } });
+    fireEvent.change(container.querySelector('input[type="date"]'), { target: { value: "2026-10-14" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar tarefa e agendar" }));
+    await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Criar tarefa e agendar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.command.mock.calls[1][2].data.tarefa_id).toBe("new-task");
+    expect(mocks.command.mock.calls[1][2].commandId).toBe(mocks.command.mock.calls[0][2].commandId);
+  });
+});
