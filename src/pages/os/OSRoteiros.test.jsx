@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   getConversaById: vi.fn(),
   getOrCreateConversa: vi.fn(),
   findPendingPortalScriptInCycle: vi.fn(),
+  listByCycle: vi.fn(),
+  tarefas: [],
+  pecas: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }],
 }));
 
 vi.mock("@/features/os/roteiros/roteiroGenerationHistory", () => ({
@@ -18,12 +21,19 @@ vi.mock("@/features/os/roteiros/conversaIAService", () => ({
 }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
-  useCiclosMensais: () => ({ data: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1" }] }),
-  usePecas: () => ({ data: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }] }),
+  useCiclosMensais: () => ({ data: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1", briefing_mensal: "Briefing registrado para o mês", pautas_mes: "1. Pauta A\n2. Pauta B\n3. Pauta C" }] }),
+  usePecas: () => ({ data: mocks.pecas }),
+  useTarefas: () => ({ data: mocks.tarefas }),
+}));
+vi.mock("@/services/ia/roteiro-geracao.service", () => ({
+  roteiroGeracaoService: { listByCycle: mocks.listByCycle },
 }));
 vi.mock("@/features/os/roteiros/RoteiroIAChat", () => ({
-  RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId }) => (
-    <div data-testid="roteiro-chat">{[activeConversaId, clienteId, cicloId, pecaId].map((value) => value || "vazio").join("|")}</div>
+  RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId, monthlyGenerationRequest }) => (
+    <div>
+      <div data-testid="roteiro-chat">{[activeConversaId, clienteId, cicloId, pecaId].map((value) => value || "vazio").join("|")}</div>
+      <div data-testid="monthly-request">{monthlyGenerationRequest?.prompt || ""}</div>
+    </div>
   ),
 }));
 vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({
@@ -49,14 +59,17 @@ describe("OSRoteiros", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.findPendingPortalScriptInCycle.mockResolvedValue(null);
+    mocks.listByCycle.mockResolvedValue([]);
+    mocks.tarefas = [];
+    mocks.pecas = [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }];
     window.history.replaceState({}, "", "/os/roteiros");
     window.localStorage.clear();
-    mocks.createNewConversa.mockResolvedValue({
+    mocks.createNewConversa.mockImplementation(async (_tipo, context = {}) => ({
       id: "conversa-nova",
-      cliente_id: "",
-      ciclo_mensal_id: "",
-      peca_conteudo_id: "",
-    });
+      cliente_id: context.clienteId || "",
+      ciclo_mensal_id: context.cicloId || "",
+      peca_conteudo_id: context.pecaId || "",
+    }));
     mocks.getConversaById.mockResolvedValue({
       id: "conversa-avulsa",
       cliente_id: "",
@@ -76,7 +89,7 @@ describe("OSRoteiros", () => {
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Novo chat lateral" })); });
 
-    expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro");
+    expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", { clienteId: "", cicloId: "", pecaId: "" });
     expect(screen.queryByText(/Cliente obrigatório/i)).toBeNull();
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-nova|vazio|vazio|vazio");
   });
