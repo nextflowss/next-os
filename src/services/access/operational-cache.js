@@ -64,7 +64,9 @@ export function resetOperationalCacheForAccess(profile, client = queryClientInst
   const fingerprint = profile ? JSON.stringify([
     profile.id || profile.user_id || profile.email_normalizado || "",
     profile.empresa_id || "", profile.status || "", profile.papel || "",
-    [...(profile.modulos_habilitados || profile.modulosHabilitados || [])].sort(),
+    [...(profile.effectiveModules || profile.modulos_habilitados || [])].sort(),
+    Object.entries(profile.permissions || {}).sort(([a], [b]) => a.localeCompare(b))
+      .map(([resource, actions]) => [resource, [...(Array.isArray(actions) ? actions : [])].sort()]),
   ]) : "";
   if (fingerprint === accessFingerprint) return;
   accessFingerprint = fingerprint;
