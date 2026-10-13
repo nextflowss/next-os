@@ -91,6 +91,8 @@ export function getMonthlyRoteiroPlan({ cicloId, pecas = [], tarefas = [], gerac
 export function buildMonthlyRoteiroRequest(plan, { clientName = "", monthName = "" } = {}) {
   const count = positiveInteger(plan?.pendingCount);
   if (!plan?.canGenerate || !count) return "";
+  const noun = count === 1 ? "roteiro" : "roteiros";
+  const adjective = count === 1 ? "NOVO" : "NOVOS";
   const context = [
     clientName ? "Cliente: " + clientName + "." : "",
     monthName ? "Ciclo: " + monthName + "." : "",
@@ -104,11 +106,12 @@ export function buildMonthlyRoteiroRequest(plan, { clientName = "", monthName = 
     : "\nA etapa de Roteiros deste ciclo prevê " + plan.total +
       " vídeo(s), sendo " + plan.generated + " roteiro(s) já gerados e " + count + " ainda faltando.";
 
-  return "Gere exatamente " + count + " roteiros de vídeo NOVOS para os entregáveis ainda pendentes do mês. " +
+  return "Gere exatamente " + count + " " + noun + " de vídeo " + adjective + " para os entregáveis ainda pendentes do mês. " +
     context + targetPieces + "\n\nUse o BRIEFING MENSAL e o PLANO DE PAUTAS já cadastrados neste ciclo, " +
     "priorizando as pautas relevantes para cada vídeo. Respeite a estratégia, datas e restrições do briefing. " +
     "Não reescreva, duplique ou substitua roteiros já gerados. " +
     "Use linguagem natural, ganchos fortes, cenas viáveis e CTA somente quando coerente. " +
     "Não invente promoções, depoimentos, local de eventos ou fatos que o cliente não informou. " +
-    "Entregue somente os " + count + " roteiros que faltam, numerados a partir de Vídeo 1 nesta nova leva.";
+    (count === 1 ? "Entregue somente o roteiro que falta" : "Entregue somente os " + count + " roteiros que faltam") +
+    ", numerados a partir de Vídeo 1 nesta nova leva.";
 }
