@@ -1345,6 +1345,35 @@ export async function handleRequest(request: Request) {
     }
 
     const empresaId = String(access.rawProfile.empresa_id || "");
+
+    // A equipe valida o PIN existente para compor o compartilhamento.
+    // Diferentemente de "verify_pin" (acesso público), esta ação é autenticada,
+    // isolada por empresa e NÃO abre sessão do Portal nem altera o PIN ou
+    // os contadores de tentativas do próprio cliente.
+    if (operation === "verify_share_pin") {
+      const clientId = safeText(body?.clientId, 120);
+      const pin = safeText(body?.pin, 10);
+      if (!clientId || !validPortalPin(pin)) {
+        return Response.json({ error: "Informe os quatro números do PIN existente.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
+      }
+      const client = await entities.Cliente.get(clientId).catch(() => null);
+      if (!client || String(client.empresa_id || "") !== empresaId) {
+        return Response.json({ error: "Cliente não encontrado.", code: "PORTAL_CLIENT_NOT_FOUND" }, { status: 404 });
+      }
+      const credential = await portalCredential(entities, empresaId, clientId);
+      if (!credential?.pin_hash) {
+        return Response.json({ error: "O PIN ainda não foi configurado para este cliente.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 });
+      }
+      const secret = portalPinSecret();
+      if (!secret) {
+        return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+      }
+      const valid = await verifyPortalPin(pin, clientId, credential.pin_hash, secret);
+      return Response.json({ ok: true, valid }, {
+        headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" },
+      });
+    }
+
     if (operation === "set_client_pin") {
       const clientId = safeText(body?.clientId, 120);
       const pin = safeText(body?.pin, 10);
