@@ -86,7 +86,9 @@ function DriveSaveControls({ blob, driveSave }) {
       setSelectorOpen(false);
       return true;
     } catch (saveError) {
-      setError(saveError.message || "Não foi possível salvar o PDF no Drive.");
+      const code = String(saveError?.code || "").trim();
+      const safeCode = /^[A-Z][A-Z0-9_]{2,64}$/.test(code) ? ` · Código: ${code}` : "";
+      setError((saveError?.message || "Não foi possível salvar o PDF no Drive.") + safeCode);
       return false;
     } finally {
       savingRef.current = false;
