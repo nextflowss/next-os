@@ -333,7 +333,7 @@ export function OperationalCycleTaskModal({
             {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir roteiro aprovado
             </button>}
-            {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>
+            {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>}
             <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. O Next organiza o pacote internamente. Se o cliente solicitar ajuste no Portal, esta mesma tarefa volta para Em andamento com o comentário registrado.</p>
           </div>
         ) : null}
