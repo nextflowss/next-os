@@ -1327,7 +1327,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           {messages.map((msg, i) => (
             <MessageBubble
               key={i}
-              msg={msg}
+              msg={msg === WELCOME_MESSAGE && linkedCycleWelcome
+                ? { ...msg, content: linkedCycleWelcome }
+                : msg}
               onCopy={handleCopy}
               copiedId={copiedId}
               msgId={i}
@@ -1357,7 +1359,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 e.currentTarget.style.height = "3rem";
                 e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 112)}px`;
               }}
-              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey ? "Qual conteúdo você quer criar?" : "Configure a API Key primeiro"}
+              placeholder={!conversaId ? "Inicie um novo chat" : hasApiKey
+                ? (cycleDataAvailable ? "Peça um ajuste ou uma nova orientação para o ciclo..." : "Qual conteúdo você quer criar?")
+                : "Configure a API Key primeiro"}
               disabled={!hasApiKey || !conversaId || loading}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
