@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -107,6 +107,7 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
 
 export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [form, setForm] = useState(() => ({
     titulo: event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
     tipo: event?.tipo || task?.tipo || "gravacao",
@@ -134,7 +135,8 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       ? [responsibleDirectory.find((profile) => profile.id === event.responsavel_id)?.nome || event.responsavel_id]
       : [];
   const save = async () => {
-    if (!form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
+    if (savingRef.current || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       let linkedTask = task || null;
@@ -185,12 +187,16 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           toast.warning("Agenda salva, mas o status automático do ciclo será recalculado na próxima atualização.");
         });
       }
-      toast.success(`${event?.id ? "Agendamento atualizado" : isStandalone ? "Tarefa e agendamento criados" : "Nova data adicionada à agenda"}.${calendarSynced ? " Google Agenda sincronizado." : ""}`);
-      void onSaved();
+      if (!savedAgenda?.id) throw new Error("O servidor não confirmou o agendamento. Tente novamente.");
+      // Atualize apenas o evento recém-salvo, sem buscar sete entidades.
+      // Recarregamentos globais simultâneos podem restaurar dados antigos na tela.
+      onSaved?.({ agenda: savedAgenda, task: linkedTask, previousId: event?.id || "" });
+      toast.success(event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
       onClose();
     } catch (error) {
       toast.error(error?.message || "Não foi possível salvar o agendamento.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
