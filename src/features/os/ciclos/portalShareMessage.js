@@ -1,16 +1,16 @@
-// Mensagem curta, mantendo as áreas que o cliente encontra no Portal.
+// Compartilhamento compacto: o próprio WhatsApp já mostra a prévia do link.
+// Não repetir toda a lista de módulos, nem explicações longas de instalação.
 export function buildClientPortalMessage(cliente, url, pin = "") {
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  const currentPin = /^\d{4}$/.test(String(pin).trim()) ? String(pin).trim() : "";
   return [
-    `Olá, ${firstName}! Seu *Portal do Cliente Next* está pronto.`,
+    `Olá, ${firstName}! Seu *Portal do Cliente Next* está disponível.`,
     "",
-    "Ele reúne o acompanhamento dos serviços e as aprovações, sem precisar pedir atualizações pelo WhatsApp.",
+    "Acompanhe *roteiros, vídeos, aprovações, agenda e pagamentos* em um só lugar.",
     "",
-    "Você encontra: tarefas e progresso, histórico mensal, agenda de gravações, reuniões e publicações, roteiros e vídeos para aprovar ou pedir ajustes, arquivos finais, cobranças, pagamentos, vencimentos e contrato.",
+    `*Acesse:* ${url}`,
+    `*PIN:* ${currentPin || "use o código já enviado pela Next"}`,
     "",
-    `*Link permanente:* ${url}`,
-    `*PIN:* ${/^\d{4}$/.test(pin) ? pin : "use o código de 4 números já enviado pela Next"}`,
-    "",
-    "Para entrar, abra o link e digite o PIN. Para ter o Portal como aplicativo, abra-o no Safari (iPhone) ou Chrome (Android) e escolha *Adicionar à Tela de Início* pelo menu Compartilhar/⋮.",
+    "Abra o link e digite o PIN. Você também pode salvar o portal na tela inicial.",
   ].join("\n");
 }
