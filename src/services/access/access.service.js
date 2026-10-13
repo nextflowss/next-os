@@ -1,4 +1,14 @@
-import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { Base44FunctionError, normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { reconcileOperationalCache } from "./operational-cache";
+
+function requireRecords(value) {
+  if (!Array.isArray(value)) {
+    throw new Base44FunctionError("A consulta não retornou uma lista válida. Tente novamente.", {
+      status: 503, code: "INVALID_DATA_RESPONSE",
+    });
+  }
+  return value;
+}
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const backendAuditedRecords = new WeakSet();
@@ -39,7 +49,10 @@ function scheduleListResourceFlush() {
         for (const request of group.requests) {
           const failure = result?.errors?.[request.resource];
           if (failure) request.reject(normalizeBase44FunctionError(failure));
-          else request.resolve(rowsByResource[request.resource] || []);
+          else {
+            try { request.resolve(requireRecords(rowsByResource[request.resource])); }
+            catch (error) { request.reject(error); }
+          }
         }
       } catch (error) {
         for (const request of group.requests) request.reject(error);
@@ -101,7 +114,9 @@ export const accessService = {
 export const authorizedDataService = {
   async listResources(resources, sort = {}) {
     const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort });
-    return result?.resources || {};
+    const records = result?.resources || {};
+    for (const resource of resources) requireRecords(records[resource]);
+    return records;
   },
   async listResource(resource, sort = "-created_date") {
     return batchedListResource(resource, sort);
@@ -110,7 +125,7 @@ export const authorizedDataService = {
     const result = await invoke("nextosAuthorizedData", {
       operation: "list_related_records", resource, field, value, sort,
     });
-    return result?.records || [];
+    return requireRecords(result?.records);
   },
   async listFinancialSettlements(id) {
     const result = await invoke("nextosAuthorizedData", {
@@ -128,7 +143,10 @@ export const authorizedDataService = {
   },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });
-    return result?.record;
+    if (!result?.record?.id) throw new Base44FunctionError("O registro não foi confirmado pela consulta.", {
+      status: 503, code: "INVALID_DATA_RESPONSE",
+    });
+    return result.record;
   },
   async commitFinancialSplit(id) {
     return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
@@ -139,9 +157,16 @@ export const authorizedDataService = {
       ...(options.id ? { id: options.id } : {}),
       ...(options.data ? { data: options.data } : {}),
       ...(options.reason ? { reason: options.reason } : {}),
+      ...(options.commandId ? { commandId: options.commandId } : {}),
     });
     const record = result?.record;
-    if (record && typeof record === "object" && result?.auditRecorded === true) backendAuditedRecords.add(record);
+    if (!record?.id) throw new Base44FunctionError("O servidor não confirmou a alteração. Confira o registro antes de tentar novamente.", {
+      status: 503, code: "MUTATION_UNCONFIRMED",
+    });
+    if (result?.auditRecorded === true) backendAuditedRecords.add(record);
+    // Direct commands and hooks now share the same confirmed cache state.
+    // A cache failure must never reclassify an already committed write as failed.
+    await reconcileOperationalCache(resource, record).catch(() => undefined);
     return record;
   },
 };
