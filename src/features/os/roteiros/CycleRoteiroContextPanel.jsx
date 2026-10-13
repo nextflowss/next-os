@@ -56,7 +56,7 @@ export function CycleRoteiroContextPanel({
         <span className={"inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold " +
           (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
           {briefing || pautas ? <CheckCircle2 className="h-3 w-3" /> : null}
-          {briefing || pautas ? "Dados carregados" : "Sem briefing"}
+          {loading ? "Carregando ciclo" : briefing || pautas ? "Dados carregados" : "Sem briefing"}
         </span>
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {pautasCount ? String(pautasCount) + " pautas" : "Sem pautas"}
