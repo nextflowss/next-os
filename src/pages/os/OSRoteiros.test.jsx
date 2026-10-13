@@ -118,6 +118,34 @@ describe("OSRoteiros", () => {
     expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|vazio|vazio|vazio");
   });
 
+  it("abre pela tarefa o chat existente com cliente/ciclo sem consultar ou criar uma conversa diferente", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1&conversa=chat-existente");
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "chat-existente", tipo: "roteiro", status: "ativa",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    render(<OSRoteiros />);
+
+    expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("chat-existente|cliente-1|ciclo-1|vazio");
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+  });
+
+  it("não anuncia quatro roteiros pendentes quando o histórico está temporariamente indisponível", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 4 vídeos" }];
+    mocks.listByCycle.mockRejectedValueOnce(new Error("Falha temporária na consulta"))
+      .mockResolvedValue([{ id: "geracao-1", ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 4 }]);
+
+    render(<OSRoteiros />);
+
+    expect(await screen.findByText(/contagem indisponível/)).toBeTruthy();
+    expect(screen.queryByText(/0 gerados · 4 pendentes/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText(/4 gerados · 0 pendentes/)).toBeTruthy();
+  });
+
   it("abre roteiro individual pela URL somente como exceção do pacote", async () => {
     window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1&peca=peca-1");
 
