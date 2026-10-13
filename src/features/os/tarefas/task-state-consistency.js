@@ -1,0 +1,51 @@
+function updatedAt(record) {
+  const value = String(record?.updated_date || "");
+  return Date.parse(value && !/(Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value + "Z" : value) || 0;
+}
+
+export function mergeTaskRead(current = [], incoming = [], pendingIds = new Set()) {
+  const byId = new Map(current.map((row) => [String(row.id), row]));
+  const result = incoming.map((row) => {
+    const existing = byId.get(String(row.id));
+    if (!existing) return row;
+    return pendingIds.has(String(row.id)) || updatedAt(existing) > updatedAt(row) ? existing : row;
+  });
+  const ids = new Set(result.map((row) => String(row.id)));
+  for (const row of current) if (pendingIds.has(String(row.id)) && !ids.has(String(row.id))) result.push(row);
+  return result;
+}
+
+export function rowsAfterRead(current, settled, pendingIds = new Set()) {
+  if (settled?.status === "fulfilled") {
+    return mergeTaskRead(current, settled.value.filter((row) => row.arquivado !== true), pendingIds);
+  }
+  const status = Number(settled?.reason?.status ?? settled?.reason?.response?.status ?? 0);
+  // A denied scope must be cleared; a temporary failure is not an empty list.
+  return status === 401 || status === 403 ? [] : current;
+}
+
+export function taskEditablePayload(form = {}, lockedTask = null, contextClientId = "") {
+  const structural = lockedTask || form;
+  return {
+    titulo: structural.titulo || "", ciclo_mensal_id: structural.ciclo_mensal_id || "",
+    projeto_id: structural.projeto_id || "", cliente_id: structural.cliente_id || contextClientId,
+    peca_conteudo_id: structural.peca_conteudo_id || "", template_tarefa_id: structural.template_tarefa_id || "",
+    link_arquivo: form.link_arquivo || "", ordem: Number(structural.ordem || 0),
+    prazo: form.prazo || "", prioridade: form.prioridade || "normal", produto: structural.produto || "",
+    responsavel: form.responsavel || "", responsavel_id: form.responsavel_id || "",
+    responsaveis_ids: Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length
+      ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean),
+    status: form.status || "pendente", tipo: structural.tipo || "outro", checklist: form.checklist || "",
+    dependencias: Array.isArray(form.dependencias) ? form.dependencias : [], comentario_ia: form.comentario_ia || "",
+    estimativa_horas: form.estimativa_horas != null && form.estimativa_horas !== "" ? Number(form.estimativa_horas) : undefined,
+    descricao: form.descricao || "",
+    orcamento: form.orcamento != null && form.orcamento !== "" ? Number(form.orcamento) : undefined,
+  };
+}
+
+export function changedTaskFields(initialForm, currentForm, lockedTask = null, contextClientId = "") {
+  const initial = taskEditablePayload(initialForm, lockedTask, contextClientId);
+  const current = taskEditablePayload(currentForm, lockedTask, contextClientId);
+  return Object.fromEntries(Object.entries(current).filter(([field, value]) =>
+    JSON.stringify(value) !== JSON.stringify(initial[field])));
+}
