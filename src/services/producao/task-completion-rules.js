@@ -1,4 +1,4 @@
-const SCRIPTABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
+import { getCycleScriptApproval } from "@/services/producao/cycle-script-approval";
 const PUBLISHABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"]);
 
 function text(value) {
@@ -36,7 +36,7 @@ export function hasPieceScript(piece = {}) {
     || Boolean(text(piece?.roteiro_drive_url));
 }
 
-export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = [], pieces = [], cycle = null } = {}) {
+export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = [], pieces = [], cycle = null, generations = [] } = {}) {
   const missing = [];
   const cycleId = text(task?.ciclo_mensal_id);
   const order = Number(task?.ordem || 0);
@@ -64,10 +64,7 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
   }
 
   if (task?.tipo === "roteiro" && cycleId && !text(task?.peca_conteudo_id)) {
-    const targets = activeCyclePieces(pieces, cycleId).filter((piece) => SCRIPTABLE_TYPES.has(text(piece?.tipo_de_peca)));
-    const ready = targets.filter(hasPieceScript);
-    if (!targets.length) missing.push("Gerar os entregáveis do ciclo antes dos roteiros");
-    else if (ready.length < targets.length) missing.push(`Resolver o pacote de roteiros (${ready.length}/${targets.length})`);
+    missing.push(...getCycleScriptApproval(generations, cycleId, text(cycle?.cliente_id || task?.cliente_id), text(cycle?.empresa_id || task?.empresa_id)).missing);
   }
 
   if (isRecordingScheduleTask(task)) {
@@ -81,7 +78,8 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
   if (task?.tipo === "edicao" && cycleId && !text(task?.peca_conteudo_id)) {
     const targets = activeCyclePieces(pieces, cycleId).filter((piece) => PUBLISHABLE_TYPES.has(text(piece?.tipo_de_peca)));
     const ready = targets.filter((piece) => Boolean(text(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(text(piece?.status_da_peca)));
-    if (targets.length && ready.length < targets.length) missing.push(`Finalizar os arquivos dos entregáveis (${ready.length}/${targets.length})`);
+    if (!targets.length) missing.push("Gerar os entregáveis após a gravação antes de concluir a edição");
+    else if (ready.length < targets.length) missing.push(`Finalizar os arquivos dos entregáveis (${ready.length}/${targets.length})`);
   }
 
   if (isMonthlyPublicationTask(task) && cycleId) {

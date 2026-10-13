@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { validateFinancialSplit } from "../financial-split.ts";
+import { approvedCycleScripts } from "../script-approval.ts";
 import {
   canAccessModule,
   canPerform,
@@ -483,18 +484,8 @@ function taskText(value: unknown) {
   return String(value || "").trim();
 }
 
-function scriptablePiece(piece: any) {
-  return ["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"].includes(taskText(piece?.tipo_de_peca));
-}
-
 function publishablePiece(piece: any) {
   return ["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"].includes(taskText(piece?.tipo_de_peca));
-}
-
-function pieceHasScript(piece: any) {
-  return taskText(piece?.status_roteiro).toLowerCase() === "gerado"
-    || Boolean(taskText(piece?.roteiro_conversa_id))
-    || Boolean(taskText(piece?.roteiros_ia));
 }
 
 function requirePieceWorkflowEvidence(current: Record<string, any>, data: Record<string, any>) {
@@ -552,12 +543,12 @@ async function requireTaskCompletionEvidence(entities: any, current: Record<stri
   }
 
   if (merged.tipo === "roteiro") {
-    const rows = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
-    const targets = (Array.isArray(rows) ? rows : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && scriptablePiece(piece));
-    const ready = targets.filter(pieceHasScript);
-    if (!targets.length) throw new SafeDataError(409, "Gere os entregáveis do ciclo antes de concluir os roteiros.", "TASK_SCRIPT_DELIVERABLES_REQUIRED");
-    if (ready.length < targets.length) {
-      throw new SafeDataError(409, `Vincule os roteiros a todos os entregáveis antes de concluir (${ready.length}/${targets.length}).`, "TASK_SCRIPTS_REQUIRED");
+    const rows = await entities.RoteiroGeracao.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "-gerado_em", 200);
+    const approval = approvedCycleScripts(Array.isArray(rows) ? rows : [], cycleId, empresaId, taskText(cycle.cliente_id));
+    if (!approval.ready) {
+      throw new SafeDataError(409, approval.submitted
+        ? `Aguarde a aprovação da versão atual dos roteiros no Portal (${approval.approved}/${approval.submitted}).`
+        : "Salve o PDF Cliente do roteiro deste ciclo e obtenha a aprovação no Portal.", "TASK_SCRIPT_APPROVAL_REQUIRED");
     }
   }
 
@@ -576,7 +567,7 @@ async function requireTaskCompletionEvidence(entities: any, current: Record<stri
     const rows = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
     const targets = (Array.isArray(rows) ? rows : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && publishablePiece(piece));
     const ready = targets.filter((piece: any) => Boolean(taskText(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(taskText(piece?.status_da_peca)));
-    if (targets.length && ready.length < targets.length) {
+    if (!targets.length || ready.length < targets.length) {
       throw new SafeDataError(409, `Finalize os arquivos dos entregáveis antes de concluir a edição (${ready.length}/${targets.length}).`, "TASK_FINAL_FILES_REQUIRED");
     }
   }

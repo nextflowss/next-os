@@ -2,6 +2,7 @@ import { criarPeca } from "@/commands/producao/peca.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { pieceFormatPrefix } from "@/services/producao/piece-format.service";
+import { isRecordingScheduleTask } from "@/services/producao/task-completion-rules";
 
 export function buildCyclePieceBlueprints(product) {
   if (!product) return [];
@@ -45,8 +46,9 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
   }
 
   const existing = await authorizedDataService.listRelatedRecords("PecaConteudo", contextField, context.id, "ordem_da_peca");
-  const active = existing.filter((piece) => piece.arquivado !== true);
-  const existingNames = new Set(active.map((piece) => String(piece.nome_peca || "").trim().toLowerCase()));
+  const active = existing.filter((piece) => piece.arquivado !== true && piece.status_da_peca !== "cancelado");
+  // Reserve cada peça uma vez, inclusive se o título foi alterado após a geração.
+  const unmatched = [...active];
   const nextOrder = active.reduce((maximum, piece) => Math.max(maximum, Number(piece.ordem_da_peca || 0)), 0) + 1;
   const owner = String(responsibleId || context.responsavel_id || "").trim();
   if (!owner) throw new Error("Defina o responsável operacional antes de iniciar a edição.");
@@ -56,7 +58,10 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
   for (let index = 0; index < blueprints.length; index += 1) {
     const blueprint = blueprints[index];
     const key = blueprint.nome_peca.trim().toLowerCase();
-    if (existingNames.has(key)) {
+    let match = unmatched.findIndex((piece) => String(piece.nome_peca || "").trim().toLowerCase() === key);
+    if (match < 0) match = unmatched.findIndex((piece) => piece.tipo_de_peca === blueprint.tipo_de_peca);
+    if (match >= 0) {
+      unmatched.splice(match, 1);
       skipped += 1;
       continue;
     }
@@ -83,7 +88,6 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
       link_do_arquivo: "",
     }, { deferProductionSync: true });
     created.push(unwrapCommandResult(result));
-    existingNames.add(key);
   }
 
   return { created, skipped, warning: "" };
@@ -105,6 +109,10 @@ export async function ensureEditingPiecesForTask(task) {
     return { created: [], skipped: 0, warning: "" };
   }
   if (task.ciclo_mensal_id) {
+    const tasks = await authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", task.ciclo_mensal_id, "ordem");
+    if (tasks.some((item) => item.arquivado !== true && item.tipo === "gravacao" && !item.peca_conteudo_id && !isRecordingScheduleTask(item) && !["concluida", "cancelada"].includes(item.status))) {
+      return { created: [], skipped: 0, warning: "Conclua a gravação para gerar os entregáveis da edição." };
+    }
     const cycle = await authorizedDataService.getRecord("CicloMensal", task.ciclo_mensal_id);
     if (!cycle) throw new Error("Ciclo da tarefa de edição não encontrado.");
     const product = cycle.produto_id ? await authorizedDataService.getRecord("Catalogo", cycle.produto_id) : null;

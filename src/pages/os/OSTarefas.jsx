@@ -333,7 +333,7 @@ export default function OSTarefas() {
         const cycle = ciclos.find((item) => item.id === task.ciclo_mensal_id);
         if (!cycle || getTaskBlockers(task, tarefas).length > 0) return false;
         if (task.tipo === "briefing" && String(cycle.briefing_mensal || "").trim().length < 20) return false;
-        return getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle }).ready;
+        return getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle }).ready;
       });
     if (!candidate) return;
 
@@ -468,7 +468,7 @@ export default function OSTarefas() {
 
     const blockers = getTaskBlockers(tarefa, tarefas);
     const cycle = getCiclo(tarefa.ciclo_mensal_id);
-    const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, cycle });
+    const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle });
     if (nextStatus === "concluida" && blockers.length > 0) {
       toast.warning("Essa tarefa ainda não pode ser concluída.", {
         description: `Conclua primeiro: ${blockers.map((item) => item.titulo || "etapa anterior").join(" · ")}`,
@@ -505,6 +505,7 @@ export default function OSTarefas() {
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
+      if (result.meta?.pieces_created) await load();
     } catch (error) {
       // Se o servidor rejeitar a operação, restaura exatamente o estado anterior.
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...previousTask } : item));
@@ -655,7 +656,7 @@ export default function OSTarefas() {
                       const stageOpen = stageOpenState[stageStateKey] === true;
                       const stageValidCompleted = stage.tasks.filter((task) => {
                         const taskCycle = getCiclo(task.ciclo_mensal_id);
-                        return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, cycle: taskCycle }).ready;
+                        return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: taskCycle }).ready;
                       }).length;
                       const stageDone = stageValidCompleted === stage.tasks.length;
                       return [
@@ -692,7 +693,7 @@ export default function OSTarefas() {
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
-                      const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, cycle: ciclo });
+                      const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: ciclo });
                       const completed = isTaskComplete(tarefa);
                       const taskBusy = pendingTaskIds.has(String(tarefa.id));
                       const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));

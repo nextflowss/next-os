@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ records: new Map(), events: [], email: "owner@next.test" }));
+const state = vi.hoisted(() => ({ records: new Map(), events: [], email: "owner@next.test", handoff: vi.fn() }));
+vi.mock("@/services/producao/recording-handoff.service", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, ensureRecordingPiecesForTask: state.handoff };
+});
 
 vi.mock("@/services/auditoria/auditoria.service", () => ({
   auditoriaService: { appendEntityEvent: vi.fn(async (event) => { state.events.push(event); return { id: `event-${state.events.length}` }; }) },
@@ -43,6 +47,27 @@ describe("transições canônicas da tarefa", () => {
   beforeEach(() => {
     state.records.clear();
     state.events.length = 0;
+    state.handoff.mockReset().mockResolvedValue({ created: [{ id: "piece" }], skipped: 0 });
+  });
+
+  it("concluir a gravação gera entregáveis uma vez; agendamento não gera", async () => {
+    state.records.set("task", task({ tipo: "gravacao", titulo: "Gravar materiais" }));
+    const result = await concluirTarefa("task");
+    expect(result.success).toBe(true);
+    expect(result.meta.pieces_created).toBe(1);
+    expect(state.handoff).toHaveBeenCalledTimes(1);
+    await concluirTarefa("task");
+    expect(state.handoff).toHaveBeenCalledTimes(1);
+    state.records.set("task", task({ tipo: "gravacao", titulo: "Agendar gravação" }));
+    await concluirTarefa("task");
+    expect(state.handoff).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha na conclusão não pode gerar entregáveis", async () => {
+    state.records.set("blocker", { id: "blocker", ciclo_mensal_id: "cycle-1", status: "pendente" });
+    state.records.set("task", task({ tipo: "gravacao", titulo: "Gravar materiais", dependencias: ["blocker"] }));
+    expect((await concluirTarefa("task")).success).toBe(false);
+    expect(state.handoff).not.toHaveBeenCalled();
   });
 
   it("impede conclusão quando existe dependência pendente", async () => {

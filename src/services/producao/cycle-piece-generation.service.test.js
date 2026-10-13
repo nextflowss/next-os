@@ -49,6 +49,25 @@ describe("geração de peças no handoff de edição", () => {
     mocks.getRecord.mockImplementation(async (resource) => ({ CicloMensal: cycle, Projeto: project, Catalogo: product })[resource] || null);
   });
 
+  it("não duplica entregáveis renomeados após a gravação", async () => {
+    mocks.listRelatedRecords.mockResolvedValue([
+      { id: "p1", nome_peca: "Vídeo aprovado A", tipo_de_peca: "reels" },
+      { id: "p2", nome_peca: "Vídeo aprovado B", tipo_de_peca: "reels" },
+    ]);
+    const result = await ensurePiecesForCycle({ cycle, product, responsibleId: "editor" });
+    expect(result.created).toHaveLength(2);
+    expect(result.skipped).toBe(2);
+    expect(mocks.criarPeca.mock.calls.map(([item]) => item.tipo_de_peca)).toEqual(["carrossel", "stories"]);
+  });
+
+  it("não antecipa entregáveis se a gravação ainda estiver pendente", async () => {
+    mocks.listRelatedRecords.mockResolvedValue([{ tipo: "gravacao", titulo: "Gravar materiais", status: "pendente" }]);
+    const result = await ensureEditingPiecesForTask({ tipo: "edicao", ciclo_mensal_id: "cycle-1", status: "em_andamento" });
+    expect(result.created).toHaveLength(0);
+    expect(result.warning).toContain("Conclua a gravação");
+    expect(mocks.criarPeca).not.toHaveBeenCalled();
+  });
+
   it("expande os entregáveis do produto em peças individuais", () => {
     expect(buildCyclePieceBlueprints(product).map((item) => item.nome_peca)).toEqual([
       "Reel 01", "Reel 02", "Card", "Story",

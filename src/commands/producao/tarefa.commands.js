@@ -4,6 +4,7 @@ import { ServiceError } from "@/services/core/service-error";
 import { loadPieceTaskGenerationState, planPieceTaskFormatReconciliation } from "@/services/producao/peca-task.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
+import { ensureRecordingPiecesForTask, isCycleRecordingTask } from "@/services/producao/recording-handoff.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
@@ -142,6 +143,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: effectiveCommand, context: context.auditContext }));
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
+  if (result.success !== true) return result;
 
   const isProjectOperationalHandoff = Boolean(before?.projeto_id)
     && ["producao", "edicao"].includes(String(before?.tipo || ""));
@@ -149,9 +151,11 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     && ["em_andamento", "concluida"].includes(String(normalizedPatch?.status || ""))
     && before?.status !== normalizedPatch?.status
     && !before?.peca_conteudo_id;
-  if (editingHandoff) {
+  const recordingHandoff = isCycleRecordingTask(before)
+    && normalizedPatch?.status === "concluida" && before?.status !== "concluida";
+  if (editingHandoff || recordingHandoff) {
     try {
-      const generation = await ensureEditingPiecesForTask({ ...before, ...normalizedPatch });
+      const generation = await (recordingHandoff ? ensureRecordingPiecesForTask : ensureEditingPiecesForTask)({ ...before, ...normalizedPatch });
       if (mutableResult.meta) {
         mutableResult.meta.pieces_created = generation.created.length;
         mutableResult.meta.pieces_skipped = generation.skipped;
@@ -160,7 +164,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     } catch (error) {
       const caught = /** @type {any} */ (error);
       if (mutableResult.meta) {
-        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A tarefa de edição foi atualizada, mas os entregáveis não puderam ser garantidos automaticamente: ${caught?.message || "erro inesperado"}`];
+        mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), `A etapa foi atualizada, mas a geração dos entregáveis está pendente: ${caught?.message || "erro inesperado"}. Inicie a edição para tentar novamente.`];
       }
     }
   }
@@ -168,7 +172,7 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const projectOnly = Boolean((normalizedPatch?.projeto_id ?? before?.projeto_id) && !(normalizedPatch?.ciclo_mensal_id ?? before?.ciclo_mensal_id));
   const finalResult = auditOptions.deferProductionSync === true || projectOnly
     ? result
-    : await attachProductionRecalculation(result, { taskId: id, reason: editingHandoff ? "editing_handoff_and_pieces_ensured" : "task_status_or_relationship_changed" });
+    : await attachProductionRecalculation(result, { taskId: id, reason: recordingHandoff ? "recording_completed_and_pieces_ensured" : editingHandoff ? "editing_handoff_and_pieces_ensured" : "task_status_or_relationship_changed" });
   return finalResult;
 }
 

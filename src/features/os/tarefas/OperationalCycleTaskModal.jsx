@@ -12,15 +12,14 @@ import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefing
 import { formatDateBR } from "@/lib/date-format";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
+import CycleScriptStatus from "@/components/os/CycleScriptStatus";
 import {
   activeCyclePieces,
   getTaskCompletionRequirements,
-  hasPieceScript,
   isMonthlyPublicationTask,
   isRecordingScheduleTask,
 } from "@/services/producao/task-completion-rules";
 
-const SCRIPTABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
 const PUBLISHABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"]);
 
 export function isOperationalCycleTask(task = {}) {
@@ -154,13 +153,13 @@ export function OperationalCycleTaskModal({
     agenda,
     pieces: pecas,
     cycle: ciclo,
-  }), [task, tarefas, agenda, pecas, ciclo]);
+    generations: roteiroGeracoes,
+  }), [task, tarefas, agenda, pecas, ciclo, roteiroGeracoes]);
 
   const cyclePieces = useMemo(() => activeCyclePieces(pecas, ciclo?.id || ""), [pecas, ciclo?.id]);
-  const scriptPieces = useMemo(() => cyclePieces.filter((piece) => SCRIPTABLE_TYPES.has(String(piece?.tipo_de_peca || ""))), [cyclePieces]);
+
   const publishPieces = useMemo(() => cyclePieces.filter((piece) => PUBLISHABLE_TYPES.has(String(piece?.tipo_de_peca || ""))), [cyclePieces]);
-  const readyScripts = scriptPieces.filter(hasPieceScript);
-  const pendingScripts = scriptPieces.filter((piece) => !hasPieceScript(piece));
+
   const latestScriptAdjustment = kind === "roteiro"
     ? String(task?.descricao || "").split("\n").filter((line) => line.includes("Ajuste de roteiro:")).at(-1) || ""
     : "";
@@ -240,7 +239,11 @@ export function OperationalCycleTaskModal({
     }
     setSaving(true);
     try {
-      if (task.status !== "concluida") unwrapCommandResult(await concluirTarefa(task.id));
+      if (task.status !== "concluida") {
+        const result = await concluirTarefa(task.id);
+        unwrapCommandResult(result);
+        for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      }
       toast.success("Etapa concluída.");
       await refreshAndClose();
     } catch (error) {
@@ -323,41 +326,14 @@ export function OperationalCycleTaskModal({
                 <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-foreground/80">{latestScriptAdjustment.replace(/^.*Ajuste de roteiro:\s*/i, "")}</p>
               </div>
             ) : null}
-            <div className="flex items-center justify-between rounded-xl border border-next-pink/20 bg-next-pink/5 px-4 py-3">
-              <div>
-                <p className="text-sm font-semibold text-foreground">Pacote de produção</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Trabalhe os roteiros juntos. Depois de salvar o PDF Cliente, ele vai para aprovação no Portal. A tarefa Roteiros só conclui quando o cliente aprovar.</p>
-              </div>
-              <span className={`text-lg font-black ${readyScripts.length === scriptPieces.length && scriptPieces.length ? "text-green-400" : "text-next-pink"}`}>{readyScripts.length}/{scriptPieces.length}</span>
-            </div>
-
-            <div className="space-y-2">
-              {scriptPieces.map((piece, index) => {
-                const published = piece?.publicado === true || piece?.status_da_peca === "publicado";
-                const external = Boolean(String(piece?.roteiro_drive_url || "").trim()) && !piece?.roteiro_conversa_id;
-                return (
-                  <StatusLine
-                    key={piece.id}
-                    done={hasPieceScript(piece)}
-                    title={piece.tema_titulo || piece.nome_peca || `Vídeo ${index + 1}`}
-                    detail={published
-                      ? "Já publicado · preservado fora do novo pacote"
-                      : external
-                        ? "PDF de roteiro disponível"
-                        : hasPieceScript(piece)
-                          ? "Conteúdo resolvido"
-                          : "Pendente no pacote"}
-                  />
-                );
-              })}
-              {!scriptPieces.length ? <p className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-3 text-xs text-yellow-300">O ciclo ainda não possui entregáveis de vídeo para receber roteiro.</p> : null}
-            </div>
-
+            <CycleScriptStatus generations={roteiroGeracoes} cycle={ciclo} />
             <Link to={roteiroTaskHref} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
-              <Sparkles className="h-4 w-4" /> {pendingScripts.length
-                ? `Trabalhar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
-                : "Abrir pacote de roteiros"}
+              <Sparkles className="h-4 w-4" /> Abrir pacote de roteiros
             </Link>
+            {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir roteiro aprovado
+            </button>}
+            {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>
             <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. O Next organiza o pacote internamente. Se o cliente solicitar ajuste no Portal, esta mesma tarefa volta para Em andamento com o comentário registrado.</p>
           </div>
         ) : null}

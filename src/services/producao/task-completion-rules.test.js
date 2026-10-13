@@ -17,38 +17,32 @@ describe("task completion rules", () => {
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", peca_conteudo_id: "p1", tipo: "roteiro" })).toBe(false);
   });
 
-  it("só libera a tarefa de roteiro quando todo o pacote está resolvido", () => {
+  it("libera roteiro aprovado sem criar entregáveis antecipadamente", () => {
     const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
-    const pieces = [
-      { id: "p1", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" },
-      { id: "p2", ciclo_mensal_id: "c1", tipo_de_peca: "stories", status_roteiro: "" },
-    ];
-
-    const pending = getTaskCompletionRequirements({ task, tasks: [], pieces, agenda: [], cycle: {} });
-    expect(pending.ready).toBe(false);
-    expect(pending.missing).toContain("Resolver o pacote de roteiros (1/2)");
-
-    const ready = getTaskCompletionRequirements({
-      task,
-      tasks: [],
-      pieces: pieces.map((piece) => ({ ...piece, status_roteiro: "gerado" })),
-      agenda: [],
-      cycle: {},
-    });
-    expect(ready.ready).toBe(true);
+    const generations = [{ id: "g1", ciclo_mensal_id: "c1", drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: "aprovado" }];
+    expect(getTaskCompletionRequirements({ task, generations, pieces: [] }).ready).toBe(true);
+    expect(getTaskCompletionRequirements({ task, generations: [], pieces: [{ ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" }] }).ready).toBe(false);
+    expect(getTaskCompletionRequirements({ task, generations: [...generations, { ...generations[0], id: "g2", aprovacao_cliente_status: "aguardando_cliente" }] }).ready).toBe(false);
   });
 
-  it("considera conteúdo já produzido, publicado e PDF externo como roteiro resolvido", () => {
-    const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
-    const pieces = [
-      { id: "p1", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "publicado", publicado: true },
-      { id: "p2", ciclo_mensal_id: "c1", tipo_de_peca: "reels", roteiro_drive_url: "https://drive.google.com/file/d/x/view" },
-      { id: "p3", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "aprovado", link_do_arquivo: "https://drive.google.com/file/d/final/view" },
-      { id: "p4", ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_da_peca: "aguardando_aprovacao" },
-    ];
+  it.each(["aguardando_cliente", "ajuste_solicitado", ""])("não libera aprovação %s", (status) => {
+    const task = { ciclo_mensal_id: "c1", tipo: "roteiro" };
+    expect(getTaskCompletionRequirements({ task, generations: [{ ciclo_mensal_id: "c1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: status }] }).ready).toBe(false);
+  });
 
-    const ready = getTaskCompletionRequirements({ task, tasks: [], pieces, agenda: [], cycle: {} });
-    expect(ready.ready).toBe(true);
+  it("não usa outro ciclo ou empresa nem uma aprovação anterior à revisão", () => {
+    const task = { ciclo_mensal_id: "c1", empresa_id: "e1", cliente_id: "client-1", tipo: "roteiro" };
+    const script = { ciclo_mensal_id: "c1", empresa_id: "e1", cliente_id: "client-1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado" };
+    for (const override of [{ ciclo_mensal_id: "c2" }, { empresa_id: "e2" }, { cliente_id: "client-2" }, { aprovacao_cliente_em: "2026-10-01", ultima_revisao_em: "2026-10-02" }]) {
+      expect(getTaskCompletionRequirements({ task, generations: [{ ...script, ...override }] }).ready).toBe(false);
+    }
+  });
+
+  it("preserva etapas anteriores e não conclui edição vazia", () => {
+    const task = { ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
+    const generations = [{ ciclo_mensal_id: "c1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado" }];
+    expect(getTaskCompletionRequirements({ task, generations, tasks: [{ ciclo_mensal_id: "c1", ordem: 2, status: "pendente" }] }).ready).toBe(false);
+    expect(getTaskCompletionRequirements({ task: { ...task, tipo: "edicao" }, pieces: [] }).ready).toBe(false);
   });
 
   it("considera o agendamento de gravação uma evidência suficiente para a etapa", () => {
