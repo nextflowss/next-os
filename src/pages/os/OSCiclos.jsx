@@ -274,39 +274,6 @@ export default function OSCiclos() {
     }
   };
 
-  const finishPendingPortalShare = async (withPin) => {
-    if (!pendingPinShare) return;
-    const { phone, cliente, url, token } = pendingPinShare;
-    const pin = withPin ? String(typedSharePin).trim() : "";
-    if (withPin && !/^\d{4}$/.test(pin)) {
-      toast.error("Informe os quatro dígitos do PIN existente.");
-      return;
-    }
-    // Abrir a aba enquanto o clique ainda está ativo, antes de validar no servidor.
-    const whatsappWindow = window.open("about:blank", "_blank");
-    setCheckingSharePin(true);
-    try {
-      if (pin) {
-        const verified = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
-          operation: "verify_pin", token, pin,
-        }));
-        if (!verified?.session) throw new Error("O PIN não foi validado.");
-      }
-      const message = buildClientPortalMessage(cliente, url, pin);
-      const whatsappUrl = buildWhatsAppShareUrl(phone, message);
-      if (whatsappWindow) whatsappWindow.location.replace(whatsappUrl);
-      else window.location.assign(whatsappUrl);
-      setPendingPinShare(null);
-      setTypedSharePin("");
-      toast.success("WhatsApp aberto com o link e as orientações de acesso.");
-    } catch (error) {
-      whatsappWindow?.close();
-      toast.error(error?.message || "Não foi possível validar o PIN para compartilhar.");
-    } finally {
-      setCheckingSharePin(false);
-    }
-  };
-
   const handleShareCycle = async (ciclo) => {
     const cliente = getCliente(ciclo.cliente_id);
     const phone = normalizeWhatsAppNumber(cliente?.telefone_whatsapp);
@@ -315,31 +282,21 @@ export default function OSCiclos() {
       return;
     }
 
-    const whatsappWindow = window.open("about:blank", "_blank");
+    // Primeiro prepara o link. A abertura do WhatsApp acontece somente por
+    // um clique em <a href>, sem aba "about:blank" e sem redirect após await.
     setSharingId(ciclo.id);
     try {
       const { result, url } = await getPermanentPortalLink(ciclo);
-      if (!result.initialPin) {
-        // O PIN existente fica armazenado como hash. Nunca tentar recuperá-lo,
-        // gerar um código substituto ou alterar a senha ao compartilhar.
-        whatsappWindow?.close();
-        setTypedSharePin("");
-        setPendingPinShare({ phone, cliente, url, token: result.token });
-        return;
-      }
-      const message = buildClientPortalMessage(cliente, url, result.initialPin);
-      const whatsappUrl = buildWhatsAppShareUrl(phone, message);
-
-      if (whatsappWindow) {
-        whatsappWindow.location.replace(whatsappUrl);
-      } else {
-        toast.warning("O navegador bloqueou a abertura do WhatsApp.");
-        return;
-      }
-      toast.success("WhatsApp aberto com a mensagem do Portal do Cliente pronta para enviar.");
+      setPendingPinShare({
+        phone,
+        cliente,
+        clientId: ciclo.cliente_id,
+        url,
+        token: result.token,
+        initialPin: result.initialPin || "",
+      });
     } catch (error) {
-      whatsappWindow?.close();
-      toast.error(error?.message || "Não foi possível abrir o Portal do Cliente no WhatsApp.");
+      toast.error(portalShareErrorMessage(error));
     } finally {
       setSharingId("");
     }
