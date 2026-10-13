@@ -914,7 +914,7 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure }) {
+function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange }) {
   const { canPerform, isAdmin } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
@@ -944,6 +944,8 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       dependencias: [],
     };
   });
+  const initialFormRef = useRef(form);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
   const [revisarModalOpen, setRevisarModalOpen] = useState(false);
@@ -989,57 +991,39 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   }, [selectedCycle?.id, selectedProject?.id, selectedCliente?.id, driveFolder.url, form.tipo, form.titulo, autoDriveSyncAttempted, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
+    onMutationStateChange?.(form.id, true);
+    let primarySavedTask = null;
     try {
       // Envia somente campos editáveis da Tarefa. O formulário de edição nasce de
       // um registro já carregado e pode conter metadados de leitura; reenviar o
       // objeto inteiro faz a camada autorizada rejeitar qualquer campo técnico.
-      const payload = {
-        titulo: structuralContextLocked ? (tarefa?.titulo || "") : (form.titulo || ""),
-        ciclo_mensal_id: structuralContextLocked ? (tarefa?.ciclo_mensal_id || "") : (form.ciclo_mensal_id || ""),
-        projeto_id: structuralContextLocked ? (tarefa?.projeto_id || "") : (form.projeto_id || ""),
-        cliente_id: structuralContextLocked ? (tarefa?.cliente_id || "") : (form.cliente_id || ""),
-        peca_conteudo_id: structuralContextLocked ? (tarefa?.peca_conteudo_id || "") : (form.peca_conteudo_id || ""),
-        template_tarefa_id: structuralContextLocked ? (tarefa?.template_tarefa_id || "") : (form.template_tarefa_id || ""),
-        link_arquivo: form.link_arquivo || "",
-        ordem: structuralContextLocked ? Number(tarefa?.ordem || 0) : Number(form.ordem || 0),
-        prazo: form.prazo || "",
-        prioridade: form.prioridade || "normal",
-        produto: structuralContextLocked ? (tarefa?.produto || "") : (form.produto || ""),
-        responsavel: form.responsavel || "",
-        responsavel_id: form.responsavel_id || "",
-        responsaveis_ids: Array.isArray(form.responsaveis_ids) && form.responsaveis_ids.length ? form.responsaveis_ids : [form.responsavel_id].filter(Boolean),
-        status: form.status || "pendente",
-        tipo: structuralContextLocked ? (tarefa?.tipo || "outro") : (form.tipo || "outro"),
-        checklist: form.checklist || "",
-        dependencias: Array.isArray(form.dependencias) ? form.dependencias : [],
-        comentario_ia: form.comentario_ia || "",
-        estimativa_horas: form.estimativa_horas !== undefined && form.estimativa_horas !== "" ? Number(form.estimativa_horas) : undefined,
-        descricao: form.descricao || "",
-        orcamento: form.orcamento !== undefined && form.orcamento !== "" ? Number(form.orcamento) : undefined,
-        concluida: form.status === "concluida",
-      };
-      if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
-      if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
+      const lockedTask = structuralContextLocked ? tarefa : null;
+      const contextClientId = selectedCycle?.cliente_id || selectedProject?.cliente_id || "";
+      const payload = taskEditablePayload(form, lockedTask, contextClientId);
       // Alterar apenas responsável/status/prazo não deve regravar todo o
       // formulário, nem fechar a janela antes da confirmação do servidor.
-      const changedFields = form.id && tarefa
-        ? Object.fromEntries(Object.entries(payload).filter(([field, value]) =>
-            JSON.stringify(value ?? null) !== JSON.stringify(tarefa[field] ?? null)))
+      const changedFields = form.id
+        ? changedTaskFields(initialFormRef.current, form, lockedTask, contextClientId)
         : payload;
+      if (form.id && !Object.keys(changedFields).length) { onClose(); return; }
       const simplePatch = form.id && Object.keys(changedFields).length > 0
         && Object.keys(changedFields).every((field) =>
           ["responsavel", "responsavel_id", "responsaveis_ids", "status", "concluida", "prazo", "prioridade"].includes(field));
-      const operationPayload = simplePatch
-        ? Object.fromEntries(Object.entries(changedFields).filter(([field]) => field !== "concluida"))
-        : payload;
+      // Send only dirty fields for every edit, not just the simple branch.
+      const operationPayload = form.id ? changedFields : payload;
       const result = form.id
         ? await atualizarTarefa(form.id, operationPayload, simplePatch ? { deferProductionSync: true } : {})
         : await criarTarefa(payload);
       const savedTask = unwrapCommandResult(result);
+      primarySavedTask = savedTask;
+      if (!form.id) setForm((current) => ({ ...current, id: savedTask.id }));
+      onSave?.({ task: savedTask });
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
 
-      if (selectedCycle?.id && isBriefingContactTask({ ...form, ...payload }) && String(payload.descricao || "").trim()) {
+      if (operationPayload.descricao !== undefined && selectedCycle?.id && isBriefingContactTask({ ...form, ...payload }) && String(payload.descricao || "").trim()) {
         await authorizedDataService.command("CicloMensal", "update", {
           id: selectedCycle.id,
           data: {
@@ -1048,9 +1032,10 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           },
         });
         if (savedTask?.id && savedTask.status !== "concluida") {
-          try { await concluirTarefa(savedTask.id); } catch (error) { toast.warning(error?.message || "Briefing salvo, mas a tarefa não foi concluída automaticamente."); }
+          try { onSave?.({ task: unwrapCommandResult(await concluirTarefa(savedTask.id)) }); }
+          catch (error) { toast.warning(error?.message || "Briefing salvo, mas a tarefa não foi concluída automaticamente."); }
         }
-      } else if (selectedCycle?.id && payload.tipo === "planejamento" && String(payload.descricao || payload.checklist || "").trim()) {
+      } else if ((operationPayload.descricao !== undefined || operationPayload.checklist !== undefined) && selectedCycle?.id && payload.tipo === "planejamento" && String(payload.descricao || payload.checklist || "").trim()) {
         await authorizedDataService.command("CicloMensal", "update", {
           id: selectedCycle.id,
           data: { pautas_mes: payload.descricao || payload.checklist },
@@ -1069,8 +1054,11 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         void onSave?.();
       }
     } catch (error) {
-      toast.error(error?.message || "Não foi possível salvar a tarefa. Os dados digitados foram mantidos.");
+      if (primarySavedTask) toast.warning("A tarefa foi salva, mas o briefing/planejamento não foi sincronizado. Tente novamente sem criar outra tarefa.");
+      else toast.error(error?.message || "Não foi possível salvar a tarefa. Os dados digitados foram mantidos.");
     } finally {
+      savingRef.current = false;
+      onMutationStateChange?.(form.id, false);
       setSaving(false);
     }
   };
