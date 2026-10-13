@@ -863,9 +863,10 @@ export default function OSTarefas() {
             if (existing < 0) return [...current, savedAgenda];
             return current.map((item) => item.id === savedAgenda.id ? { ...item, ...savedAgenda } : item);
           });
+          // Agenda edits must not overwrite an existing task with the snapshot
+          // captured when the modal opened. Only a newly created task is added.
           if (linkedTask?.id) setTarefas((current) => current.some((item) => item.id === linkedTask.id)
-            ? current.map((item) => item.id === linkedTask.id ? { ...item, ...linkedTask } : item)
-            : [...current, linkedTask]);
+            ? current : [...current, linkedTask]);
           setLoading(false);
         }}
       /> : null}
@@ -896,11 +897,19 @@ export default function OSTarefas() {
             tarefas={tarefas}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
+            onMutationStateChange={(id, pending) => {
+              if (!id) return;
+              loadVersionRef.current += 1;
+              if (pending) pendingTaskIdsRef.current.add(String(id));
+              else pendingTaskIdsRef.current.delete(String(id));
+              setPendingTaskIds(new Set(pendingTaskIdsRef.current));
+            }}
             onSave={(result) => {
               if (result?.task?.id) {
                 loadVersionRef.current += 1;
-                setTarefas((current) => current.map((item) =>
-                  item.id === result.task.id ? { ...item, ...result.task } : item));
+                setTarefas((current) => current.some((item) => item.id === result.task.id)
+                  ? current.map((item) => item.id === result.task.id ? { ...item, ...result.task } : item)
+                  : [...current, result.task]);
                 setLoading(false);
               } else {
                 void load();
