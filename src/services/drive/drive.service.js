@@ -373,6 +373,61 @@ async function invokeDriveFunction(functionName, payload, fallbackMessage) {
   }
 }
 
+function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole }) {
+  const token = currentAccessToken();
+  const appId = String(appParams.appId || "");
+  if (!token || !appId || typeof XMLHttpRequest === "undefined") return null;
+
+  const form = new FormData();
+  form.append("pdf", pdf, pdf.name);
+  form.append("clienteId", String(clienteId || ""));
+  form.append("cicloId", String(cicloId || ""));
+  form.append("conversaId", String(conversaId || ""));
+  if (pecaId) form.append("pecaId", String(pecaId));
+  if (generationId) form.append("generationId", String(generationId));
+  if (fileName) form.append("fileName", String(fileName));
+  if (fileRole) form.append("fileRole", String(fileRole));
+
+  // Use o mesmo endpoint autenticado dos outros uploads do Next OS.
+  // O navegador define o boundary multipart; não forçar Content-Type.
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/apps/${encodeURIComponent(appId)}/functions/saveRoteiroPdfToDrive`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("X-App-Id", appId);
+    if (appParams.functionsVersion) xhr.setRequestHeader("Base44-Functions-Version", String(appParams.functionsVersion));
+    xhr.timeout = 120_000;
+    xhr.onerror = () => reject(Object.assign(new Error("A conexão foi interrompida durante o envio do PDF. Tente novamente."), { code: "PDF_UPLOAD_NETWORK_ERROR", status: 0 }));
+    xhr.ontimeout = () => reject(Object.assign(new Error("O envio do PDF demorou mais que o esperado. Confira o Drive antes de tentar novamente."), { code: "PDF_UPLOAD_TIMEOUT", status: 408 }));
+    xhr.onabort = () => reject(Object.assign(new Error("O envio do PDF foi interrompido."), { code: "PDF_UPLOAD_INTERRUPTED", status: 0 }));
+    xhr.onload = () => {
+      let payload = null;
+      try { payload = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { payload = null; }
+      const body = payload?.data ?? payload;
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const safeMessage = typeof body?.error === "string" ? body.error
+          : typeof body?.message === "string" ? body.message
+            : "O Next OS não conseguiu salvar o PDF no Drive.";
+        reject(Object.assign(new Error(safeMessage), {
+          code: typeof body?.code === "string" ? body.code : "PDF_UPLOAD_FAILED",
+          status: xhr.status,
+        }));
+        return;
+      }
+      try {
+        const result = functionResult(payload, "Não foi possível confirmar o PDF salvo no Drive.");
+        if (!result?.fileId || !result?.webViewLink) {
+          throw Object.assign(new Error("O Drive não confirmou o arquivo salvo. Verifique a pasta antes de tentar novamente."), { code: "PDF_SAVE_UNCONFIRMED" });
+        }
+        resolve(result);
+      } catch (caught) {
+        reject(caught);
+      }
+    };
+    xhr.send(form);
+  });
+}
+
 export const driveService = {
   async ensureClientStructure(/** @type {DriveStructureVariables} */ options = {}) {
     const { clienteId, cicloId, projetoId, mesReferencia } = options;
@@ -391,6 +446,10 @@ export const driveService = {
     const pdf = blob instanceof File
       ? blob
       : new File([blob], safeName, { type: "application/pdf" });
+    const nativeUpload = uploadRoteiroPdfMultipart({
+      pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole,
+    });
+    if (nativeUpload) return nativeUpload;
     return invokeDriveFunction("saveRoteiroPdfToDrive", {
       pdf,
       clienteId,
