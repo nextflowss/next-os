@@ -41,12 +41,68 @@ export default function OSRoteiros() {
   const [activeContext, setActiveContext] = useState(EMPTY_CONTEXT);
   const [creatingChat, setCreatingChat] = useState(false);
   const [newChatError, setNewChatError] = useState("");
-  const clientes = useClientes().data || [];
-  const ciclos = useCiclosMensais().data || [];
-  const pecas = usePecas().data || [];
+  const [monthlyRequest, setMonthlyRequest] = useState(null);
+  const [generationRefresh, setGenerationRefresh] = useState(0);
+  const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "" });
+  const clientesQuery = useClientes();
+  const ciclosQuery = useCiclosMensais();
+  const pecasQuery = usePecas();
+  const tarefasQuery = useTarefas();
+  const clientes = clientesQuery.data || [];
+  const ciclos = ciclosQuery.data || [];
+  const pecas = pecasQuery.data || [];
+  const tarefas = tarefasQuery.data || [];
 
   const selectedCliente = clientes.find((item) => item.id === activeContext.clienteId);
   const selectedCiclo = ciclos.find((item) => item.id === activeContext.cicloId);
+
+  useEffect(() => {
+    const cicloId = activeContext.cicloId;
+    if (!cicloId) {
+      setCycleGenerations({ cycleId: "", rows: [], loading: false, error: "" });
+      return undefined;
+    }
+    let cancelled = false;
+    setCycleGenerations({ cycleId: cicloId, rows: [], loading: true, error: "" });
+    void roteiroGeracaoService.listByCycle(cicloId)
+      .then((rows) => {
+        if (!cancelled) setCycleGenerations({
+          cycleId: cicloId, rows: Array.isArray(rows) ? rows : [], loading: false, error: "",
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) setCycleGenerations({
+          cycleId: cicloId, rows: [], loading: false,
+          error: error?.message || "Falha ao consultar o histórico dos roteiros.",
+        });
+      });
+    return () => { cancelled = true; };
+  }, [activeContext.cicloId, generationRefresh]);
+
+  const monthlyPlan = useMemo(
+    () => getMonthlyRoteiroPlan({
+      cicloId: activeContext.cicloId,
+      pecas,
+      tarefas,
+      geracoes: cycleGenerations.cycleId === activeContext.cicloId ? cycleGenerations.rows : [],
+    }),
+    [activeContext.cicloId, pecas, tarefas, cycleGenerations]
+  );
+  const contextLoading = Boolean(activeContext.cicloId) && (
+    ciclosQuery.isLoading || pecasQuery.isLoading || tarefasQuery.isLoading ||
+    cycleGenerations.loading || cycleGenerations.cycleId !== activeContext.cicloId
+  );
+  const contextError = [
+    ciclosQuery.isError, pecasQuery.isError, tarefasQuery.isError,
+  ].some(Boolean) ? "Não foi possível consultar todos os dados do ciclo." : cycleGenerations.error;
+  const contextReady = Boolean(selectedCiclo) && !contextLoading && !contextError;
+
+  const refreshGenerations = () => {
+    setMonthlyRequest(null);
+    setGenerationRefresh(value => value + 1);
+    void pecasQuery.refetch?.();
+    void ciclosQuery.refetch?.();
+  };
 
   useEffect(() => {
     if (!requestedConversaId || requestedConversaId === activeConversaId) return;
