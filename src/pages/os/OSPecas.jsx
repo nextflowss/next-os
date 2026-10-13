@@ -150,7 +150,7 @@ export default function OSPecas() {
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
-    pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll,
+    pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
     getClienteById, getCicloById, getProjetoById,
   } = usePecasPageData();
 
@@ -408,6 +408,20 @@ export default function OSPecas() {
           { label: "Em produção", value: stats.producao },
         ]} />
 
+      {!error && (partialErrors.length > 0 || usingCachedPecas) && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2.5 text-xs leading-relaxed text-amber-200">
+          <p className="min-w-0 flex-1">
+            {usingCachedPecas
+              ? "Os entregáveis continuam visíveis a partir dos últimos dados carregados. A atualização está temporariamente indisponível."
+              : `Entregáveis disponíveis. Alguns dados complementares não carregaram (${partialErrors.join(", ")}); informações de clientes ou ciclos podem estar incompletas.`}
+          </p>
+          <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
+            className="min-h-9 shrink-0 rounded-lg border border-amber-400/25 px-3 text-xs font-semibold text-amber-100 disabled:opacity-50">
+            {isFetching ? "Atualizando..." : "Tentar atualizar"}
+          </button>
+        </div>
+      )}
+
       {/* Busca principal + filtros avançados recolhíveis */}
       <div className="mb-5 space-y-2">
         <div className="relative">
@@ -457,7 +471,12 @@ export default function OSPecas() {
       </div>
 
       {isLoading ? <LoadingBlock /> : error ? (
-        <ErrorBlock message="Não foi possível carregar os entregáveis." onRetry={() => void refetchAll()} />
+        <ErrorBlock
+          message={[401, 403].includes(Number(error?.status ?? error?.response?.status ?? 0))
+            ? "Não foi possível confirmar sua sessão ou permissão para ver os entregáveis. Entre novamente ou tente atualizar."
+            : "Não foi possível carregar os entregáveis. Os registros não foram apagados; tente atualizar."}
+          onRetry={() => void refetchAll()}
+        />
       ) : viewMode === "calendar" ? (
         <EditorialCalendar
           pecas={filteredPecas}
