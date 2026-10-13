@@ -163,6 +163,64 @@ describe("OSRoteiros", () => {
     });
   });
 
+  it("mostra briefing e cria somente os roteiros ainda pendentes em um novo chat do mesmo ciclo", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [
+      { id: "p1", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", nome_peca: "Reel 01", tipo_de_peca: "reels", ordem_da_peca: 1, publicado: true },
+      { id: "p2", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", nome_peca: "Reel 02", tipo_de_peca: "reels", ordem_da_peca: 2 },
+      { id: "p3", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", nome_peca: "Reel 03", tipo_de_peca: "reels", ordem_da_peca: 3 },
+      { id: "p4", ciclo_mensal_id: "ciclo-1", cliente_id: "cliente-1", nome_peca: "Reel 04", tipo_de_peca: "reels", ordem_da_peca: 4, status_roteiro: "gerado" },
+    ];
+
+    render(<OSRoteiros />);
+    const button = await screen.findByRole("button", { name: "Gerar 2 roteiros do mês" });
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText(/2 gerados · 2 pendentes/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver briefing e pautas" }));
+    expect(screen.getByText("Briefing registrado para o mês")).toBeTruthy();
+    expect(screen.getByText(/Pauta A/)).toBeTruthy();
+    expect(screen.getByText("Entregáveis ainda sem roteiro (2)")).toBeTruthy();
+
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", {
+      clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "",
+    }));
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("conversa-nova|cliente-1|ciclo-1|vazio"));
+    expect(screen.getByTestId("monthly-request").textContent).toContain("exatamente 2 roteiros");
+    expect(screen.getByTestId("monthly-request").textContent).toContain("Reel 02");
+    expect(screen.getByTestId("monthly-request").textContent).toContain("Reel 03");
+    expect(screen.getByTestId("monthly-request").textContent).not.toContain("Reel 01");
+  });
+
+  it("impede nova geração quando a tarefa de quatro já tem quatro roteiros registrados", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 4 vídeos no Roteiros IA" }];
+    mocks.listByCycle.mockResolvedValue([{ id: "gen1", ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 4 }]);
+
+    render(<OSRoteiros />);
+    const button = await screen.findByRole("button", { name: "Gerar 0 roteiros do mês" });
+    expect(button.disabled).toBe(true);
+    expect(await screen.findByText(/Todos os 4 roteiros previstos/)).toBeTruthy();
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+  });
+
+  it("preserva o vínculo de cliente e ciclo ao escolher Novo chat", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Novo chat lateral" }));
+    await waitFor(() => expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", {
+      clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "",
+    }));
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
+      .toBe("conversa-nova|cliente-1|ciclo-1|vazio"));
+  });
+
   it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
     render(<OSRoteiros />);
     const button = screen.getByRole("button", { name: "Abrir conversa avulsa" });
