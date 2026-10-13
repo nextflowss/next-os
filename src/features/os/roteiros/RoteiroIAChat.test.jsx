@@ -127,11 +127,23 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
 
     const retry = await screen.findByRole("button", { name: "Recarregar conversa" });
+    expect(screen.getByPlaceholderText("Recarregue a conversa para continuar").disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Enviar mensagem" }).disabled).toBe(true);
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
     fireEvent.click(retry);
     expect(await screen.findByText("Os quatro roteiros continuam salvos.")).toBeTruthy();
     expect(mocks.getConversaById).toHaveBeenCalledTimes(2);
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+  });
+
+  it("não confunde o pacote de um cliente/ciclo com outra conversa", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-errada", cliente_id: "cliente-1", ciclo_mensal_id: "outro-ciclo", peca_conteudo_id: "",
+    });
+    render(<RoteiroIAChat activeConversaId="conversa-errada" clienteId="cliente-1" cicloId="ciclo-1" />);
+    expect(await screen.findByRole("button", { name: "Recarregar conversa" })).toBeTruthy();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.loadMessages).not.toHaveBeenCalled();
   });
 
   it("mantém a conversa existente quando falha somente a leitura das mensagens", async () => {
