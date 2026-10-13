@@ -1,6 +1,26 @@
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Loader2, Sparkles } from "lucide-react";
 import { countMonthlyPautas } from "./monthlyRoteiroPlan";
+
+const markdownParts = {
+  h1: ({ children }) => <h4 className="mb-2 mt-3 text-sm font-bold text-foreground">{children}</h4>,
+  h2: ({ children }) => <h4 className="mb-2 mt-3 text-sm font-bold text-foreground">{children}</h4>,
+  h3: ({ children }) => <h5 className="mb-1.5 mt-2 text-xs font-bold text-foreground">{children}</h5>,
+  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 ml-3 list-disc space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 ml-3 list-decimal space-y-1">{children}</ol>,
+  li: ({ children }) => <li>{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+  blockquote: ({ children }) => <blockquote className="my-2 border-l-2 border-next-cyan/40 pl-2 italic">{children}</blockquote>,
+};
+
+function ContentPreview({ text, empty }) {
+  return text
+    ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownParts}>{text}</ReactMarkdown>
+    : <p>{empty}</p>;
+}
 
 export function CycleRoteiroContextPanel({
   ciclo,
@@ -89,14 +109,14 @@ export function CycleRoteiroContextPanel({
         <div id="cycle-roteiro-preview" className="grid max-h-[36dvh] min-w-0 gap-3 overflow-y-auto border-t border-border p-3 sm:max-h-[42dvh] sm:grid-cols-2 sm:p-4">
           <div className="min-w-0">
             <h3 className="mb-2 text-xs font-bold text-foreground">Briefing mensal</h3>
-            <div className="max-h-[24dvh] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-secondary/40 p-3 text-xs leading-relaxed text-foreground/85">
-              {briefing || "O briefing ainda não foi salvo neste ciclo."}
+            <div className="max-h-[24dvh] overflow-y-auto break-words rounded-lg border border-border bg-secondary/40 p-3 text-xs leading-relaxed text-foreground/85">
+              <ContentPreview text={briefing} empty="O briefing ainda não foi salvo neste ciclo." />
             </div>
           </div>
           <div className="min-w-0">
             <h3 className="mb-2 text-xs font-bold text-foreground">Pautas e planejamento do mês</h3>
-            <div className="max-h-[24dvh] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-secondary/40 p-3 text-xs leading-relaxed text-foreground/85">
-              {pautas || "O planejamento de pautas ainda não foi salvo neste ciclo."}
+            <div className="max-h-[24dvh] overflow-y-auto break-words rounded-lg border border-border bg-secondary/40 p-3 text-xs leading-relaxed text-foreground/85">
+              <ContentPreview text={pautas} empty="O planejamento de pautas ainda não foi salvo neste ciclo." />
             </div>
             {plan?.pendingPieces?.length > 0 && (
               <div className="mt-2 rounded-lg border border-next-cyan/20 bg-next-cyan/5 p-2.5 text-xs text-foreground">
