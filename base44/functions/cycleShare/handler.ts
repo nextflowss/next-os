@@ -438,8 +438,11 @@ function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: stri
   return cycleMonth;
 }
 
-export async function handleRequest(request: Request) {
-  const base44 = createClientFromRequest(request);
+export async function handleRequest(
+  request: Request,
+  createClient: (request: Request) => any = createClientFromRequest,
+) {
+  const base44 = createClient(request);
   try {
     const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
