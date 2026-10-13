@@ -30,6 +30,7 @@ import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -255,6 +256,9 @@ export default function OSTarefas() {
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
+  const hasLoadedRef = useRef(false);
+  const deepLinkHandledRef = useRef("");
+  const autoCompleteAttemptsRef = useRef(new Set());
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
@@ -269,7 +273,7 @@ export default function OSTarefas() {
 
   const load = async () => {
     const version = ++loadVersionRef.current;
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
       const sort = { Tarefa: "ordem", PecaConteudo: "ordem_da_peca", RoteiroGeracao: "-gerado_em", Agenda: "data" };
@@ -279,26 +283,24 @@ export default function OSTarefas() {
       const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
       setPartialLoadErrors(resources.filter((_, index) => results[index].status === "rejected").map((resource) => labels[resource]));
       setLoadError("");
-      const data = Object.fromEntries(resources.map((resource, index) => [resource, results[index].status === "fulfilled" ? results[index].value : []]));
-      const tarefasData = data.Tarefa || [];
-      const clientesData = data.Cliente || [];
-      const ciclosData = data.CicloMensal || [];
-      const projetosData = data.Projeto || [];
-      const pecasData = data.PecaConteudo || [];
-      const roteiroGeracoesData = data.RoteiroGeracao || [];
-      const agendaData = data.Agenda || [];
-      setAgenda(agendaData.filter((item) => item.arquivado !== true));
-      setTarefas(tarefasData.filter((item) => item.arquivado !== true));
-      setClientes(clientesData.filter((item) => item.arquivado !== true));
-      setCiclos(ciclosData.filter((item) => item.arquivado !== true));
-      setProjetos(projetosData.filter((item) => item.arquivado !== true));
-      setPecas(pecasData.filter((item) => item.arquivado !== true));
-      setRoteiroGeracoes(roteiroGeracoesData);
+      hasLoadedRef.current = true;
+      // Preserve successful data when an auxiliary read fails. Pending changes
+      // and newer confirmed rows take precedence over an older read response.
+      setTarefas((current) => rowsAfterRead(current, results[0], pendingTaskIdsRef.current));
+      setClientes((current) => rowsAfterRead(current, results[1]));
+      setCiclos((current) => rowsAfterRead(current, results[2]));
+      setProjetos((current) => rowsAfterRead(current, results[3]));
+      setPecas((current) => rowsAfterRead(current, results[4]));
+      setRoteiroGeracoes((current) => rowsAfterRead(current, results[5]));
+      setAgenda((current) => rowsAfterRead(current, results[6]));
     } catch (error) {
       if (version === loadVersionRef.current) {
         setLoadError(error?.message || "Não foi possível carregar as tarefas.");
-        setTarefas([]);
-        setAgenda([]);
+        if ([401, 403].includes(Number(error?.status))) {
+          hasLoadedRef.current = false;
+          setTarefas([]);
+          setAgenda([]);
+        }
       }
     } finally {
       if (version === loadVersionRef.current) setLoading(false);
@@ -312,14 +314,19 @@ export default function OSTarefas() {
 
   useEffect(() => {
     if (loading) return;
+    const deepLink = `${taskDeepLink || ""}:${agendaDeepLink || ""}:${requestedView || ""}`;
+    if (deepLinkHandledRef.current === deepLink) return;
     if (requestedView === "agenda" || agendaDeepLink) setViewMode("agenda");
     if (taskDeepLink) {
       const task = tarefas.find((item) => String(item.id) === String(taskDeepLink));
-      if (task) setModal(task);
+      if (task) { setModal(task); deepLinkHandledRef.current = deepLink; }
     }
     if (agendaDeepLink) {
       const event = agenda.find((item) => String(item.id) === String(agendaDeepLink));
-      if (event) setAgendaModal({ event, task: tarefas.find((item) => String(item.id) === String(event.tarefa_id || "")) || null });
+      if (event) {
+        setAgendaModal({ event, task: tarefas.find((item) => String(item.id) === String(event.tarefa_id || "")) || null });
+        deepLinkHandledRef.current = deepLink;
+      }
     }
   }, [loading, requestedView, taskDeepLink, agendaDeepLink, tarefas, agenda]);
 
@@ -328,6 +335,8 @@ export default function OSTarefas() {
     const candidate = [...tarefas]
       .filter((task) => task?.arquivado !== true
         && !["concluida", "cancelada"].includes(String(task?.status || ""))
+        && !pendingTaskIdsRef.current.has(String(task.id))
+        && !autoCompleteAttemptsRef.current.has(`${task.id}:${task.updated_date || ""}:${task.status || ""}`)
         && isAutoCompletableOperationalTask(task))
       .sort((left, right) => Number(left?.ordem || 0) - Number(right?.ordem || 0))
       .find((task) => {
@@ -339,13 +348,23 @@ export default function OSTarefas() {
     if (!candidate) return;
 
     autoCompletingTaskRef.current = true;
+    autoCompleteAttemptsRef.current.add(`${candidate.id}:${candidate.updated_date || ""}:${candidate.status || ""}`);
+    pendingTaskIdsRef.current.add(String(candidate.id));
+    setPendingTaskIds(new Set(pendingTaskIdsRef.current));
     void concluirTarefa(candidate.id)
-      .then(() => load())
+      .then(unwrapCommandResult)
+      .then((saved) => {
+        loadVersionRef.current += 1;
+        setTarefas((current) => current.map((item) => item.id === saved.id ? { ...item, ...saved } : item));
+        void load();
+      })
       .catch((error) => {
         console.warn("[Tarefas] conclusão automática pendente", error?.message || error);
       })
       .finally(() => {
         autoCompletingTaskRef.current = false;
+        pendingTaskIdsRef.current.delete(String(candidate.id));
+        setPendingTaskIds(new Set(pendingTaskIdsRef.current));
       });
   }, [loading, loadError, partialLoadErrors, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -493,6 +512,7 @@ export default function OSTarefas() {
     };
 
     // Bloqueia ações repetidas e reflete a troca diretamente na linha.
+    loadVersionRef.current += 1;
     pendingTaskIdsRef.current.add(taskId);
     setPendingTaskIds(new Set(pendingTaskIdsRef.current));
     setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...optimisticPatch } : item));
@@ -507,6 +527,8 @@ export default function OSTarefas() {
           : await atualizarTarefa(tarefa.id, { status: nextStatus }, options);
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      loadVersionRef.current += 1;
+      if (nextStatus === "pendente") autoCompleteAttemptsRef.current.add(`${updated.id}:${updated.updated_date || ""}:${updated.status || ""}`);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
       // A alteração principal já foi persistida. Atualizações derivadas são
       // assíncronas e não devem voltar o status para trás se falharem.
@@ -527,10 +549,11 @@ export default function OSTarefas() {
 
   const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
-  if (loadError) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
+  if (loadError && !hasLoadedRef.current) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
 
   return (
     <div className="os-page">
+      {loadError && <LoadingIssueNotice message={loadError + " Os últimos dados confirmados foram mantidos."} loading={loading} onRetry={() => void load()} />}
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
