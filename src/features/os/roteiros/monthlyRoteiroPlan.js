@@ -75,11 +75,12 @@ export function getMonthlyRoteiroPlan({ cicloId, pecas = [], tarefas = [], gerac
     .filter(task => task?.ciclo_mensal_id === cicloId)
     .map(taskRoteiroQuantity);
   const total = Math.max(0, ...quantities);
-  const pendingCount = Math.max(0, total - unlinkedCount);
+  const previouslyGenerated = generationRows.reduce((count, row) => count + positiveInteger(row.quantidade_roteiros), 0);
+  const pendingCount = Math.max(0, total - previouslyGenerated);
   return {
     mode: total > 0 ? "task" : "unknown",
     total,
-    generated: Math.min(total, unlinkedCount),
+    generated: Math.min(total, previouslyGenerated),
     pendingCount,
     pendingPieces: [],
     unlinkedCount,
