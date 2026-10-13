@@ -17,6 +17,7 @@ import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
+import { productionStateService } from "@/services/producao/production-state.service";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
@@ -497,15 +498,23 @@ export default function OSTarefas() {
     setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...optimisticPatch } : item));
 
     try {
+      // Confirme a gravação da tarefa primeiro; o recálculo não deve reter o clique.
+      const options = { deferProductionSync: true };
       const result = nextStatus === "concluida"
-        ? await concluirTarefa(tarefa.id)
+        ? await concluirTarefa(tarefa.id, options)
         : currentStatus === "concluida" && nextStatus === "pendente"
-          ? await reabrirTarefa(tarefa.id)
-          : await atualizarTarefa(tarefa.id, { status: nextStatus });
+          ? await reabrirTarefa(tarefa.id, options)
+          : await atualizarTarefa(tarefa.id, { status: nextStatus }, options);
       const updated = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
-      if (result.meta?.pieces_created) await load();
+      // A alteração principal já foi persistida. Atualizações derivadas são
+      // assíncronas e não devem voltar o status para trás se falharem.
+      if (tarefa.ciclo_mensal_id) {
+        void productionStateService.recalculateFromTask(taskId, { reason: "task_status_updated" })
+          .catch(() => toast.warning("Status salvo; o recálculo automático está pendente."));
+      }
+      if (result.meta?.pieces_created) void load();
     } catch (error) {
       // Se o servidor rejeitar a operação, restaura exatamente o estado anterior.
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...previousTask } : item));
