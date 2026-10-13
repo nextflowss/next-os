@@ -127,7 +127,7 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false }) {
+export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, onMonthlyRequestFinished, monthlyGenerationRequest = null, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false }) {
   // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -168,6 +168,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+  const lastMonthlyRequestRef = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -334,6 +335,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   }, []);
 
   const conversationHasClient = Boolean(conversa?.cliente_id);
+  const cycleDataAvailable = Boolean(String(cicloBriefing || "").trim() || String(cicloPautas || "").trim());
+  const linkedCycleWelcome = cycleDataAvailable && (conversa?.ciclo_mensal_id || cicloId)
+    ? "Oi! O briefing e as pautas de " + (cicloNome || "este ciclo") + " já estão carregados. Posso preparar os roteiros a partir desse planejamento sem você precisar repetir as informações."
+    : null;
   const packageMode = Boolean((conversa?.ciclo_mensal_id || cicloId) && !(conversa?.peca_conteudo_id || pecaId));
 
   // Carrega roteiros salvos se existirem
@@ -428,7 +433,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return [{ role: "user", content }];
   };
 
-  const handleSend = async ({ textOverride = "", revisionOverride = null } = {}) => {
+  const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false } = {}) => {
     const text = String(textOverride || input).trim();
     if (!text || loading) return;
     if (!conversaId) {
