@@ -1,8 +1,10 @@
 import { canPerform } from "@/security/access-control";
+import { resetOperationalCacheForAccess } from "@/services/access/operational-cache";
 
 let currentAccessProfile = null;
 
 export function setCurrentAccessProfile(profile) {
+  resetOperationalCacheForAccess(profile);
   currentAccessProfile = profile || null;
 }
 
