@@ -83,8 +83,9 @@ async function normalizeTaskPatch(before, payload) {
   if (patch.responsaveis_ids !== undefined || patch.responsavel_id !== undefined) {
     const sourceIds = patch.responsaveis_ids !== undefined
       ? (Array.isArray(patch.responsaveis_ids) ? patch.responsaveis_ids : [])
-      : Array.isArray(before?.responsaveis_ids) ? before.responsaveis_ids : [];
-    const primaryId = String(patch.responsavel_id ?? before?.responsavel_id ?? "").trim();
+      : patch.responsavel_id !== undefined ? [patch.responsavel_id]
+        : Array.isArray(before?.responsaveis_ids) ? before.responsaveis_ids : [];
+    const primaryId = String(patch.responsavel_id ?? sourceIds[0] ?? "").trim();
     const responsibleIds = [...new Set([primaryId, ...sourceIds]
       .filter(Boolean)
       .map((id) => String(id).trim())
@@ -94,17 +95,23 @@ async function normalizeTaskPatch(before, payload) {
   }
   const nextStatus = patch.status ?? before?.status ?? "pendente";
   if (!TASK_STATUSES.has(nextStatus)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa inválido.");
-  patch.status = nextStatus;
-  patch.concluida = nextStatus === "concluida";
-  if (nextStatus === "concluida") {
-    await assertCanComplete({ ...before, ...patch });
-    patch.data_conclusao = new Date().toISOString().slice(0, 10);
-  } else if (before?.status === "concluida") {
-    patch.data_conclusao = "";
+  const writesStatus = !before?.id || payload.status !== undefined || payload.concluida !== undefined;
+  const completing = writesStatus && nextStatus === "concluida" && before?.status !== "concluida";
+  if (writesStatus) {
+    patch.status = nextStatus;
+    patch.concluida = nextStatus === "concluida";
+    if (completing) {
+      await assertCanComplete({ ...before, ...patch });
+      patch.data_conclusao = new Date().toISOString().slice(0, 10);
+    } else if (nextStatus !== "concluida" && before?.status === "concluida") {
+      patch.data_conclusao = "";
+    }
+    if (nextStatus === "em_andamento" && before?.status !== "em_andamento") {
+      patch.data_inicio = before?.data_inicio || new Date().toISOString();
+    }
   }
-  if (nextStatus === "em_andamento" && before?.status !== "em_andamento") {
-    patch.data_inicio = before?.data_inicio || new Date().toISOString();
-  }
+  // An owner/deadline edit must not resend an old status or change the date
+  // of an already completed task. The backend still validates every write.
   const merged = { ...before, ...patch };
   const required = [
     ["titulo", "título"], ["tipo", "tipo"],
@@ -119,11 +126,16 @@ async function normalizeTaskPatch(before, payload) {
   if (merged.template_tarefa_id && !merged.peca_conteudo_id) {
     throw taskError("PIECE_LINK_REQUIRED", "O entregável vinculado é obrigatório para uma tarefa gerada do entregável.", before?.id ? "update" : "create");
   }
-  await validateDependencies(before?.id || "", { ...before, ...patch }, before);
+  const relationshipChanged = !before?.id || ["dependencias", "ciclo_mensal_id", "projeto_id", "cliente_id"]
+    .some((field) => patch[field] !== undefined);
+  if (relationshipChanged && !completing) {
+    await validateDependencies(before?.id || "", { ...before, ...patch }, before);
+  }
   return patch;
 }
 
 function transitionCommand(before, patch, fallback) {
+  if (patch.status === undefined) return fallback;
   if (patch.status === "concluida" && before?.status !== "concluida") return "ConcluirTarefa";
   if (patch.status === "cancelada" && before?.status !== "cancelada") return "CancelarTarefa";
   if (before?.status === "concluida" && patch.status !== "concluida") return "ReabrirTarefa";
