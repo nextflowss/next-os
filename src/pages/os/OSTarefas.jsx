@@ -873,7 +873,16 @@ export default function OSTarefas() {
             tarefas={tarefas}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
-            onSave={load}
+            onSave={(result) => {
+              if (result?.task?.id) {
+                loadVersionRef.current += 1;
+                setTarefas((current) => current.map((item) =>
+                  item.id === result.task.id ? { ...item, ...result.task } : item));
+                setLoading(false);
+              } else {
+                void load();
+              }
+            }}
             onFailure={() => setModal(modal)}
           />
         )
