@@ -30,7 +30,8 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { publicUrl } from "@/lib/public-origin";
 import { copyDeferredTextFromGesture, copyTextToClipboard } from "@/lib/clipboard";
-import { buildClientPortalMessage } from "@/features/os/ciclos/portalShareMessage";
+import { PortalShareDialog } from "@/features/os/ciclos/PortalShareDialog";
+import { portalShareErrorMessage } from "@/features/os/ciclos/portalShareNavigation";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -94,14 +95,6 @@ function normalizeWhatsAppNumber(value) {
   return digits;
 }
 
-function buildWhatsAppShareUrl(phone, message) {
-  const encodedMessage = encodeURIComponent(message);
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-  return isMobile
-    ? `https://wa.me/${phone}?text=${encodedMessage}`
-    : `https://web.whatsapp.com/send?phone=${phone}&text=${encodedMessage}`;
-}
-
 export default function OSCiclos() {
   const { canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
@@ -121,8 +114,6 @@ export default function OSCiclos() {
   const [copyingId, setCopyingId] = useState("");
   const [manualCopyUrl, setManualCopyUrl] = useState("");
   const [pendingPinShare, setPendingPinShare] = useState(null);
-  const [typedSharePin, setTypedSharePin] = useState("");
-  const [checkingSharePin, setCheckingSharePin] = useState(false);
   const [tarefasDialog, setTarefasDialog] = useState(null);
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [cycleView, setCycleView] = useState("active");
