@@ -899,9 +899,10 @@ export default function OSTarefas() {
             onClose={() => setModal(null)}
             onMutationStateChange={(id, pending) => {
               if (!id) return;
-              loadVersionRef.current += 1;
-              if (pending) pendingTaskIdsRef.current.add(String(id));
-              else pendingTaskIdsRef.current.delete(String(id));
+              if (pending) {
+                loadVersionRef.current += 1;
+                pendingTaskIdsRef.current.add(String(id));
+              } else pendingTaskIdsRef.current.delete(String(id));
               setPendingTaskIds(new Set(pendingTaskIdsRef.current));
             }}
             onSave={(result) => {
