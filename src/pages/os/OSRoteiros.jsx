@@ -38,11 +38,18 @@ export default function OSRoteiros() {
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [activeContext, setActiveContext] = useState(EMPTY_CONTEXT);
+  // Uma tarefa pode abrir um roteiro existente por URL. Preservar cliente/ciclo
+  // já no primeiro render impede que o chat monte como "conversa avulsa".
+  const [activeContext, setActiveContext] = useState(() => (
+    requestedClienteId || requestedCicloId || requestedPecaId
+      ? { clienteId: requestedClienteId, cicloId: requestedCicloId, pecaId: requestedPecaId }
+      : EMPTY_CONTEXT
+  ));
   const [creatingChat, setCreatingChat] = useState(false);
   const [newChatError, setNewChatError] = useState("");
   const [monthlyRequest, setMonthlyRequest] = useState(null);
   const [generationRefresh, setGenerationRefresh] = useState(0);
+  const [routeRetry, setRouteRetry] = useState(0);
   const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "" });
   const clientesQuery = useClientes();
   const ciclosQuery = useCiclosMensais();
@@ -160,7 +167,7 @@ export default function OSRoteiros() {
     };
     void openContextualChat();
     return () => { cancelled = true; };
-  }, [requestedConversaId, requestedClienteId, requestedCicloId, requestedPecaId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [requestedConversaId, requestedClienteId, requestedCicloId, requestedPecaId, routeRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contextFromConversation = (conversa) => ({
     clienteId: conversa?.cliente_id || "",
@@ -338,7 +345,14 @@ export default function OSRoteiros() {
         />
       )}
       {newChatError ? (
-        <p role="alert" className="mb-2 px-1 text-xs text-red-400">{newChatError}</p>
+        <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-red-400">
+          <span>{newChatError}</span>
+          <button type="button" className="rounded-lg border border-border px-2 py-1 text-foreground" onClick={() => {
+            setNewChatError("");
+            if (requestedConversaId) void handleSelectConversa(requestedConversaId);
+            else setRouteRetry((value) => value + 1);
+          }}>Tentar novamente</button>
+        </div>
       ) : null}
 
       {/* Main layout: sidebar + chat */}
@@ -368,7 +382,10 @@ export default function OSRoteiros() {
             cicloPautas={selectedCiclo?.pautas_mes || ""}
             activeConversaId={activeConversaId}
             onConversaChange={handleConversaChange}
-            conversationPending={creatingChat}
+            conversationPending={creatingChat || Boolean(
+              !activeConversaId && !requestedConversaId &&
+              (requestedClienteId || requestedCicloId || requestedPecaId)
+            )}
             monthlyGenerationRequest={monthlyRequest}
             onMonthlyRequestFinished={() => setMonthlyRequest(null)}
             onRoteirosSalvos={refreshGenerations}
