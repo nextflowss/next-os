@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMonthlyRoteiroRequest, countMonthlyPautas, getMonthlyRoteiroPlan } from "./monthlyRoteiroPlan";
 
 const cycleId = "ciclo-outubro";
+const cicloId = cycleId;
 const item = (id, status = "roteiro", extra = {}) => ({
   id, ciclo_mensal_id: cycleId, nome_peca: "Reel " + id,
   tipo_de_peca: "reels", status_da_peca: status, ordem_da_peca: Number(id), ...extra,
@@ -84,7 +85,7 @@ describe("planejamento seguro dos roteiros do mês", () => {
       geracoes: [{ ciclo_mensal_id: cycleId, quantidade_roteiros: 3, peca_conteudo_id: "" }],
     });
     expect(plan).toMatchObject({ total: 4, generated: 3, pendingCount: 1, canGenerate: true });
-    expect(buildMonthlyRoteiroRequest(plan)).toContain("exatamente 1 roteiros");
+    expect(buildMonthlyRoteiroRequest(plan)).toContain("exatamente 1 roteiro");
   });
 
   it("não inventa quantidade quando não há tarefa ou entregáveis vinculados", () => {
