@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
-import { base44 } from "@/api/base44Client";
-import { concluirTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
+import { criarTarefa } from "@/commands/producao/tarefa.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -108,6 +107,8 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
 export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const createdTaskRef = useRef(null);
+  const saveIntentRef = useRef(null);
   const [form, setForm] = useState(() => ({
     titulo: event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
     tipo: event?.tipo || task?.tipo || "gravacao",
@@ -122,6 +123,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
     observacoes: event?.observacoes || "",
     status: event?.status || "agendado",
   }));
+  const initialFormRef = useRef(form);
   if (!open) return null;
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -139,8 +141,8 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
     savingRef.current = true;
     setSaving(true);
     try {
-      let linkedTask = task || null;
-      if (isStandalone) {
+      let linkedTask = task || createdTaskRef.current || null;
+      if (isStandalone && !linkedTask?.id) {
         linkedTask = unwrapCommandResult(await criarTarefa({
           titulo: form.titulo,
           cliente_id: contextClient?.id || "",
@@ -154,7 +156,8 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           status: "pendente",
           concluida: false,
           descricao: form.observacoes || "",
-        }));
+        }, { deferProductionSync: true }));
+        createdTaskRef.current = linkedTask;
       }
       const { contexto_tipo: _contextoTipo, contexto_id: _contextoId, prioridade: _prioridade, responsavel_id: _responsavelId, ...agendaForm } = form;
       const today = new Date().toISOString().slice(0, 10);
@@ -168,29 +171,29 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
         tarefa_id: event?.tarefa_id || linkedTask?.id || "",
         responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
-      const savedAgenda = event?.id
-        ? await authorizedDataService.command("Agenda", "update", { id: event.id, data })
-        : await authorizedDataService.command("Agenda", "create", { data });
-      let calendarSynced = false;
-      if (savedAgenda?.id) {
-        void base44.functions.invoke("syncGoogleAgenda", { agendaId: savedAgenda.id })
-          .then(() => { calendarSynced = true; })
-          .catch(() => { calendarSynced = false; });
-      }
-      if (linkedTask?.id && linkedTask?.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(String(linkedTask?.titulo || ""))) {
-        void concluirTarefa(linkedTask.id).catch((completionError) => {
-          toast.warning(completionError?.message || "A data foi salva, mas a tarefa ainda precisa ser concluída.");
-        });
-      }
+      const editable = new Set(["titulo", "tipo", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"]);
+      const operationData = event?.id ? Object.fromEntries(Object.entries(data).filter(([field, value]) =>
+        editable.has(field) && String(value ?? "") !== String(initialFormRef.current[field] ?? ""))) : data;
+      if (event?.id && rescheduledToFuture) operationData.status = "agendado";
+      if (event?.id && !Object.keys(operationData).length) { onClose(); return; }
+      const intent = JSON.stringify([event?.id || "new", operationData]);
+      if (saveIntentRef.current?.intent !== intent) saveIntentRef.current = {
+        intent, commandId: `agenda:${globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
+      };
+      const savedAgenda = await authorizedDataService.command("Agenda", event?.id ? "update" : "create", {
+        ...(event?.id ? { id: event.id } : {}), data: operationData, commandId: saveIntentRef.current.commandId,
+      });
+      if (!savedAgenda?.id) throw new Error("O servidor não confirmou o agendamento. Tente novamente.");
+      // Google synchronization belongs to the backend. The task page owns
+      // auto-completion; calling both again here caused duplicate operations.
       if (data.ciclo_mensal_id) {
         void productionStateService.recalculateCycle(data.ciclo_mensal_id, { reason: "agenda_updated" }).catch(() => {
           toast.warning("Agenda salva, mas o status automático do ciclo será recalculado na próxima atualização.");
         });
       }
-      if (!savedAgenda?.id) throw new Error("O servidor não confirmou o agendamento. Tente novamente.");
       // Atualize apenas o evento recém-salvo, sem buscar sete entidades.
       // Recarregamentos globais simultâneos podem restaurar dados antigos na tela.
-      onSaved?.({ agenda: savedAgenda, task: linkedTask, previousId: event?.id || "" });
+      onSaved?.({ agenda: savedAgenda, task: isStandalone ? linkedTask : null, previousId: event?.id || "" });
       toast.success(event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
       onClose();
     } catch (error) {
