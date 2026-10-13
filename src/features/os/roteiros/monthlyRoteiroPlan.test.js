@@ -88,6 +88,18 @@ describe("planejamento seguro dos roteiros do mês", () => {
     expect(buildMonthlyRoteiroRequest(plan)).toContain("exatamente 1 roteiro");
   });
 
+  it("considera o histórico completo quando não há entregáveis individuais no ciclo", () => {
+    const plan = getMonthlyRoteiroPlan({
+      cicloId,
+      tarefas: [{ ciclo_mensal_id: cycleId, tipo: "roteiro", titulo: "Criar roteiros dos 4 vídeos" }],
+      geracoes: [
+        { ciclo_mensal_id: cycleId, peca_conteudo_id: "peca-antiga", quantidade_roteiros: 2 },
+        { ciclo_mensal_id: cycleId, peca_conteudo_id: "", quantidade_roteiros: 1 },
+      ],
+    });
+    expect(plan).toMatchObject({ total: 4, generated: 3, pendingCount: 1, canGenerate: true });
+  });
+
   it("não inventa quantidade quando não há tarefa ou entregáveis vinculados", () => {
     const plan = getMonthlyRoteiroPlan({ cicloId, tarefas: [], geracoes: [] });
     expect(plan).toMatchObject({ mode: "unknown", total: 0, pendingCount: 0, canGenerate: false });
