@@ -9,6 +9,7 @@ import { gerarTarefasDaPeca } from "@/commands/producao/tarefa.commands";
 import { getDashboardDataScope } from "@/features/os/dashboard/production-dashboard";
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { getDeliverablesLoadingState } from "@/hooks/next-os/deliverablesLoadingState";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
@@ -675,24 +676,22 @@ export function usePecasPageData() {
     const projetosQuery = useProjetos();
     const clientesQuery = useClientes();
     const tarefasQuery = useTarefas();
-    const conversasQuery = useConversasIA("roteiro");
+    // A página não usa dados de ConversaIA. Não exigir essa permissão para
+    // mostrar entregáveis, nem incluir o recurso na leitura agrupada.
     const pecas = pecasQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const projetos = projetosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
-    const conversas = conversasQuery.data ?? [];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const projetosById = useMemo(() => new Map(projetos.map((projeto) => [projeto.id, projeto])), [projetos]);
-    const conversasById = useMemo(() => new Map(conversas.map((conversa) => [conversa.id, conversa])), [conversas]);
-    const conversasByPecaId = useMemo(() => {
-        const map = new Map();
-        conversas.forEach((conversa) => {
-            if (conversa.peca_conteudo_id && !map.has(conversa.peca_conteudo_id)) map.set(conversa.peca_conteudo_id, conversa);
-        });
-        return map;
-    }, [conversas]);
+    const pageLoadingState = getDeliverablesLoadingState(pecasQuery, {
+        Clientes: clientesQuery,
+        Ciclos: ciclosQuery,
+        Projetos: projetosQuery,
+        Tarefas: tarefasQuery,
+    });
     const stats = useMemo(() => {
         return {
             total: pecas.length,
@@ -709,14 +708,15 @@ export function usePecasPageData() {
         projetos,
         clientes,
         tarefas,
-        conversas,
         stats,
-        ...getCommonState([pecasQuery, ciclosQuery, projetosQuery, clientesQuery, tarefasQuery, conversasQuery]),
+        ...pageLoadingState,
+        refetchAll: async () => Promise.all([
+            pecasQuery.refetch(), ciclosQuery.refetch(), projetosQuery.refetch(),
+            clientesQuery.refetch(), tarefasQuery.refetch(),
+        ]),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
         getProjetoById: (id) => (id ? projetosById.get(id) ?? null : null),
-        getConversaById: (id) => (id ? conversasById.get(id) ?? null : null),
-        getConversaByPecaId: (id) => (id ? conversasByPecaId.get(id) ?? null : null),
     };
 }
 export function useCatalogoPageData() {
