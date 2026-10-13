@@ -32,6 +32,7 @@ export class Base44FunctionError extends Error {
     this.status = Number.isFinite(Number(status)) ? Number(status) : undefined;
     this.code = typeof code === "string" && code ? code : "BASE44_FUNCTION_ERROR";
     this.details = details;
+    this.retryHandled = false;
   }
 }
 

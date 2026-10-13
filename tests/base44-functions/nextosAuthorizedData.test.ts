@@ -43,6 +43,54 @@ function request(body: Record<string, unknown>) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("leitura parcial isola recurso proibido sem ampliar permissao", async () => {
+  const state = setup({ role: "producao" });
+  const partial = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Financeiro"], allow_partial: true }), state.deps));
+  assertEquals(partial.status, 200);
+  assertEquals(partial.body.resources.Tarefa, []);
+  assert(!("Financeiro" in partial.body.resources));
+  assertEquals(partial.body.errors.Financeiro.status, 403);
+  const strict = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Financeiro"] }), state.deps));
+  assertEquals(strict.status, 403);
+});
+
+Deno.test("falha de recurso nao derruba outros resultados no modo parcial", async () => {
+  const state = setup();
+  state.deps.createClient().asServiceRole.entities.Cliente.filter = async () => { throw new Error("private-storage-failure"); };
+  const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Cliente"], allow_partial: true }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.resources.Tarefa, []);
+  assertEquals(response.body.errors.Cliente.code, "RESOURCE_READ_FAILED");
+  assert(!JSON.stringify(response.body).includes("private-storage-failure"));
+});
+
+Deno.test("historico compartilhado consulta a conversa uma vez por requisicao", async () => {
+  const state = setup();
+  state.stores.ConversaIA.push({ id: "shared-script", empresa_id: "empresa-a", tipo: "roteiro", cliente_id: "client-1", nextos_owner_user_id: "user-2" });
+  for (let index = 0; index < 30; index++) state.stores.MensagemIA.push({ id: `message-${index}`, empresa_id: "empresa-a", conversa_id: "shared-script", nextos_owner_user_id: "user-2", conteudo: "Roteiro", role: "assistant" });
+  const entity = state.deps.createClient().asServiceRole.entities.ConversaIA;
+  const originalGet = entity.get;
+  let reads = 0;
+  entity.get = async (id: string) => { reads++; return originalGet(id); };
+  const response = await result(await handleRequest(request({ operation: "list_related_records", resource: "MensagemIA", field: "conversa_id", value: "shared-script" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.records.length, 30);
+  assertEquals(reads, 1);
+  state.stores.ConversaIA.find((item) => item.id === "shared-script").cliente_id = "";
+  const privateRead = await result(await handleRequest(request({ operation: "list_related_records", resource: "MensagemIA", field: "conversa_id", value: "shared-script" }), state.deps));
+  assertEquals(privateRead.body.records, []);
+  assertEquals(reads, 2);
+});
+
+Deno.test("falha ao ler conversa nao vira historico vazio bem sucedido", async () => {
+  const state = setup();
+  state.stores.MensagemIA.push({ id: "message-1", empresa_id: "empresa-a", conversa_id: "shared-script", nextos_owner_user_id: "user-2", conteudo: "Roteiro", role: "assistant" });
+  state.deps.createClient().asServiceRole.entities.ConversaIA.get = async () => { throw new Error("temporary failure"); };
+  const response = await result(await handleRequest(request({ operation: "list_related_records", resource: "MensagemIA", field: "conversa_id", value: "shared-script" }), state.deps));
+  assertEquals(response.status, 500);
+  assert(!("records" in response.body));
+});
+
 Deno.test("producao le somente projecao operacional de contrato", async () => {
   const state = setup();
   const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["Contrato"] }), state.deps));
@@ -546,5 +594,3 @@ Deno.test("lançamento parcial recupera contas anteriores e cria só funções f
   assertEquals(state.stores.Financeiro.length, 4);
   assertEquals(state.stores.Financeiro.filter((row: any) => row.chave_idempotencia === previous.chave_idempotencia).length, 1);
 });
-
-

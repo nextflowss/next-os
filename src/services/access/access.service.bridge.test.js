@@ -27,6 +27,31 @@ beforeEach(() => {
 });
 
 describe("dados autorizados pela ponte de compatibilidade", () => {
+  it("isola uma falha auxiliar sem rejeitar os entregáveis do mesmo lote", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      resources: { PecaConteudo: [{ id: "piece-1" }] },
+      errors: { Cliente: { status: 403, code: "FORBIDDEN", message: "Acesso negado." } },
+    }));
+    const results = await Promise.allSettled([
+      authorizedDataService.listResource("PecaConteudo"),
+      authorizedDataService.listResource("Cliente"),
+    ]);
+    expect(results[0]).toEqual({ status: "fulfilled", value: [{ id: "piece-1" }] });
+    expect(results[1].status).toBe("rejected");
+    expect(results[1].reason.status).toBe(403);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("reutiliza leituras idênticas sem misturar ordenações diferentes", async () => {
+    mocks.fetch.mockResolvedValue(Response.json({ resources: { Cliente: [] } }));
+    mocks.fetch.mockImplementation(async () => Response.json({ resources: { Cliente: [] } }));
+    await Promise.all([
+      authorizedDataService.listResource("Cliente"),
+      authorizedDataService.listResource("Cliente"),
+      authorizedDataService.listResource("Cliente", "nome"),
+    ]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
   it("agrupa leituras simultâneas de recursos em uma única chamada", async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({
       resources: {
@@ -50,6 +75,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
       operation: "list_resources",
       resources: ["Cliente", "CicloMensal", "Tarefa"],
       sort: { Cliente: "-created_date", CicloMensal: "-created_date", Tarefa: "ordem" },
+      allow_partial: true,
     });
   });
 

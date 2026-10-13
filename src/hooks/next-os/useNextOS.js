@@ -600,7 +600,7 @@ export function useEnsureDriveStructureMutation() {
 }
 function getCommonState(queries) {
     return {
-        isLoading: queries.some((query) => query.isPending),
+        isLoading: queries.some((query) => query.isLoading),
         isFetching: queries.some((query) => query.isFetching),
         error: queries.find((query) => query.error)?.error ?? null,
         refetchAll: async () => Promise.all(queries.map((query) => query.refetch())),

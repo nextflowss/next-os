@@ -179,8 +179,8 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
           : enqueueCompatibilityRoute(functionName, payload);
       }
       const status = retryableStatus(error);
-      const authLike = status === 401 || status === 403;
-      const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+      const authLike = status === 401 || (status === 403 && payload?.operation === "resolve_current_access");
+      const transient = status === 0 || status === 408 || status === 429 || status >= 500;
       const canRetry = retryableRead && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw normalizeBase44FunctionError(error);
       await waitForForegroundAndNetwork();
@@ -204,10 +204,16 @@ export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
 export function invokeNextOSBackendFunction(functionName, payload = {}) {
   const resolvesCurrentAccess = functionName === "manageNextOSAccess"
     && payload?.operation === "resolve_current_access";
-  if (!resolvesCurrentAccess) return invokeNextOSBackendFunctionNow(functionName, payload);
+  const invokeWithRetryBudget = () => invokeNextOSBackendFunctionNow(functionName, payload).catch((error) => {
+    const failure = normalizeBase44FunctionError(error);
+    // Uma única camada controla retentativas: não multiplicar 3 x 3 chamadas.
+    if (isRetryableRead(functionName, payload)) failure.retryHandled = true;
+    throw failure;
+  });
+  if (!resolvesCurrentAccess) return invokeWithRetryBudget();
 
   if (!currentAccessInFlight) {
-    const request = invokeNextOSBackendFunctionNow(functionName, payload);
+    const request = invokeWithRetryBudget();
     currentAccessInFlight = request;
     const clear = () => {
       if (currentAccessInFlight === request) currentAccessInFlight = null;

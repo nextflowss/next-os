@@ -11,6 +11,7 @@ import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import LoadingIssueNotice from "@/components/os/LoadingIssueNotice";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
@@ -250,6 +251,9 @@ export default function OSTarefas() {
   const [groupOpenState, setGroupOpenState] = useState({});
   const [stageOpenState, setStageOpenState] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [partialLoadErrors, setPartialLoadErrors] = useState([]);
+  const loadVersionRef = useRef(0);
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
@@ -263,12 +267,18 @@ export default function OSTarefas() {
   const requestedView = searchParams.get("view") || "";
 
   const load = async () => {
-    if (!tarefas.length) setLoading(true);
+    const version = ++loadVersionRef.current;
+    setLoading(true);
     try {
-      const data = await authorizedDataService.listResources(
-        ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"],
-        { Tarefa: "ordem", Cliente: "-created_date", CicloMensal: "-created_date", Projeto: "-created_date", PecaConteudo: "ordem_da_peca", RoteiroGeracao: "-gerado_em", Agenda: "data" },
-      );
+      const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
+      const sort = { Tarefa: "ordem", PecaConteudo: "ordem_da_peca", RoteiroGeracao: "-gerado_em", Agenda: "data" };
+      const results = await Promise.allSettled(resources.map((resource) => authorizedDataService.listResource(resource, sort[resource] || "-created_date")));
+      if (version !== loadVersionRef.current) return;
+      if (results[0].status === "rejected") throw results[0].reason;
+      const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
+      setPartialLoadErrors(resources.filter((_, index) => results[index].status === "rejected").map((resource) => labels[resource]));
+      setLoadError("");
+      const data = Object.fromEntries(resources.map((resource, index) => [resource, results[index].status === "fulfilled" ? results[index].value : []]));
       const tarefasData = data.Tarefa || [];
       const clientesData = data.Cliente || [];
       const ciclosData = data.CicloMensal || [];
@@ -283,13 +293,20 @@ export default function OSTarefas() {
       setProjetos(projetosData.filter((item) => item.arquivado !== true));
       setPecas(pecasData.filter((item) => item.arquivado !== true));
       setRoteiroGeracoes(roteiroGeracoesData);
+    } catch (error) {
+      if (version === loadVersionRef.current) {
+        setLoadError(error?.message || "Não foi possível carregar as tarefas.");
+        setTarefas([]);
+        setAgenda([]);
+      }
     } finally {
-      setLoading(false);
+      if (version === loadVersionRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    void load();
+    return () => { loadVersionRef.current += 1; };
   }, []);
 
   useEffect(() => {
@@ -306,7 +323,7 @@ export default function OSTarefas() {
   }, [loading, requestedView, taskDeepLink, agendaDeepLink, tarefas, agenda]);
 
   useEffect(() => {
-    if (loading || autoCompletingTaskRef.current) return;
+    if (loading || loadError || partialLoadErrors.length || autoCompletingTaskRef.current) return;
     const candidate = [...tarefas]
       .filter((task) => task?.arquivado !== true
         && !["concluida", "cancelada"].includes(String(task?.status || ""))
@@ -329,7 +346,7 @@ export default function OSTarefas() {
       .finally(() => {
         autoCompletingTaskRef.current = false;
       });
-  }, [loading, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, loadError, partialLoadErrors, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
@@ -500,8 +517,11 @@ export default function OSTarefas() {
 
   const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
+  if (loadError) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
+
   return (
     <div className="os-page">
+      {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>

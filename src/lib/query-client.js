@@ -11,6 +11,7 @@ export const queryClientInstance = new QueryClient({
 			refetchOnWindowFocus: false,
 			refetchOnReconnect: true,
 			retry: (failureCount, error) => {
+				if (error?.retryHandled) return false;
 				const status = Number(error?.status ?? error?.response?.status ?? 0);
 				return failureCount < 2 && (status === 0 || status >= 500);
 			},

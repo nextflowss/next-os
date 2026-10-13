@@ -32,6 +32,22 @@ beforeEach(() => {
 });
 
 describe("gateway de Functions do Next OS", () => {
+  it("encerra o orçamento de retentativas sem multiplicá-lo no consumidor", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockRejectedValue(Object.assign(new Error("indisponível"), { status: 503 }));
+    const failure = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" }).catch((error) => error);
+    await vi.runAllTimersAsync();
+    expect(await failure).toMatchObject({ status: 503, retryHandled: true });
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it("não repete uma leitura proibida por permissão", async () => {
+    mocks.invoke.mockRejectedValueOnce(Object.assign(new Error("Acesso negado."), { status: 403 }));
+    await expect(invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" }))
+      .rejects.toMatchObject({ status: 403, retryHandled: true });
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
   it("mantém a invocação nominal para Functions fora da ponte", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: true } });
 

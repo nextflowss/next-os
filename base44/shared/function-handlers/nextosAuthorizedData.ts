@@ -822,13 +822,18 @@ async function listVisibleAIResource(entities: any, resource: ResourceName, user
   return listOwned(entities[resource], user, sort);
 }
 
-async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any) {
+async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any, conversations = new Map<string, Promise<any>>()) {
   if (ownsRecord(user, record)) return true;
   if (resource === "ConversaIA") return isSharedClientRoteiroConversation(record);
   if (resource === "MensagemIA") {
     const conversationId = String(record?.conversa_id || "").trim();
     if (!conversationId) return false;
-    const conversation = await entities.ConversaIA.get(conversationId).catch(() => null);
+    // Cache apenas desta leitura: todas as mensagens consultam a mesma conversa
+    // uma vez, sem compartilhar dados ou autorizações entre requisições.
+    if (!conversations.has(conversationId)) {
+      conversations.set(conversationId, entities.ConversaIA.get(conversationId));
+    }
+    const conversation = await conversations.get(conversationId);
     return Boolean(conversation && String(conversation?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(conversation));
   }
   return false;
@@ -1111,22 +1116,33 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
-      for (const resource of resources) requireRead(profile, resource);
-      // Leitura operacional é por empresa, não por responsável. O responsável limita
-      // apenas alterações, evitando que a equipe perca a visão do fluxo coletivo.
-      const productionScope = null;
+      const allowPartial = body?.allow_partial === true;
+      if (!allowPartial) for (const resource of resources) requireRead(profile, resource);
+      const errors: Record<string, { status: number; code: string; message: string }> = {};
       const entries = await Promise.all(resources.map(async (resource) => {
-        const sort = String(body?.sort?.[resource] || "-created_date");
-        const rows = OWNED_READ_RESOURCES.has(resource)
-          ? await listVisibleAIResource(entities, resource, user, empresaId, sort)
-          : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
-        const scopedRows = resource === "Financeiro"
-          ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-          : (Array.isArray(rows) ? rows : []);
-        const visibleRows = filterProductionRows(resource, scopedRows, productionScope);
-        return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
+        try {
+          requireRead(profile, resource);
+          const sort = String(body?.sort?.[resource] || "-created_date");
+          const rows = OWNED_READ_RESOURCES.has(resource)
+            ? await listVisibleAIResource(entities, resource, user, empresaId, sort)
+            : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
+          const scopedRows = resource === "Financeiro"
+            ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
+            : (Array.isArray(rows) ? rows : []);
+          return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
+        } catch (caught) {
+          if (!allowPartial) throw caught;
+          const error = caught instanceof SafeDataError
+            ? caught : new SafeDataError(503, "Não foi possível carregar estes dados. Tente novamente.", "RESOURCE_READ_FAILED");
+          errors[resource] = { status: error.status, code: error.code, message: error.message };
+          deps.log?.({ function: "nextosAuthorizedData", status: error.status, code: error.code });
+          return null;
+        }
       }));
-      return Response.json({ resources: Object.fromEntries(entries) });
+      if (Object.values(errors).some((error) => error.status === 403)) {
+        await appendDenied(entities, user, empresaId, operation, now).catch(() => undefined);
+      }
+      return Response.json({ resources: Object.fromEntries(entries.filter((entry) => entry !== null)), ...(allowPartial ? { errors } : {}) });
     }
 
     if (operation === "list_financial_settlements") {
@@ -1167,9 +1183,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
         : (Array.isArray(rows) ? rows : []);
       if (OWNED_READ_RESOURCES.has(resource)) {
+        const conversations = new Map<string, Promise<any>>();
         const visibility = await Promise.all(records.map(async (record: any) => ({
           record,
-          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record),
+          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations),
         })));
         records = visibility.filter((item) => item.visible).map((item) => item.record);
       }

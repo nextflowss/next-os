@@ -17,7 +17,11 @@ function scheduleListResourceFlush() {
 
     const groups = [];
     for (const request of pending) {
-      let group = groups.find((candidate) => !candidate.resources.has(request.resource));
+      let group = groups.find((candidate) => (
+        candidate.resources.has(request.resource)
+          ? candidate.requests.find((item) => item.resource === request.resource)?.sort === request.sort
+          : candidate.resources.size < 6
+      ));
       if (!group) {
         group = { resources: new Set(), requests: [] };
         groups.push(group);
@@ -30,9 +34,13 @@ function scheduleListResourceFlush() {
       const resources = [...group.resources];
       const sort = Object.fromEntries(group.requests.map((request) => [request.resource, request.sort]));
       try {
-        const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort });
+        const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort, allow_partial: true });
         const rowsByResource = result?.resources || {};
-        for (const request of group.requests) request.resolve(rowsByResource[request.resource] || []);
+        for (const request of group.requests) {
+          const failure = result?.errors?.[request.resource];
+          if (failure) request.reject(normalizeBase44FunctionError(failure));
+          else request.resolve(rowsByResource[request.resource] || []);
+        }
       } catch (error) {
         for (const request of group.requests) request.reject(error);
       }

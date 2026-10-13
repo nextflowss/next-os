@@ -49,6 +49,7 @@ async function resolveAccessWithResumeRetry() {
       return await accessService.resolveCurrentAccess();
     } catch (error) {
       lastError = error;
+      if (error?.retryHandled) throw error;
       const status = accessErrorStatus(error);
       // iOS/PWA can resume before the auth cookie/token is fully usable. A
       // single 401/403 during resume is not enough evidence to revoke access.
