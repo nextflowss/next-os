@@ -172,14 +172,19 @@ export default function OSRoteiros() {
   const handleConversaChange = (id, updatedConversation) => {
     setSidebarRefresh((r) => r + 1);
     if (id === null) {
-      // "Nova conversa" requested from within chat
+      // Um novo chat dentro do mesmo fluxo não pode perder cliente/ciclo.
       setActiveConversaId(null);
       rememberActiveConversaId(null);
-      setActiveContext(EMPTY_CONTEXT);
+      setMonthlyRequest(null);
       setChatKey((k) => k + 1);
     } else {
       setNewChatError("");
-      if (updatedConversation) setActiveContext(contextFromConversation(updatedConversation));
+      if (updatedConversation) setActiveContext(current => ({
+        clienteId: updatedConversation.cliente_id ?? current.clienteId,
+        cicloId: updatedConversation.ciclo_mensal_id ?? current.cicloId,
+        pecaId: updatedConversation.peca_conteudo_id ?? current.pecaId,
+      }));
+      if (monthlyRequest && monthlyRequest.conversaId !== id) setMonthlyRequest(null);
       setActiveConversaId(id);
       rememberActiveConversaId(id);
     }
@@ -188,6 +193,7 @@ export default function OSRoteiros() {
   // Called by sidebar when user picks a conversa
   const handleSelectConversa = async (id) => {
     setNewChatError("");
+    setMonthlyRequest(null);
     try {
       // Recarrega mesmo quando a conversa já está ativa. Isso permite recuperar
       // o histórico após uma falha transitória sem exigir troca de conversa.
@@ -209,18 +215,26 @@ export default function OSRoteiros() {
     const previousContext = activeContext;
     setCreatingChat(true);
     setNewChatError("");
-    setActiveContext(EMPTY_CONTEXT);
+    setMonthlyRequest(null);
+    setActiveContext(previousContext);
     setActiveConversaId(null);
     rememberActiveConversaId(null);
     setChatKey((key) => key + 1);
     setMobileSidebarOpen(false);
 
-    void createNewConversa("roteiro")
+    // Um novo chat permanece associado ao cliente, ciclo e entregável atuais.
+    void createNewConversa("roteiro", previousContext)
       .then((conversa) => {
+        setActiveContext(contextFromConversation(conversa));
         setActiveConversaId(conversa.id);
         rememberActiveConversaId(conversa.id);
         setSidebarRefresh((value) => value + 1);
         setChatKey((key) => key + 1);
+        if (requestedConversaId) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("conversa");
+          setSearchParams(next, { replace: true });
+        }
       })
       .catch((error) => {
         setNewChatError(error?.message || "Não foi possível criar a conversa.");
@@ -230,6 +244,58 @@ export default function OSRoteiros() {
         setChatKey((key) => key + 1);
       })
       .finally(() => setCreatingChat(false));
+  };
+
+  const handleGenerateMonth = async () => {
+    if (!contextReady || !selectedCiclo?.id || !selectedCiclo?.cliente_id ||
+      !monthlyPlan.canGenerate || creatingChat || monthlyRequest) return;
+    const context = {
+      clienteId: selectedCiclo.cliente_id,
+      cicloId: selectedCiclo.id,
+      pecaId: "",
+    };
+    const prompt = buildMonthlyRoteiroRequest(monthlyPlan, {
+      clientName: clientDisplayName(selectedCliente, ""),
+      monthName: selectedCiclo.nome_ciclo || "",
+    });
+    if (!prompt) return;
+
+    setCreatingChat(true);
+    setNewChatError("");
+    try {
+      // Geração automática usa uma conversa nova do MESMO ciclo, preservando
+      // histórico e roteiros anteriores sem reescrever o pacote existente.
+      const conversa = await createNewConversa("roteiro", context);
+      if (conversa.cliente_id !== context.clienteId ||
+        conversa.ciclo_mensal_id !== context.cicloId || conversa.peca_conteudo_id) {
+        throw new Error("Não foi possível vincular a nova conversa ao ciclo.");
+      }
+      setActiveContext(contextFromConversation(conversa));
+      setActiveConversaId(conversa.id);
+      rememberActiveConversaId(conversa.id);
+      setMonthlyRequest({
+        id: conversa.id + ":" + Date.now(),
+        conversaId: conversa.id,
+        clientId: context.clienteId,
+        cycleId: context.cicloId,
+        prompt,
+      });
+      setSidebarRefresh(value => value + 1);
+      setChatKey(value => value + 1);
+      setMobileSidebarOpen(false);
+      if (requestedConversaId || requestedCicloId || requestedClienteId || requestedPecaId) {
+        const next = new URLSearchParams(searchParams);
+        next.delete("conversa");
+        next.delete("ciclo");
+        next.delete("cliente");
+        next.delete("peca");
+        setSearchParams(next, { replace: true });
+      }
+    } catch (error) {
+      setNewChatError(error?.message || "Não foi possível preparar os roteiros do mês.");
+    } finally {
+      setCreatingChat(false);
+    }
   };
 
   return (
