@@ -1368,7 +1368,25 @@ export async function handleRequest(request: Request) {
       if (!secret) {
         return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
       }
+      const shareLockedUntil = Date.parse(safeText(credential.share_locked_until, 80));
+      if (Number.isFinite(shareLockedUntil) && shareLockedUntil > Date.now()) {
+        return Response.json({
+          error: "Muitas tentativas de conferência do PIN. Aguarde alguns minutos ou envie sem PIN.",
+          code: "PORTAL_SHARE_PIN_LOCKED",
+        }, { status: 429 });
+      }
       const valid = await verifyPortalPin(pin, clientId, credential.pin_hash, secret);
+      if (!valid) {
+        const attempts = Math.max(0, Number(credential.share_failed_attempts || 0)) + 1;
+        await entities.ClientPortalCredential.update(credential.id, {
+          share_failed_attempts: attempts >= 5 ? 0 : attempts,
+          share_locked_until: attempts >= 5 ? new Date(Date.now() + 10 * 60_000).toISOString() : "",
+        });
+      } else if (credential.share_failed_attempts || credential.share_locked_until) {
+        await entities.ClientPortalCredential.update(credential.id, {
+          share_failed_attempts: 0, share_locked_until: "",
+        });
+      }
       return Response.json({ ok: true, valid }, {
         headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
@@ -1384,7 +1402,11 @@ export async function handleRequest(request: Request) {
       if (!secret) return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
       const timestamp = new Date().toISOString();
       const current = await portalCredential(entities, empresaId, clientId);
-      const data = { pin_hash: await hashPortalPin(pin, clientId, secret), pin_updated_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "" };
+      const data = {
+        pin_hash: await hashPortalPin(pin, clientId, secret),
+        pin_updated_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "",
+        share_failed_attempts: 0, share_locked_until: "",
+      };
       if (current?.id) await entities.ClientPortalCredential.update(current.id, data);
       else await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, created_at: timestamp, ...data });
       await entities.EventoSistema.create({
@@ -1413,7 +1435,7 @@ export async function handleRequest(request: Request) {
         if (!secret) return Response.json({ error: "Configure a chave de segurança do Portal do Cliente antes de compartilhar.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
         initialPin = generatePortalPin();
         const timestamp = new Date().toISOString();
-        credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "" });
+        credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "", share_failed_attempts: 0, share_locked_until: "" });
       }
       const clientShares = await entities.CycleShare.filter({ client_id: clientId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
       const cycleShares = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
