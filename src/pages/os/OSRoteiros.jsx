@@ -278,6 +278,7 @@ export default function OSRoteiros() {
         conversaId: conversa.id,
         clientId: context.clienteId,
         cycleId: context.cicloId,
+        count: monthlyPlan.pendingCount,
         prompt,
       });
       setSidebarRefresh(value => value + 1);
@@ -368,6 +369,7 @@ export default function OSRoteiros() {
             onConversaChange={handleConversaChange}
             conversationPending={creatingChat}
             monthlyGenerationRequest={monthlyRequest}
+            onMonthlyRequestFinished={() => setMonthlyRequest(null)}
             onRoteirosSalvos={refreshGenerations}
             showHeader={false}
           />
