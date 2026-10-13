@@ -831,7 +831,20 @@ export default function OSTarefas() {
         projetos={projetos}
         responsibleDirectory={responsibleDirectory}
         onClose={() => setAgendaModal(null)}
-        onSaved={load}
+        onSaved={({ agenda: savedAgenda, task: linkedTask }) => {
+          // Invalida respostas antigas: nunca deixe um load anterior
+          // sobrescrever o evento recém-confirmado pelo servidor.
+          loadVersionRef.current += 1;
+          if (savedAgenda?.id) setAgenda((current) => {
+            const existing = current.findIndex((item) => item.id === savedAgenda.id);
+            if (existing < 0) return [...current, savedAgenda];
+            return current.map((item) => item.id === savedAgenda.id ? { ...item, ...savedAgenda } : item);
+          });
+          if (linkedTask?.id) setTarefas((current) => current.some((item) => item.id === linkedTask.id)
+            ? current.map((item) => item.id === linkedTask.id ? { ...item, ...linkedTask } : item)
+            : [...current, linkedTask]);
+          setLoading(false);
+        }}
       /> : null}
 
       {modal && (
