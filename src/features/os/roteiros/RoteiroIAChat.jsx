@@ -294,7 +294,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         // outra nem abrir histórico de cliente/ciclo diferente.
         if ((requestedClientId && currentClientId && requestedClientId !== currentClientId)
           || (requestedCycleId && currentCycleId && requestedCycleId !== currentCycleId)) {
-          throw new Error("A conversa não pertence ao cliente ou ciclo solicitado.");
+          throw Object.assign(new Error("A conversa não está vinculada ao ciclo esperado."), { code: "CONVERSATION_CONTEXT_MISMATCH" });
         }
         const scopeMismatch = (requestedPieceId && currentCycleId && currentPieceId !== requestedPieceId)
           || (!requestedPieceId && requestedCycleId && currentPieceId);
@@ -341,7 +341,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       } catch (e) {
         console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
         setHistoryLoadError(true);
-        setError("Não foi possível carregar o histórico desta conversa. Tente novamente.");
+        const contextMismatch = e?.code === "CONVERSATION_CONTEXT_MISMATCH";
+        setError(contextMismatch
+          ? "A conversa não está vinculada ao ciclo esperado. Abra a tarefa de roteiros novamente."
+          : "Não foi possível carregar o histórico desta conversa. Tente novamente.");
+        // Não deixar uma geração automatizada eternamente pendente quando a
+        // URL referencia uma conversa de outro ciclo/cliente.
+        if (contextMismatch && monthlyGenerationRequest?.id) onMonthlyRequestFinished?.();
       } finally {
         setLoadingHistory(false);
       }
