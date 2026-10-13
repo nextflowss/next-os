@@ -42,7 +42,7 @@ describe("Compartilhamento seguro do Portal", () => {
     const withoutPin = screen.getByRole("link", { name: /Enviar sem PIN/i });
     const decoded = decodeURIComponent(withoutPin.getAttribute("href"));
     expect(decoded).toContain("https://nextflowss.com/acompanhar/portal-teste");
-    expect(decoded).toContain("use o código de 4 números já enviado");
+    expect(decoded).toContain("use o código já enviado pela Next");
     expect(withoutPin.getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("button", { name: "Compartilhar com PIN" }).disabled).toBe(true);
     expect(mocks.invoke).not.toHaveBeenCalled();
