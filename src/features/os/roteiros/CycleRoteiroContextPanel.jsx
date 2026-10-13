@@ -30,6 +30,7 @@ export function CycleRoteiroContextPanel({
   error = "",
   generating = false,
   onGenerate,
+  onRetry,
 }) {
   const [expanded, setExpanded] = useState(false);
   const briefing = String(ciclo?.briefing_mensal || "").trim();
@@ -60,8 +61,9 @@ export function CycleRoteiroContextPanel({
         </span>
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {pautasCount ? String(pautasCount) + " pautas" : "Sem pautas"}
-          {loading ? " · conferindo entregáveis…" : plan?.mode === "unknown" ? " · volume não definido" :
-            " · " + generated + " gerados · " + pending + " pendentes"}
+          {loading ? " · conferindo roteiros…" : error ? " · contagem indisponível" :
+            plan?.mode === "unknown" ? " · volume não definido" :
+              " · " + generated + " gerados · " + pending + " pendentes"}
         </span>
         <button
           type="button"
@@ -85,9 +87,10 @@ export function CycleRoteiroContextPanel({
         </button>
       </div>
       {error ? (
-        <p role="alert" className="border-t border-border px-3 py-2 text-xs text-red-300">
-          {error} Não foi possível conferir os roteiros pendentes.
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-red-300">
+          <span>Não foi possível conferir o histórico dos roteiros. Os roteiros existentes foram preservados.</span>
+          {onRetry ? <button type="button" onClick={onRetry} className="rounded-lg border border-red-400/30 px-2.5 py-1.5 font-semibold text-red-200">Tentar novamente</button> : null}
+        </div>
       ) : null}
       {!loading && !error && plan?.needsReconciliation ? (
         <p role="status" className="flex items-start gap-1.5 border-t border-border px-3 py-2 text-xs text-amber-300">
