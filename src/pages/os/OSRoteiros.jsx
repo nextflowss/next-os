@@ -323,6 +323,22 @@ export default function OSRoteiros() {
         <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
       </div>
 
+      {activeContext.cicloId && (
+        <CycleRoteiroContextPanel
+          key={activeContext.cicloId}
+          ciclo={selectedCiclo}
+          clienteNome={clientDisplayName(selectedCliente, "")}
+          plan={monthlyPlan}
+          loading={contextLoading}
+          error={contextError}
+          generating={creatingChat || Boolean(monthlyRequest)}
+          onGenerate={() => void handleGenerateMonth()}
+        />
+      )}
+      {newChatError ? (
+        <p role="alert" className="mb-2 px-1 text-xs text-red-400">{newChatError}</p>
+      ) : null}
+
       {/* Main layout: sidebar + chat */}
       <div className="flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
@@ -351,11 +367,12 @@ export default function OSRoteiros() {
             activeConversaId={activeConversaId}
             onConversaChange={handleConversaChange}
             conversationPending={creatingChat}
+            monthlyGenerationRequest={monthlyRequest}
+            onRoteirosSalvos={refreshGenerations}
             showHeader={false}
           />
         </div>
       </div>
-      {newChatError ? <p className="mt-2 text-xs text-red-400">{newChatError}</p> : null}
       <MobileChatDrawer open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)}>
         <ConversasSidebar activeConversaId={activeConversaId} onSelect={handleSelectConversa} onNewChat={() => void handleNewChat()} refresh={sidebarRefresh} />
       </MobileChatDrawer>
