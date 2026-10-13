@@ -342,6 +342,13 @@ export default function OSRoteiros() {
           error={contextError}
           generating={creatingChat || Boolean(monthlyRequest)}
           onGenerate={() => void handleGenerateMonth()}
+          onRetry={() => {
+            setGenerationRefresh((value) => value + 1);
+            void Promise.all([
+              clientesQuery.refetch?.(), ciclosQuery.refetch?.(),
+              pecasQuery.refetch?.(), tarefasQuery.refetch?.(),
+            ]);
+          }}
         />
       )}
       {newChatError ? (
