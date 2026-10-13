@@ -1021,25 +1021,35 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           fileRole: selectedContext?.fileRole || undefined,
         });
 
-        if (packageMode && selectedContext?.fileRole === "producao") {
-          await vincularPdfProducaoRoteiroAoPacote(selectedCycleId, conversaId, result);
-          onRoteirosSalvos?.();
-        }
-
-        // Salvar PDF não muda títulos/legendas. No pacote, o PDF de Produção
-        // vira apenas a referência operacional dos entregáveis já aprovados.
-        const titleSync = null;
-        const titleSyncWarning = "";
-
+        // O backend já persistiu o arquivo, a conversa e a geração antes de
+        // responder. Falhas posteriores de sincronização não podem anunciar que
+        // o upload falhou nem incentivar uma nova tentativa desnecessária.
         setConversa((value) => ({
           ...value,
           drive_pdf_file_id: result.fileId,
           drive_pdf_url: result.webViewLink,
           drive_pdf_saved_at: result.savedAt,
         }));
-        const linkedPdf = await linkLatestRoteiroGenerationPdf(conversaId, result, selectedContext?.fileRole || "cliente");
-        if (linkedPdf.generations.length > 0) setGenerationHistory(linkedPdf.generations);
-        return { ...result, titleSync, titleSyncWarning };
+
+        const warnings = [];
+        if (packageMode && selectedContext?.fileRole === "producao") {
+          try {
+            await vincularPdfProducaoRoteiroAoPacote(selectedCycleId, conversaId, result);
+            onRoteirosSalvos?.();
+          } catch (linkError) {
+            console.error("PDF salvo, mas houve falha no vínculo de produção", safeErrorLog(linkError, "Vinculo de producao pendente."));
+            warnings.push("Arquivo salvo; confira a associação com os entregáveis.");
+          }
+        }
+        try {
+          const linkedPdf = await linkLatestRoteiroGenerationPdf(conversaId, result, selectedContext?.fileRole || "cliente");
+          if (linkedPdf.generations.length > 0) setGenerationHistory(linkedPdf.generations);
+        } catch (linkError) {
+          console.error("PDF salvo, mas houve falha na atualização local do histórico", safeErrorLog(linkError, "Atualizacao do historico pendente."));
+          warnings.push("Arquivo salvo; recarregue o histórico para conferir o vínculo.");
+        }
+        // Salvar PDF não altera títulos/legendas.
+        return { ...result, titleSync: null, titleSyncWarning: warnings.join(" ") };
       },
     } : undefined,
   };
