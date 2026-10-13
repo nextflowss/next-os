@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { agendaPatchFromTask } from "../../shared/agenda-task-state.ts";
 
 const READ_LIMIT = 500;
 const ENGINE_VERSION = "production-state-v1";
@@ -436,14 +437,10 @@ async function syncLinkedAgendaFromTask(context: Context, task: any) {
     for (const item of agendaItems) {
       if (item?.arquivado === true) continue;
       const current = String(item?.status || "agendado");
-      const eventDate = String(item?.data || "");
-      const isFutureEvent = Boolean(eventDate && eventDate > today);
-      let next = current;
-      if (status === "concluida" && current !== "cancelado") next = isFutureEvent ? "agendado" : "realizado";
-      else if (status === "cancelada") next = "cancelado";
-      else if (["pendente", "em_andamento", "bloqueada", "revisao"].includes(status) && current === "realizado") next = "agendado";
-      if (next === current) continue;
-      await context.entities.Agenda.update(item.id, { status: next });
+      const patch = agendaPatchFromTask(task, item, today);
+      if (!Object.keys(patch).length) continue;
+      const next = patch.status || current;
+      await context.entities.Agenda.update(item.id, patch);
       warnings.push(...await auditWithWarning(context, {
         entity: "Agenda",
         id: item.id,
