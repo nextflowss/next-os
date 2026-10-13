@@ -134,6 +134,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [conversaId, setConversaId] = useState(null);
   const [conversa, setConversa] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [historyLoadError, setHistoryLoadError] = useState(false);
+  const [historyRetry, setHistoryRetry] = useState(0);
 
   const [msgOrder, setMsgOrder] = useState(0);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
@@ -245,6 +247,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     async function initConversa() {
       setLoadingHistory(true);
       setError("");
+      setHistoryLoadError(false);
       if (conversationPending && !activeConversaId) {
         setConversaId(null);
         setConversa(null);
@@ -254,15 +257,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       try {
         let current;
         if (activeConversaId) {
-          // Conversa específica selecionada/lembrada. Se ela não existir mais,
-          // cai com segurança para a conversa ativa válida do mesmo contexto.
+          // Falha transitória de leitura não pode criar outra conversa e esconder
+          // o pacote existente. Só reconstruímos o vínculo quando houver 404.
           try {
             current = await getConversaById(activeConversaId);
-            setConversaId(activeConversaId);
-          } catch {
-            current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
-            setConversaId(current.id);
+          } catch (readError) {
+            const status = Number(readError?.status ?? readError?.response?.status ?? readError?.data?.status ?? 0);
+            if (status !== 404) throw readError;
           }
+          if (!current?.id) {
+            current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
+          }
+          setConversaId(current.id);
         } else if (clienteId || cicloId || pecaId) {
           // Busca ou cria conversa ativa para o contexto conhecido.
           current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
@@ -326,13 +332,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         onConversaChange?.(current.id, current);
       } catch (e) {
         console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
-        setError(e.message || "Não foi possível carregar a conversa.");
+        setHistoryLoadError(true);
+        setError("Não foi possível carregar o histórico desta conversa. Tente novamente.");
       } finally {
         setLoadingHistory(false);
       }
     }
-    initConversa();
-  }, []);
+    void initConversa();
+  }, [historyRetry]);
 
   const conversationHasClient = Boolean(conversa?.cliente_id);
   const cycleDataAvailable = Boolean(String(cicloBriefing || "").trim() || String(cicloPautas || "").trim());
@@ -1357,7 +1364,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         {/* Input */}
         <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {error && (
-            <p className="mb-2 text-xs text-red-400 px-1">{error}</p>
+            <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-red-400">
+              <span>{error}</span>
+              {historyLoadError && (
+                <button type="button" className="rounded-lg border border-red-400/30 px-2.5 py-1.5 font-semibold text-red-200"
+                  onClick={() => setHistoryRetry((value) => value + 1)}>
+                  Recarregar conversa
+                </button>
+              )}
+            </div>
           )}
           <div className="os-ai-composer-row flex min-w-0 items-end gap-2">
             <textarea
