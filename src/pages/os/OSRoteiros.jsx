@@ -89,11 +89,11 @@ export default function OSRoteiros() {
     [activeContext.cicloId, pecas, tarefas, cycleGenerations]
   );
   const contextLoading = Boolean(activeContext.cicloId) && (
-    ciclosQuery.isLoading || pecasQuery.isLoading || tarefasQuery.isLoading ||
+    clientesQuery.isLoading || ciclosQuery.isLoading || pecasQuery.isLoading || tarefasQuery.isLoading ||
     cycleGenerations.loading || cycleGenerations.cycleId !== activeContext.cicloId
   );
   const contextError = [
-    ciclosQuery.isError, pecasQuery.isError, tarefasQuery.isError,
+    clientesQuery.isError, ciclosQuery.isError, pecasQuery.isError, tarefasQuery.isError,
   ].some(Boolean) ? "Não foi possível consultar todos os dados do ciclo." : cycleGenerations.error;
   const contextReady = Boolean(selectedCiclo) && !contextLoading && !contextError;
 
@@ -210,7 +210,7 @@ export default function OSRoteiros() {
   };
 
   const handleNewChat = () => {
-    if (creatingChat) return;
+    if (creatingChat || monthlyRequest) return;
     const previousId = activeConversaId;
     const previousContext = activeContext;
     setCreatingChat(true);
@@ -248,6 +248,7 @@ export default function OSRoteiros() {
 
   const handleGenerateMonth = async () => {
     if (!contextReady || !selectedCiclo?.id || !selectedCiclo?.cliente_id ||
+      selectedCiclo.cliente_id !== activeContext.clienteId ||
       !monthlyPlan.canGenerate || creatingChat || monthlyRequest) return;
     const context = {
       clienteId: selectedCiclo.cliente_id,
@@ -321,7 +322,7 @@ export default function OSRoteiros() {
             <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">Crie roteiros para Reels, TikTok, Stories e Ads.</p>
           </div>
         </div>
-        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
+        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat || Boolean(monthlyRequest)} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
       </div>
 
       {activeContext.cicloId && (
