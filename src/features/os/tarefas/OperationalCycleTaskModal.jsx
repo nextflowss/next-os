@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Circle, ExternalLink, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
+import { findCycleRoteiroConversationId, roteiroTaskUrl } from "./roteiroTaskNavigation";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -174,6 +175,8 @@ export function OperationalCycleTaskModal({
   const driveFolder = resolveDriveFolderForTask(task, ciclo || {}, {}, {});
   const driveShortcuts = getTaskDriveShortcuts(task, ciclo || {}, cliente || {}, {}, {});
   const productionScript = getLatestProductionScriptLink(roteiroGeracoes, ciclo?.id || "");
+  const roteiroConversationId = findCycleRoteiroConversationId(roteiroGeracoes, ciclo?.id, cliente?.id);
+  const roteiroTaskHref = roteiroTaskUrl({ clientId: cliente?.id, cycleId: ciclo?.id, conversationId: roteiroConversationId });
   const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, ciclo || {}, cliente || {}, {});
 
   const refreshAndClose = async () => {
@@ -350,7 +353,7 @@ export function OperationalCycleTaskModal({
               {!scriptPieces.length ? <p className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-3 text-xs text-yellow-300">O ciclo ainda não possui entregáveis de vídeo para receber roteiro.</p> : null}
             </div>
 
-            <Link to={`/os/roteiros?cliente=${cliente?.id || ""}&ciclo=${ciclo?.id || ""}`} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
+            <Link to={roteiroTaskHref} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4" /> {pendingScripts.length
                 ? `Trabalhar ${pendingScripts.length} ${pendingScripts.length === 1 ? "roteiro restante" : "roteiros restantes"}`
                 : "Abrir pacote de roteiros"}
