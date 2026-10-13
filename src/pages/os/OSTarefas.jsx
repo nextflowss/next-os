@@ -989,8 +989,21 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
       };
       if (selectedCycle && !payload.cliente_id) payload.cliente_id = selectedCycle.cliente_id;
       if (selectedProject && !payload.cliente_id) payload.cliente_id = selectedProject.cliente_id;
-      onClose();
-      const result = form.id ? await atualizarTarefa(form.id, payload) : await criarTarefa(payload);
+      // Alterar apenas responsável/status/prazo não deve regravar todo o
+      // formulário, nem fechar a janela antes da confirmação do servidor.
+      const changedFields = form.id && tarefa
+        ? Object.fromEntries(Object.entries(payload).filter(([field, value]) =>
+            JSON.stringify(value ?? null) !== JSON.stringify(tarefa[field] ?? null)))
+        : payload;
+      const simplePatch = form.id && Object.keys(changedFields).length > 0
+        && Object.keys(changedFields).every((field) =>
+          ["responsavel", "responsavel_id", "responsaveis_ids", "status", "concluida", "prazo", "prioridade"].includes(field));
+      const operationPayload = simplePatch
+        ? Object.fromEntries(Object.entries(changedFields).filter(([field]) => field !== "concluida"))
+        : payload;
+      const result = form.id
+        ? await atualizarTarefa(form.id, operationPayload, simplePatch ? { deferProductionSync: true } : {})
+        : await criarTarefa(payload);
       const savedTask = unwrapCommandResult(result);
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
 
@@ -1012,10 +1025,19 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         });
       }
 
-      void onSave();
+      // Gravação confirmada. O recálculo secundário não bloqueia a edição.
+      onClose();
+      if (simplePatch) {
+        if (selectedCycle?.id) {
+          void productionStateService.recalculateFromTask(savedTask.id, { reason: "task_fields_updated" })
+            .catch(() => toast.warning("Alteração salva; recálculo do ciclo pendente."));
+        }
+        onSave?.({ task: savedTask });
+      } else {
+        void onSave?.();
+      }
     } catch (error) {
-      toast.error(error?.message || "Não foi possível salvar a tarefa.");
-      onFailure?.();
+      toast.error(error?.message || "Não foi possível salvar a tarefa. Os dados digitados foram mantidos.");
     } finally {
       setSaving(false);
     }
