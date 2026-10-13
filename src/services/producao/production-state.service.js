@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { ServiceError } from "@/services/core/service-error";
+import { invalidateProductionCaches } from "@/services/access/operational-cache";
 
 function backendPayload(response) {
   return response?.data ?? response;
@@ -36,6 +37,9 @@ async function invoke(operation, payload = {}) {
       ...payload,
     }));
     if (data?.error) throw normalizeProductionStateError({ data }, operation);
+    if (operation !== "preview_recalculation") {
+      void invalidateProductionCaches().catch(() => undefined);
+    }
     return data;
   } catch (caught) {
     if (caught instanceof ServiceError) throw caught;
