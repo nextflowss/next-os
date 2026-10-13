@@ -433,7 +433,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return [{ role: "user", content }];
   };
 
-  const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false } = {}) => {
+  const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false, monthlyTargetCount = 0 } = {}) => {
     const text = String(textOverride || input).trim();
     if (!text || loading) return;
     if (!conversaId) {
@@ -510,7 +510,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
       if (parsed.type === "roteiros") {
         const data = parsed.data;
-        const incomingIdeas = Array.isArray(data.ideias) ? data.ideias : [];
+        const incomingIdeas = Array.isArray(data.ideias) ? data.ideias.slice(0, automatedMonthly && monthlyTargetCount > 0 ? monthlyTargetCount : undefined) : [];
         const nextPackage = packageMode
           ? (isRevisionRequest ? mergeRoteiroPackage(draftPackage, incomingIdeas, revisionPlan.targets) : incomingIdeas)
           : incomingIdeas;
@@ -559,6 +559,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             });
             nextGenerationHistory = registered.generations;
             setGenerationHistory(nextGenerationHistory);
+            if (registered.created && packageMode) onRoteirosSalvos?.();
           } else if (isRevisionRequest && generationHistory.length > 0) {
             const revised = await registerLatestRoteiroRevision(conversaId);
             nextGenerationHistory = revised.generations;
@@ -577,7 +578,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           onConversaChange?.(conversaId, updated);
         }
       } else {
-        const parsedTextVideos = parseRoteirosFromText(responseText);
+        const parsedTextVideos = parseRoteirosFromText(responseText).slice(0, automatedMonthly && monthlyTargetCount > 0 ? monthlyTargetCount : undefined);
         const nextPackage = packageMode && parsedTextVideos.length > 0
           ? (isRevisionRequest ? mergeRoteiroPackage(draftPackage, parsedTextVideos, revisionPlan.targets) : parsedTextVideos)
           : parsedTextVideos;
@@ -614,6 +615,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             });
             nextGenerationHistory = registered.generations;
             setGenerationHistory(nextGenerationHistory);
+            if (registered.created && packageMode) onRoteirosSalvos?.();
           } else if (isRoteiro && isRevisionRequest && generationHistory.length > 0) {
             const revised = await registerLatestRoteiroRevision(conversaId);
             nextGenerationHistory = revised.generations;
@@ -636,8 +638,36 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setError(err.message || "Erro ao conectar com a OpenAI.");
     } finally {
       setLoading(false);
+      if (automatedMonthly) onMonthlyRequestFinished?.();
     }
   };
+
+  useEffect(() => {
+    const request = monthlyGenerationRequest;
+    if (!request?.id || request.id === lastMonthlyRequestRef.current) return;
+    if (!conversaId || loadingHistory || configured === null || loading) return;
+    if (request.conversaId !== conversaId ||
+      request.clientId !== conversa?.cliente_id ||
+      request.cycleId !== conversa?.ciclo_mensal_id ||
+      Boolean(conversa?.peca_conteudo_id)) {
+      lastMonthlyRequestRef.current = request.id;
+      setError("A conversa não está vinculada ao ciclo esperado. A geração foi interrompida para proteger os dados.");
+      onMonthlyRequestFinished?.();
+      return;
+    }
+    lastMonthlyRequestRef.current = request.id;
+    if (configured === false) {
+      setError("Configure a chave OpenAI antes de gerar os roteiros do mês.");
+      onMonthlyRequestFinished?.();
+      return;
+    }
+    void handleSend({
+      textOverride: request.prompt,
+      automatedMonthly: true,
+      monthlyTargetCount: request.count,
+    });
+  }, [monthlyGenerationRequest, conversaId, conversa?.cliente_id, conversa?.ciclo_mensal_id,
+    conversa?.peca_conteudo_id, loadingHistory, configured, loading]);
 
   // Regenerar uma ideia específica sem resetar o chat
   const handleRegenerateIdea = async (index) => {
