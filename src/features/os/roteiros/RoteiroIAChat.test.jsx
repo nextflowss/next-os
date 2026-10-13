@@ -114,6 +114,36 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(screen.getByText(/Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive/i)).toBeTruthy();
   });
 
+  it("mantém o mesmo chat após falha temporária e permite recarregar o histórico sem duplicar", async () => {
+    mocks.getConversaById
+      .mockRejectedValueOnce(Object.assign(new Error("Erro temporário"), { status: 503 }))
+      .mockResolvedValue({
+        id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+      });
+    mocks.loadMessages.mockResolvedValueOnce([
+      { role: "assistant", conteudo: "Os quatro roteiros continuam salvos." },
+    ]);
+
+    render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
+
+    const retry = await screen.findByRole("button", { name: "Recarregar conversa" });
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    expect(await screen.findByText("Os quatro roteiros continuam salvos.")).toBeTruthy();
+    expect(mocks.getConversaById).toHaveBeenCalledTimes(2);
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+  });
+
+  it("mantém a conversa existente quando falha somente a leitura das mensagens", async () => {
+    mocks.loadMessages.mockRejectedValueOnce(new Error("Mensagem temporariamente indisponível"))
+      .mockResolvedValueOnce([{ role: "user", conteudo: "Histórico da pauta" }]);
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    const retry = await screen.findByRole("button", { name: "Recarregar conversa" });
+    fireEvent.click(retry);
+    expect(await screen.findByText("Histórico da pauta")).toBeTruthy();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+  });
+
   it("carrega e exibe o histórico persistido da conversa selecionada", async () => {
     mocks.loadMessages.mockResolvedValueOnce([
       { role: "user", conteudo: "Mensagem antiga do usuário" },
