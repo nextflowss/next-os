@@ -461,6 +461,99 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
   });
 
+  it("ao receber pedido mensal usa briefing, pautas e gera somente a quantidade pedida uma vez", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo", cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.parseAgentResponse.mockImplementation(() => ({
+      type: "roteiros",
+      data: { resumo_briefing: "Treino", ideias: [
+        { titulo: "Primeiro vídeo", takes: [{ fala: "Cena 1" }] },
+        { titulo: "Segundo vídeo", takes: [{ fala: "Cena 2" }] },
+        { titulo: "Terceiro extra", takes: [{ fala: "Cena extra" }] },
+        { titulo: "Quarto extra", takes: [{ fala: "Cena extra 2" }] },
+      ] },
+    }));
+    const onSaved = vi.fn();
+    const onFinished = vi.fn();
+    const request = {
+      id: "pedido-outubro-1",
+      conversaId: "conversa-ciclo",
+      clientId: "cliente-1",
+      cycleId: "ciclo-1",
+      count: 2,
+      prompt: "Gere exatamente 2 roteiros de vídeo NOVOS para outubro.",
+    };
+
+    const { rerender } = render(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo"
+        clienteId="cliente-1" cicloId="ciclo-1"
+        clienteNome="Top Fit" cicloNome="Outubro"
+        cicloBriefing="O cliente quer divulgar uma pedalada, sem inventar o local."
+        cicloPautas="1. Outubro Rosa e atividade física."
+        monthlyGenerationRequest={request}
+        onRoteirosSalvos={onSaved} onMonthlyRequestFinished={onFinished}
+        showHeader={false}
+      />,
+    );
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    const content = mocks.sendMessageToAgent.mock.calls[0][0][0].content;
+    expect(content).toContain("BRIEFING MENSAL DO CICLO:");
+    expect(content).toContain("O cliente quer divulgar uma pedalada");
+    expect(content).toContain("PAUTAS / PLANO DO MÊS:");
+    expect(content).toContain("Outubro Rosa");
+    expect(content).toContain("Gere exatamente 2 roteiros");
+    await waitFor(() => expect(mocks.registerRoteiroGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quantidade: 2,
+        conversa: expect.objectContaining({ cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "" }),
+      }),
+    ));
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo"
+        clienteId="cliente-1" cicloId="ciclo-1"
+        clienteNome="Top Fit" cicloNome="Outubro"
+        cicloBriefing="O cliente quer divulgar uma pedalada, sem inventar o local."
+        cicloPautas="1. Outubro Rosa e atividade física."
+        monthlyGenerationRequest={request}
+        onRoteirosSalvos={onSaved} onMonthlyRequestFinished={onFinished}
+        showHeader={false}
+      />,
+    );
+    expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it("não envia geração mensal para conversa de outro ciclo", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-outro", cliente_id: "cliente-1",
+      ciclo_mensal_id: "outro-ciclo", peca_conteudo_id: "",
+    });
+    const onFinished = vi.fn();
+    render(
+      <RoteiroIAChat
+        activeConversaId="conversa-outro"
+        clienteId="cliente-1" cicloId="ciclo-1"
+        monthlyGenerationRequest={{
+          id: "pedido-com-conflito", conversaId: "conversa-outro",
+          clientId: "cliente-1", cycleId: "ciclo-1",
+          count: 2, prompt: "Gere 2 roteiros.",
+        }}
+        onMonthlyRequestFinished={onFinished}
+        showHeader={false}
+      />,
+    );
+
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    expect(mocks.sendMessageToAgent).not.toHaveBeenCalled();
+    expect(screen.getByText(/A conversa não está vinculada ao ciclo esperado/i)).toBeTruthy();
+  });
+
   it("salva edição manual como nova versão e preserva a conversa", async () => {
     const original = "**Vídeo 1**\n**Título do vídeo:** Original\n**Take 1:**\n- Fala/narração: Fala: versão original\n**CTA final:** N/A";
     const revised = "**Vídeo 1**\n**Título do vídeo:** Revisado\n**Take 1:**\n- Fala/narração: Fala: versão revisada\n**CTA final:** N/A";
