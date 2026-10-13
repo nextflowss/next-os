@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
@@ -7,7 +7,10 @@ import { findPendingPortalScriptInCycle } from "@/features/os/roteiros/roteiroGe
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
-import { useCiclosMensais, useClientes, usePecas } from "@/hooks/next-os/useNextOS";
+import { useCiclosMensais, useClientes, usePecas, useTarefas } from "@/hooks/next-os/useNextOS";
+import { roteiroGeracaoService } from "@/services/ia/roteiro-geracao.service";
+import { buildMonthlyRoteiroRequest, getMonthlyRoteiroPlan } from "@/features/os/roteiros/monthlyRoteiroPlan";
+import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroContextPanel";
 import { clientDisplayName } from "@/lib/client-display";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
