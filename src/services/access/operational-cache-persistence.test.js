@@ -44,6 +44,24 @@ describe("snapshot de sessao, escopo e persistencia", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("restaura apos reload somente apos validar o mesmo perfil", async () => {
+    resetOperationalCacheForAccess(PROFILE_A, client);
+    await client.fetchQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => [{ id: "persistida", status: "pendente" }] });
+    await sleep(430);
+    const saved = sessionStorage.getItem(KEY);
+    expect(saved).toContain("persistida");
+
+    // Simula o novo carregamento do bundle: estado de modulo e cache limpos,
+    // mas o sessionStorage permanece dentro da mesma aba.
+    vi.resetModules();
+    const fresh = await import("./operational-cache.js");
+    const reloadedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    expect(reloadedClient.getQueryData(nextOsKeys.tarefas())).toBeUndefined();
+    fresh.resetOperationalCacheForAccess(PROFILE_A, reloadedClient);
+    expect(reloadedClient.getQueryData(nextOsKeys.tarefas())).toEqual([{ id: "persistida", status: "pendente" }]);
+    fresh.resetOperationalCacheForAccess(null, reloadedClient);
+  });
+
   it("nao guarda conversas, contratos e financeiro no armazenamento de sessao", async () => {
     resetOperationalCacheForAccess(PROFILE_A, client);
     await Promise.all([
