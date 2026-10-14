@@ -1,0 +1,42 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { CycleRoteiroContextPanel } from "./CycleRoteiroContextPanel";
+
+const cycle = {
+  id: "cycle-zephones",
+  mes_referencia: "2026-10",
+  briefing_mensal: "**Objetivo:** aniversário da loja e compra de iPhones.",
+  pautas_mes: "1. Aniversário da loja\n2. Câmera\n3. Bateria\n4. Garantia\n5. Upgrade\n6. Preços\n7. Demonstração",
+};
+
+describe("Planejamento mensal acima do chat", () => {
+  it("mostra nome completo, mês, contadores separados e ações em áreas próprias", () => {
+    const onGenerate = vi.fn();
+    render(<CycleRoteiroContextPanel
+      ciclo={cycle} clienteNome="Zéphones · Gilielton Sousa Silva"
+      plan={{ mode: "task", total: 8, generated: 0, pendingCount: 8, canGenerate: true }}
+      onGenerate={onGenerate}
+    />);
+    expect(screen.getByText("Planejamento do mês")).toBeTruthy();
+    expect(screen.getByText("Zéphones · Gilielton Sousa Silva").textContent).toBe("Zéphones · Gilielton Sousa Silva");
+    expect(screen.getByText("outubro de 2026")).toBeTruthy();
+    expect(screen.getByText("7 pautas; 0 gerados · 8 pendentes")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Ver briefing e pautas" }));
+    expect(screen.getByText(/Objetivo:/)).toBeTruthy();
+    expect(screen.getByText(/Demonstração/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("não apresenta 0 como pendência quando o histórico está indisponível", () => {
+    render(<CycleRoteiroContextPanel ciclo={cycle}
+      plan={{ mode: "task", total: 8, generated: 0, pendingCount: 8, canGenerate: true }}
+      error="Falha temporária" onRetry={vi.fn()}
+    />);
+    expect(screen.getByText(/contagem indisponível/)).toBeTruthy();
+    expect(screen.queryByText(/0 gerados · 8 pendentes/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+  });
+});
