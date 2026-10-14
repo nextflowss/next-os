@@ -144,7 +144,6 @@ export function DriveUploadButton({
           : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress });
       }
     } catch (error) {
-      const details = error?.response?.data || error?.data || error || {};
       const transportStatus = Number(error?.status ?? error?.response?.status ?? 0);
       const uncertain = transportStatus === 0 || [408, 429, 500, 502, 503, 504].includes(transportStatus);
       if (!multiple && !existingUrl && pecaId && uncertain
@@ -156,26 +155,9 @@ export function DriveUploadButton({
           lastModified: files[0].lastModified, createdAt: Date.now(),
         };
       }
-      const correlation = captureOperationalError(error, {
-        modulo: "drive",
-        operacao: "upload_arquivo",
-        etapa: error?.etapa || error?.nextosUploadStage || details.etapa || uploadPhaseRef.current,
-        codigo: details.code || error?.code,
-        origem: "interface",
-        correlation_id: error?.correlation_id || details.correlation_id,
-        google_status: error?.google_status || details.google_status,
-        google_motivo: error?.google_motivo || details.google_motivo,
-        referencia_tipo: pecaId ? "PecaConteudo" : tarefaId ? "Tarefa" : "Drive",
-        referencia_id: pecaId || tarefaId || "-",
-        contexto: {
-          attempt: uploadAttemptRef.current,
-          fileSizeBytes: totalBytes,
-          fileCount: files.length,
-          mimeCategory: files[0]?.type?.split("/")[0] || "other",
-          uploadMode: multiple ? "multipart" : "resumable",
-          phase: uploadPhaseRef.current,
-        },
-      });
+      // O servico de upload registra esta falha uma unica vez e preserva
+      // o mesmo identificador do backend. Aqui mostramos apenas a referencia.
+      const correlation = error?.correlation_id || error?.nextosUploadId || "";
       setProgress({ phase: "error", percent: 0 });
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
