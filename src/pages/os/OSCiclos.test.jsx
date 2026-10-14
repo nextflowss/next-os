@@ -73,7 +73,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
 
   it("exibe o ciclo confirmado mesmo quando a consulta auxiliar de tarefas falha", async () => {
     mocks.listResourcesPartial.mockResolvedValueOnce({
-      resources: { CicloMensal: sample.resources.CicloMensal, Cliente: sample.resources.Cliente },
+      resources: { ...sample.resources, Tarefa: undefined },
       errors: { Tarefa: Object.assign(new Error("Falha temporária"), { status: 503 }) },
     });
     renderPage();
