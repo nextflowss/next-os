@@ -97,10 +97,11 @@ export async function appendDiagnosticEvent(input: {
   // Agrupa repetições da MESMA empresa/etapa. Eventos resolvidos nao sao
   // reabertos silenciosamente: nova falha abre novo evento.
   const candidates = await entities.EventoDiagnostico.filter(
-    { empresa_id: empresaId, fingerprint, status: { $ne: "resolvido" } },
-    "-ultima_ocorrencia", 1,
+    { empresa_id: empresaId, fingerprint },
+    "-ultima_ocorrencia", 10,
   ).catch(() => []);
-  const current = Array.isArray(candidates) ? candidates[0] : null;
+  const current = Array.isArray(candidates)
+    ? candidates.find((item: any) => item?.status !== "resolvido") || null : null;
   if (current?.id && now.getTime() - new Date(current.ultima_ocorrencia || 0).getTime() < 10 * 60 * 1000) {
     return entities.EventoDiagnostico.update(current.id, {
       ocorrencias: Math.min(999999, Math.max(1, Number(current.ocorrencias || 1)) + 1),
@@ -113,8 +114,6 @@ export async function appendDiagnosticEvent(input: {
     status: "aberto",
     ocorrencias: 1,
     primeira_ocorrencia: now.toISOString(),
-    resolvido_em: "",
-    resolvido_por: "",
     observacao_admin: "",
   });
 }
