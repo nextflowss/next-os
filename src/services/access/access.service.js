@@ -35,7 +35,7 @@ function scheduleListResourceFlush() {
       let group = groups.find((candidate) => (
         candidate.resources.has(request.resource)
           ? candidate.requests.find((item) => item.resource === request.resource)?.sort === request.sort
-          : candidate.resources.size < 6
+          : candidate.resources.size < 10
       ));
       if (!group) {
         group = { resources: new Set(), requests: [] };

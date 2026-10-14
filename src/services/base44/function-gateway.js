@@ -20,7 +20,7 @@ let currentAccessInFlight = null;
 
 const RETRYABLE_READ_OPERATIONS = new Map([
   ["manageNextOSAccess", new Set(["resolve_current_access", "list_access_profiles", "list_responsible_directory"])],
-  ["nextosAuthorizedData", new Set(["list_resources", "list_related_records", "get_record", "get_proposal_company_identity"])],
+  ["nextosAuthorizedData", new Set(["list_resources", "list_related_records", "get_record", "get_proposal_company_identity", "get_company_branding", "list_financial_settlements"])],
   ["manageContractDocument", new Set(["preview"])],
 ]);
 
@@ -171,15 +171,41 @@ function enqueueCompatibilityRoute(functionName, payload) {
 async function invokeNextOSBackendFunctionNow(functionName, payload) {
   const retryableRead = isRetryableRead(functionName, payload);
   const maxAttempts = retryableRead ? 3 : 1;
+  const partialRead = functionName === "nextosAuthorizedData" && payload?.operation === "list_resources" && payload?.allow_partial === true;
+  let compatibility = false;
+  let requestPayload = payload;
+  const confirmed = {};
+  const resourceErrors = {};
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      return unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, payload));
-    } catch (error) {
-      if (COMPATIBLE_FUNCTIONS.has(functionName) && isMissingRegisteredFunction(error, functionName)) {
-        return retryableRead
-          ? invokeCompatibilityRoute(functionName, payload)
-          : enqueueCompatibilityRoute(functionName, payload);
+      let result;
+      try {
+        result = compatibility
+          ? await invokeCompatibilityRoute(functionName, requestPayload)
+          : unwrapBase44FunctionResponse(await base44.functions.invoke(functionName, requestPayload));
+      } catch (error) {
+        if (compatibility || !COMPATIBLE_FUNCTIONS.has(functionName) || !isMissingRegisteredFunction(error, functionName)) throw error;
+        compatibility = true;
+        result = retryableRead
+          ? await invokeCompatibilityRoute(functionName, requestPayload)
+          : await enqueueCompatibilityRoute(functionName, requestPayload);
       }
+      if (!partialRead) return result;
+      Object.assign(confirmed, result?.resources || {});
+      for (const resource of requestPayload.resources || []) delete resourceErrors[resource];
+      Object.assign(resourceErrors, result?.errors || {});
+      const retryResources = Object.keys(resourceErrors).filter((resource) => {
+        const status = retryableStatus(resourceErrors[resource]);
+        return status === 0 || status === 408 || status === 429 || status >= 500;
+      });
+      if (retryResources.length && attempt < maxAttempts - 1) {
+        requestPayload = { ...payload, resources: retryResources };
+        await waitForForegroundAndNetwork();
+        await wait(Math.min(350 * (2 ** attempt) + Math.random() * 450, 1_800));
+        continue;
+      }
+      return { resources: confirmed, errors: Object.fromEntries(Object.entries(resourceErrors).map(([resource, error]) => [resource, { ...error, retryHandled: true }])) };
+    } catch (error) {
       const status = retryableStatus(error);
       const authLike = status === 401 || (status === 403 && payload?.operation === "resolve_current_access");
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;

@@ -27,6 +27,12 @@ beforeEach(() => {
 });
 
 describe("dados autorizados pela ponte de compatibilidade", () => {
+  it("busca os sete recursos de tarefas com uma só autorização", async () => {
+    const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
+    mocks.fetch.mockImplementation(async () => Response.json({ resources: Object.fromEntries(resources.map((name) => [name, []])), errors: {} }));
+    await Promise.all(resources.map((resource) => authorizedDataService.listResource(resource)));
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
   it("isola uma falha auxiliar sem rejeitar os entregáveis do mesmo lote", async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({
       resources: { PecaConteudo: [{ id: "piece-1" }] },

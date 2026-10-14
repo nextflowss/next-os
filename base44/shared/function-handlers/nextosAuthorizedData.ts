@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { validateFinancialSplit } from "../financial-split.ts";
+import { createAuthorizedReadLimiter, authorizedReadFailure } from "../authorized-read-control.ts";
 import { approvedCycleScripts } from "../script-approval.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask, isCycleEditingHandoffTask } from "../recording-deliverables.ts";
 import {
@@ -778,13 +779,13 @@ function ownsRecord(user: any, record: any) {
     String(record?.nextos_owner_email || record?.created_by || "").trim().toLowerCase() === email;
 }
 
-async function listOwned(entity: any, user: any, sort: string) {
+async function listOwned(entity: any, user: any, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
   const [byUser, byEmail, legacy] = await Promise.all([
-    entity.filter({ nextos_owner_user_id: userId }, sort, 500),
-    entity.filter({ nextos_owner_email: email }, sort, 500),
-    entity.filter({ created_by: email }, sort, 500),
+    read(() => entity.filter({ nextos_owner_user_id: userId }, sort, 500)),
+    read(() => entity.filter({ nextos_owner_email: email }, sort, 500)),
+    read(() => entity.filter({ created_by: email }, sort, 500)),
   ]);
   return [...new Map([...byUser, ...byEmail, ...legacy].map((item: any) => [item.id, item])).values()];
 }
@@ -793,11 +794,11 @@ function isSharedClientRoteiroConversation(record: any) {
   return String(record?.tipo || "") === "roteiro" && Boolean(String(record?.cliente_id || "").trim());
 }
 
-async function listVisibleAIResource(entities: any, resource: ResourceName, user: any, empresaId: string, sort: string) {
+async function listVisibleAIResource(entities: any, resource: ResourceName, user: any, empresaId: string, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
   if (resource === "ConversaIA") {
     const [owned, clientRoteiros] = await Promise.all([
-      listOwned(entities.ConversaIA, user, sort),
-      entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, sort, 500),
+      listOwned(entities.ConversaIA, user, sort, read),
+      read(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, sort, 500)),
     ]);
     return [...new Map([...owned, ...(Array.isArray(clientRoteiros) ? clientRoteiros : [])]
       .filter((item: any) => String(item?.empresa_id || "") === empresaId)
@@ -805,18 +806,18 @@ async function listVisibleAIResource(entities: any, resource: ResourceName, user
       .map((item: any) => [item.id, item])).values()];
   }
   if (resource === "MensagemIA") {
-    const owned = await listOwned(entities.MensagemIA, user, sort);
-    const sharedConversations = await entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, "-data_ultima_interacao", 500);
+    const owned = await listOwned(entities.MensagemIA, user, sort, read);
+    const sharedConversations = await read<any[]>(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, "-data_ultima_interacao", 500));
     const sharedIds = new Set((Array.isArray(sharedConversations) ? sharedConversations : [])
       .filter(isSharedClientRoteiroConversation)
       .map((item: any) => String(item.id)));
-    const sharedMessages = (await entities.MensagemIA.filter({ empresa_id: empresaId }, sort, 500))
+    const sharedMessages = (await read<any[]>(() => entities.MensagemIA.filter({ empresa_id: empresaId }, sort, 500)))
       .filter((item: any) => sharedIds.has(String(item?.conversa_id || "")));
     return [...new Map([...owned, ...sharedMessages]
       .filter((item: any) => String(item?.empresa_id || "") === empresaId)
       .map((item: any) => [item.id, item])).values()];
   }
-  return listOwned(entities[resource], user, sort);
+  return listOwned(entities[resource], user, sort, read);
 }
 
 async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any, conversations = new Map<string, Promise<any>>()) {
@@ -1116,13 +1117,14 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const allowPartial = body?.allow_partial === true;
       if (!allowPartial) for (const resource of resources) requireRead(profile, resource);
       const errors: Record<string, { status: number; code: string; message: string }> = {};
+      const read = createAuthorizedReadLimiter(3);
       const entries = await Promise.all(resources.map(async (resource) => {
         try {
           requireRead(profile, resource);
           const sort = String(body?.sort?.[resource] || "-created_date");
           const rows = OWNED_READ_RESOURCES.has(resource)
-            ? await listVisibleAIResource(entities, resource, user, empresaId, sort)
-            : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
+            ? await listVisibleAIResource(entities, resource, user, empresaId, sort, read)
+            : await read(() => entities[resource].filter({ empresa_id: empresaId }, sort, 500));
           const scopedRows = resource === "Financeiro"
             ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
             : (Array.isArray(rows) ? rows : []);
@@ -1203,7 +1205,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireRead(profile, resource);
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
-      const record = await entities[resource].get(id).catch(() => null);
+      const record = await entities[resource].get(id).catch((error: any) => {
+        if (Number(error?.response?.status ?? error?.status) === 404) return null;
+        throw error;
+      });
       requireTenantRecord(profile, record);
       if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
       if (OWNED_READ_RESOURCES.has(resource) && !(await canReadSharedAIRecord(entities, resource, user, empresaId, record))) {
@@ -1437,9 +1442,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } } : {}),
       ...(googleSync ? { googleSync } : {}) });
   } catch (caught) {
+    const readFailure = ["list_resources", "list_related_records", "get_record", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding"].includes(operation)
+      ? authorizedReadFailure(caught) : null;
     const error = caught instanceof SafeDataError
       ? caught
-      : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
+      : readFailure ? new SafeDataError(readFailure.status, readFailure.message, readFailure.code)
+        : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
       const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
       if (failureEmpresaId) await appendResponsibleValidationEvent(base44.asServiceRole.entities, {

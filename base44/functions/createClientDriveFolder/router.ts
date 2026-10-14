@@ -3,6 +3,8 @@ import handleInitializeCycleTasksRequest from "./compat/initializeCycleTasks.ts"
 import handleManageContractDocumentRequest from "./compat/manageContractDocument.ts";
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
+import handleCurrentAuthorizedDataRead from "../../shared/function-handlers/nextosAuthorizedData.ts";
+import handleCurrentAccessRead from "../../shared/function-handlers/manageNextOSAccess.ts";
 import handleNextosAIRequest from "./compat/nextosAI.ts";
 import handleSyncInstagramPortfolioRequest from "./compat/syncInstagramPortfolio.ts";
 
@@ -21,8 +23,16 @@ export type CompatibilityRouteHandlers = {
 const defaultHandlers: CompatibilityRouteHandlers = {
   createClientDriveFolder: handleDriveRequest,
   manageContractDocument: handleManageContractDocumentRequest,
-  manageNextOSAccess: handleManageNextOSAccessRequest,
-  nextosAuthorizedData: handleNextOSAuthorizedDataRequest,
+  manageNextOSAccess: async (request) => {
+    const body = await request.clone().json().catch(() => null);
+    return ["resolve_current_access", "list_access_profiles", "list_responsible_directory"].includes(body?.operation)
+      ? handleCurrentAccessRead(request) : handleManageNextOSAccessRequest(request);
+  },
+  nextosAuthorizedData: async (request) => {
+    const body = await request.clone().json().catch(() => null);
+    return ["list_resources", "list_related_records", "list_financial_settlements", "get_record", "get_proposal_company_identity", "get_company_branding"].includes(body?.operation)
+      ? handleCurrentAuthorizedDataRead(request) : handleNextOSAuthorizedDataRequest(request);
+  },
   nextosAI: handleNextosAIRequest,
   syncInstagramPortfolio: handleSyncInstagramPortfolioRequest,
   initializeCycleTasks: handleInitializeCycleTasksRequest,

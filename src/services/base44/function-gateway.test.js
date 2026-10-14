@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => vi.useRealTimers());
 import {
   invokeNextOSBackendFunction,
   invokeNextOSCompatibilityFunction,
@@ -29,9 +31,53 @@ function missingFunction(name) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.invoke.mockReset();
+  mocks.fetch.mockReset();
 });
 
 describe("gateway de Functions do Next OS", () => {
+  it("recupera leitura transitória da ponte dentro do mesmo orçamento", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockRejectedValue(missingFunction("nextosAuthorizedData"));
+    mocks.fetch.mockResolvedValueOnce(Response.json({ code: "RESOURCE_READ_FAILED" }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ records: [{ id: "task-1" }] }));
+    const response = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_related_records", resource: "Tarefa" });
+    await vi.runAllTimersAsync();
+    await expect(response).resolves.toEqual({ records: [{ id: "task-1" }] });
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("repete apenas recursos transitórios e preserva os resultados confirmados", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValueOnce({ data: { resources: { Cliente: [{ id: "client-1" }] }, errors: {
+      Tarefa: { status: 503, code: "RESOURCE_READ_FAILED", message: "Indisponível" },
+      Financeiro: { status: 403, code: "FORBIDDEN", message: "Acesso negado" },
+    } } }).mockResolvedValueOnce({ data: { resources: { Tarefa: [{ id: "task-1" }] }, errors: {} } });
+    const response = invokeNextOSBackendFunction("nextosAuthorizedData", {
+      operation: "list_resources", resources: ["Cliente", "Tarefa", "Financeiro"], sort: { Tarefa: "ordem" }, allow_partial: true,
+    });
+    await vi.runAllTimersAsync();
+    const result = await response;
+    expect(result.resources).toEqual({ Cliente: [{ id: "client-1" }], Tarefa: [{ id: "task-1" }] });
+    expect(result.errors.Financeiro.status).toBe(403);
+    expect(result.errors.Tarefa).toBeUndefined();
+    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "nextosAuthorizedData", expect.objectContaining({ resources: ["Tarefa"], sort: { Tarefa: "ordem" } }));
+    vi.useRealTimers();
+  });
+
+  it("esgota o orçamento parcial sem transformar falha em lista vazia", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValue({ data: { resources: {}, errors: { Tarefa: { status: 503, code: "RESOURCE_READ_FAILED" } } } });
+    const response = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources", resources: ["Tarefa"], allow_partial: true });
+    await vi.runAllTimersAsync();
+    const result = await response;
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+    expect(result.resources.Tarefa).toBeUndefined();
+    expect(result.errors.Tarefa).toMatchObject({ status: 503, retryHandled: true });
+    vi.useRealTimers();
+  });
   it("encerra o orçamento de retentativas sem multiplicá-lo no consumidor", async () => {
     vi.useFakeTimers();
     mocks.invoke.mockRejectedValue(Object.assign(new Error("indisponível"), { status: 503 }));

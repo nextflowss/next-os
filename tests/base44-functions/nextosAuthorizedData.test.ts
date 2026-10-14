@@ -43,6 +43,36 @@ function request(body: Record<string, unknown>) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("lote controla concorrencia das consultas reais inclusive historico privado", async () => {
+  const state = setup();
+  const entities = state.deps.createClient().asServiceRole.entities;
+  let active = 0;
+  let maximum = 0;
+  for (const name of ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo", "ConversaIA", "MensagemIA", "RoteiroGeracao"]) {
+    const original = entities[name].filter;
+    entities[name].filter = async (...args: any[]) => {
+      active++;
+      maximum = Math.max(maximum, active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      try { return await original(...args); } finally { active--; }
+    };
+  }
+  const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo", "ConversaIA", "MensagemIA", "RoteiroGeracao"], allow_partial: true }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(Object.keys(response.body.resources).length, 7);
+  assert(maximum <= 3, `Consultas simultaneas: ${maximum}`);
+  assertEquals(active, 0);
+});
+
+Deno.test("erro de rede no GET nao vira registro inexistente", async () => {
+  const state = setup();
+  state.deps.createClient().asServiceRole.entities.Tarefa.get = async () => { throw Object.assign(new Error("private-error"), { status: 503 }); };
+  const response = await result(await handleRequest(request({ operation: "get_record", resource: "Tarefa", id: "task-1" }), state.deps));
+  assertEquals(response.status, 503);
+  assertEquals(response.body.code, "DATA_READ_UNAVAILABLE");
+  assert(!JSON.stringify(response.body).includes("private-error"));
+});
+
 Deno.test("leitura parcial isola recurso proibido sem ampliar permissao", async () => {
   const state = setup({ role: "producao" });
   const partial = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Financeiro"], allow_partial: true }), state.deps));
