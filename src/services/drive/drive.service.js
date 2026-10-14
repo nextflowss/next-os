@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
+import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, projetoId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
@@ -10,7 +11,13 @@ import { appParams } from "@/lib/app-params";
 function functionResult(response, fallbackMessage) {
   const data = response?.data ?? response;
   if (data?.error) {
-    const error = Object.assign(new Error(data.error || fallbackMessage), { code: data.code });
+    const error = Object.assign(new Error(data.error || fallbackMessage), {
+      code: data.code,
+      correlation_id: data.correlation_id,
+      etapa: data.etapa,
+      google_status: data.google_status,
+      google_motivo: data.google_motivo,
+    });
     throw error;
   }
   return data;
@@ -142,8 +149,8 @@ async function recoverCompletedResumableUpload({ clienteId, cicloId, projetoId, 
   return null;
 }
 
-async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress }) {
-  const uploadId = createUploadId();
+async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress, uploadId = createUploadId(), onDiagnosticPhase }) {
+  onDiagnosticPhase?.("init_resumable");
   onProgress?.({ phase: "processing", percent: 0, loaded: 0, total: file.size });
   const session = await invokeDriveFunction("uploadDriveFile", {
     action: "init_resumable",
@@ -161,6 +168,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
 
   const sessionUrl = String(session?.sessionUrl || "");
   if (!sessionUrl) throw new Error("O Google Drive não retornou uma sessão de upload.");
+  onDiagnosticPhase?.("transferencia");
 
   let offset = 0;
   let uploaded = null;
@@ -230,6 +238,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
     throw new Error("O Google Drive recebeu o arquivo, mas o Next não conseguiu confirmar a finalização.");
   }
 
+  onDiagnosticPhase?.("finalize_resumable");
   onProgress?.({ phase: "processing", percent: 99, loaded: file.size, total: file.size });
   let result = null;
   let finalizeError = null;
@@ -325,10 +334,46 @@ function uploadDriveFileAttempt({ selectedFiles, bundle, clienteId, cicloId, pro
 async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress }) {
   const selectedFiles = Array.isArray(files) ? files.filter((file) => file instanceof File && file.size > 0) : [];
   if (!selectedFiles.length) throw new Error("Selecione ao menos um arquivo para enviar.");
-  if (selectedFiles.length === 1 && typeof XMLHttpRequest !== "undefined") {
-    return uploadSingleFileResumable({ file: selectedFiles[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress });
-  }
   const uploadId = createUploadId();
+  let diagnosticStage = "preparacao";
+  const setStage = (stage) => { diagnosticStage = stage; };
+  const safeProgress = (progress) => {
+    if (progress?.phase === "recovering") diagnosticStage = "recuperacao";
+    onProgress?.(progress);
+  };
+  try {
+    return await executeDriveUpload();
+  } catch (error) {
+    const extension = String(selectedFiles[0]?.type || "").split("/")[0].toLowerCase();
+    captureOperationalError(error, {
+      modulo: "drive",
+      operacao: "upload_arquivo",
+      origem: "interface",
+      etapa: error?.etapa || diagnosticStage,
+      correlation_id: error?.correlation_id || uploadId,
+      referencia_tipo: pecaId ? "PecaConteudo" : tarefaId ? "Tarefa" : "Drive",
+      referencia_id: pecaId || tarefaId || "-",
+      google_status: error?.google_status || 0,
+      google_motivo: error?.google_motivo || "-",
+      contexto: {
+        fileCount: selectedFiles.length,
+        fileSizeBytes: selectedFiles.reduce((sum, file) => sum + Number(file.size || 0), 0),
+        mimeCategory: ["video", "image", "application"].includes(extension) ? extension : "other",
+        uploadMode: selectedFiles.length === 1 ? "resumable" : "multipart",
+        phase: diagnosticStage,
+      },
+    });
+    throw error;
+  }
+  async function executeDriveUpload() {
+    if (selectedFiles.length === 1 && typeof XMLHttpRequest !== "undefined") {
+      return uploadSingleFileResumable({
+        file: selectedFiles[0], clienteId, cicloId, projetoId,
+        pecaId, tarefaId, target, onProgress: safeProgress,
+        uploadId, onDiagnosticPhase: setStage,
+      });
+    }
+    diagnosticStage = "multipart_upload";
   if (typeof XMLHttpRequest === "undefined") {
     if (selectedFiles.length !== 1) throw new Error("O envio múltiplo exige um navegador compatível.");
     return invokeDriveFunction("uploadDriveFile", {
@@ -355,6 +400,7 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
     }
   }
   throw lastError || new Error("Não foi possível enviar o arquivo ao Drive.");
+  }
 }
 
 async function invokeDriveFunction(functionName, payload, fallbackMessage) {
@@ -366,6 +412,10 @@ async function invokeDriveFunction(functionName, payload, fallbackMessage) {
       throw Object.assign(new Error(data.error), {
         code: data.code,
         status: caught.response?.status,
+        correlation_id: data.correlation_id,
+        etapa: data.etapa,
+        google_status: data.google_status,
+        google_motivo: data.google_motivo,
       });
     }
     if (caught instanceof Error) throw caught;
