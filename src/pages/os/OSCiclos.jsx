@@ -20,7 +20,7 @@ import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { buildCycleOperationalSummary, formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
-import { responsibleIdentity } from "@/lib/responsible-users";
+import { responsibleIdentity, responsibleNamesForRecord } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
 import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigation";
 import { base44 } from "@/api/base44Client";
@@ -152,7 +152,22 @@ export default function OSCiclos() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    let refreshedAt = Date.now();
+    const refreshOnResume = () => {
+      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      if (Date.now() - refreshedAt < 2000) return;
+      refreshedAt = Date.now();
+      void load();
+    };
+    document.addEventListener("visibilitychange", refreshOnResume);
+    window.addEventListener("online", refreshOnResume);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshOnResume);
+      window.removeEventListener("online", refreshOnResume);
+    };
+  }, []);
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getContrato = (id) => contratos.find((item) => item.id === id);
@@ -200,7 +215,7 @@ export default function OSCiclos() {
         : c.arquivado !== true && c.status_do_ciclo !== "concluido";
     const cliente = getCliente(c.cliente_id);
     const responsibleIds = Array.isArray(c.responsaveis_ids) && c.responsaveis_ids.length ? c.responsaveis_ids : [c.responsavel_id].filter(Boolean);
-    const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
+    const responsibleNames = responsibleNamesForRecord(c, responsibleDirectory);
     const searchTerm = search.toLowerCase();
     const matchSearch = !search || c.nome_ciclo?.toLowerCase().includes(searchTerm) || clientDisplayName(cliente, "").toLowerCase().includes(searchTerm) || responsibleNames.some((name) => String(name).toLowerCase().includes(searchTerm));
     const matchCliente = clienteFilter === "todos" || c.cliente_id === clienteFilter;
@@ -214,7 +229,7 @@ export default function OSCiclos() {
     const ids = [...new Set(ciclos.flatMap((cycle) => (
       Array.isArray(cycle.responsaveis_ids) && cycle.responsaveis_ids.length ? cycle.responsaveis_ids : [cycle.responsavel_id].filter(Boolean)
     )))];
-    return ids.map((id) => ({ value: String(id), label: responsibleDirectory.find((profile) => profile.id === id)?.nome || String(id) }))
+    return ids.map((id) => ({ value: String(id), label: responsibleDirectory.find((profile) => profile.id === id)?.nome || "Responsável indisponível" }))
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [ciclos, responsibleDirectory]);
 
@@ -403,7 +418,7 @@ export default function OSCiclos() {
             const isArchived = ciclo.arquivado === true;
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
-            const responsibleNames = responsibleIds.map((id) => responsibleDirectory.find((profile) => profile.id === id)?.nome || id);
+            const responsibleNames = responsibleNamesForRecord(c, responsibleDirectory);
             const cardTitle = cycleCardTitle(ciclo, cliente);
             const clientLabel = clientDisplayName(cliente, "");
             const showClientMeta = Boolean(clientLabel && cardTitle !== clientLabel);
@@ -443,9 +458,11 @@ export default function OSCiclos() {
 
                 {/* Alerts */}
                 {semTarefas && !isArchived && (
-                  <div className="mt-3 flex items-center gap-2 rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-400">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Ciclo ainda não iniciado. <button onClick={() => setTarefasDialog({ ciclo, produto })} className="underline hover:no-underline">Iniciar ciclo</button>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-next-pink/20 bg-next-pink/[0.04] px-3 py-2.5 text-xs">
+                    <span className="text-muted-foreground">Pronto para organizar a produção.</span>
+                    <button type="button" onClick={() => setTarefasDialog({ ciclo, produto })} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 font-semibold text-white transition hover:bg-next-pink/85">
+                      <CheckSquare className="h-3.5 w-3.5" /> Iniciar ciclo
+                    </button>
                   </div>
                 )}
                 {ciclo.status_override_ativo ? (
@@ -681,8 +698,11 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             clienteId: cycleForDrive.cliente_id,
             cicloId: cycleForDrive.id,
             mesReferencia: cycleForDrive.mes_referencia,
+          }).then(() => {
+            void onSave();
           }).catch((error) => {
             toast.warning(error?.message || "Ciclo criado. A estrutura do Drive ainda não ficou pronta.");
+            void onSave();
           });
         }
       }
@@ -693,6 +713,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
           mesReferencia: cycleForDrive.mes_referencia,
         }).then((driveResult) => {
           if (driveResult?.ciclo) setForm((current) => ({ ...current, ...driveResult.ciclo }));
+          void onSave();
         }).catch((error) => {
           toast.warning(error.message || "O ciclo foi salvo, mas a estrutura do Drive ainda não ficou pronta.");
         });
