@@ -44,6 +44,19 @@ export function responsibleIdentity(record, directory = [], fields = {}) {
   };
 }
 
+export function responsibleNamesForRecord(record, directory = []) {
+  const ids = Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.length
+    ? record.responsaveis_ids : [record?.responsavel_id].filter(Boolean);
+  const uniqueIds = [...new Set(ids.map(String).filter(Boolean))];
+  return uniqueIds.map((id, index) => {
+    const profile = directory.find((item) => String(item.id) === id);
+    if (profile?.nome) return profile.nome;
+    // Fallback de legados: nunca expor chaves internas na interface.
+    const snapshot = index === 0 ? String(record?.responsavel_nome_snapshot || "").trim() : "";
+    return snapshot || "Responsável indisponível";
+  });
+}
+
 export function clientResponsibleIdentity(record, directory = []) {
   return responsibleIdentity(record, directory, {
     idField: "responsavel_interno_id",
