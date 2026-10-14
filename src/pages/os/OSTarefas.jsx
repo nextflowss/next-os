@@ -1365,6 +1365,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           mode={isBriefingContactTask(form) ? "monthly" : "generic"}
           cliente={selectedCliente}
           ciclo={selectedCycle}
+          initialText={form.descricao || ""}
           onClose={() => setBriefingModalOpen(false)}
           onSave={({ briefingFormatado, tarefasSugeridas, checklist, prazo }) => {
             setForm((current) => ({
