@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { resolveNextOSData } from "@/lib/nextos";
-import { CheckCircle2, Settings, TriangleAlert, Key } from "lucide-react";
+import { CheckCircle2, Settings, TriangleAlert, Key, Activity } from "lucide-react";
 import { getNextosAIHealth, getNextosAIUsageSummary } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
@@ -95,6 +95,19 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
             </div>
           </div>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+        </Link>
+      ) : null}
+
+      {isAdmin ? (
+        <Link to="/os/config/eventos" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition hover:border-next-cyan/40">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><Activity className="h-5 w-5" /></div>
+            <div className="min-w-0">
+              <p className="font-bold text-foreground">Central de Eventos</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">Investigar falhas de upload, rede, tarefas, automações e integrações, com códigos e histórico por empresa.</p>
+            </div>
+          </div>
+          <span className="shrink-0 text-xs font-semibold text-next-cyan">Abrir</span>
         </Link>
       ) : null}
 
