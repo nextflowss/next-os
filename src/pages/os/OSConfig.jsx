@@ -10,6 +10,8 @@ import EmpresasPanel from "@/features/os/empresas/EmpresasPanel";
 import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
 import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrationsPanel";
 import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
+import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
+import { Activity, ChevronRight } from "lucide-react";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
@@ -54,6 +56,11 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     { label: "Financeiro sem contrato", value: diagnostics.financialWithoutContract },
   ] : [];
 
+  if (initialSection === "eventos") return isAdmin ? <DiagnosticEventsPanel /> : (
+    <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+      A Central de Eventos é exclusiva dos administradores.
+    </div>
+  );
   if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
   if (initialSection === "empresas") return isPlatformAdmin ? <EmpresasPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">Esta área é exclusiva do Super Admin da plataforma.</div>;
 
@@ -75,6 +82,19 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         <Link to="/os/config/usuarios" className="mb-6 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
           <div><p className="font-bold text-foreground">Usuários e acessos</p><p className="mt-1 text-xs text-muted-foreground">Administrar autorizações, papéis, módulos e status.</p></div>
           <span className="text-sm font-semibold text-next-pink">Abrir</span>
+        </Link>
+      ) : null}
+
+      {isAdmin ? (
+        <Link to="/os/config/eventos" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 transition hover:border-next-cyan/40 sm:p-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><Activity className="h-5 w-5" /></div>
+            <div>
+              <p className="font-bold text-foreground">Central de Eventos</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">Erros registrados, histórico, tentativas, códigos e acompanhamento das correções.</p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
         </Link>
       ) : null}
 
