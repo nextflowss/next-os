@@ -486,6 +486,8 @@ export function OperationalCycleTaskModal({
         mode="monthly"
         cliente={cliente}
         ciclo={ciclo}
+        initialText={draft}
+        autoGenerateOnOpen
         onClose={() => setBriefingModalOpen(false)}
         onSave={({ briefingFormatado, pautasSugeridas }) => {
           setDraft(briefingFormatado || draft);
