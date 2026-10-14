@@ -32,6 +32,7 @@ import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from 
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
+import { inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -264,6 +265,7 @@ export default function OSTarefas() {
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
+  const [quickSavingTaskIds, setQuickSavingTaskIds] = useState(() => new Set());
   const pendingTaskIdsRef = useRef(new Set());
   const autoCompletingTaskRef = useRef(false);
   const ensureDrive = useEnsureDriveStructureMutation();
@@ -531,9 +533,12 @@ export default function OSTarefas() {
     }
 
     const previousTask = { ...tarefa };
+    const isQuickStart = currentStatus === "pendente" && nextStatus === "em_andamento";
+    const quickPatch = isQuickStart ? inProgressTaskPatch(tarefa) : null;
     const optimisticPatch = {
       status: nextStatus,
       concluida: nextStatus === "concluida",
+      ...(quickPatch || {}),
       ...(nextStatus === "concluida"
         ? { data_conclusao: new Date().toISOString().slice(0, 10) }
         : currentStatus === "concluida" ? { data_conclusao: "" } : {}),
@@ -543,18 +548,25 @@ export default function OSTarefas() {
     loadVersionRef.current += 1;
     pendingTaskIdsRef.current.add(taskId);
     setPendingTaskIds(new Set(pendingTaskIdsRef.current));
+    if (isQuickStart) setQuickSavingTaskIds((current) => new Set([...current, taskId]));
     setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...optimisticPatch } : item));
 
     try {
       // Confirme a gravação da tarefa primeiro; o recálculo não deve reter o clique.
       const options = { deferProductionSync: true };
-      const result = nextStatus === "concluida"
-        ? await concluirTarefa(tarefa.id, options)
-        : currentStatus === "concluida" && nextStatus === "pendente"
-          ? await reabrirTarefa(tarefa.id, options)
-          : await atualizarTarefa(tarefa.id, { status: nextStatus }, options);
-      const updated = unwrapCommandResult(result);
-      for (const warning of result.meta?.warnings || []) toast.warning(warning);
+      // Pendência -> andamento é uma única mutation autorizada, sem GET
+      // prévio no Safari. As demais transições preservam as validações normais.
+      const result = isQuickStart
+        ? null
+        : nextStatus === "concluida"
+          ? await concluirTarefa(tarefa.id, options)
+          : currentStatus === "concluida" && nextStatus === "pendente"
+            ? await reabrirTarefa(tarefa.id, options)
+            : await atualizarTarefa(tarefa.id, { status: nextStatus }, options);
+      const updated = isQuickStart
+        ? await startTaskFast(tarefa, { now: new Date(quickPatch.data_inicio) })
+        : unwrapCommandResult(result);
+      for (const warning of result?.meta?.warnings || []) toast.warning(warning);
       loadVersionRef.current += 1;
       if (nextStatus === "pendente") autoCompleteAttemptsRef.current.add(`${updated.id}:${updated.updated_date || ""}:${updated.status || ""}`);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
@@ -564,7 +576,7 @@ export default function OSTarefas() {
         void productionStateService.recalculateFromTask(taskId, { reason: "task_status_updated" })
           .catch(() => toast.warning("Status salvo; o recálculo automático está pendente."));
       }
-      if (result.meta?.pieces_created) void load();
+      if (result?.meta?.pieces_created) void load();
     } catch (error) {
       // No Safari a chamada pode perder a resposta apos o commit. Consultar
       // a tarefa antes de informar falha ou desfazer uma alteracao ja salva.
@@ -588,6 +600,11 @@ export default function OSTarefas() {
     } finally {
       pendingTaskIdsRef.current.delete(taskId);
       setPendingTaskIds(new Set(pendingTaskIdsRef.current));
+      if (isQuickStart) setQuickSavingTaskIds((current) => {
+        const next = new Set(current);
+        next.delete(taskId);
+        return next;
+      });
     }
   };
 
@@ -796,7 +813,7 @@ export default function OSTarefas() {
                               aria-label={taskBusy ? "Atualizando tarefa" : dependencyBusy ? "Aguardando atualização de dependência" : completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
                               className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                             >
-                              {taskBusy ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
+                              {taskBusy && !quickSavingTaskIds.has(String(tarefa.id)) ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
                             </button>
                             <div className="flex-1 min-w-0">
                               <div className="min-w-0">
