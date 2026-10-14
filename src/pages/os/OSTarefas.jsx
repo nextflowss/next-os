@@ -329,7 +329,7 @@ export default function OSTarefas() {
     let lastRefresh = 0;
     const refreshWhenBack = () => {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
-      if (Date.now() - lastRefresh < 1800) return;
+      if (Date.now() - lastRefresh < 10_000) return;
       lastRefresh = Date.now();
       void load();
       // Um status ja persistido pode ter perdido apenas o recálculo derivado.
