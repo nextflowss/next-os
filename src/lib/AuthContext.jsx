@@ -199,6 +199,22 @@ export const AuthProvider = ({ children }) => {
     return () => clearTimeout(timeout);
   }, [isAuthenticated, accessResolutionStatus, refreshAccess]);
 
+  useEffect(() => {
+    if (!isAuthenticated || accessResolutionStatus !== "backend_error") return;
+    const recoverOnResume = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void refreshAccess();
+    };
+    document.addEventListener("visibilitychange", recoverOnResume);
+    window.addEventListener("online", recoverOnResume);
+    window.addEventListener("pageshow", recoverOnResume);
+    return () => {
+      document.removeEventListener("visibilitychange", recoverOnResume);
+      window.removeEventListener("online", recoverOnResume);
+      window.removeEventListener("pageshow", recoverOnResume);
+    };
+  }, [isAuthenticated, accessResolutionStatus, refreshAccess]);
+
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
     papel: accessProfile?.papel || null,
