@@ -7,7 +7,13 @@ export default function useRoteiroAIHealth(ready) {
   useEffect(() => {
     if (!ready) return;
     let active = true;
+    let lastCheckAt = 0;
     async function checkStatus() {
+      // No Safari, focus/pageshow/visibilitychange disparam juntos e podem
+      // multiplicar consultas health quando a plataforma já está em 429.
+      const now = Date.now();
+      if (now - lastCheckAt < 30_000) return;
+      lastCheckAt = now;
       try {
         const health = await getNextosAIHealth();
         if (!active) return;
