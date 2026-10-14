@@ -62,7 +62,7 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
     const blueprint = blueprints[index];
     const key = blueprint.nome_peca.trim().toLocaleLowerCase("pt-BR");
     const match = unmatched.findIndex((piece) =>
-      piece.tipo_de_peca === blueprint.tipo_de_peca
+      (!piece.tipo_de_peca || piece.tipo_de_peca === blueprint.tipo_de_peca)
       && String(piece.nome_peca || "").trim().toLocaleLowerCase("pt-BR") === key);
     if (match >= 0) {
       unmatched.splice(match, 1);
