@@ -36,10 +36,11 @@ vi.mock("@/services/ia/roteiro-geracao.service", () => ({
   roteiroGeracaoService: { listByCycle: mocks.listByCycle },
 }));
 vi.mock("@/features/os/roteiros/RoteiroIAChat", () => ({
-  RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId, monthlyGenerationRequest }) => (
+  RoteiroIAChat: ({ activeConversaId, clienteId, cicloId, pecaId, monthlyGenerationRequest, conversationError }) => (
     <div>
       <div data-testid="roteiro-chat">{[activeConversaId, clienteId, cicloId, pecaId].map((value) => value || "vazio").join("|")}</div>
       <div data-testid="monthly-request">{monthlyGenerationRequest?.prompt || ""}</div>
+      <div data-testid="conversation-error">{conversationError || ""}</div>
     </div>
   ),
 }));
@@ -295,6 +296,39 @@ describe("OSRoteiros", () => {
     await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
     fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
     expect(await screen.findByText("Falha temporária na consulta")).toBeTruthy();
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+  });
+
+  it("Tentar novamente repete a geração que falhou sem criar outro chat", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.getConversaById.mockImplementation(async (id) => ({
+      id, tipo: "roteiro", status: "ativa", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    }));
+    mocks.loadMessages.mockRejectedValueOnce(new Error("Consulta temporariamente indisponível")).mockResolvedValue([]);
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent).toContain("conversa-ciclo"));
+    window.history.replaceState({}, "", "/os/roteiros");
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    expect(await screen.findByText("Consulta temporariamente indisponível")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.getByTestId("monthly-request").textContent).toContain("exatamente 8 roteiros"));
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+  });
+
+  it("recupera a conversa existente ao gerar após falha na abertura do ciclo", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.getOrCreateConversa.mockRejectedValueOnce(new Error("Falha ao abrir conversa")).mockResolvedValue({
+      id: "chat-recuperado", tipo: "roteiro", status: "ativa", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("conversation-error").textContent).toBe("Falha ao abrir conversa"));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    await waitFor(() => expect(screen.getByTestId("monthly-request").textContent).toContain("exatamente 8 roteiros"));
+    expect(mocks.loadMessages).toHaveBeenCalledWith("chat-recuperado");
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
   });
 

@@ -48,6 +48,7 @@ export default function OSRoteiros() {
   ));
   const [creatingChat, setCreatingChat] = useState(false);
   const [newChatError, setNewChatError] = useState("");
+  const [chatRetryAction, setChatRetryAction] = useState({ type: "route" });
   const [monthlyRequest, setMonthlyRequest] = useState(null);
   const [generationRefresh, setGenerationRefresh] = useState(0);
   const [routeRetry, setRouteRetry] = useState(0);
@@ -148,6 +149,7 @@ export default function OSRoteiros() {
     const openContextualChat = async () => {
       setCreatingChat(true);
       setNewChatError("");
+      setChatRetryAction({ type: "route" });
       try {
         const requestedPiece = requestedPecaId ? pecas.find((piece) => piece.id === requestedPecaId) : null;
         const resolvedCycleId = requestedCicloId || requestedPiece?.ciclo_mensal_id || "";
@@ -221,6 +223,7 @@ export default function OSRoteiros() {
 
   // Called by sidebar when user picks a conversa
   const handleSelectConversa = async (id) => {
+    setChatRetryAction({ type: "select", id });
     setNewChatError("");
     setMonthlyRequest(null);
     try {
@@ -240,6 +243,7 @@ export default function OSRoteiros() {
 
   const handleNewChat = () => {
     if (creatingChat || monthlyRequest) return;
+    setChatRetryAction({ type: "new" });
     const previousId = activeConversaId;
     const previousContext = activeContext;
     setCreatingChat(true);
@@ -290,6 +294,7 @@ export default function OSRoteiros() {
     });
     if (!prompt) return;
 
+    setChatRetryAction({ type: "generate" });
     setCreatingChat(true);
     setNewChatError("");
     try {
@@ -297,8 +302,12 @@ export default function OSRoteiros() {
       // criar outra conversa para gerar o mês gerava escritas desnecessárias e
       // falhas de CriarConversaIA. Nunca reaproveitar um chat com mensagens.
       let conversa = null;
-      if (activeConversaId) {
-        const current = await getConversaById(activeConversaId);
+      {
+        // Uma abertura que falhou não prova que não existe conversa.
+        // Recuperar o mesmo contexto antes de decidir criar outra.
+        const current = activeConversaId
+          ? await getConversaById(activeConversaId)
+          : await getOrCreateConversa(context);
         if (current?.tipo === "roteiro" && current?.status === "ativa"
           && current?.cliente_id === context.clienteId
           && current?.ciclo_mensal_id === context.cicloId
@@ -394,7 +403,10 @@ export default function OSRoteiros() {
           <span>{newChatError}</span>
           <button type="button" className="rounded-lg border border-border px-2 py-1 text-foreground" onClick={() => {
             setNewChatError("");
-            if (requestedConversaId) void handleSelectConversa(requestedConversaId);
+            if (chatRetryAction.type === "generate") void handleGenerateMonth();
+            else if (chatRetryAction.type === "new") handleNewChat();
+            else if (chatRetryAction.type === "select") void handleSelectConversa(chatRetryAction.id);
+            else if (requestedConversaId) void handleSelectConversa(requestedConversaId);
             else setRouteRetry((value) => value + 1);
           }}>Tentar novamente</button>
         </div>
@@ -427,6 +439,7 @@ export default function OSRoteiros() {
             cicloPautas={selectedCiclo?.pautas_mes || ""}
             activeConversaId={activeConversaId}
             onConversaChange={handleConversaChange}
+            conversationError={!activeConversaId ? newChatError : ""}
             conversationPending={creatingChat || Boolean(
               !activeConversaId && !requestedConversaId &&
               (requestedClienteId || requestedCicloId || requestedPecaId)

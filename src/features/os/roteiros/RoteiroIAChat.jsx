@@ -127,7 +127,7 @@ function TypingIndicator() {
   );
 }
 
-export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, onMonthlyRequestFinished, monthlyGenerationRequest = null, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false }) {
+export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, onMonthlyRequestFinished, monthlyGenerationRequest = null, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false, conversationError = "" }) {
   // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
   const [configured, setConfigured] = useState(null);
   const [healthError, setHealthError] = useState(false);
@@ -1409,7 +1409,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 e.currentTarget.style.height = "3rem";
                 e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 112)}px`;
               }}
-              placeholder={historyLoadError ? "Recarregue a conversa para continuar" :
+              placeholder={conversationError ? "Não foi possível abrir a conversa. Tente novamente." :
+                historyLoadError ? "Recarregue a conversa para continuar" :
                 loadingHistory || conversationPending ? "Carregando conversa..." :
                 !conversaId ? "Inicie um novo chat" : hasApiKey
                   ? (cycleDataAvailable ? "Peça um ajuste ou uma nova orientação para o ciclo..." : "Qual conteúdo você quer criar?")

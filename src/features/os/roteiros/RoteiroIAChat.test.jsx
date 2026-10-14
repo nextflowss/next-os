@@ -106,6 +106,14 @@ describe("RoteiroIAChat com contexto opcional", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
+  it("mostra falha de abertura em vez de carregamento infinito sem iniciar outra conversa", async () => {
+    render(<RoteiroIAChat conversationPending conversationError="Falha ao abrir conversa" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
+    expect(await screen.findByPlaceholderText("Não foi possível abrir a conversa. Tente novamente.")).toBeTruthy();
+    expect(screen.queryByPlaceholderText("Carregando conversa...")).toBeNull();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.sendMessageToAgent).not.toHaveBeenCalled();
+  });
+
   it("mantém o campo de mensagem habilitado em conversa avulsa", async () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
