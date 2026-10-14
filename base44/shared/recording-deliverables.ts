@@ -103,16 +103,27 @@ export async function ensureCycleDeliverablesOnServer(options: {
   const missing: Array<{ name: string; type: string; duration: number; order: number }> = [];
   let skipped = 0;
   let nextOrder = unmatched.reduce((max: number, row: any) => Math.max(max, Number(row.ordem_da_peca || 0)), 0) + 1;
+  // Primeira passada: reservar TODOS os titulos exatos antes de conciliar
+  // por formato. Um Reel 03 existente nao pode ocupar a vaga do Reel 02.
+  const withoutExactMatch: typeof blueprints = [];
   for (const blueprint of blueprints) {
     const normalized = blueprint.name.trim().toLocaleLowerCase("pt-BR");
-    let at = unmatched.findIndex((row: any) => text(row.nome_peca).toLocaleLowerCase("pt-BR") === normalized);
-    if (at < 0) at = unmatched.findIndex((row: any) => row.tipo_de_peca === blueprint.type);
+    const at = unmatched.findIndex((row: any) =>
+      row.tipo_de_peca === blueprint.type
+      && text(row.nome_peca).toLocaleLowerCase("pt-BR") === normalized);
     if (at >= 0) {
       unmatched.splice(at, 1);
       skipped += 1;
-    } else {
-      missing.push({ ...blueprint, order: nextOrder++ });
-    }
+    } else withoutExactMatch.push(blueprint);
+  }
+  // Segunda passada: preservar titulos editados manualmente, usando somente
+  // pecas que nao foram reservadas na primeira passada.
+  for (const blueprint of withoutExactMatch) {
+    const at = unmatched.findIndex((row: any) => row.tipo_de_peca === blueprint.type);
+    if (at >= 0) {
+      unmatched.splice(at, 1);
+      skipped += 1;
+    } else missing.push({ ...blueprint, order: nextOrder++ });
   }
   if (!missing.length) return { created: [], skipped, warning: "" };
   if (!owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
