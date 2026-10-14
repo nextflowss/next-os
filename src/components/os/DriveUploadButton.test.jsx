@@ -63,6 +63,58 @@ describe("recuperação passiva de arquivo do Drive", () => {
     expect(mocks.upload).toHaveBeenCalledTimes(1);
   });
 
+  it("permite verificar upload interrompido sem reenviar o arquivo", async () => {
+    mocks.recover.mockRejectedValue(new Error("Nenhum arquivo gerenciado encontrado"));
+    mocks.upload.mockRejectedValueOnce(Object.assign(new Error("Conexão interrompida"), {
+      status: 0, nextosUploadStage: "transferencia", nextosUploadId: "upload-a-verificar",
+    }));
+    mocks.recoverResumable.mockResolvedValueOnce({
+      ok: true, recovered: true, fileId: "drive-reel02", fileName: "Reel 02.mp4",
+      webViewLink: "https://drive.google.com/file/d/drive-reel02/view",
+    });
+    const saved = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(<DriveUploadButton
+      clienteId="cliente-1" cicloId="ciclo-1" pecaId="reel-02"
+      target="deliverables_video" onUploaded={saved}
+    />);
+    const file = new File(["video"], "reel02.mp4", { type: "video/mp4" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar arquivo para o Drive" }).disabled).toBe(false));
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } });
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Verificar envio anterior no Drive" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(mocks.recoverResumable).toHaveBeenCalledWith(expect.objectContaining({
+      pecaId: "reel-02", uploadId: "upload-a-verificar",
+    }));
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Verificar envio anterior no Drive" })).toBeNull();
+  });
+
+  it("mantém a tentativa recuperável quando Google ainda não confirmou o arquivo", async () => {
+    mocks.recover.mockRejectedValue(new Error("Nada encontrado"));
+    mocks.upload.mockRejectedValue(Object.assign(new Error("Conexão interrompida"), {
+      status: 0, nextosUploadStage: "finalize_resumable", nextosUploadId: "upload-pendente",
+    }));
+    mocks.recoverResumable.mockRejectedValue(Object.assign(new Error("Pendente"), {
+      code: "DRIVE_UPLOAD_RECOVERY_PENDING",
+    }));
+    const saved = vi.fn();
+    const { container } = render(<DriveUploadButton
+      clienteId="cliente-1" cicloId="ciclo-1" pecaId="reel-02"
+      target="deliverables_video" onUploaded={saved}
+    />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar arquivo para o Drive" }).disabled).toBe(false));
+    fireEvent.change(container.querySelector('input[type="file"]'), {
+      target: { files: [new File(["video"], "reel02.mp4", { type: "video/mp4" })] },
+    });
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Verificar envio anterior no Drive" }));
+    await waitFor(() => expect(mocks.toastWarning).toHaveBeenCalledTimes(1));
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(saved).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Verificar envio anterior no Drive" })).toBeTruthy();
+  });
+
   it("não dispara notificações repetidas quando o Workspace está expirado", async () => {
     mocks.recover.mockRejectedValue(Object.assign(new Error("A conexão com o Google Workspace expirou"), {
       code: "GOOGLE_NOT_CONNECTED",
