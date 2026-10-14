@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
+import { appendDiagnosticEvent, diagnosticCode, diagnosticMessage } from "../../shared/diagnostic-events.ts";
 
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
@@ -21,6 +22,8 @@ const defaultDependencies: UploadDriveFileDependencies = { createClient: createC
 class SafeFunctionError extends Error {
   status: number;
   code: string;
+  googleStatus = 0;
+  googleReason = "";
   constructor(status: number, message: string, code: string) {
     super(message);
     this.status = status;
@@ -28,8 +31,25 @@ class SafeFunctionError extends Error {
   }
 }
 
-function errorResponse(error: SafeFunctionError) {
-  return Response.json({ error: error.message, code: error.code }, { status: error.status });
+function googleUploadFailure(response: Response, payload: any, fallback: string, code: string) {
+  const status = Number(response?.status || 503);
+  const reason = diagnosticCode(payload?.error?.errors?.[0]?.reason || payload?.error?.status || "GOOGLE_REQUEST_REJECTED");
+  const failure = new SafeFunctionError(
+    status >= 400 && status < 600 ? status : 503,
+    diagnosticMessage(googleText(payload?.error?.message, 300) || fallback),
+    code,
+  );
+  failure.googleStatus = status;
+  failure.googleReason = reason;
+  return failure;
+}
+
+function errorResponse(error: SafeFunctionError, correlationId = "", stage = "") {
+  return Response.json({
+    error: error.message, code: error.code,
+    correlation_id: correlationId, etapa: stage,
+    google_status: error.googleStatus, google_motivo: error.googleReason,
+  }, { status: error.status });
 }
 
 function sanitizeFileName(value: unknown) {
@@ -292,7 +312,10 @@ async function uploadOneFile(options: {
     body: multipart.body,
   });
   const uploaded = await readJson(response);
-  if (!response.ok || !uploaded?.id) throw new SafeFunctionError(503, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+  if (!response.ok || !uploaded?.id) {
+    throw googleUploadFailure(response, uploaded,
+      "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
+  }
   return uploaded;
 }
 
@@ -428,11 +451,8 @@ async function initiateResumableUpload(options: {
   const payload = await readJson(response);
   const sessionUrl = String(response.headers.get("location") || "");
   if (!response.ok || !sessionUrl) {
-    throw new SafeFunctionError(
-      response.status || 503,
-      googleText(payload?.error?.message, 500) || "Não foi possível iniciar o envio ao Google Drive.",
-      "DRIVE_RESUMABLE_INIT_FAILED",
-    );
+    throw googleUploadFailure(response, payload,
+      "Não foi possível iniciar o envio ao Google Drive.", "DRIVE_RESUMABLE_INIT_FAILED");
   }
   return { ok: true, sessionUrl, fileName: storedName, folderId, target, uploadId, fileSize };
 }
@@ -727,6 +747,12 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
   const base44 = dependencies.createClient(request);
   const fetchImpl = dependencies.fetch || fetch;
   const now = dependencies.now || (() => new Date());
+  let diagnosticCompanyId = "";
+  let diagnosticUserId = "";
+  let diagnosticStage = "autenticacao";
+  let diagnosticUploadId = "";
+  let diagnosticPieceId = "";
+  let diagnosticTarget = "";
 
   try {
     const user = await base44.auth.me();
@@ -735,6 +761,8 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     user.nextos_profile = access.rawProfile;
     const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!access.allowed || !empresaId || !canUpload(user)) throw new SafeFunctionError(403, "Você não tem permissão para enviar arquivos ao Drive.", "FORBIDDEN");
+    diagnosticCompanyId = empresaId;
+    diagnosticUserId = String(user.id || "");
 
     const contentType = String(request.headers.get("content-type") || "");
     if (contentType.includes("application/json")) {
@@ -743,6 +771,10 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
         throw new SafeFunctionError(400, "Solicitação de upload inválida.", "INVALID_JSON");
       }
       const action = String(payload?.action || "").trim();
+      diagnosticStage = action || "json_action";
+      diagnosticUploadId = sanitizeUploadId(payload?.uploadId);
+      diagnosticPieceId = String(payload?.pecaId || "").trim();
+      diagnosticTarget = String(payload?.target || "").trim();
       const common = {
         clienteId: String(payload?.clienteId || "").trim(),
         cicloId: String(payload?.cicloId || "").trim(),
@@ -811,6 +843,10 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const target = String(form.get("target") || "").trim();
     const uploadId = sanitizeUploadId(form.get("uploadId"));
     const bundleRequested = String(form.get("bundle") || "") === "true";
+    diagnosticStage = "multipart_upload";
+    diagnosticUploadId = uploadId;
+    diagnosticPieceId = pecaId;
+    diagnosticTarget = target;
 
     if (!files.length || files.some((file) => file.size <= 0 || file.size > MAX_FILE_BYTES)) {
       throw new SafeFunctionError(400, "Selecione arquivos válidos de até 250 MB cada.", "INVALID_FILE");
@@ -1041,9 +1077,40 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
       ? caught
-      : new SafeFunctionError(500, "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
-    dependencies.log?.({ function: "uploadDriveFile", status: failure.status, code: failure.code });
-    return errorResponse(failure);
+      : new SafeFunctionError(
+        503,
+        caught instanceof TypeError ? "Falha na comunicação com o Google Drive." : "Não foi possível enviar o arquivo ao Google Drive.",
+        caught instanceof TypeError ? "DRIVE_TRANSPORT_FAILED" : "DRIVE_UPLOAD_FAILED",
+      );
+    const correlationId = diagnosticUploadId || (crypto.randomUUID?.() || `drive-${Date.now()}`);
+    if (diagnosticCompanyId
+      && !(diagnosticStage === "recover_piece_final" && failure.code === "DRIVE_MANAGED_FILE_NOT_FOUND")
+      && !(diagnosticStage === "recover_resumable" && failure.code === "DRIVE_UPLOAD_RECOVERY_PENDING")) {
+      await appendDiagnosticEvent({
+        entities: base44.asServiceRole.entities,
+        empresaId: diagnosticCompanyId,
+        usuarioId: diagnosticUserId,
+        now: now(),
+        data: {
+          modulo: "drive",
+          operacao: "upload_arquivo",
+          etapa: diagnosticStage,
+          codigo: failure.code,
+          severidade: failure.status >= 500 ? "erro" : "aviso",
+          origem: "backend",
+          mensagem: failure.message,
+          http_status: failure.status,
+          google_status: failure.googleStatus,
+          google_motivo: failure.googleReason,
+          correlation_id: correlationId,
+          referencia_tipo: diagnosticPieceId ? "PecaConteudo" : "Drive",
+          referencia_id: diagnosticPieceId || "-",
+          contexto: { source: diagnosticTarget, googleStatus: failure.googleStatus, googleReason: failure.googleReason },
+        },
+      }).catch(() => undefined);
+    }
+    dependencies.log?.({ function: "uploadDriveFile", status: failure.status, code: failure.code, stage: diagnosticStage, correlationId });
+    return errorResponse(failure, correlationId, diagnosticStage);
   } finally {
     base44.cleanup?.();
   }
