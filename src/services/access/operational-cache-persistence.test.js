@@ -30,6 +30,11 @@ describe("snapshot de sessao, escopo e persistencia", () => {
     client.setQueryData(nextOsKeys.tarefas(), [{ id: "task", status: "concluida" }]);
     await sleep(430);
     expect(JSON.parse(sessionStorage.getItem(KEY)).entries[0].rows[0].status).toBe("pendente");
+    // Outra requisicao terminando nao pode vazar uma gravacao otimista.
+    await client.fetchQuery({ queryKey: nextOsKeys.ciclos(), queryFn: async () => [{ id: "cycle" }] });
+    await sleep(430);
+    const afterOtherRead = JSON.parse(sessionStorage.getItem(KEY));
+    expect(afterOtherRead.entries.some((row) => row.name === "tarefas")).toBe(false);
   });
 
   it("trocar empresa ou revogar acesso limpa cache e snapshot da empresa anterior", async () => {
