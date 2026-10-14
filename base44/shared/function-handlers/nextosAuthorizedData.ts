@@ -1117,7 +1117,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const allowPartial = body?.allow_partial === true;
       if (!allowPartial) for (const resource of resources) requireRead(profile, resource);
       const errors: Record<string, { status: number; code: string; message: string }> = {};
-      const read = createAuthorizedReadLimiter(3);
+      // Uma requisicao de ate 10 recursos nao deve saturar o limite do SDK.
+      const read = createAuthorizedReadLimiter(2);
       const entries = await Promise.all(resources.map(async (resource) => {
         try {
           requireRead(profile, resource);
@@ -1131,8 +1132,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
         } catch (caught) {
           if (!allowPartial) throw caught;
+          // Preservar o 429 real: mascarar como 503 provoca retentativas
+          // mais rapidas do cliente e pode prolongar o bloqueio da plataforma.
+          const transportFailure = authorizedReadFailure(caught);
           const error = caught instanceof SafeDataError
-            ? caught : new SafeDataError(503, "Não foi possível carregar estes dados. Tente novamente.", "RESOURCE_READ_FAILED");
+            ? caught : transportFailure
+              ? new SafeDataError(transportFailure.status, transportFailure.message, transportFailure.code)
+              : new SafeDataError(503, "Não foi possível carregar estes dados. Tente novamente.", "RESOURCE_READ_FAILED");
           errors[resource] = { status: error.status, code: error.code, message: error.message };
           deps.log?.({ function: "nextosAuthorizedData", status: error.status, code: error.code });
           return null;
