@@ -44,6 +44,21 @@ describe("cache compartilhado para leituras do Next OS", () => {
     expect(client.getQueryData(nextOsKeys.tarefas())).toEqual([{ id: "task-1", status: "pendente" }]);
   });
 
+  it("preserva historico de ciclos arquivados em cache isolado da lista ativa", async () => {
+    mocks.listResource.mockResolvedValue([
+      { id: "cycle-1", nome_ciclo: "Outubro", arquivado: false },
+      { id: "cycle-2", nome_ciclo: "Agosto", arquivado: true },
+    ]);
+    const active = await readOperationalResource(client, "CicloMensal");
+    const all = await readOperationalResource(client, "CicloMensal", { includeArchived: true });
+    expect(active.map((item) => item.id)).toEqual(["cycle-1"]);
+    expect(all.map((item) => item.id)).toEqual(["cycle-1", "cycle-2"]);
+    expect(client.getQueryData(nextOsKeys.ciclos())).toHaveLength(1);
+    expect(client.getQueryData(nextOsKeys.ciclosAll())).toHaveLength(2);
+    await readOperationalResource(client, "CicloMensal", { includeArchived: true });
+    expect(mocks.listResource).toHaveBeenCalledTimes(2);
+  });
+
   it("nao transforma entregaveis arquivados nem compromissos cancelados em ativos", async () => {
     mocks.listResource.mockResolvedValueOnce([{ id: "a", arquivado: true }, { id: "b" }]);
     expect(await readOperationalResource(client, "PecaConteudo")).toHaveLength(1);
