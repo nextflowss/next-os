@@ -155,14 +155,20 @@ export default function OSCiclos() {
         setCiclos(data.CicloMensal);
         hasLoadedCyclesRef.current = true;
         setHasLoadedCycles(true);
-        if (data.Cliente) setClientes(data.Cliente);
-        if (data.Contrato) setContratos(data.Contrato);
-        if (data.Catalogo) setCatalogo(data.Catalogo);
-        if (data.Tarefa) setTarefas(data.Tarefa);
-        if (data.PecaConteudo) setPecas(data.PecaConteudo);
-        if (data.RoteiroGeracao) setRoteiroGeracoes(data.RoteiroGeracao);
+        const updateOptional = (resource, setter) => {
+          if (Array.isArray(data[resource])) setter(data[resource]);
+          else if ([401, 403].includes(Number(errors[resource]?.status))) setter([]);
+        };
+        updateOptional("Cliente", setClientes);
+        updateOptional("Contrato", setContratos);
+        updateOptional("Catalogo", setCatalogo);
+        updateOptional("Tarefa", setTarefas);
+        updateOptional("PecaConteudo", setPecas);
+        updateOptional("RoteiroGeracao", setRoteiroGeracoes);
         if (Array.isArray(conversaResult.records)) {
           setConversasRoteiro(conversaResult.records.filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
+        } else if ([401, 403].includes(Number(conversaResult.error?.status))) {
+          setConversasRoteiro([]);
         }
         const labels = {
           Cliente: "Clientes", Catalogo: "Catálogo", Contrato: "Contratos",
