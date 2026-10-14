@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { readOperationalResource } from "./operational-reads";
+
+const mocks = vi.hoisted(() => ({ listResource: vi.fn() }));
+vi.mock("./access.service", () => ({
+  authorizedDataService: { listResource: (...args) => mocks.listResource(...args) },
+}));
+
+let client;
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mocks.listResource.mockReset().mockResolvedValue([{ id: "task-1", status: "pendente" }]);
+});
+
+describe("cache compartilhado para leituras do Next OS", () => {
+  it("consulta apenas uma vez quando Ciclos e Tarefas pedem o mesmo recurso", async () => {
+    const [a, b] = await Promise.all([
+      readOperationalResource(client, "Tarefa"),
+      readOperationalResource(client, "Tarefa"),
+    ]);
+    expect(a).toEqual(b);
+    expect(mocks.listResource).toHaveBeenCalledTimes(1);
+    await readOperationalResource(client, "Tarefa");
+    expect(mocks.listResource).toHaveBeenCalledTimes(1);
+  });
+
+  it("revalida apos invalidacao confirmada e respeita revalidacao manual", async () => {
+    await readOperationalResource(client, "Tarefa");
+    mocks.listResource.mockResolvedValue([{ id: "task-1", status: "concluida" }]);
+    await client.invalidateQueries({ queryKey: nextOsKeys.tarefas(), refetchType: "none" });
+    expect((await readOperationalResource(client, "Tarefa"))[0].status).toBe("concluida");
+    expect(mocks.listResource).toHaveBeenCalledTimes(2);
+    await readOperationalResource(client, "Tarefa", { force: true });
+    expect(mocks.listResource).toHaveBeenCalledTimes(3);
+  });
+
+  it("erro de rede nao substitui dados confirmados por lista vazia", async () => {
+    await readOperationalResource(client, "Tarefa");
+    await client.invalidateQueries({ queryKey: nextOsKeys.tarefas(), refetchType: "none" });
+    mocks.listResource.mockRejectedValueOnce(Object.assign(new Error("Limite"), { status: 429 }));
+    await expect(readOperationalResource(client, "Tarefa")).rejects.toMatchObject({ status: 429 });
+    expect(client.getQueryData(nextOsKeys.tarefas())).toEqual([{ id: "task-1", status: "pendente" }]);
+  });
+
+  it("nao transforma entregaveis arquivados nem compromissos cancelados em ativos", async () => {
+    mocks.listResource.mockResolvedValueOnce([{ id: "a", arquivado: true }, { id: "b" }]);
+    expect(await readOperationalResource(client, "PecaConteudo")).toHaveLength(1);
+    mocks.listResource.mockResolvedValueOnce([{ id: "c", status: "cancelado" }, { id: "d", status: "agendado" }]);
+    expect(await readOperationalResource(client, "Agenda")).toEqual([{ id: "d", status: "agendado" }]);
+  });
+});
