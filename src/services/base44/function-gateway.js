@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
+import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import {
   Base44FunctionError,
   normalizeBase44FunctionError,
@@ -222,6 +223,20 @@ export function invokeNextOSBackendFunction(functionName, payload = {}) {
     const failure = normalizeBase44FunctionError(error);
     // Uma única camada controla retentativas: não multiplicar 3 x 3 chamadas.
     if (isRetryableRead(functionName, payload)) failure.retryHandled = true;
+    // Registrar erros efetivamente nao resolvidos pelas retentativas do gateway.
+    // Nao registrar report diagnostico para evitar logs em recursao.
+    if (functionName !== "manageDiagnosticEvents") {
+      captureOperationalError(failure, {
+        modulo: "backend",
+        operacao: functionName,
+        etapa: String(payload?.operation || "invoke").slice(0, 75),
+        origem: "gateway",
+        contexto: {
+          source: functionName,
+          retryable: Number(failure?.status || 0) === 0 || Number(failure?.status || 0) >= 500,
+        },
+      });
+    }
     throw failure;
   });
   if (!resolvesCurrentAccess) return invokeWithRetryBudget();
