@@ -1,6 +1,74 @@
 import { queryClientInstance } from "@/lib/query-client";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
+// Snapshot curto e restrito a sessao do navegador: sobrevive ao reload do
+// Safari sem persistir em localStorage. Nenhum dado e exibido antes da
+// autorizacao do servidor confirmar o MESMO usuario, empresa e permissoes.
+const SNAPSHOT_KEY = "nextos:operational-session:v1";
+const SNAPSHOT_TTL = 15 * 60_000;
+const SNAPSHOT_MAX_BYTES = 2_000_000;
+const SNAPSHOT_ROOTS = new Set(["tarefas", "ciclos", "clientes", "projetos", "pecas", "agenda", "roteiro-geracoes"]);
+let snapshotTimer = null;
+let snapshotUnsubscribe = null;
+let snapshotHydrating = false;
+let activeSnapshotScope = "";
+
+function sessionStore() {
+  try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
+}
+function discardSnapshot() {
+  try { sessionStore()?.removeItem(SNAPSHOT_KEY); } catch { /* sem armazenamento */ }
+}
+function hydrateSnapshot(client, scope) {
+  const storage = sessionStore();
+  if (!storage || !scope) return;
+  let parsed;
+  try { parsed = JSON.parse(storage.getItem(SNAPSHOT_KEY) || "null"); } catch { discardSnapshot(); return; }
+  if (!parsed) return;
+  if (parsed.scope !== scope || Date.now() - Number(parsed.savedAt || 0) > SNAPSHOT_TTL) {
+    discardSnapshot();
+    return;
+  }
+  snapshotHydrating = true;
+  try {
+    for (const entry of Array.isArray(parsed.entries) ? parsed.entries : []) {
+      if (!SNAPSHOT_ROOTS.has(entry?.name) || !Array.isArray(entry.rows)
+        || entry.rows.some((row) => !row || typeof row !== "object" || !row.id)) continue;
+      const key = [...nextOsKeys.all, entry.name];
+      if (client.getQueryData(key) !== undefined) continue;
+      const confirmedAt = Number(entry.updatedAt || 0);
+      if (confirmedAt <= 0 || Date.now() - confirmedAt > SNAPSHOT_TTL || entry.invalidated) continue;
+      client.setQueryData(key, entry.rows, { updatedAt: confirmedAt });
+    }
+  } finally {
+    snapshotHydrating = false;
+  }
+}
+function persistSnapshot(client) {
+  if (!activeSnapshotScope || snapshotHydrating) return;
+  const entries = [];
+  for (const [key, rows] of client.getQueriesData({ queryKey: nextOsKeys.all })) {
+    if (key.length !== 2 || !SNAPSHOT_ROOTS.has(key[1]) || !Array.isArray(rows)) continue;
+    const state = client.getQueryState(key);
+    if (!state || state.status !== "success" || !state.dataUpdatedAt) continue;
+    entries.push({ name: key[1], rows, updatedAt: state.dataUpdatedAt, invalidated: state.isInvalidated });
+  }
+  try {
+    const value = JSON.stringify({ scope: activeSnapshotScope, savedAt: Date.now(), entries });
+    if (value.length <= SNAPSHOT_MAX_BYTES) sessionStore()?.setItem(SNAPSHOT_KEY, value);
+  } catch { /* quota do Safari: o cache em memoria permanece valido */ }
+}
+function observeSnapshot(client) {
+  snapshotUnsubscribe?.();
+  snapshotUnsubscribe = client.getQueryCache().subscribe((event) => {
+    if (snapshotHydrating || !activeSnapshotScope || event?.type !== "updated") return;
+    const query = event.query;
+    if (query?.queryKey?.length !== 2 || !SNAPSHOT_ROOTS.has(query.queryKey[1])) return;
+    if (snapshotTimer) clearTimeout(snapshotTimer);
+    snapshotTimer = setTimeout(() => { snapshotTimer = null; persistSnapshot(client); }, 350);
+  });
+}
+
 const roots = {
   Cliente: "clientes", Contrato: "contratos", Catalogo: "catalogo",
   Trabalho: "trabalhos", Projeto: "projetos", CicloMensal: "ciclos",
@@ -12,7 +80,7 @@ const related = {
   Agenda: ["tarefas", "ciclos"],
   PecaConteudo: ["tarefas", "ciclos"],
   CicloMensal: ["tarefas", "pecas", "conversas"],
-  RoteiroGeracao: ["tarefas", "ciclos", "conversas"],
+  RoteiroGeracao: ["tarefas", "ciclos", "conversas", "roteiro-geracoes"],
 };
 
 // Only apply a server-confirmed record. Do not append to filtered lists:
@@ -69,7 +137,20 @@ export function resetOperationalCacheForAccess(profile, client = queryClientInst
       .map(([resource, actions]) => [resource, [...(Array.isArray(actions) ? actions : [])].sort()]),
   ]) : "";
   if (fingerprint === accessFingerprint) return;
+  if (snapshotTimer) clearTimeout(snapshotTimer);
+  snapshotTimer = null;
+  snapshotUnsubscribe?.();
+  snapshotUnsubscribe = null;
   accessFingerprint = fingerprint;
+  activeSnapshotScope = "";
+  // Nao deixar uma autorizacao anterior exibir registros de outra empresa.
   void client.cancelQueries({ queryKey: nextOsKeys.all });
   client.removeQueries({ queryKey: nextOsKeys.all });
+  if (!fingerprint || profile?.status !== "ativo") {
+    discardSnapshot();
+    return;
+  }
+  activeSnapshotScope = fingerprint;
+  hydrateSnapshot(client, fingerprint);
+  observeSnapshot(client);
 }
