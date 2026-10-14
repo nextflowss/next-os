@@ -12,6 +12,11 @@ function requireRecords(value) {
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const backendAuditedRecords = new WeakSet();
+const backendDeliveryGeneration = new WeakMap();
+
+export function getAuthorizedDeliveryGeneration(record) {
+  return record && typeof record === "object" ? backendDeliveryGeneration.get(record) || null : null;
+}
 
 let pendingListResourceReads = [];
 let listResourceFlushScheduled = false;
@@ -164,6 +169,9 @@ export const authorizedDataService = {
       status: 503, code: "MUTATION_UNCONFIRMED",
     });
     if (result?.auditRecorded === true) backendAuditedRecords.add(record);
+    if (result?.deliveryGeneration && typeof result.deliveryGeneration === "object") {
+      backendDeliveryGeneration.set(record, result.deliveryGeneration);
+    }
     // Direct commands and hooks now share the same confirmed cache state.
     // A cache failure must never reclassify an already committed write as failed.
     await reconcileOperationalCache(resource, record).catch(() => undefined);
