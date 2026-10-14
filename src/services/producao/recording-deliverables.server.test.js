@@ -81,7 +81,7 @@ describe("geracao duravel de entregaveis apos gravacao", () => {
 
   it("aguarda outras gravacoes e nao gera a partir da tarefa de agenda", async () => {
     const state = fixture({ otherTasks: [{
-      id: "recording-2", tipo: "gravacao", titulo: "Gravar segunda equipe", status: "pendente",
+      id: "recording-2", ciclo_mensal_id: "cycle-1", tipo: "gravacao", titulo: "Gravar segunda equipe", status: "pendente",
     }] });
     expect((await ensure(state)).created).toHaveLength(0);
     expect(state.entities.PecaConteudo.create).not.toHaveBeenCalled();
