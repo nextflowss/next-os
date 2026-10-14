@@ -6,10 +6,12 @@ export const queryClientInstance = new QueryClient({
 		queries: {
 			// Evita que cada navegação entre telas dispare novamente as mesmas leituras.
 			// As mutações continuam invalidando os dados que realmente mudaram.
-			staleTime: 30_000,
-			gcTime: 10 * 60_000,
+			// Leituras confirmadas ficam quentes entre telas; writes invalidam os campos afetados.
+			staleTime: 10 * 60_000,
+			gcTime: 30 * 60_000,
 			refetchOnWindowFocus: false,
-			refetchOnReconnect: true,
+			// A reconexao nao gera rajadas; ao ficar obsoleto, a proxima consulta revalida.
+			refetchOnReconnect: false,
 			retry: (failureCount, error) => {
 				if (error?.retryHandled) return false;
 				const status = Number(error?.status ?? error?.response?.status ?? 0);
