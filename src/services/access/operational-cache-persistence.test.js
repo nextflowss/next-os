@@ -67,6 +67,24 @@ describe("snapshot de sessao, escopo e persistencia", () => {
     fresh.resetOperationalCacheForAccess(null, reloadedClient);
   });
 
+  it("restaura historico completo sem misturar ciclos arquivados com ativos", async () => {
+    resetOperationalCacheForAccess(PROFILE_A, client);
+    await client.fetchQuery({
+      queryKey: nextOsKeys.ciclosAll(),
+      queryFn: async () => [{ id: "cycle-active" }, { id: "cycle-archived", arquivado: true }],
+    });
+    await sleep(430);
+    const old = JSON.parse(sessionStorage.getItem(KEY));
+    expect(old.entries[0].variant).toBe("todos");
+    vi.resetModules();
+    const fresh = await import("./operational-cache.js");
+    const newClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    fresh.resetOperationalCacheForAccess(PROFILE_A, newClient);
+    expect(newClient.getQueryData(nextOsKeys.ciclosAll())).toHaveLength(2);
+    expect(newClient.getQueryData(nextOsKeys.ciclos())).toBeUndefined();
+    fresh.resetOperationalCacheForAccess(null, newClient);
+  });
+
   it("nao restaura snapshot invalidado por gravacao confirmada", async () => {
     resetOperationalCacheForAccess(PROFILE_A, client);
     await client.fetchQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => [{ id: "task", status: "pendente" }] });
