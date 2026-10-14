@@ -35,8 +35,9 @@ export function CycleRoteiroContextPanel({
   const [expanded, setExpanded] = useState(false);
   const briefing = String(ciclo?.briefing_mensal || "").trim();
   const pautas = String(ciclo?.pautas_mes || "").trim();
-  const pautasCount = countMonthlyPautas(pautas);
-  const ready = !loading && !error && Boolean(plan?.canGenerate) && Boolean(briefing || pautas);
+  const unavailable = !ciclo && !loading;
+  const pautasCount = unavailable ? null : countMonthlyPautas(pautas);
+  const ready = !loading && !error && !unavailable && Boolean(plan?.canGenerate) && Boolean(briefing || pautas);
   const pending = plan?.pendingCount || 0;
   const generated = plan?.generated || 0;
 
@@ -65,13 +66,14 @@ export function CycleRoteiroContextPanel({
           <span className={"inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold " +
             (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
             {briefing || pautas ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
-            {loading ? "Carregando ciclo" : briefing || pautas ? "Briefing carregado" : "Sem briefing"}
+            {loading ? "Carregando ciclo" : unavailable || error && !briefing && !pautas
+              ? "Dados indisponíveis" : briefing || pautas ? "Briefing carregado" : "Sem briefing"}
           </span>
         </div>
         <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
           aria-label="Resumo dos roteiros do mês">
           <div className="min-w-0 px-1.5">
-            <p className="text-base font-bold tabular-nums text-foreground">{pautasCount}</p>
+            <p className="text-base font-bold tabular-nums text-foreground">{pautasCount ?? "—"}</p>
             <p className="text-[11px] text-muted-foreground">Pautas</p>
           </div>
           <div className="min-w-0 px-1.5">
@@ -84,7 +86,7 @@ export function CycleRoteiroContextPanel({
           </div>
         </div>
         <span className="sr-only">
-          {pautasCount} pautas; {loading ? "conferindo roteiros" : error ? "contagem indisponível" :
+          {pautasCount ?? "quantidade indisponível"} pautas; {loading ? "conferindo roteiros" : error || unavailable ? "contagem indisponível" :
             plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
         </span>
         <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
@@ -112,7 +114,8 @@ export function CycleRoteiroContextPanel({
       </div>
       {error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-red-300">
-          <span>Não foi possível conferir o histórico dos roteiros. Os roteiros existentes foram preservados.</span>
+          <span>{error.includes("histórico") ? "Não foi possível conferir o histórico dos roteiros."
+            : "Não foi possível consultar todos os dados do ciclo."} O histórico e as pautas salvas foram preservados.</span>
           {onRetry ? <button type="button" onClick={onRetry} className="rounded-lg border border-red-400/30 px-2.5 py-1.5 font-semibold text-red-200">Tentar novamente</button> : null}
         </div>
       ) : null}
