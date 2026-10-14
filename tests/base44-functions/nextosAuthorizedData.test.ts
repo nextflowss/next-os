@@ -60,7 +60,7 @@ Deno.test("lote controla concorrencia das consultas reais inclusive historico pr
   const response = await result(await handleRequest(request({ operation: "list_resources", resources: ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo", "ConversaIA", "MensagemIA", "RoteiroGeracao"], allow_partial: true }), state.deps));
   assertEquals(response.status, 200);
   assertEquals(Object.keys(response.body.resources).length, 7);
-  assert(maximum <= 3, `Consultas simultaneas: ${maximum}`);
+  assert(maximum <= 2, `Consultas simultaneas: ${maximum}`);
   assertEquals(active, 0);
 });
 
@@ -92,6 +92,21 @@ Deno.test("falha de recurso nao derruba outros resultados no modo parcial", asyn
   assertEquals(response.body.resources.Tarefa, []);
   assertEquals(response.body.errors.Cliente.code, "RESOURCE_READ_FAILED");
   assert(!JSON.stringify(response.body).includes("private-storage-failure"));
+});
+
+Deno.test("429 em leitura parcial preserva o status para evitar retentativa agressiva", async () => {
+  const state = setup();
+  state.deps.createClient().asServiceRole.entities.CicloMensal.filter = async () => {
+    throw Object.assign(new Error("backend throttle"), { status: 429 });
+  };
+  const response = await result(await handleRequest(request({
+    operation: "list_resources", resources: ["CicloMensal", "Tarefa"], allow_partial: true,
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.resources.Tarefa, []);
+  assertEquals(response.body.errors.CicloMensal.status, 429);
+  assertEquals(response.body.errors.CicloMensal.code, "DATA_READ_RATE_LIMITED");
+  assert(!JSON.stringify(response.body).includes("backend throttle"));
 });
 
 Deno.test("historico compartilhado consulta a conversa uma vez por requisicao", async () => {
