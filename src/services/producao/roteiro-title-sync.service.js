@@ -17,7 +17,7 @@ function scriptVideoNumber(video, index) {
 }
 
 function pieceVideoNumber(piece) {
-  const match = cleanText(piece?.nome_peca).match(/\b(?:v[íi]deo|video)\s*0*(\d+)\b/i);
+  const match = cleanText(piece?.nome_peca).match(/\b(?:reel|v[íi]deo|video|story(?:telling)?)\s*0*(\d+)\b/i);
   return match ? Number(match[1]) : 0;
 }
 
@@ -41,6 +41,19 @@ export function isAvailableRoteiroTarget(piece, conversationId = "") {
     || Boolean(cleanText(piece?.roteiros_ia))
     || Boolean(cleanText(piece?.roteiro_drive_url));
   return !alreadyHasScript;
+}
+
+// Etapas finais não são alvo de reescrita de roteiro, mas podem receber
+// apenas a legenda que faltou quando o pacote foi aprovado antes dos vídeos.
+export function isRoteiroCaptionBackfillTarget(piece, conversationId = "") {
+  if (!isVideoDeliverable(piece) || piece?.publicado === true) return false;
+  if (["publicado", "cancelado"].includes(cleanText(piece?.status_da_peca).toLowerCase())) return false;
+  const linked = cleanText(piece?.roteiro_conversa_id);
+  const incoming = cleanText(conversationId);
+  if (!incoming || (linked && linked !== incoming)) return false;
+  if (!linked && (cleanText(piece?.status_roteiro).toLowerCase() === "gerado"
+    || cleanText(piece?.roteiros_ia) || cleanText(piece?.roteiro_drive_url))) return false;
+  return true;
 }
 
 export function normalizeRoteiroVideosForTitleSync(videos = []) {
