@@ -508,7 +508,7 @@ function renderSheetHeader({ label, clienteNome, canal, pageIndex, totalPages, n
     </div>
     <div class="sheet-title">
       <h1>Roteiros de Conteúdo</h1>
-      <span class="sheet-label">${esc(label)}</span>
+      <span class="sheet-label">${esc(label)} · Página ${pageIndex + 1} de ${totalPages}</span>
     </div>
     ${note ? `<div class="sheet-note">${esc(note)}</div>` : ""}`;
 }
