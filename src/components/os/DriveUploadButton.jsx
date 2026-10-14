@@ -120,7 +120,7 @@ export function DriveUploadButton({
         ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress })
         : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress });
     } catch (error) {
-      const details = error?.response?.data || error?.data || {};
+      const details = error?.response?.data || error?.data || error || {};
       const correlation = captureOperationalError(error, {
         modulo: "drive",
         operacao: "upload_arquivo",
