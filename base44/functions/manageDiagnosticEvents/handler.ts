@@ -49,7 +49,7 @@ function requestData(body: any) {
     google_motivo: diagnosticCode(body.google_motivo || "-"),
     referencia_tipo: diagnosticCode(body.referencia_tipo || "-"),
     referencia_id: diagnosticCode(body.referencia_id || "-"),
-    correlation_id: diagnosticCode(body.correlation_id || ""),
+    correlation_id: diagnosticCode(body.correlation_id || "", ""),
     contexto: body.contexto,
   };
 }
