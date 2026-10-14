@@ -662,11 +662,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       }
     } catch (err) {
       const status = Number(err?.status ?? err?.response?.status ?? 0);
-      const canResume = attempt.retryable && (status === 0 || status === 408 || status === 429 || status >= 500);
+      const errorCode = String(err?.code || err?.response?.data?.code || "");
+      const quotaExhausted = errorCode === "OPENAI_INSUFFICIENT_QUOTA";
+      const canResume = attempt.retryable && !quotaExhausted && (status === 0 || status === 408 || status === 429 || status >= 500);
       setFailedSend(canResume ? attempt : null);
-      const message = status === 429
-        ? "O servidor atingiu o limite de requisições (429). Aguarde um momento e retome a geração."
-        : (status >= 500 ? "O servidor não conseguiu concluir a operação. Retome quando estabilizar." : err?.message || "Erro ao gerar roteiros.");
+      const message = quotaExhausted
+        ? "A API OpenAI está sem saldo ou limite de faturamento. Confira a cobrança antes de tentar novamente."
+        : status === 429
+          ? "O servidor atingiu o limite de requisições (429). Aguarde um momento e retome a geração."
+          : (status >= 500 ? "O servidor não conseguiu concluir a operação. Retome quando estabilizar." : err?.message || "Erro ao gerar roteiros.");
       setError(canResume ? `${message} Seu pedido está preservado nesta tela.` : message);
       if (!canResume && !textOverride) setInput(text);
     } finally {
