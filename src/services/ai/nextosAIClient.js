@@ -55,7 +55,7 @@ async function invokeFunction(functionName, payload) {
   // Consultar health é barato, mas repetir quatro vezes a cada retorno
   // do Safari sobrecarrega a Function quando o backend já está instável.
   const maxAttempts = functionName === "nextosAI"
-    ? (durablePayload?.operation === "health" ? 2 : 4) : 1;
+    ? (durablePayload?.operation === "health" ? 1 : 4) : 1;
   let lastError = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -70,7 +70,8 @@ async function invokeFunction(functionName, payload) {
       const status = functionErrorStatus(error);
       const authLike = status === 401 || status === 403;
       const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
-      const canRetry = functionName === "nextosAI" && attempt < maxAttempts - 1 && (authLike || transient);
+      const nonRetryableQuota = error.code === "OPENAI_INSUFFICIENT_QUOTA";
+      const canRetry = functionName === "nextosAI" && !nonRetryableQuota && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw error;
 
       await waitUntilForeground();
