@@ -8,6 +8,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { cicloService } from "@/services/ciclos/ciclo.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 import { persistMonthlyBriefing } from "./monthlyBriefingPersistence";
+import { persistMonthlyPlanning } from "./monthlyPlanningPersistence";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
@@ -144,6 +145,7 @@ export function OperationalCycleTaskModal({
   const kind = taskKind(task);
   const [saving, setSaving] = useState(false);
   const savingBriefingRef = useRef(false);
+  const savingPlanningRef = useRef(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
   const [draft, setDraft] = useState(() => {
     if (kind === "briefing") return String(task?.descricao || ciclo?.briefing_mensal || "");
@@ -182,9 +184,12 @@ export function OperationalCycleTaskModal({
   const roteiroTaskHref = roteiroTaskUrl({ clientId: cliente?.id, cycleId: ciclo?.id, conversationId: roteiroConversationId });
   const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, ciclo || {}, cliente || {}, {});
 
-  const refreshAndClose = async () => {
-    await onSaved?.();
+  const refreshAndClose = () => {
+    // A confirmacao da gravacao e independente do refresh da lista. Uma
+    // falha de consulta apos o commit nao pode mostrar erro de salvamento.
     onClose?.();
+    void Promise.resolve().then(() => onSaved?.()).catch(() =>
+      toast.warning("A etapa foi salva. Atualize a tela para visualizar as alterações."));
   };
 
   const saveBriefing = async (content, pautasSugeridas = "") => {
@@ -228,16 +233,28 @@ export function OperationalCycleTaskModal({
       toast.warning(previousBlock);
       return;
     }
+    if (savingPlanningRef.current) return;
+    savingPlanningRef.current = true;
     setSaving(true);
     try {
-      unwrapCommandResult(await atualizarCiclo(ciclo.id, { pautas_mes: normalized }));
-      unwrapCommandResult(await atualizarTarefa(task.id, { descricao: normalized }));
-      if (task.status !== "concluida") unwrapCommandResult(await concluirTarefa(task.id));
-      toast.success("Planejamento aprovado e etapa concluída.");
-      await refreshAndClose();
+      const result = await persistMonthlyPlanning({
+        cycle: ciclo,
+        task,
+        planning: normalized,
+        updateCycle: atualizarCiclo,
+        updateTask: atualizarTarefa,
+        completeTask: concluirTarefa,
+        readCycle: cicloService.getById,
+        readTask: tarefaService.getById,
+      });
+      toast.success(result.recoveredAfterLostResponse
+        ? "Planejamento confirmado no servidor após a reconexão."
+        : "Planejamento aprovado e etapa concluída.");
+      refreshAndClose();
     } catch (error) {
-      toast.error(error?.message || "Não foi possível salvar o planejamento.");
+      toast.error(error?.message || "Não foi possível confirmar o planejamento. As pautas foram mantidas.");
     } finally {
+      savingPlanningRef.current = false;
       setSaving(false);
     }
   };
