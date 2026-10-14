@@ -25,6 +25,7 @@ export function DriveUploadButton({
   const orphanRecoveryKeyRef = useRef("");
   const uploadAttemptRef = useRef(0);
   const uploadPhaseRef = useRef("idle");
+  const pendingRecoveryRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -116,11 +117,45 @@ export function DriveUploadButton({
     const totalBytes = files.reduce((total, file) => total + file.size, 0);
     let result = null;
     try {
-      result = multiple
-        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress })
-        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress });
+      const previous = pendingRecoveryRef.current;
+      const sameFile = previous && !multiple && !existingUrl
+        && previous.pecaId === pecaId && previous.target === target
+        && previous.clienteId === clienteId && previous.cicloId === cicloId
+        && previous.projetoId === projetoId
+        && previous.name === files[0].name && previous.size === files[0].size
+        && previous.lastModified === files[0].lastModified
+        && Date.now() - previous.createdAt < 30 * 60 * 1000;
+      if (sameFile) {
+        onUploadProgress({ phase: "recovering", percent: 99 });
+        try {
+          const recovered = await driveService.recoverResumableUpload({
+            clienteId, cicloId, projetoId, pecaId, tarefaId, target,
+            uploadId: previous.uploadId,
+          });
+          if (recovered?.webViewLink) result = recovered;
+        } catch {
+          // Se a primeira tentativa nao chegou ao Drive, faz um novo envio.
+          // Nunca busca por nome: recuperacao exige o mesmo uploadId.
+        }
+      }
+      if (!result) {
+        result = multiple
+          ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress })
+          : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress });
+      }
     } catch (error) {
       const details = error?.response?.data || error?.data || error || {};
+      const transportStatus = Number(error?.status ?? error?.response?.status ?? 0);
+      const uncertain = transportStatus === 0 || [408, 429, 500, 502, 503, 504].includes(transportStatus);
+      if (!multiple && !existingUrl && pecaId && uncertain
+        && ["transferencia", "finalize_resumable", "recuperacao"].includes(String(error?.nextosUploadStage || ""))
+        && error?.nextosUploadId) {
+        pendingRecoveryRef.current = {
+          uploadId: error.nextosUploadId, pecaId, target, clienteId, cicloId, projetoId,
+          name: files[0].name, size: files[0].size,
+          lastModified: files[0].lastModified, createdAt: Date.now(),
+        };
+      }
       const correlation = captureOperationalError(error, {
         modulo: "drive",
         operacao: "upload_arquivo",
@@ -150,6 +185,7 @@ export function DriveUploadButton({
       return;
     }
 
+    pendingRecoveryRef.current = null;
     setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
     setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
     setUploading(false);
