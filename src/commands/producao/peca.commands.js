@@ -32,9 +32,14 @@ async function normalizePiecePatch(before, payload, auditOptions = {}, { creatin
     throw pieceError("HUMAN_CONFIRMATION_REQUIRED", "Aprovação e publicação exigem confirmação humana explícita.");
   }
 
-  patch.status_da_peca = nextStatus;
-  patch.publicado = nextStatus === "publicado";
-  if (nextStatus === "publicado" && currentStatus !== "publicado") patch.data_publicacao_real = new Date().toISOString().slice(0, 10);
+  // Atualizar título, responsável, legenda ou arquivo não reenvia status:
+  // o upload ou a automação pode tê-lo alterado após a leitura da tela.
+  const hasExplicitStatus = creating || Object.prototype.hasOwnProperty.call(payload, "status_da_peca");
+  if (hasExplicitStatus) {
+    patch.status_da_peca = nextStatus;
+    patch.publicado = nextStatus === "publicado";
+    if (nextStatus === "publicado" && currentStatus !== "publicado") patch.data_publicacao_real = new Date().toISOString().slice(0, 10);
+  }
 
   const explicitStatusChange = nextStatus !== currentStatus && (!creating || nextStatus !== "producao");
   if (explicitStatusChange) {
