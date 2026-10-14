@@ -647,4 +647,79 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.updateConversa).toHaveBeenCalledWith("conversa-avulsa", revised, expect.objectContaining({ possui_roteiros: true, quantidade_roteiros: 1 }));
     expect(screen.queryByLabelText("Conteúdo editável do roteiro")).toBeNull();
   });
+
+  it("retoma a geração mensal após 429 sem duplicar mensagens, roteiros ou job", async () => {
+    mocks.getConversaById.mockResolvedValue({
+      id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.sendMessageToAgent
+      .mockRejectedValueOnce(Object.assign(new Error("Rate limit"), { status: 429 }))
+      .mockResolvedValueOnce("PACOTE_RECUPERADO");
+    mocks.parseAgentResponse.mockReturnValue({
+      type: "roteiros",
+      data: { ideias: [
+        { titulo: "Primeiro vídeo", takes: [{ fala: "A" }] },
+        { titulo: "Segundo vídeo", takes: [{ fala: "B" }] },
+      ] },
+    });
+    const finished = vi.fn();
+    const saved = vi.fn();
+    render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
+      cicloId="ciclo-1" monthlyGenerationRequest={{
+        id: "mes-429", conversaId: "conversa-ciclo", clientId: "cliente-1",
+        cycleId: "ciclo-1", count: 2, prompt: "Gere exatamente 2 roteiros do mês.",
+      }} onMonthlyRequestFinished={finished} onRoteirosSalvos={saved} showHeader={false} />);
+
+    const resume = await screen.findByRole("button", { name: "Retomar geração" });
+    expect(screen.getByText(/limite de requisições \(429\)/)).toBeTruthy();
+    expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1);
+    fireEvent.click(resume);
+    await waitFor(() => expect(mocks.registerRoteiroGeneration).toHaveBeenCalledTimes(1));
+    expect(mocks.registerRoteiroGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({ quantidade: 2 }),
+    );
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(2);
+    const originalJob = mocks.sendMessageToAgent.mock.calls[0][1].jobId;
+    expect(originalJob).toMatch(/^gerar_roteiro:/);
+    expect(mocks.sendMessageToAgent.mock.calls[1][1].jobId).toBe(originalJob);
+    expect(mocks.saveMessage.mock.calls.filter((call) => call[1] === "user")).toHaveLength(1);
+    expect(mocks.saveMessage.mock.calls.filter((call) => call[1] === "assistant")).toHaveLength(1);
+    await waitFor(() => expect(finished).toHaveBeenCalledTimes(2));
+  });
+
+  it("após 500 ambíguo confirma mensagem já gravada antes de retomar, sem duplicar", async () => {
+    const prompt = "Entregue somente os 8 roteiros que faltam.";
+    mocks.loadMessages
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "mensagem-ja-salva", role: "user", ordem: 1, conteudo: prompt }]);
+    mocks.saveMessage
+      .mockRejectedValueOnce(Object.assign(new Error("Não foi possível concluir a operação."), { status: 500 }))
+      .mockResolvedValue({ id: "mensagem-assistente" });
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    fireEvent.change(input, { target: { value: prompt } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    const resume = await screen.findByRole("button", { name: "Retomar geração" });
+    expect(mocks.sendMessageToAgent).not.toHaveBeenCalled();
+    fireEvent.click(resume);
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    expect(mocks.saveMessage.mock.calls.filter((call) => call[1] === "user")).toHaveLength(1);
+    await waitFor(() => expect(mocks.saveMessage.mock.calls.filter((call) => call[1] === "assistant")).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: "Retomar geração" })).toBeNull();
+  });
+
+  it("não bloqueia geração quando só o título da conversa falha com 500", async () => {
+    mocks.updateConversa
+      .mockRejectedValueOnce(Object.assign(new Error("Falha ao atualizar título"), { status: 500 }))
+      .mockResolvedValue({ id: "conversa-avulsa" });
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    fireEvent.change(input, { target: { value: "Gere roteiro para vídeo de produto." } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText("Resposta simples")).toBeTruthy());
+    expect(mocks.updateConversa).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Retomar geração" })).toBeNull();
+  });
 });
