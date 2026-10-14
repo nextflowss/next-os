@@ -79,11 +79,13 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
       .mockRejectedValueOnce(Object.assign(new Error("Serviço indisponível"), { status: 503 }));
     renderPage();
     expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    const referenceNow = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(referenceNow + 12_000);
     await act(async () => {
       // Mesmo recarregamento da página via retorno do segundo plano.
-      vi.spyOn(Date, "now").mockImplementationOnce(() => Date.now() + 12_000);
-      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("online"));
     });
+    clock.mockRestore();
     await waitFor(() => expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Ciclo Outubro Teste")).toBeTruthy();
     expect(screen.getByText(/últimos ciclos confirmados foram preservados/)).toBeTruthy();
