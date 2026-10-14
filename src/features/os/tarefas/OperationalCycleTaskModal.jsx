@@ -1,10 +1,13 @@
 // @ts-nocheck
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Circle, ExternalLink, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import { findCycleRoteiroConversationId, roteiroTaskUrl } from "./roteiroTaskNavigation";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
+import { cicloService } from "@/services/ciclos/ciclo.service";
+import { tarefaService } from "@/services/producao/tarefa.service";
+import { persistMonthlyBriefing } from "./monthlyBriefingPersistence";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
@@ -140,6 +143,7 @@ export function OperationalCycleTaskModal({
 }) {
   const kind = taskKind(task);
   const [saving, setSaving] = useState(false);
+  const savingBriefingRef = useRef(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
   const [draft, setDraft] = useState(() => {
     if (kind === "briefing") return String(task?.descricao || ciclo?.briefing_mensal || "");
@@ -189,20 +193,26 @@ export function OperationalCycleTaskModal({
       toast.warning("Cole a resposta do cliente ou organize o briefing antes de salvar.");
       return;
     }
+    if (savingBriefingRef.current) return;
+    savingBriefingRef.current = true;
+    setDraft(normalized);
     setSaving(true);
     try {
-      unwrapCommandResult(await atualizarCiclo(ciclo.id, {
-        briefing_mensal: normalized,
-        briefing_atualizado_em: new Date().toISOString(),
-        ...(String(pautasSugeridas || "").trim() ? { pautas_mes: String(pautasSugeridas).trim() } : {}),
-      }));
-      unwrapCommandResult(await atualizarTarefa(task.id, { descricao: normalized }));
-      if (task.status !== "concluida") unwrapCommandResult(await concluirTarefa(task.id));
-      toast.success("Briefing salvo e etapa concluída.");
-      await refreshAndClose();
+      await persistMonthlyBriefing({
+        cycle: ciclo, task, briefing: normalized, pautas: pautasSugeridas,
+        updateCycle: atualizarCiclo, updateTask: atualizarTarefa, completeTask: concluirTarefa,
+        readCycle: cicloService.getById, readTask: tarefaService.getById,
+      });
+      toast.success("Briefing, pautas e conclusão confirmados no Next OS.");
+      onClose?.();
+      // Atualizar as listas não faz parte da transação já confirmada.
+      // Falha de refresh não pode ser apresentada como falha do salvamento.
+      void Promise.resolve().then(() => onSaved?.()).catch(() =>
+        toast.warning("Briefing salvo; atualize a tela para visualizar as alterações."));
     } catch (error) {
-      toast.error(error?.message || "Não foi possível salvar o briefing.");
+      toast.error(error?.message || "Não foi possível confirmar o briefing. O texto foi mantido.");
     } finally {
+      savingBriefingRef.current = false;
       setSaving(false);
     }
   };
