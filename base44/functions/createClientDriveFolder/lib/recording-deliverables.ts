@@ -1,0 +1,174 @@
+// Geracao idempotente de entregaveis no servidor; nunca depende de o Safari
+// continuar aberto durante o handoff da gravacao para a edicao.
+const FORMAT_PREFIX: Record<string, string> = {
+  video_curto: "Vídeo", reels: "Reel", storytelling: "Storytelling",
+  criativo_campanha: "Criativo", video_institucional: "Vídeo institucional",
+  carrossel: "Carrossel", arte_estatica: "Arte", stories: "Story",
+  capa: "Capa", thumbnail: "Thumbnail", foto: "Foto", outro: "Entregável",
+};
+const MAX_PIECES = 120;
+const BATCH_SIZE = 4;
+
+function text(value: unknown) { return String(value ?? "").trim(); }
+
+function validQuantity(value: unknown) {
+  const number = Number(value || 0);
+  return Number.isFinite(number) && number > 0 ? Math.trunc(number) : 0;
+}
+
+export function cyclePieceBlueprints(product: any) {
+  if (!product) return [];
+  const explicit = Array.isArray(product.entregaveis) && product.entregaveis.length > 0;
+  const definitions = explicit ? product.entregaveis : [
+    { quantidade: product.qtd_videos, nome: validQuantity(product.qtd_videos) === 1 ? "Vídeo" : "Reel",
+      tipo: validQuantity(product.qtd_videos) === 1 ? "video_curto" : "reels", duracao_max_segundos: product.duracao_max_segundos },
+    { quantidade: product.qtd_cards, nome: "Card", tipo: "carrossel" },
+    { quantidade: product.qtd_stories, nome: "Story", tipo: "stories" },
+    { quantidade: product.qtd_pecas_extras, nome: "Entregável extra", tipo: "outro" },
+  ];
+  const blueprints: Array<{ name: string; type: string; duration: number }> = [];
+  for (const definition of definitions) {
+    const quantity = validQuantity(definition?.quantidade);
+    if (quantity + blueprints.length > MAX_PIECES) {
+      throw new Error("Quantidade de entregáveis excede o limite seguro de geração.");
+    }
+    const type = text(definition?.tipo) || "outro";
+    const prefix = text(definition?.nome) || (explicit ? "Entregável" : FORMAT_PREFIX[type] || "Entregável");
+    for (let index = 1; index <= quantity; index += 1) {
+      blueprints.push({
+        name: quantity === 1 ? prefix : `${prefix} ${String(index).padStart(2, "0")}`,
+        type,
+        duration: Math.max(0, Number(definition?.duracao_max_segundos || 0) || 0),
+      });
+    }
+  }
+  return blueprints;
+}
+
+export function isRecordingHandoffTask(task: any) {
+  return Boolean(text(task?.ciclo_mensal_id)) && text(task?.tipo) === "gravacao"
+    && !text(task?.peca_conteudo_id)
+    && !/agendar|agenda|data\/hora|lista de takes/i.test(text(task?.titulo));
+}
+
+export function isCycleEditingHandoffTask(task: any) {
+  return Boolean(text(task?.ciclo_mensal_id)) && text(task?.tipo) === "edicao"
+    && !text(task?.peca_conteudo_id);
+}
+
+export async function ensureCycleDeliverablesOnServer(options: {
+  entities: any;
+  task: any;
+  empresaId: string;
+  afterCreate?: (piece: any) => Promise<void>;
+}) {
+  const { entities, task, empresaId, afterCreate } = options;
+  const cycleId = text(task?.ciclo_mensal_id);
+  if (!cycleId || ![isRecordingHandoffTask(task), isCycleEditingHandoffTask(task)].some(Boolean)) {
+    return { created: [], skipped: 0, warning: "" };
+  }
+  const [cycle, tasks] = await Promise.all([
+    entities.CicloMensal.get(cycleId),
+    entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 200),
+  ]);
+  if (!cycle || text(cycle.empresa_id) !== empresaId || cycle.arquivado === true) {
+    throw new Error("Ciclo de gravacao indisponivel.");
+  }
+  if (!Array.isArray(tasks) || tasks.length >= 200) {
+    throw new Error("Conjunto de tarefas do ciclo excede o limite seguro.");
+  }
+  const active = tasks.filter((row: any) => row?.arquivado !== true && row?.status !== "cancelada");
+  if (active.some((row: any) => text(row.id) !== text(task.id)
+    && isRecordingHandoffTask(row) && row.status !== "concluida")) {
+    return { created: [], skipped: 0, warning: "" };
+  }
+  if (!text(cycle.produto_id)) {
+    return { created: [], skipped: 0, warning: "Vincule um produto ao ciclo para gerar os entregáveis." };
+  }
+  const product = await entities.Catalogo.get(text(cycle.produto_id));
+  if (!product || text(product.empresa_id) !== empresaId) {
+    return { created: [], skipped: 0, warning: "Produto do ciclo indisponível para a geração automática." };
+  }
+  const blueprints = cyclePieceBlueprints(product);
+  if (!blueprints.length) {
+    return { created: [], skipped: 0, warning: "O produto não possui entregáveis configurados." };
+  }
+  const existing = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200);
+  if (!Array.isArray(existing) || existing.length >= 200) {
+    throw new Error("Conjunto de entregáveis do ciclo excede o limite seguro.");
+  }
+  const unmatched = existing.filter((row: any) => row?.arquivado !== true && row?.status_da_peca !== "cancelado");
+  const editor = active.find((row: any) => row?.tipo === "edicao" && !text(row?.peca_conteudo_id));
+  const owner = text(editor?.responsavel_id || cycle?.responsavel_id || task?.responsavel_id);
+  const missing: Array<{ name: string; type: string; duration: number; order: number }> = [];
+  let skipped = 0;
+  let nextOrder = unmatched.reduce((max: number, row: any) => Math.max(max, Number(row.ordem_da_peca || 0)), 0) + 1;
+  // Primeira passada: reservar TODOS os titulos exatos antes de conciliar
+  // por formato. Um Reel 03 existente nao pode ocupar a vaga do Reel 02.
+  const withoutExactMatch: typeof blueprints = [];
+  for (const blueprint of blueprints) {
+    const normalized = blueprint.name.trim().toLocaleLowerCase("pt-BR");
+    const at = unmatched.findIndex((row: any) =>
+      (!text(row.tipo_de_peca) || row.tipo_de_peca === blueprint.type)
+      && text(row.nome_peca).toLocaleLowerCase("pt-BR") === normalized);
+    if (at >= 0) {
+      unmatched.splice(at, 1);
+      skipped += 1;
+    } else withoutExactMatch.push(blueprint);
+  }
+  // Segunda passada: preservar titulos editados manualmente, usando somente
+  // pecas que nao foram reservadas na primeira passada.
+  for (const blueprint of withoutExactMatch) {
+    const at = unmatched.findIndex((row: any) => row.tipo_de_peca === blueprint.type);
+    if (at >= 0) {
+      unmatched.splice(at, 1);
+      skipped += 1;
+    } else missing.push({ ...blueprint, order: nextOrder++ });
+  }
+  if (!missing.length) return { created: [], skipped, warning: "" };
+  if (!owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
+
+  const created: any[] = [];
+  let failed = 0;
+  for (let offset = 0; offset < missing.length; offset += BATCH_SIZE) {
+    const chunk = missing.slice(offset, offset + BATCH_SIZE);
+    const outcomes = await Promise.allSettled(chunk.map((piece) => entities.PecaConteudo.create({
+      empresa_id: empresaId,
+      nome_peca: piece.name,
+      tipo_de_peca: piece.type,
+      status_da_peca: "producao",
+      ciclo_mensal_id: cycleId,
+      projeto_id: "",
+      cliente_id: cycle.cliente_id,
+      prazo: cycle.prazo_do_mes || "",
+      produto: product.nome_produto || "",
+      responsavel_id: owner,
+      publicado: false,
+      ordem_da_peca: piece.order,
+      canal: "Instagram",
+      tema_titulo: "",
+      duracao_max_segundos: piece.duration,
+      controle_entregavel: "individual",
+      quantidade_total: 1,
+      quantidade_concluida: 0,
+      link_brutos: "",
+      legenda_pronta: "",
+      link_do_arquivo: "",
+    })));
+    for (const outcome of outcomes) {
+      if (outcome.status === "fulfilled") created.push(outcome.value);
+      else failed += 1;
+    }
+  }
+  if (afterCreate && created.length) {
+    // Registrar auditoria sem transformar um entregavel ja criado em falha.
+    await Promise.allSettled(created.map((piece) => afterCreate(piece)));
+  }
+  return {
+    created,
+    skipped,
+    warning: failed
+      ? `Foram criados ${created.length} entregáveis; ${failed} ficaram pendentes para retomada.`
+      : "",
+  };
+}
