@@ -18,6 +18,16 @@ export function matchesSavedTaskPatch(task, patch = {}) {
   });
 }
 
+export function mayHaveCommittedTaskWrite(error) {
+  const status = Number(error?.status ?? error?.response?.status ?? 0);
+  if (status >= 400 && status < 500 && ![408, 429].includes(status)) return false;
+  const code = String(error?.code || error?.response?.data?.code || "").toUpperCase();
+  const message = String(error?.message || "").toLowerCase();
+  return status === 0 || status === 408 || status === 429 || status >= 500
+    || ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(code)
+    || /network|fetch|timeout|conex|rede|abort/.test(message);
+}
+
 /**
  * Se o Safari perdeu somente a RESPOSTA, uma nova leitura confirma a gravacao.
  * Se tambem perdeu a rede, nao presume que houve commit nem desfaz outro dado.
