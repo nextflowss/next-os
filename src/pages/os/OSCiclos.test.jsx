@@ -6,12 +6,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const mocks = vi.hoisted(() => ({
   listResourcesPartial: vi.fn(),
   listResource: vi.fn(),
+  batchPromise: null,
 }));
 
-vi.mock("@/services/access/access.service", () => ({
-  authorizedDataService: {
-    listResourcesPartial: mocks.listResourcesPartial,
-    listResource: mocks.listResource,
+vi.mock("@/services/access/operational-reads", () => ({
+  OPERATIONAL_STALE_MS: 600_000,
+  operationalKey: (resource) => ["next-os", resource],
+  readOperationalResource: async (_client, resource) => {
+    if (resource === "CicloMensal" || !mocks.batchPromise) {
+      mocks.batchPromise = mocks.listResourcesPartial();
+    }
+    if (resource === "ConversaIA") return mocks.listResource();
+    const batch = await mocks.batchPromise;
+    if (Array.isArray(batch?.resources?.[resource])) return batch.resources[resource];
+    throw batch?.errors?.[resource] || Object.assign(new Error("Recurso indisponivel"), { status: 503 });
   },
 }));
 vi.mock("@/lib/AuthContext", () => ({
@@ -47,6 +55,7 @@ const sample = {
 describe("Ciclos: recuperação de falhas de leitura", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.batchPromise = null;
     mocks.listResource.mockResolvedValue([]);
   });
 
