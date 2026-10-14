@@ -2,7 +2,7 @@ import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-comm
 import { auditoriaService, createAuditContext, getAvailableUserIdentifier } from "@/services/auditoria/auditoria.service";
 import { ServiceError } from "@/services/core/service-error";
 import { pecaService } from "@/services/producao/peca.service";
-import { isAvailableRoteiroTarget, planRoteiroTitleSync } from "@/services/producao/roteiro-title-sync.service";
+import { isAvailableRoteiroTarget, isRoteiroCaptionBackfillTarget, planRoteiroTitleSync } from "@/services/producao/roteiro-title-sync.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 
 const PIECE_STATUSES = new Set(["briefing", "roteiro", "producao", "revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"]);
@@ -151,6 +151,27 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversa
     patchesByPiece.set(update.pieceId, { ...(patchesByPiece.get(update.pieceId) || {}), legenda_pronta: update.caption });
   }
 
+  // Se os roteiros forem aprovados após o upload de algum Reel, não reescrever
+  // o título, o arquivo nem o status já visível ao cliente. Preencher somente
+  // a legenda ausente, mantendo a relação com a conversa aprovada.
+  const fullSyncIds = new Set(eligiblePieces.map((piece) => piece.id));
+  const allPiecesById = new Map(pieces.map((piece) => [piece.id, piece]));
+  const captionPlan = planRoteiroTitleSync(pieces, videos);
+  const lateCaptionUpdates = captionPlan.captionUpdates.filter((entry) => (
+    !fullSyncIds.has(entry.pieceId)
+    && isRoteiroCaptionBackfillTarget(allPiecesById.get(entry.pieceId), normalizedConversationId)
+  ));
+  for (const entry of lateCaptionUpdates) {
+    const currentPiece = allPiecesById.get(entry.pieceId);
+    patchesByPiece.set(entry.pieceId, {
+      ...(patchesByPiece.get(entry.pieceId) || {}),
+      legenda_pronta: entry.caption,
+      ...(!String(currentPiece?.roteiro_conversa_id || "").trim()
+        ? { roteiro_conversa_id: normalizedConversationId, status_roteiro: "gerado" }
+        : {}),
+    });
+  }
+
   let linked = 0;
   let linkPreserved = 0;
   if (normalizedConversationId) {
@@ -191,7 +212,7 @@ export async function sincronizarTitulosRoteiroDoCiclo(cicloId, videos, conversa
     preserved: plan.preserved.length,
     unchanged: plan.unchanged.length,
     missing: plan.missing.length,
-    captionsUpdated: plan.captionUpdates.length,
+    captionsUpdated: plan.captionUpdates.length + lateCaptionUpdates.length,
     captionsPreserved: plan.captionPreserved.length,
     captionsUnchanged: plan.captionUnchanged.length,
     captionsMissing: plan.captionMissing.length,
