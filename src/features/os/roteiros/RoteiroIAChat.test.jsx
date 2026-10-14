@@ -114,6 +114,15 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(screen.getByText(/Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive/i)).toBeTruthy();
   });
 
+  it("falha do health nao finge que a chave sumiu nem bloqueia um chat ja carregado", async () => {
+    mocks.getHealth.mockRejectedValue(new Error("Network Error"));
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    expect(await screen.findByText(/Isso não significa que a chave esteja ausente/)).toBeTruthy();
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    expect(input.disabled).toBe(false);
+    expect(screen.queryByText("A chave OpenAI não está configurada.")).toBeNull();
+  });
+
   it("mantém o mesmo chat após falha temporária e permite recarregar o histórico sem duplicar", async () => {
     mocks.getConversaById
       .mockRejectedValueOnce(Object.assign(new Error("Erro temporário"), { status: 503 }))
