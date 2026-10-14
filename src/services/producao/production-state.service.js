@@ -6,6 +6,65 @@ function backendPayload(response) {
   return response?.data ?? response;
 }
 
+const PENDING_TASK_SYNC_KEY = "nextos:production-task-retry:v1";
+const MAX_PENDING_TASKS = 12;
+const TASK_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
+let resumingPendingTasks = false;
+
+function pendingTaskSyncs() {
+  try {
+    const rows = JSON.parse(sessionStorage.getItem(PENDING_TASK_SYNC_KEY) || "[]");
+    return Array.isArray(rows)
+      ? rows.filter((item) => typeof item?.taskId === "string" && item.taskId
+        && Date.now() - Number(item.queuedAt || 0) < TASK_SYNC_TTL_MS).slice(-MAX_PENDING_TASKS)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistPendingTaskSyncs(rows) {
+  try {
+    if (rows.length) sessionStorage.setItem(PENDING_TASK_SYNC_KEY, JSON.stringify(rows.slice(-MAX_PENDING_TASKS)));
+    else sessionStorage.removeItem(PENDING_TASK_SYNC_KEY);
+  } catch {
+    // Privacidade/armazenamento bloqueado nao impede o salvamento operacional.
+  }
+}
+
+function rememberPendingTaskSync(taskId) {
+  if (!taskId || typeof sessionStorage === "undefined") return;
+  const rows = pendingTaskSyncs().filter((item) => item.taskId !== taskId);
+  rows.push({ taskId, queuedAt: Date.now() });
+  persistPendingTaskSyncs(rows);
+}
+
+function forgetPendingTaskSync(taskId) {
+  if (typeof sessionStorage === "undefined") return;
+  persistPendingTaskSyncs(pendingTaskSyncs().filter((item) => item.taskId !== taskId));
+}
+
+/** Retoma recálculos que foram interrompidos ao sair do Safari/PWA. */
+export async function resumePendingProductionTaskSync() {
+  if (resumingPendingTasks || typeof document === "undefined"
+    || document.visibilityState !== "visible" || navigator.onLine === false) return;
+  resumingPendingTasks = true;
+  try {
+    for (const { taskId } of pendingTaskSyncs()) {
+      if (document.visibilityState !== "visible" || navigator.onLine === false) break;
+      try {
+        await productionStateService.recalculateFromTask(taskId, { reason: "resume_mobile_background" });
+      } catch (error) {
+        if ([401, 403, 404].includes(Number(error?.status || error?.cause?.response?.status))) {
+          forgetPendingTaskSync(taskId);
+        }
+      }
+    }
+  } finally {
+    resumingPendingTasks = false;
+  }
+}
+
 function requestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return `production-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
@@ -49,7 +108,11 @@ async function invoke(operation, payload = {}) {
 
 export const productionStateService = {
   recalculateFromTask(taskId, options = {}) {
-    return invoke("recalculate_from_task", { taskId, ...options });
+    rememberPendingTaskSync(taskId);
+    return invoke("recalculate_from_task", { taskId, ...options }).then((result) => {
+      forgetPendingTaskSync(taskId);
+      return result;
+    });
   },
   recalculatePiece(pieceId, options = {}) {
     return invoke("recalculate_piece", { pieceId, ...options });
