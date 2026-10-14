@@ -170,6 +170,28 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
   });
 
+  it("recupera automaticamente a mesma conversa apos 429 sem gerar outra nem reenviar roteiro", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.getConversaById
+        .mockRejectedValueOnce(Object.assign(new Error("Limite temporario"), { status: 429 }))
+        .mockResolvedValue({
+          id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+        });
+      mocks.loadMessages.mockResolvedValue([{ role: "assistant", conteudo: "Historico preservado apos 429" }]);
+      render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(mocks.getConversaById).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+      expect(mocks.getConversaById).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Historico preservado apos 429")).toBeTruthy();
+      expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+      expect(mocks.sendMessageToAgent).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("não confunde o pacote de um cliente/ciclo com outra conversa", async () => {
     mocks.getConversaById.mockResolvedValueOnce({
       id: "conversa-errada", cliente_id: "cliente-1", ciclo_mensal_id: "outro-ciclo", peca_conteudo_id: "",
