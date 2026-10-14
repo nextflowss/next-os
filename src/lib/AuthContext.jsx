@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
 import { accessService } from "@/services/access/access.service";
@@ -72,6 +72,8 @@ export const AuthProvider = ({ children }) => {
   const [authError, setAuthError] = useState(null);
   const [accessResolutionStatus, setAccessResolutionStatus] = useState("idle");
   const [accessResolutionError, setAccessResolutionError] = useState(null);
+  const accessRecoveryCountRef = useRef(0);
+  const accessRefreshPendingRef = useRef(false);
 
   const applyAccessResolution = useCallback((resolved) => {
     const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
@@ -159,10 +161,9 @@ export const AuthProvider = ({ children }) => {
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
-    if (!isAuthenticated) return null;
-    // Preserve a confirmed profile during background revalidation. On iOS the
-    // WebView can briefly report a network failure when the app returns from
-    // background; that must not be interpreted as access revocation.
+    if (!isAuthenticated || accessRefreshPendingRef.current) return null;
+    accessRefreshPendingRef.current = true;
+    // Nunca liberar um perfil que ainda não foi confirmado no backend.
     if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
@@ -176,8 +177,27 @@ export const AuthProvider = ({ children }) => {
       }
       applyAccessFailure(error);
       return null;
+    } finally {
+      accessRefreshPendingRef.current = false;
     }
   }, [accessProfile, accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
+
+  // Após 500/rede no carregamento inicial, recuperar sem exigir logout ou
+  // repetidos cliques no iPhone. O limite evita carga infinita num backend em
+  // manutenção. Estados explicitamente negados nunca recebem este retry.
+  useEffect(() => {
+    if (!isAuthenticated || accessResolutionStatus === "allowed" || accessResolutionStatus === "denied") {
+      accessRecoveryCountRef.current = 0;
+      return;
+    }
+    if (accessResolutionStatus !== "backend_error" || accessRecoveryCountRef.current >= 3) return;
+    const count = accessRecoveryCountRef.current++;
+    const timeout = setTimeout(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void refreshAccess();
+    }, [5000, 12000, 25000][count]);
+    return () => clearTimeout(timeout);
+  }, [isAuthenticated, accessResolutionStatus, refreshAccess]);
 
   const value = useMemo(() => ({
     user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
