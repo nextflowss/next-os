@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, Pencil, Pl
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
+import LoadingIssueNotice from "@/components/os/LoadingIssueNotice";
 import { driveService } from "@/services/drive/drive.service";
 import { cycleCascadeInvalidationKeys } from "@/services/ciclos/cycle-cascade.cache";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
@@ -108,6 +109,11 @@ export default function OSCiclos() {
   const [conversasRoteiro, setConversasRoteiro] = useState([]);
   const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedCycles, setHasLoadedCycles] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [partialLoadErrors, setPartialLoadErrors] = useState([]);
+  const loadVersionRef = useRef(0);
+  const loadInFlightRef = useRef(null);
   const [modal, setModal] = useState(null);
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
@@ -122,34 +128,62 @@ export default function OSCiclos() {
   const [statusFilter, setStatusFilter] = useState("todos");
   const [saudeFilter, setSaudeFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
-  const load = async () => {
-    if (!ciclos.length) setLoading(true);
-    try {
-      const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
-      const [data, conversasData] = await Promise.all([
-        authorizedDataService.listResources(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" }),
-        canPerform("read", "ConversaIA")
-          ? authorizedDataService.listResource("ConversaIA", "-data_ultima_interacao").catch(() => [])
-          : Promise.resolve([]),
-      ]);
-      const ciclosData = data.CicloMensal || [];
-      const clientesData = data.Cliente || [];
-      const contratosData = data.Contrato || [];
-      const catalogoData = data.Catalogo || [];
-      const tarefasData = data.Tarefa || [];
-      const pecasData = data.PecaConteudo || [];
-      const roteiroGeracoesData = data.RoteiroGeracao || [];
-      setCiclos(ciclosData);
-      setClientes(clientesData);
-      setContratos(contratosData);
-      setCatalogo(catalogoData);
-      setTarefas(tarefasData);
-      setPecas(pecasData);
-      setRoteiroGeracoes(roteiroGeracoesData);
-      setConversasRoteiro((conversasData || []).filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
-    } finally {
-      setLoading(false);
-    }
+  const load = () => {
+    // Safari pode disparar reconexão, visibilitychange e cliques quase juntos.
+    // Reutilizar a leitura em curso evita rajadas e respostas fora de ordem.
+    if (loadInFlightRef.current) return loadInFlightRef.current;
+    const version = ++loadVersionRef.current;
+    if (!hasLoadedCycles) setLoading(true);
+    const request = (async () => {
+      try {
+        const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
+        const [result, conversaResult] = await Promise.all([
+          authorizedDataService.listResourcesPartial(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" }),
+          canPerform("read", "ConversaIA")
+            ? authorizedDataService.listResource("ConversaIA", "-data_ultima_interacao")
+              .then((records) => ({ records })).catch((error) => ({ error }))
+            : Promise.resolve({ records: [] }),
+        ]);
+        if (version !== loadVersionRef.current) return;
+        const { resources: data, errors } = result;
+        // A lista do ciclo é obrigatória; consulta falhada nunca significa
+        // ausência de ciclos. Recursos auxiliares podem carregar parcialmente.
+        if (!Array.isArray(data.CicloMensal)) {
+          throw errors.CicloMensal || new Error("Não foi possível consultar os ciclos.");
+        }
+        setCiclos(data.CicloMensal);
+        setHasLoadedCycles(true);
+        if (data.Cliente) setClientes(data.Cliente);
+        if (data.Contrato) setContratos(data.Contrato);
+        if (data.Catalogo) setCatalogo(data.Catalogo);
+        if (data.Tarefa) setTarefas(data.Tarefa);
+        if (data.PecaConteudo) setPecas(data.PecaConteudo);
+        if (data.RoteiroGeracao) setRoteiroGeracoes(data.RoteiroGeracao);
+        if (Array.isArray(conversaResult.records)) {
+          setConversasRoteiro(conversaResult.records.filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
+        }
+        const labels = {
+          Cliente: "Clientes", Catalogo: "Catálogo", Contrato: "Contratos",
+          Tarefa: "Tarefas", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros",
+        };
+        setPartialLoadErrors([
+          ...Object.keys(labels).filter((resource) => errors[resource]).map((resource) => labels[resource]),
+          ...(conversaResult.error ? ["Conversas IA"] : []),
+        ]);
+        setLoadError("");
+      } catch (error) {
+        if (version === loadVersionRef.current) {
+          setLoadError(error?.message || "Não foi possível consultar os ciclos.");
+        }
+      } finally {
+        if (version === loadVersionRef.current) setLoading(false);
+      }
+    })();
+    const tracked = request.finally(() => {
+      if (loadInFlightRef.current === tracked) loadInFlightRef.current = null;
+    });
+    loadInFlightRef.current = tracked;
+    return tracked;
   };
 
   useEffect(() => {
@@ -157,7 +191,7 @@ export default function OSCiclos() {
     let refreshedAt = Date.now();
     const refreshOnResume = () => {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
-      if (Date.now() - refreshedAt < 2000) return;
+      if (Date.now() - refreshedAt < 30_000) return;
       refreshedAt = Date.now();
       void load();
     };
@@ -166,6 +200,7 @@ export default function OSCiclos() {
     return () => {
       document.removeEventListener("visibilitychange", refreshOnResume);
       window.removeEventListener("online", refreshOnResume);
+      loadVersionRef.current += 1;
     };
   }, []);
 
@@ -336,11 +371,13 @@ export default function OSCiclos() {
       </div>
 
       {/* Stats */}
+      {loadError && <LoadingIssueNotice message={loadError + (hasLoadedCycles ? " Os últimos ciclos confirmados foram preservados." : " Os ciclos não foram apagados.")} loading={loading} onRetry={() => void load()} />}
+      {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`Ciclos carregados; dados auxiliares indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
-          { label: "Ativos", value: stats.ativos, color: "text-foreground" },
-          { label: "Em atenção / risco", value: stats.risco, color: "text-yellow-400" },
-          { label: "Com prazo vencido", value: stats.atrasados, color: "text-red-400" },
-          { label: "Concluídos", value: stats.concluidos, color: "text-green-400" },
+          { label: "Ativos", value: hasLoadedCycles ? stats.ativos : "—", color: "text-foreground" },
+          { label: "Em atenção / risco", value: hasLoadedCycles ? stats.risco : "—", color: "text-yellow-400" },
+          { label: "Com prazo vencido", value: hasLoadedCycles ? stats.atrasados : "—", color: "text-red-400" },
+          { label: "Concluídos", value: hasLoadedCycles ? stats.concluidos : "—", color: "text-green-400" },
         ]} />
 
       {/* Busca principal + filtros avançados recolhíveis */}
@@ -389,10 +426,12 @@ export default function OSCiclos() {
         </FilterDisclosure>
       </div>
 
-      {loading && ciclos.length === 0 ? (
+      {loading && !hasLoadedCycles ? (
         <div className="flex h-48 items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" />
         </div>
+      ) : !hasLoadedCycles ? (
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Não foi possível consultar a lista. Tente novamente acima; nenhum ciclo foi removido.</div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo encontrado.</div>
       ) : (
