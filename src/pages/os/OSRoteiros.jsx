@@ -171,8 +171,10 @@ export default function OSRoteiros() {
   ]);
 
   useEffect(() => {
-    if (!contextError && contextRecoveryAttempt) setContextRecoveryAttempt(0);
-  }, [contextError, contextRecoveryAttempt]);
+    // So zera o orcamento apos TODAS as leituras estarem confirmadas.
+    // Durante uma retentativa, loading nao significa recuperacao concluida.
+    if (contextReady && contextRecoveryAttempt) setContextRecoveryAttempt(0);
+  }, [contextReady, contextRecoveryAttempt]);
 
   const refreshGenerations = () => {
     setMonthlyRequest(null);
