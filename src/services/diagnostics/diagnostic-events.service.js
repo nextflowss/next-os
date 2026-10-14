@@ -6,6 +6,18 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
 const deDupe = new Map();
 let flushing = false;
+let activeTenantId = "";
+
+export function setDiagnosticTenantScope(tenantId = "") {
+  const nextTenant = String(tenantId || "").trim();
+  if (nextTenant === activeTenantId) return;
+  activeTenantId = nextTenant;
+  // Um evento offline nunca pode ser enviado usando a identidade de outro tenant.
+  if (activeTenantId) {
+    writePending(readPending().filter((row) => row.tenantId === activeTenantId));
+    void flushDiagnosticEvents();
+  }
+}
 
 function safeCode(value, fallback = "UNKNOWN_ERROR") {
   return String(value || fallback).slice(0, 90).replace(/[^a-zA-Z0-9_.:-]/g, "_") || fallback;
@@ -75,11 +87,12 @@ function writePending(rows) {
 }
 
 export async function flushDiagnosticEvents() {
-  if (flushing || typeof window === "undefined" || navigator.onLine === false || document.visibilityState === "hidden") return;
+  if (flushing || !activeTenantId || typeof window === "undefined"
+    || navigator.onLine === false || document.visibilityState === "hidden") return;
   flushing = true;
   try {
     for (const row of readPending()) {
-      if (navigator.onLine === false || document.visibilityState === "hidden") break;
+      if (row.tenantId !== activeTenantId || navigator.onLine === false || document.visibilityState === "hidden") break;
       try {
         const result = await base44.functions.invoke("manageDiagnosticEvents", {
           operation: "report", event: row.event,
@@ -105,7 +118,7 @@ export async function flushDiagnosticEvents() {
 
 export function reportDiagnosticEvent(input = {}) {
   try {
-    if (typeof window === "undefined" || !window.location.pathname.startsWith("/os")) return "";
+    if (typeof window === "undefined" || !activeTenantId || !window.location.pathname.startsWith("/os")) return "";
     const event = sanitize(input);
     const key = [event.modulo, event.operacao, event.codigo, event.etapa, event.referencia_id].join("|");
     const last = deDupe.get(key) || 0;
@@ -114,7 +127,7 @@ export function reportDiagnosticEvent(input = {}) {
     // Limitar memoria de throttling, inclusive em sessoes longas.
     if (deDupe.size > 200) deDupe.clear();
     const pending = readPending();
-    pending.push({ key: event.correlation_id, createdAt: Date.now(), attempts: 0, event });
+    pending.push({ key: event.correlation_id, tenantId: activeTenantId, createdAt: Date.now(), attempts: 0, event });
     writePending(pending);
     void flushDiagnosticEvents();
     return event.correlation_id;
