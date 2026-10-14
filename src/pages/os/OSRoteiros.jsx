@@ -5,7 +5,7 @@ import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
 import { findPendingPortalScriptInCycle } from "@/features/os/roteiros/roteiroGenerationHistory";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
-import { createNewConversa, getConversaById, getOrCreateConversa } from "@/features/os/roteiros/conversaIAService";
+import { createNewConversa, getConversaById, getOrCreateConversa, loadMessages } from "@/features/os/roteiros/conversaIAService";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { useCiclosMensais, useClientes, usePecas, useTarefas } from "@/hooks/next-os/useNextOS";
 import { roteiroGeracaoService } from "@/services/ia/roteiro-geracao.service";
@@ -271,9 +271,24 @@ export default function OSRoteiros() {
     setCreatingChat(true);
     setNewChatError("");
     try {
-      // Geração automática usa uma conversa nova do MESMO ciclo, preservando
-      // histórico e roteiros anteriores sem reescrever o pacote existente.
-      const conversa = await createNewConversa("roteiro", context);
+      // Se a tarefa abriu um chat do ciclo ainda vazio, reutilizá-lo:
+      // criar outra conversa para gerar o mês gerava escritas desnecessárias e
+      // falhas de CriarConversaIA. Nunca reaproveitar um chat com mensagens.
+      let conversa = null;
+      if (activeConversaId) {
+        const current = await getConversaById(activeConversaId);
+        if (current?.tipo === "roteiro" && current?.status === "ativa"
+          && current?.cliente_id === context.clienteId
+          && current?.ciclo_mensal_id === context.cicloId
+          && !String(current?.peca_conteudo_id || "").trim()) {
+          const messages = await loadMessages(current.id);
+          if (!Array.isArray(messages)) throw new Error("Não foi possível conferir o histórico da conversa.");
+          if (messages.length === 0) conversa = current;
+        }
+      }
+      // Conversas com histórico preservam o fluxo anterior: uma conversa
+      // nova do mesmo ciclo, sem sobrescrever versões ou revisões existentes.
+      if (!conversa) conversa = await createNewConversa("roteiro", context);
       if (conversa.cliente_id !== context.clienteId ||
         conversa.ciclo_mensal_id !== context.cicloId || conversa.peca_conteudo_id) {
         throw new Error("Não foi possível vincular a nova conversa ao ciclo.");
@@ -301,7 +316,7 @@ export default function OSRoteiros() {
         setSearchParams(next, { replace: true });
       }
     } catch (error) {
-      setNewChatError(error?.message || "Não foi possível preparar os roteiros do mês.");
+      setNewChatError(error?.message || "Não foi possível preparar os roteiros do mês. Tente novamente sem perder o briefing.");
     } finally {
       setCreatingChat(false);
     }
