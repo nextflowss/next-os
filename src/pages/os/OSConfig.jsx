@@ -10,9 +10,8 @@ import EmpresasPanel from "@/features/os/empresas/EmpresasPanel";
 import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalSettingsPanel";
 import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrationsPanel";
 import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
-import DiagnosticEventsPanel from "@/features/os/config/DiagnosticEventsPanel";
 import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
-import { Activity, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
@@ -62,7 +61,6 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       A Central de Eventos é exclusiva dos administradores.
     </div>
   );
-  if (initialSection === "eventos") return isAdmin ? <DiagnosticEventsPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">A Central de Eventos é exclusiva dos administradores.</div>;
   if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
   if (initialSection === "empresas") return isPlatformAdmin ? <EmpresasPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">Esta área é exclusiva do Super Admin da plataforma.</div>;
 
@@ -97,32 +95,6 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
             </div>
           </div>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-        </Link>
-      ) : null}
-
-      {isAdmin ? (
-        <Link to="/os/config/eventos" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition hover:border-next-cyan/40">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><Activity className="h-5 w-5" /></div>
-            <div className="min-w-0">
-              <p className="font-bold text-foreground">Central de Eventos</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">Investigar falhas de upload, rede, tarefas, automações e integrações, com códigos e histórico por empresa.</p>
-            </div>
-          </div>
-          <span className="shrink-0 text-xs font-semibold text-next-cyan">Abrir</span>
-        </Link>
-      ) : null}
-
-      {isAdmin ? (
-        <Link to="/os/config/eventos" className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-4 transition hover:border-amber-400/40 sm:p-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <TriangleAlert className="h-5 w-5 shrink-0 text-amber-400" />
-            <div className="min-w-0">
-              <p className="font-bold text-foreground">Central de Eventos</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">Investigar erros, consultar códigos técnicos e acompanhar a resolução de falhas.</p>
-            </div>
-          </div>
-          <span className="shrink-0 text-xs font-semibold text-next-cyan">Abrir</span>
         </Link>
       ) : null}
 
