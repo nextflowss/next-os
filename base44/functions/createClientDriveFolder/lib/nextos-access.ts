@@ -66,7 +66,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Catalogo: ["catalogo", "propostas_ia", "ciclos", "financeiro"],
   AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos"],
-  MidiaPortfolio: ["trabalhos", "pecas"],
+  MidiaPortfolio: ["trabalhos"],
   Patrimonio: ["financeiro_caixa"],
   Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro"],
@@ -74,6 +74,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Agenda: ["hoje", "visao_geral", "tarefas", "central_ia_producao"],
   PecaConteudo: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao"],
   Financeiro: ["financeiro"],
+  SimulacaoDivisao: ["financeiro"],
   ConversaIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
   MensagemIA: ["roteiros_ia", "propostas_ia", "central_ia_producao", "central_ia_comercial"],
   RoteiroGeracao: ["roteiros_ia"],
@@ -114,6 +115,8 @@ export function getEffectiveModules(profile: any) {
   const plan = String(profile?.empresa_plano || "").trim().toLowerCase();
   const planMaximum = plan && PLAN_MAX_MODULES[plan] ? new Set(PLAN_MAX_MODULES[plan]) : null;
   const effectiveEnabled = new Set(enabled);
+  // Projetos faz parte do fluxo operacional base de Produção. Perfis antigos podem
+  // ter sido salvos antes deste módulo existir; nesse caso, ele continua obrigatório.
   if (role === "producao") effectiveEnabled.add("projetos");
   if (effectiveEnabled.has("financeiro") && ["business", "pro", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
   const modules = [...effectiveEnabled].filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
@@ -149,7 +152,7 @@ export function canPerform(profile: any, action: string, resource: string) {
     if (resource === "Contrato") return ["create", "update"].includes(action);
     if (["ConversaIA", "MensagemIA"].includes(resource)) return ["create", "update", "archive"].includes(action);
   }
-  if (role === "financeiro" && ["Financeiro", "Patrimonio"].includes(resource)) {
+  if (role === "financeiro" && ["Financeiro", "Patrimonio", "SimulacaoDivisao"].includes(resource)) {
     return ["create", "update", "archive", "restore"].includes(action);
   }
   return false;
@@ -182,13 +185,34 @@ export function publicAccessProfile(profile: any) {
   };
 }
 
+// A falha ao consultar identidade/empresa não é evidência de que o cadastro
+// não existe. Nunca transformar erro de rede/500 em lista vazia nem iniciar
+// bootstrap por causa de uma consulta temporariamente indisponível.
+function isTransientAccessRead(error: any) {
+  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}
+
+async function retryAccessRead<T>(read: () => Promise<T>): Promise<T> {
+  for (const delay of [0, 150, 400]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await read();
+    } catch (error) {
+      if (!isTransientAccessRead(error) || delay === 400) throw error;
+    }
+  }
+  throw new Error("A leitura da autorização não foi confirmada.");
+}
+
 async function matchingProfiles(entities: any, userId: string, email: string) {
   const [byUserId, byEmail] = await Promise.all([
-    userId ? entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
-    email ? entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
+    userId ? retryAccessRead(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
+    email ? retryAccessRead(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
   ]);
+  if (!Array.isArray(byUserId) || !Array.isArray(byEmail)) throw new Error("A leitura do perfil não foi confirmada.");
   const merged = new Map<string, any>();
-  for (const item of [...(Array.isArray(byUserId) ? byUserId : []), ...(Array.isArray(byEmail) ? byEmail : [])]) {
+  for (const item of [...byUserId, ...byEmail]) {
     if (item?.id) merged.set(String(item.id), item);
   }
   return [...merged.values()].filter((item: any) => item?.arquivado !== true);
@@ -238,7 +262,9 @@ export async function resolveAccessProfile(
     if (confirmed.length >= 1) profile = confirmed.find((item: any) => item?.status === "ativo") || confirmed[0];
   }
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
-  const company = profile.empresa_id ? await entities.Empresa.get(String(profile.empresa_id)).catch(() => null) : null;
+  const company = profile.empresa_id
+    ? await retryAccessRead(() => entities.Empresa.get(String(profile.empresa_id)))
+    : null;
   if (!company || company.arquivado === true || company.status !== "ativa") {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
   }
