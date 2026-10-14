@@ -79,10 +79,11 @@ describe("nextosAIClient", () => {
     const centralResponse = { content: "resposta", actions: [] };
     mocks.backendInvoke.mockResolvedValue(centralResponse);
     await expect(invokeNextosAI("central-ia", { prompt: "teste" })).resolves.toEqual(centralResponse);
-    expect(mocks.backendInvoke).toHaveBeenCalledWith("nextosAI", {
+    expect(mocks.backendInvoke).toHaveBeenCalledWith("nextosAI", expect.objectContaining({
       operation: "central_operacional",
       prompt: "teste",
-    });
+      jobId: expect.stringMatching(/^central_operacional:/),
+    }));
   });
 
   it("mantém Propostas e Roteiros na Function autorizada", async () => {
@@ -91,14 +92,16 @@ describe("nextosAIClient", () => {
     await invokeNextosAI("propostas-ia", { prompt: "proposta" });
     await invokeNextosAI("roteiros", { messages: [{ role: "user", content: "roteiro" }] });
 
-    expect(mocks.backendInvoke).toHaveBeenNthCalledWith(1, "nextosAI", {
+    expect(mocks.backendInvoke).toHaveBeenNthCalledWith(1, "nextosAI", expect.objectContaining({
       operation: "gerar_proposta",
       prompt: "proposta",
-    });
-    expect(mocks.backendInvoke).toHaveBeenNthCalledWith(2, "nextosAI", {
+      jobId: expect.stringMatching(/^gerar_proposta:/),
+    }));
+    expect(mocks.backendInvoke).toHaveBeenNthCalledWith(2, "nextosAI", expect.objectContaining({
       operation: "gerar_roteiro",
       messages: [{ role: "user", content: "roteiro" }],
-    });
+      jobId: expect.stringMatching(/^gerar_roteiro:/),
+    }));
   });
 
   it("retorna objeto para operação estruturada", async () => {
