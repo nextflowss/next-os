@@ -1,4 +1,5 @@
 import handleDriveRequest from "./handler.ts";
+import handleInitializeCycleTasksRequest from "../initializeCycleTasks/handler.ts";
 import handleManageContractDocumentRequest from "./compat/manageContractDocument.ts";
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
@@ -14,6 +15,7 @@ export type CompatibilityRouteHandlers = {
   nextosAuthorizedData: RequestHandler;
   nextosAI: RequestHandler;
   syncInstagramPortfolio: RequestHandler;
+  initializeCycleTasks?: RequestHandler;
 };
 
 const defaultHandlers: CompatibilityRouteHandlers = {
@@ -23,6 +25,7 @@ const defaultHandlers: CompatibilityRouteHandlers = {
   nextosAuthorizedData: handleNextOSAuthorizedDataRequest,
   nextosAI: handleNextosAIRequest,
   syncInstagramPortfolio: handleSyncInstagramPortfolioRequest,
+  initializeCycleTasks: handleInitializeCycleTasksRequest,
 };
 
 export async function routeRequest(
@@ -62,6 +65,9 @@ export async function routeRequest(
   }
   if (logicalFunction === "syncInstagramPortfolio") {
     return handlers.syncInstagramPortfolio(request);
+  }
+  if (logicalFunction === "initializeCycleTasks" && handlers.initializeCycleTasks) {
+    return handlers.initializeCycleTasks(request);
   }
 
   return Response.json(
