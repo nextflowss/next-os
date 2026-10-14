@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
@@ -264,6 +266,7 @@ export default function OSTarefas() {
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
+  const queryClient = useQueryClient();
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
   const [quickSavingTaskIds, setQuickSavingTaskIds] = useState(() => new Set());
   const pendingTaskIdsRef = useRef(new Set());
@@ -402,6 +405,16 @@ export default function OSTarefas() {
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
   const getProjeto = (id) => projetos.find((item) => item.id === id);
   const getPeca = (id) => pecas.find((item) => item.id === id);
+
+  const prepareRoteiroNavigation = () => {
+    // A tarefa ja carregou o ciclo e as pautas; compartilhar o contexto
+    // validado no cache evita quatro novas consultas antes de exibi-los.
+    // O carregamento da Roteiros IA ainda confere dados e histórico do servidor.
+    if (clientes.length) queryClient.setQueryData(nextOsKeys.clientes(), clientes);
+    if (ciclos.length) queryClient.setQueryData(nextOsKeys.ciclos(), ciclos);
+    if (tarefas.length) queryClient.setQueryData(nextOsKeys.tarefas(), tarefas);
+    if (pecas.length) queryClient.setQueryData(nextOsKeys.pecas(), pecas);
+  };
 
   const ensureTaskDrive = async (tarefa) => {
     const ciclo = getCiclo(tarefa.ciclo_mensal_id);
@@ -837,13 +850,14 @@ export default function OSTarefas() {
                                   </a>
                                 ) : null}
                                 {isRoteiroTask(tarefa) ? (
-                                  <a
-                                    href={roteiroWorkspaceHref(cliente, ciclo)}
+                                  <Link
+                                    to={roteiroWorkspaceHref(cliente, ciclo)}
+                                    onClick={prepareRoteiroNavigation}
                                     title="Abrir Roteiros IA"
                                     className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
                                   >
                                     <Sparkles className="h-3 w-3" /> Roteiros IA
-                                  </a>
+                                  </Link>
                                 ) : null}
                                 {taskSupportsAgenda(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
                                   <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
