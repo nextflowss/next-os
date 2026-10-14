@@ -109,7 +109,7 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
   });
 
   it("mantém ciclos confirmados quando outras consultas falham, sem transformar falha em []", async () => {
-    mocks.fetch.mockResolvedValueOnce(Response.json({
+    mocks.fetch.mockResolvedValue(Response.json({
       resources: { CicloMensal: [{ id: "ciclo-preservado" }], Tarefa: [] },
       errors: { PecaConteudo: { status: 429, code: "DATA_READ_RATE_LIMITED", message: "Muitas consultas simultâneas." } },
     }));
