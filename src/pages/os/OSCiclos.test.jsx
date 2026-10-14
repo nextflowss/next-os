@@ -1,0 +1,91 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const mocks = vi.hoisted(() => ({
+  listResourcesPartial: vi.fn(),
+  listResource: vi.fn(),
+}));
+
+vi.mock("@/services/access/access.service", () => ({
+  authorizedDataService: {
+    listResourcesPartial: mocks.listResourcesPartial,
+    listResource: mocks.listResource,
+  },
+}));
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({ canPerform: (action, resource) => action === "read" && resource === "ConversaIA", papel: "producao" }),
+}));
+vi.mock("@/hooks/next-os/useNextOS", () => ({
+  useResponsibleDirectory: () => ({ data: [] }),
+}));
+vi.mock("@/features/os/ciclos/GerarTarefasCicloDialog", () => ({ GerarTarefasCicloDialog: () => null }));
+vi.mock("@/features/os/ciclos/CycleLifecycleDialog", () => ({ CycleLifecycleDialog: () => null }));
+
+import OSCiclos from "./OSCiclos";
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter><OSCiclos /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const sample = {
+  resources: {
+    CicloMensal: [{ id: "cycle-1", nome_ciclo: "Ciclo Outubro Teste", cliente_id: "client-1",
+      mes_referencia: "2026-10", status_do_ciclo: "em_andamento" }],
+    Cliente: [{ id: "client-1", nome: "Cliente Teste" }],
+    Catalogo: [], Contrato: [], Tarefa: [], PecaConteudo: [], RoteiroGeracao: [],
+  },
+  errors: {},
+};
+
+describe("Ciclos: recuperação de falhas de leitura", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listResource.mockResolvedValue([]);
+  });
+
+  it("mostra erro e não inventa zero ciclos ao receber 429", async () => {
+    mocks.listResourcesPartial
+      .mockRejectedValueOnce(Object.assign(new Error("Muitas consultas simultâneas."), { status: 429 }))
+      .mockResolvedValueOnce(sample);
+    renderPage();
+    expect(await screen.findByText(/Os ciclos não foram apagados/)).toBeTruthy();
+    expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(screen.queryByText(/Os ciclos não foram apagados/)).toBeNull();
+  });
+
+  it("exibe o ciclo confirmado mesmo quando a consulta auxiliar de tarefas falha", async () => {
+    mocks.listResourcesPartial.mockResolvedValueOnce({
+      resources: { CicloMensal: sample.resources.CicloMensal, Cliente: sample.resources.Cliente },
+      errors: { Tarefa: Object.assign(new Error("Falha temporária"), { status: 503 }) },
+    });
+    renderPage();
+    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(await screen.findByText(/dados auxiliares indisponíveis: Tarefas/)).toBeTruthy();
+    expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
+  });
+
+  it("não apaga o ciclo confirmado quando uma recarga posterior falha", async () => {
+    mocks.listResourcesPartial
+      .mockResolvedValueOnce(sample)
+      .mockRejectedValueOnce(Object.assign(new Error("Serviço indisponível"), { status: 503 }));
+    renderPage();
+    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    await act(async () => {
+      // Mesmo recarregamento da página via retorno do segundo plano.
+      vi.spyOn(Date, "now").mockImplementationOnce(() => Date.now() + 12_000);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(screen.getByText(/últimos ciclos confirmados foram preservados/)).toBeTruthy();
+  });
+});
