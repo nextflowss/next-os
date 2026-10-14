@@ -55,11 +55,22 @@ async function ensurePiecesForContext({ context, contextField, product, responsi
 
   const created = [];
   let skipped = 0;
+  const unresolved = [];
+  // Primeiro reservar por titulo + formato em todo o lote; so depois usar
+  // fallback por formato para entregaveis renomeados manualmente.
   for (let index = 0; index < blueprints.length; index += 1) {
     const blueprint = blueprints[index];
-    const key = blueprint.nome_peca.trim().toLowerCase();
-    let match = unmatched.findIndex((piece) => String(piece.nome_peca || "").trim().toLowerCase() === key);
-    if (match < 0) match = unmatched.findIndex((piece) => piece.tipo_de_peca === blueprint.tipo_de_peca);
+    const key = blueprint.nome_peca.trim().toLocaleLowerCase("pt-BR");
+    const match = unmatched.findIndex((piece) =>
+      piece.tipo_de_peca === blueprint.tipo_de_peca
+      && String(piece.nome_peca || "").trim().toLocaleLowerCase("pt-BR") === key);
+    if (match >= 0) {
+      unmatched.splice(match, 1);
+      skipped += 1;
+    } else unresolved.push({ blueprint, index });
+  }
+  for (const { blueprint, index } of unresolved) {
+    const match = unmatched.findIndex((piece) => piece.tipo_de_peca === blueprint.tipo_de_peca);
     if (match >= 0) {
       unmatched.splice(match, 1);
       skipped += 1;
