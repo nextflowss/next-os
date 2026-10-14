@@ -29,6 +29,19 @@ describe("Planejamento mensal acima do chat", () => {
     expect(onGenerate).toHaveBeenCalledTimes(1);
   });
 
+  it("não afirma sem briefing quando o ciclo não pôde ser consultado", () => {
+    render(<CycleRoteiroContextPanel
+      ciclo={null}
+      plan={{ mode: "unknown", total: 0, generated: 0, pendingCount: 0, canGenerate: false }}
+      error="Não foi possível consultar todos os dados do ciclo."
+      onRetry={vi.fn()}
+    />);
+    expect(screen.getByText("Dados indisponíveis")).toBeTruthy();
+    expect(screen.queryByText("Sem briefing")).toBeNull();
+    expect(screen.getByText("Pautas").previousSibling?.textContent).toBe("—");
+    expect(screen.getByRole("button", { name: "Gerar 0 roteiros do mês" }).disabled).toBe(true);
+  });
+
   it("não apresenta 0 como pendência quando o histórico está indisponível", () => {
     render(<CycleRoteiroContextPanel ciclo={cycle}
       plan={{ mode: "task", total: 8, generated: 0, pendingCount: 8, canGenerate: true }}
