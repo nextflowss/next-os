@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ records: new Map(), events: [], email: "owner@next.test", handoff: vi.fn() }));
+const state = vi.hoisted(() => ({ records: new Map(), events: [], email: "owner@next.test", handoff: vi.fn(), delivery: vi.fn() }));
+vi.mock("@/services/access/access.service", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, getAuthorizedDeliveryGeneration: state.delivery };
+});
 vi.mock("@/services/producao/recording-handoff.service", async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, ensureRecordingPiecesForTask: state.handoff };
@@ -48,19 +52,23 @@ describe("transições canônicas da tarefa", () => {
     state.records.clear();
     state.events.length = 0;
     state.handoff.mockReset().mockResolvedValue({ created: [{ id: "piece" }], skipped: 0 });
+    state.delivery.mockReset().mockImplementation((record) =>
+      record?.tipo === "gravacao" && record?.status === "concluida" && !/agendar/i.test(record?.titulo || "")
+        ? { pieces_created: 4, pieces_skipped: 0, warnings: [] } : null);
   });
 
-  it("concluir a gravação gera entregáveis uma vez; agendamento não gera", async () => {
+  it("usa a confirmação dos entregáveis gerados pelo backend sem chamar geração no navegador", async () => {
     state.records.set("task", task({ tipo: "gravacao", titulo: "Gravar materiais" }));
     const result = await concluirTarefa("task");
     expect(result.success).toBe(true);
-    expect(result.meta.pieces_created).toBe(1);
-    expect(state.handoff).toHaveBeenCalledTimes(1);
+    expect(result.meta.pieces_created).toBe(4);
+    expect(state.handoff).not.toHaveBeenCalled();
     await concluirTarefa("task");
-    expect(state.handoff).toHaveBeenCalledTimes(1);
+    expect(state.handoff).not.toHaveBeenCalled();
     state.records.set("task", task({ tipo: "gravacao", titulo: "Agendar gravação" }));
-    await concluirTarefa("task");
-    expect(state.handoff).toHaveBeenCalledTimes(1);
+    const schedule = await concluirTarefa("task");
+    expect(schedule.meta.pieces_created).toBeUndefined();
+    expect(state.handoff).not.toHaveBeenCalled();
   });
 
   it("falha na conclusão não pode gerar entregáveis", async () => {
