@@ -32,7 +32,7 @@ import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from 
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
-import { inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
+import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -533,11 +533,9 @@ export default function OSTarefas() {
     }
 
     const previousTask = { ...tarefa };
-    // Edicao e projetos de producao possuem handoffs secundarios de
-    // entregaveis; continuam no comando completo para nao perder metadata.
-    const isQuickStart = currentStatus === "pendente" && nextStatus === "em_andamento"
-      && tarefa.tipo !== "edicao"
-      && !(tarefa.projeto_id && tarefa.tipo === "producao");
+    // Edicao e producao de projeto possuem handoffs de entregaveis:
+    // conservam o comando completo para não perder efeitos secundarios.
+    const isQuickStart = canQuickStartTask(tarefa, nextStatus);
     const quickPatch = isQuickStart ? inProgressTaskPatch(tarefa) : null;
     const optimisticPatch = {
       status: nextStatus,
