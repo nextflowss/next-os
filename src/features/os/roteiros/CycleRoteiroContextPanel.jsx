@@ -47,7 +47,7 @@ export function CycleRoteiroContextPanel({
     ? new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
       .format(new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1)))
     : String(ciclo?.nome_ciclo || "");
-  const countsAvailable = !loading && !error && plan?.mode !== "unknown";
+  const countsAvailable = !loading && !error && !unavailable && plan?.mode !== "unknown";
 
   return (
     <section className="mb-3 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" aria-label="Briefing e pautas do ciclo">
