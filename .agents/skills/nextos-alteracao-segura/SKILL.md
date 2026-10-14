@@ -7,6 +7,8 @@ description: Orientar alterações seguras, pequenas e verificáveis no Next OS.
 
 ## Fluxo obrigatório
 
+**Aplicar conjuntamente a Skill `.agents/skills/nextos-protecao-regressoes/SKILL.md` e sua matriz de regressão. A implementação não pode ser liberada para publicação quando houver nova regressão ou verificação crítica pendente.**
+
 1. Ler integralmente o `AGENTS.md` da raiz antes de iniciar a análise.
 2. Analisar os arquivos envolvidos e seus consumidores, imports, chamadas e efeitos no fluxo existente.
 3. Identificar e analisar todas as entidades Base44 relacionadas. Verificar schemas, campos, enums, permissões, vínculos e operações usadas antes de propor qualquer alteração.
