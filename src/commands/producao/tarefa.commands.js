@@ -4,7 +4,8 @@ import { ServiceError } from "@/services/core/service-error";
 import { loadPieceTaskGenerationState, planPieceTaskFormatReconciliation } from "@/services/producao/peca-task.service";
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
-import { ensureRecordingPiecesForTask, isCycleRecordingTask } from "@/services/producao/recording-handoff.service";
+import { isCycleRecordingTask } from "@/services/producao/recording-handoff.service";
+import { getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
@@ -156,6 +157,14 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
   if (result.success !== true) return result;
+  // A criacao das pecas do ciclo agora ocorre na mesma funcao backend que
+  // confirma o status, nao em uma sequencia de chamadas no navegador.
+  const delivery = getAuthorizedDeliveryGeneration(result.data);
+  if (delivery && mutableResult.meta) {
+    mutableResult.meta.pieces_created = Number(delivery.pieces_created || 0);
+    mutableResult.meta.pieces_skipped = Number(delivery.pieces_skipped || 0);
+    mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), ...(delivery.warnings || [])];
+  }
 
   const isProjectOperationalHandoff = Boolean(before?.projeto_id)
     && ["producao", "edicao"].includes(String(before?.tipo || ""));
@@ -165,9 +174,12 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     && !before?.peca_conteudo_id;
   const recordingHandoff = isCycleRecordingTask(before)
     && normalizedPatch?.status === "concluida" && before?.status !== "concluida";
-  if (editingHandoff || recordingHandoff) {
+  // Projetos One-Demand continuam com o handoff legado ate que a sua
+  // automacao propria seja migrada. Nunca gerar novamente pecas de ciclos
+  // a partir do iPhone: o backend ja responde por essa operacao.
+  if (editingHandoff && isProjectOperationalHandoff) {
     try {
-      const generation = await (recordingHandoff ? ensureRecordingPiecesForTask : ensureEditingPiecesForTask)({ ...before, ...normalizedPatch });
+      const generation = await ensureEditingPiecesForTask({ ...before, ...normalizedPatch });
       if (mutableResult.meta) {
         mutableResult.meta.pieces_created = generation.created.length;
         mutableResult.meta.pieces_skipped = generation.skipped;
