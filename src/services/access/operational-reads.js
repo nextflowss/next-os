@@ -18,17 +18,19 @@ const definitions = {
   Catalogo: { key: nextOsKeys.catalogo(), sort: "-created_date" },
   ConversaIA: { key: nextOsKeys.conversas("todas"), sort: "-data_ultima_interacao" },
 };
-export const operationalKey = (resource) => definitions[resource]?.key || null;
+export const operationalKey = (resource, { includeArchived = false } = {}) =>
+  resource === "CicloMensal" && includeArchived
+    ? nextOsKeys.ciclosAll() : definitions[resource]?.key || null;
 
-export function readOperationalResource(client, resource, { force = false } = {}) {
+export function readOperationalResource(client, resource, { force = false, includeArchived = false } = {}) {
   const config = definitions[resource];
   if (!config) throw new Error("Recurso operacional desconhecido.");
   return client.fetchQuery({
-    queryKey: config.key,
+    queryKey: operationalKey(resource, { includeArchived }),
     queryFn: async () => {
       const records = await authorizedDataService.listResource(resource, config.sort);
       if (!Array.isArray(records)) throw new Error("A leitura nao retornou dados confirmados.");
-      const rows = records.filter((record) => record?.arquivado !== true
+      const rows = records.filter((record) => (includeArchived || record?.arquivado !== true)
         && (resource !== "Agenda" || record.status !== "cancelado"));
       return resource === "PecaConteudo" ? rows.map(normalizePecaStatusRecord) : rows;
     },
