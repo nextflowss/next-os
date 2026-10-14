@@ -54,7 +54,8 @@ export default function OSRoteiros() {
   const [monthlyRequest, setMonthlyRequest] = useState(null);
   const [generationRefresh, setGenerationRefresh] = useState(0);
   const [routeRetry, setRouteRetry] = useState(0);
-  const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "" });
+  const [contextRecoveryAttempt, setContextRecoveryAttempt] = useState(0);
+  const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "", status: 0 });
   const [recoveredCycle, setRecoveredCycle] = useState({ cycleId: "", record: null, error: "" });
   const clientesQuery = useClientes();
   const ciclosQuery = useCiclosMensais();
@@ -89,21 +90,25 @@ export default function OSRoteiros() {
   useEffect(() => {
     const cicloId = activeContext.cicloId;
     if (!cicloId) {
-      setCycleGenerations({ cycleId: "", rows: [], loading: false, error: "" });
+      setCycleGenerations({ cycleId: "", rows: [], loading: false, error: "", status: 0 });
       return undefined;
     }
     let cancelled = false;
-    setCycleGenerations({ cycleId: cicloId, rows: [], loading: true, error: "" });
+    setCycleGenerations((previous) => ({
+      cycleId: cicloId, rows: previous.cycleId === cicloId ? previous.rows : [],
+      loading: true, error: "", status: 0,
+    }));
     void roteiroGeracaoService.listByCycle(cicloId)
       .then((rows) => {
         if (!cancelled) setCycleGenerations({
-          cycleId: cicloId, rows: Array.isArray(rows) ? rows : [], loading: false, error: "",
+          cycleId: cicloId, rows: Array.isArray(rows) ? rows : [], loading: false, error: "", status: 0,
         });
       })
       .catch((error) => {
         if (!cancelled) setCycleGenerations({
           cycleId: cicloId, rows: [], loading: false,
           error: error?.message || "Falha ao consultar o histórico dos roteiros.",
+          status: Number(error?.status ?? error?.response?.status ?? 0),
         });
       });
     return () => { cancelled = true; };
@@ -128,6 +133,46 @@ export default function OSRoteiros() {
   ].some(Boolean) || recoveredCycle.cycleId === activeContext.cicloId && recoveredCycle.error && !selectedCiclo
     ? "Não foi possível consultar todos os dados do ciclo." : cycleGenerations.error;
   const contextReady = Boolean(selectedCiclo) && !contextLoading && !contextError;
+
+  // A recuperacao de leituras parciais precisa incluir consultas do React Query,
+  // historico dos roteiros e fallback do ciclo. Nunca iniciar geracao automaticamente.
+  useEffect(() => {
+    if (!activeContext.cicloId || !contextError || contextRecoveryAttempt >= 2) return undefined;
+    const retryable = (error) => {
+      const status = Number(error?.status ?? error?.response?.status ?? 0);
+      return status === 0 || status === 408 || status === 429 || status >= 500;
+    };
+    const retryClients = clientesQuery.isError && retryable(clientesQuery.error);
+    const retryCycles = ciclosQuery.isError && retryable(ciclosQuery.error);
+    const retryPieces = pecasQuery.isError && retryable(pecasQuery.error);
+    const retryTasks = tarefasQuery.isError && retryable(tarefasQuery.error);
+    const retryGenerations = Boolean(cycleGenerations.error)
+      && retryable({ status: cycleGenerations.status });
+    const retryRecoveredCycle = Boolean(recoveredCycle.error) && !selectedCiclo;
+    if (![retryClients, retryCycles, retryPieces, retryTasks, retryGenerations, retryRecoveredCycle].some(Boolean)) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "hidden" || navigator.onLine === false) return;
+      setContextRecoveryAttempt((value) => value + 1);
+      if (retryGenerations) setGenerationRefresh((value) => value + 1);
+      if (retryRecoveredCycle) setRouteRetry((value) => value + 1);
+      // Somente leituras que falharam; nunca refazer todo o lote a cada tentativa.
+      if (retryClients) void clientesQuery.refetch?.();
+      if (retryCycles) void ciclosQuery.refetch?.();
+      if (retryPieces) void pecasQuery.refetch?.();
+      if (retryTasks) void tarefasQuery.refetch?.();
+    }, (contextRecoveryAttempt + 1) * 5_000);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeContext.cicloId, contextRecoveryAttempt, contextError,
+    clientesQuery.isError, ciclosQuery.isError, pecasQuery.isError, tarefasQuery.isError,
+    cycleGenerations.error, cycleGenerations.status, recoveredCycle.error, selectedCiclo?.id,
+  ]);
+
+  useEffect(() => {
+    if (!contextError && contextRecoveryAttempt) setContextRecoveryAttempt(0);
+  }, [contextError, contextRecoveryAttempt]);
 
   const refreshGenerations = () => {
     setMonthlyRequest(null);
