@@ -1,5 +1,5 @@
 import handleDriveRequest from "./handler.ts";
-import handleInitializeCycleTasksRequest from "../initializeCycleTasks/handler.ts";
+import handleInitializeCycleTasksRequest from "./compat/initializeCycleTasks.ts";
 import handleManageContractDocumentRequest from "./compat/manageContractDocument.ts";
 import handleManageNextOSAccessRequest from "./compat/manageNextOSAccess.ts";
 import handleNextOSAuthorizedDataRequest from "./compat/nextosAuthorizedData.ts";
