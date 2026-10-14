@@ -136,6 +136,31 @@ Deno.test("rejeita payload excessivo", async () => {
   assertEquals(messagesResponse.status, 400);
 });
 
+Deno.test("briefing mensal usa limite de saída específico e mantém os 11 campos estruturados", async () => {
+  const monthly = {
+    resumo_cliente: "Aparelhos disponíveis", objetivos_mes: "Mostrar os iPhones",
+    ofertas_campanhas: "", temas_prioritarios: "iPhones e Androids",
+    sinais_publico: "Bateria e câmera", provas_diferenciais: "Demonstração real",
+    referencias: "", restricoes: "Não falar mal dos concorrentes",
+    estrategia_mes: "Conexão e autoridade", pautas_sugeridas: "1. Dica de bateria — autoridade",
+    observacoes: "",
+  };
+  let sent: Record<string, unknown> = {};
+  const response = await result(await handleRequest(
+    request({ operation: "organizar_briefing_mensal", prompt: "Resposta do cliente recebida na tarefa" }),
+    dependencies({ fetch: async (_url, init) => {
+      sent = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(monthly) } }] }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    } }),
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.data, monthly);
+  assertEquals(sent.max_completion_tokens, 4_800);
+  assertEquals((sent.response_format as { type?: string })?.type, "json_schema");
+  assertEquals(((sent.messages as Array<{ content: string }>)[0]).content, "Resposta do cliente recebida na tarefa");
+});
+
 Deno.test("Central IA usa o Gateway OpenAI", async () => {
   let received: Record<string, unknown> | undefined;
   const response = await result(await handleRequest(
