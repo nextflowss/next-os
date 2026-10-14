@@ -185,13 +185,34 @@ export function publicAccessProfile(profile: any) {
   };
 }
 
+// A falha ao consultar identidade/empresa não é evidência de que o cadastro
+// não existe. Nunca transformar erro de rede/500 em lista vazia nem iniciar
+// bootstrap por causa de uma consulta temporariamente indisponível.
+function isTransientAccessRead(error: any) {
+  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}
+
+async function retryAccessRead<T>(read: () => Promise<T>): Promise<T> {
+  for (const delay of [0, 150, 400]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await read();
+    } catch (error) {
+      if (!isTransientAccessRead(error) || delay === 400) throw error;
+    }
+  }
+  throw new Error("A leitura da autorização não foi confirmada.");
+}
+
 async function matchingProfiles(entities: any, userId: string, email: string) {
   const [byUserId, byEmail] = await Promise.all([
-    userId ? entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
-    email ? entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20).catch(() => []) : Promise.resolve([]),
+    userId ? retryAccessRead(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
+    email ? retryAccessRead(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
   ]);
+  if (!Array.isArray(byUserId) || !Array.isArray(byEmail)) throw new Error("A leitura do perfil não foi confirmada.");
   const merged = new Map<string, any>();
-  for (const item of [...(Array.isArray(byUserId) ? byUserId : []), ...(Array.isArray(byEmail) ? byEmail : [])]) {
+  for (const item of [...byUserId, ...byEmail]) {
     if (item?.id) merged.set(String(item.id), item);
   }
   return [...merged.values()].filter((item: any) => item?.arquivado !== true);
@@ -241,7 +262,9 @@ export async function resolveAccessProfile(
     if (confirmed.length >= 1) profile = confirmed.find((item: any) => item?.status === "ativo") || confirmed[0];
   }
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
-  const company = profile.empresa_id ? await entities.Empresa.get(String(profile.empresa_id)).catch(() => null) : null;
+  const company = profile.empresa_id
+    ? await retryAccessRead(() => entities.Empresa.get(String(profile.empresa_id)))
+    : null;
   if (!company || company.arquivado === true || company.status !== "ativa") {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
   }
