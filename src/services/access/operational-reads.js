@@ -14,6 +14,9 @@ const definitions = {
   PecaConteudo: { key: nextOsKeys.pecas(), sort: "ordem_da_peca" },
   Agenda: { key: nextOsKeys.agenda(), sort: "data" },
   RoteiroGeracao: { key: nextOsKeys.roteiroGeracoes(), sort: "-gerado_em" },
+  Contrato: { key: nextOsKeys.contratos(), sort: "-created_date" },
+  Catalogo: { key: nextOsKeys.catalogo(), sort: "-created_date" },
+  ConversaIA: { key: nextOsKeys.conversas("todas"), sort: "-data_ultima_interacao" },
 };
 export const operationalKey = (resource) => definitions[resource]?.key || null;
 
