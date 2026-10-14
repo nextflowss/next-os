@@ -5,6 +5,12 @@ import { authorizedDataService } from "@/services/access/access.service";
  * O backend autorizado continua validando tenant, perfil, auditoria e
  * automacoes de entregaveis. Nao usar para conclusao ou reabertura.
  */
+export function canQuickStartTask(task = {}, nextStatus = "") {
+  return task?.id && task.status === "pendente" && nextStatus === "em_andamento"
+    && task.tipo !== "edicao"
+    && !(task.projeto_id && task.tipo === "producao");
+}
+
 export function inProgressTaskPatch(task = {}, now = new Date()) {
   return {
     status: "em_andamento",
@@ -14,7 +20,7 @@ export function inProgressTaskPatch(task = {}, now = new Date()) {
 }
 
 export async function startTaskFast(task, { command = authorizedDataService.command, now = new Date() } = {}) {
-  if (!task?.id || task.status !== "pendente") {
+  if (!canQuickStartTask(task, "em_andamento")) {
     throw new Error("Esta transição não pode usar o salvamento rápido.");
   }
   return command("Tarefa", "update", {
