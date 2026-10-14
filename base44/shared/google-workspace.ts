@@ -53,7 +53,10 @@ export async function decryptGoogleSecret(ciphertext: string, iv: string, secret
 
 async function hmac(secret: string, payload: Uint8Array) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, payload));
+  // Garantir um buffer proprio compativel com WebCrypto em todos os runtimes.
+  const safePayload = new Uint8Array(payload.byteLength);
+  safePayload.set(payload);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, safePayload));
 }
 
 export async function createGoogleOauthState(payload: Record<string, unknown>, secret: string) {
