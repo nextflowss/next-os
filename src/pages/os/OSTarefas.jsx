@@ -31,6 +31,7 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
+import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -312,6 +313,26 @@ export default function OSTarefas() {
     return () => { loadVersionRef.current += 1; };
   }, []);
 
+  // Ao retornar do WhatsApp/da tela bloqueada, ler o estado real do servidor.
+  // Nao repetir automaticamente uma mutacao cujo resultado ainda e incerto.
+  useEffect(() => {
+    let lastRefresh = 0;
+    const refreshWhenBack = () => {
+      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      if (Date.now() - lastRefresh < 1800) return;
+      lastRefresh = Date.now();
+      void load();
+    };
+    window.addEventListener("online", refreshWhenBack);
+    document.addEventListener("visibilitychange", refreshWhenBack);
+    window.addEventListener("pageshow", refreshWhenBack);
+    return () => {
+      window.removeEventListener("online", refreshWhenBack);
+      document.removeEventListener("visibilitychange", refreshWhenBack);
+      window.removeEventListener("pageshow", refreshWhenBack);
+    };
+  }, []);
+
   useEffect(() => {
     if (loading) return;
     const deepLink = `${taskDeepLink || ""}:${agendaDeepLink || ""}:${requestedView || ""}`;
@@ -538,9 +559,25 @@ export default function OSTarefas() {
       }
       if (result.meta?.pieces_created) void load();
     } catch (error) {
-      // Se o servidor rejeitar a operação, restaura exatamente o estado anterior.
-      setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...previousTask } : item));
-      toast.error(error?.message || "Não foi possível alterar a tarefa.");
+      // No Safari a chamada pode perder a resposta apos o commit. Consultar
+      // a tarefa antes de informar falha ou desfazer uma alteracao ja salva.
+      const verification = mayHaveCommittedTaskWrite(error)
+        ? await confirmTaskWrite(taskId, { status: nextStatus }, (id) => authorizedDataService.getRecord("Tarefa", id))
+        : { status: "not_confirmed", task: null };
+      if (verification.status === "confirmed") {
+        loadVersionRef.current += 1;
+        setTarefas((current) => current.map((item) => String(item.id) === taskId
+          ? { ...item, ...verification.task } : item));
+        toast.success("Status confirmado no servidor após a reconexão.");
+        void load();
+      } else {
+        setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...previousTask } : item));
+        if (verification.status === "unavailable") {
+          toast.warning("Conexão interrompida. Não foi possível confirmar a alteração; confira ao retornar.");
+        } else {
+          toast.error(error?.message || "Não foi possível alterar a tarefa.");
+        }
+      }
     } finally {
       pendingTaskIdsRef.current.delete(taskId);
       setPendingTaskIds(new Set(pendingTaskIdsRef.current));
@@ -1064,8 +1101,25 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         void onSave?.();
       }
     } catch (error) {
-      if (primarySavedTask) toast.warning("A tarefa foi salva, mas o briefing/planejamento não foi sincronizado. Tente novamente sem criar outra tarefa.");
-      else toast.error(error?.message || "Não foi possível salvar a tarefa. Os dados digitados foram mantidos.");
+      if (primarySavedTask) {
+        toast.warning("A tarefa foi salva, mas o briefing/planejamento não foi sincronizado. Tente novamente sem criar outra tarefa.");
+      } else if (form.id && mayHaveCommittedTaskWrite(error)) {
+        const lockedTask = structuralContextLocked ? tarefa : null;
+        const contextClientId = selectedCycle?.cliente_id || selectedProject?.cliente_id || "";
+        const changed = changedTaskFields(initialFormRef.current, form, lockedTask, contextClientId);
+        const verification = await confirmTaskWrite(form.id, changed, (id) => authorizedDataService.getRecord("Tarefa", id));
+        if (verification.status === "confirmed") {
+          onSave?.({ task: verification.task });
+          onClose();
+          toast.success("Alteração confirmada no servidor após a reconexão.");
+        } else if (verification.status === "unavailable") {
+          toast.warning("Conexão interrompida. A alteração não foi confirmada; os campos foram mantidos para conferência.");
+        } else {
+          toast.error("O servidor não confirmou a alteração. Os campos foram mantidos para tentar novamente.");
+        }
+      } else {
+        toast.error(error?.message || "Não foi possível salvar a tarefa. Os dados digitados foram mantidos.");
+      }
     } finally {
       savingRef.current = false;
       onMutationStateChange?.(form.id, false);
