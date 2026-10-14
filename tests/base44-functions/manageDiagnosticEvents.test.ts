@@ -96,6 +96,21 @@ Deno.test("admin investiga e resolve; repeticao depois de resolvido abre nova oc
   equal(s.rows[1].status, "aberto");
 });
 
+Deno.test("o mesmo erro enviado pelo browser e backend nao conta duas vezes", async () => {
+  const s = state("admin");
+  const event = {
+    modulo: "drive", operacao: "upload_arquivo", codigo: "DRIVE_UPLOAD_FAILED",
+    etapa: "init_resumable", referencia_tipo: "PecaConteudo", referencia_id: "reel-01",
+    correlation_id: "upload-id-1", mensagem: "Falha na mesma tentativa",
+  };
+  await call(s.deps, { operation: "report", event: { ...event, origem: "backend" } });
+  await call(s.deps, { operation: "report", event: { ...event, origem: "interface" } });
+  equal(s.rows.length, 1);
+  equal(s.rows[0].ocorrencias, 1);
+  await call(s.deps, { operation: "report", event: { ...event, correlation_id: "upload-id-2" } });
+  equal(s.rows[0].ocorrencias, 2);
+});
+
 Deno.test("dados de terceiros sao sanitizados e referencia externa nao vaza", async () => {
   const s = state();
   const res = await call(s.deps, { operation: "report", event: {
