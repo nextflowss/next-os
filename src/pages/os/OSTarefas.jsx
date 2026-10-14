@@ -17,7 +17,7 @@ import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
-import { productionStateService } from "@/services/producao/production-state.service";
+import { productionStateService, resumePendingProductionTaskSync } from "@/services/producao/production-state.service";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
@@ -310,7 +310,12 @@ export default function OSTarefas() {
 
   useEffect(() => {
     void load();
-    return () => { loadVersionRef.current += 1; };
+    // Deixar a tela carregar antes de retomar calculos interrompidos.
+    const resumeTimer = window.setTimeout(() => { void resumePendingProductionTaskSync(); }, 2000);
+    return () => {
+      window.clearTimeout(resumeTimer);
+      loadVersionRef.current += 1;
+    };
   }, []);
 
   // Ao retornar do WhatsApp/da tela bloqueada, ler o estado real do servidor.
@@ -322,6 +327,8 @@ export default function OSTarefas() {
       if (Date.now() - lastRefresh < 1800) return;
       lastRefresh = Date.now();
       void load();
+      // Um status ja persistido pode ter perdido apenas o recálculo derivado.
+      void resumePendingProductionTaskSync();
     };
     window.addEventListener("online", refreshWhenBack);
     document.addEventListener("visibilitychange", refreshWhenBack);
