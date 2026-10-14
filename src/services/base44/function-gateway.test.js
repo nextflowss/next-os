@@ -106,16 +106,17 @@ describe("gateway de Functions do Next OS", () => {
       invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-3" }),
       invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-4" }),
     ];
-    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
     await expect(invokeNextOSBackendFunction("nextosAuthorizedData", {
       operation: "command", resource: "Tarefa", action: "update", id: "tarefa-1",
     })).resolves.toEqual({ record: { id: "tarefa-confirmada" } });
-    expect(releases).toHaveLength(2);
+    expect(releases).toHaveLength(1);
     releases[0]({ data: { records: [{ id: "ciclo-1" }] } });
-    await vi.waitFor(() => expect(releases).toHaveLength(3));
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
     releases[1]({ data: { records: [{ id: "ciclo-2" }] } });
-    await vi.waitFor(() => expect(releases).toHaveLength(4));
+    await vi.waitFor(() => expect(releases).toHaveLength(3));
     releases[2]({ data: { records: [{ id: "ciclo-3" }] } });
+    await vi.waitFor(() => expect(releases).toHaveLength(4));
     releases[3]({ data: { records: [{ id: "ciclo-4" }] } });
     await expect(Promise.all(requests)).resolves.toEqual([
       { records: [{ id: "ciclo-1" }] }, { records: [{ id: "ciclo-2" }] },
