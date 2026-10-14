@@ -207,8 +207,8 @@ async function retryAccessRead<T>(read: () => Promise<T>): Promise<T> {
 
 async function matchingProfiles(entities: any, userId: string, email: string) {
   const [byUserId, byEmail] = await Promise.all([
-    userId ? retryAccessRead(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
-    email ? retryAccessRead(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
+    userId ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
+    email ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
   ]);
   if (!Array.isArray(byUserId) || !Array.isArray(byEmail)) throw new Error("A leitura do perfil não foi confirmada.");
   const merged = new Map<string, any>();
@@ -262,8 +262,8 @@ export async function resolveAccessProfile(
     if (confirmed.length >= 1) profile = confirmed.find((item: any) => item?.status === "ativo") || confirmed[0];
   }
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
-  const company = profile.empresa_id
-    ? await retryAccessRead(() => entities.Empresa.get(String(profile.empresa_id)))
+  const company: any = profile.empresa_id
+    ? await retryAccessRead<any>(() => entities.Empresa.get(String(profile.empresa_id)))
     : null;
   if (!company || company.arquivado === true || company.status !== "ativa") {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
