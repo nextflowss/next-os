@@ -514,6 +514,7 @@ async function finalizeResumableUpload(options: {
     const previousRawUrl = String(peca.link_brutos || "").trim();
     const currentPieceStatus = String(peca.status_da_peca || "producao");
     const canAdvanceToApproval = finalTarget
+      && peca.status_override_ativo !== true
       && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentPieceStatus);
     alreadyLinked = finalTarget ? previousFinalUrl === webViewLink : previousRawUrl === webViewLink;
     if (finalTarget) {
