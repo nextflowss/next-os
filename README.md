@@ -1,4 +1,21 @@
-**Welcome to your Base44 project** 
+# Next OS — desenvolvimento protegido contra regressões
+
+> **REGRA OBRIGATÓRIA PARA QUALQUER ALTERAÇÃO:** preservar todas as funcionalidades que já funcionam. Uma melhoria de velocidade, cache, requisições ou salvamento não autoriza remover automações, alterar regras de negócio ou confirmar sucesso antes de gravar no servidor.
+
+**Skills de leitura obrigatória antes de editar:**
+- [Proteção contra regressões](.agents/skills/nextos-protecao-regressoes/SKILL.md) — impacto, baseline, testes, GO/NO-GO, reversão e relatório.
+- [Matriz de regressão](.agents/skills/nextos-protecao-regressoes/references/matriz-regressao.md) — tarefas, responsáveis, agenda, roteiros, entregáveis, upload, Drive, portal, rede e isolamento entre clientes.
+- [Alteração segura](.agents/skills/nextos-alteracao-segura/SKILL.md) e [instruções aos agentes](AGENTS.md).
+
+**Política de não regressão:** antes de implementar, identificar consumidores e efeitos colaterais, registrar linha de base e critérios de aceite, limitar o patch e prever reversão. Antes de liberar, validar testes dirigidos e dependências, lint, build, tipos, persistência após recarregar, erro/retry, clique duplicado e fluxo mobile quando aplicável. Nova regressão, erro de dados ou validação crítica não executada = **NÃO PUBLICAR**. Não ocultar falhas nem enfraquecer testes. Informar claramente os limites de verificação.
+
+Esta instrução é obrigatória para agentes e colaboradores que trabalham neste repositório. O README e as Skills são regras operacionais; para bloquear tecnicamente deploys inseguros é necessário configurar controles adicionais de CI e revisão.
+
+**Stack real:** o Next OS atual usa **React + Vite + Base44**, não Next.js. Por isso as regras estão no README da raiz do projeto existente, sem migrar framework nem alterar a aplicação.
+
+---
+
+**Welcome to your Base44 project**
 
 **About**
 
