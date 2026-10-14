@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   loadMessages: vi.fn(),
   findPendingPortalScriptInCycle: vi.fn(),
   listByCycle: vi.fn(),
+  getRecord: vi.fn(),
+  ciclos: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1", briefing_mensal: "Briefing registrado para o mês", pautas_mes: "1. Pauta A\n2. Pauta B\n3. Pauta C" }],
   tarefas: [],
   pecas: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }],
 }));
@@ -23,9 +25,12 @@ vi.mock("@/features/os/roteiros/conversaIAService", () => ({
 }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
-  useCiclosMensais: () => ({ data: [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1", briefing_mensal: "Briefing registrado para o mês", pautas_mes: "1. Pauta A\n2. Pauta B\n3. Pauta C" }] }),
+  useCiclosMensais: () => ({ data: mocks.ciclos }),
   usePecas: () => ({ data: mocks.pecas }),
   useTarefas: () => ({ data: mocks.tarefas }),
+}));
+vi.mock("@/services/access/access.service", () => ({
+  authorizedDataService: { getRecord: mocks.getRecord },
 }));
 vi.mock("@/services/ia/roteiro-geracao.service", () => ({
   roteiroGeracaoService: { listByCycle: mocks.listByCycle },
@@ -62,7 +67,9 @@ describe("OSRoteiros", () => {
     vi.resetAllMocks();
     mocks.findPendingPortalScriptInCycle.mockResolvedValue(null);
     mocks.listByCycle.mockResolvedValue([]);
+    mocks.getRecord.mockResolvedValue(null);
     mocks.loadMessages.mockResolvedValue([]);
+    mocks.ciclos = [{ id: "ciclo-1", nome_ciclo: "Março", cliente_id: "cliente-1", briefing_mensal: "Briefing registrado para o mês", pautas_mes: "1. Pauta A\n2. Pauta B\n3. Pauta C" }];
     mocks.tarefas = [];
     mocks.pecas = [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }];
     window.history.replaceState({}, "", "/os/roteiros");
@@ -85,6 +92,24 @@ describe("OSRoteiros", () => {
       ciclo_mensal_id: context.cicloId || "",
       peca_conteudo_id: context.pecaId || "",
     }));
+  });
+
+  it("recupera o briefing do ciclo quando a listagem não trouxe os dados", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.ciclos = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.pecas = [];
+    mocks.getRecord.mockResolvedValue({
+      id: "ciclo-1", cliente_id: "cliente-1", mes_referencia: "2026-10",
+      briefing_mensal: "Campanha de aniversário da loja preservada",
+      pautas_mes: "1. Aniversário da loja\n2. Câmera\n3. Bateria\n4. Garantia\n5. Android\n6. Mimos\n7. Upgrade",
+    });
+    render(<OSRoteiros />);
+    await waitFor(() => expect(mocks.getRecord).toHaveBeenCalledWith("CicloMensal", "ciclo-1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver briefing e pautas" }));
+    expect(await screen.findByText(/Campanha de aniversário da loja preservada/)).toBeTruthy();
+    expect(screen.queryByText("Sem briefing")).toBeNull();
+    expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
   });
 
   it("Novo chat cria e abre imediatamente uma conversa sem seletor", async () => {
