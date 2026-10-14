@@ -108,6 +108,32 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     );
   });
 
+  it("compartilha leituras do mesmo recurso entre pagina de Ciclos, Tarefas e hooks", async () => {
+    mocks.fetch.mockImplementation(async () => Response.json({
+      resources: {
+        CicloMensal: [{ id: "ciclo-1" }],
+        Tarefa: [{ id: "tarefa-1" }],
+        Cliente: [{ id: "cliente-1" }],
+      },
+      errors: {},
+    }));
+    const [partial, hookCycles, hookTasks] = await Promise.all([
+      authorizedDataService.listResourcesPartial(["CicloMensal", "Tarefa", "Cliente"], { Tarefa: "ordem" }),
+      authorizedDataService.listResource("CicloMensal"),
+      authorizedDataService.listResource("Tarefa", "ordem"),
+    ]);
+    expect(partial.resources.CicloMensal).toHaveLength(1);
+    expect(partial.resources.Tarefa).toHaveLength(1);
+    expect(hookCycles).toEqual(partial.resources.CicloMensal);
+    expect(hookTasks).toEqual(partial.resources.Tarefa);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAuthorizedData", expect.objectContaining({
+      operation: "list_resources",
+      resources: ["CicloMensal", "Tarefa", "Cliente"],
+      allow_partial: true,
+    }));
+  });
+
   it("mantém ciclos confirmados quando outras consultas falham, sem transformar falha em []", async () => {
     mocks.fetch.mockImplementation(async () => Response.json({
       resources: { CicloMensal: [{ id: "ciclo-preservado" }], Tarefa: [] },
