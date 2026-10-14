@@ -144,6 +144,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [roteiros, setRoteiros] = useState(null);
   const [briefing, setBriefing] = useState("");
   const [error, setError] = useState("");
+  // Retomada conservadora de uma geração interrompida por 429/500.
+  const [failedSend, setFailedSend] = useState(null);
+  const sendInFlightRef = useRef(false);
   const [copiedId, setCopiedId] = useState(null);
   const [companyBranding, setCompanyBranding] = useState({});
   const [roteiroEditorOpen, setRoteiroEditorOpen] = useState(false);
@@ -418,11 +421,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return [{ role: "user", content }];
   };
 
-  const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false, monthlyTargetCount = 0 } = {}) => {
-    const text = String(textOverride || input).trim();
+  const handleSend = async ({ textOverride = "", revisionOverride = null, automatedMonthly = false, monthlyTargetCount = 0, retryFailed = false } = {}) => {
+    const recovery = retryFailed ? failedSend : null;
+    if (retryFailed && (!recovery || recovery.conversaId !== conversaId)) return;
+    const text = String(recovery?.text || textOverride || input).trim();
     // Se a consulta falhou, o histórico anterior é desconhecido. Enviar agora
     // poderia duplicar uma geração ou perder o contexto do pacote existente.
-    if (!text || loading || loadingHistory || historyLoadError) return;
+    if (!text || loading || sendInFlightRef.current || loadingHistory || historyLoadError) return;
     if (!conversaId) {
       setError("Inicie um novo chat antes de enviar a mensagem.");
       return;
@@ -432,25 +437,58 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       return;
     }
 
+    const newMessages = recovery?.newMessages || [...messages, { role: "user", content: text }];
+    const userOrder = recovery?.userOrder ?? (msgOrder + 1);
+    const attempt = recovery || {
+      conversaId, text, newMessages, userOrder, automatedMonthly, monthlyTargetCount,
+      revisionOverride, retryable: automatedMonthly || (!revisionOverride && hasStrongNewGenerationIntent(text)),
+      jobId: `gerar_roteiro:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
+      persistedUserMessageId: "", persistedAssistantMessageId: "", responseText: "", initialMetadataSynced: false,
+    };
+    const monthlyAttempt = attempt.automatedMonthly;
+    setFailedSend(null);
     setError("");
-    if (!textOverride) setInput("");
-
-    const newMessages = [...messages, { role: "user", content: text }];
+    if (!recovery && !textOverride) setInput("");
     setMessages(newMessages);
-    const userOrder = msgOrder + 1;
-    setMsgOrder(userOrder);
+    if (!recovery) setMsgOrder(userOrder);
+    sendInFlightRef.current = true;
     setLoading(true);
-    let persistedUserMessageId = "";
+    let persistedUserMessageId = attempt.persistedUserMessageId;
 
     try {
-      // Persistência confirmada: não inicia a geração antes de garantir que o pedido
-      // já está salvo. Isso evita perder histórico em F5/saída durante a chamada da IA.
+      // Em uma retentativa, conferir o histórico evita duplicar um write que
+      // tenha sido confirmado no servidor, mas perdeu a resposta no Safari.
+      const persistAttemptMessage = async (role, content, ordem, idKey) => {
+        if (attempt[idKey]) return { id: attempt[idKey] };
+        if (recovery) {
+          const stored = await loadMessages(conversaId);
+          const existing = stored.find((msg) => msg.role === role
+            && Number(msg.ordem) === Number(ordem) && String(msg.conteudo || "") === content);
+          if (existing?.id) {
+            attempt[idKey] = existing.id;
+            return existing;
+          }
+        }
+        const saved = await saveMessage(conversaId, role, content, ordem);
+        if (!saved?.id) throw new Error("Não foi possível confirmar o salvamento da mensagem.");
+        attempt[idKey] = saved.id;
+        return saved;
+      };
+      // O pedido deve existir no servidor antes da IA; o título da conversa
+      // é apenas metadado e não deve bloquear a geração quando houver 500.
       if (conversaId) {
-        const savedUserMessage = await saveMessage(conversaId, "user", text, userOrder);
+        const savedUserMessage = await persistAttemptMessage("user", text, userOrder, "persistedUserMessageId");
         persistedUserMessageId = savedUserMessage?.id || "";
-        const updated = await updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
-        setConversa((current) => ({ ...current, ...updated }));
-        onConversaChange?.(conversaId, updated);
+        if (!attempt.initialMetadataSynced) {
+          try {
+            const updated = await updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
+            attempt.initialMetadataSynced = true;
+            setConversa((current) => ({ ...current, ...updated }));
+            onConversaChange?.(conversaId, updated);
+          } catch (metadataError) {
+            console.warn("Falha transitória ao atualizar metadados do chat", safeErrorLog(metadataError, "Metadados de roteiro indisponíveis."));
+          }
+        }
       }
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
