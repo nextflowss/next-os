@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { validateFinancialSplit } from "../financial-split.ts";
 import { approvedCycleScripts } from "../script-approval.ts";
+import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask, isCycleEditingHandoffTask } from "../recording-deliverables.ts";
 import {
   canAccessModule,
   canPerform,
@@ -1367,6 +1368,39 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
       }
     }
+    // O handoff deve acontecer no servidor, dentro da requisicao que confirma
+    // o status. Se o iPhone colocar o Safari em segundo plano, o servidor
+    // continua a criacao e uma nova tentativa aproveita as pecas existentes.
+    let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
+    const transitionedStatus = String(body?.data?.status || "");
+    const completedRecording = resource === "Tarefa" && action === "update"
+      && transitionedStatus === "concluida" && isRecordingHandoffTask(record);
+    const editingStarted = resource === "Tarefa" && action === "update"
+      && ["em_andamento", "concluida"].includes(transitionedStatus)
+      && isCycleEditingHandoffTask(record);
+    if (completedRecording || editingStarted) {
+      try {
+        deliveryGeneration = await ensureCycleDeliverablesOnServer({
+          entities,
+          task: record,
+          empresaId,
+          afterCreate: (piece: any) => appendEvent(entities, {
+            empresaId,
+            resource: "PecaConteudo",
+            id: String(piece.id),
+            action: "create",
+            actor: actorIdentifier(user),
+            commandId: `${commandId}:piece:${piece.id}`,
+            origin: "automacao_gravacao",
+          }, now),
+        });
+      } catch (error) {
+        deliveryGeneration = { created: [], skipped: 0, warning: "A etapa foi salva, mas os entregáveis ainda precisam ser gerados." };
+        deps.log?.({ function: "nextosAuthorizedData", code: "RECORDING_DELIVERABLES_FAILED",
+          taskId: String(record?.id || ""), cycleId: String(record?.ciclo_mensal_id || ""),
+          errorType: error instanceof Error ? error.name : "UnknownError" });
+      }
+    }
     let auditRecorded = true;
     try {
       await Promise.all([
@@ -1395,7 +1429,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const googleSync = action === "delete"
       ? null
       : await syncGoogleAfterAuthorizedWrite(base44, resource, record, deps.log);
-    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId, ...(googleSync ? { googleSync } : {}) });
+    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId,
+      ...(deliveryGeneration ? { deliveryGeneration: {
+        pieces_created: deliveryGeneration.created.length,
+        pieces_skipped: deliveryGeneration.skipped,
+        warnings: deliveryGeneration.warning ? [deliveryGeneration.warning] : [],
+      } } : {}),
+      ...(googleSync ? { googleSync } : {}) });
   } catch (caught) {
     const error = caught instanceof SafeDataError
       ? caught
