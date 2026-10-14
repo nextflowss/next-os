@@ -19,7 +19,9 @@ let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
 // Leituras de telas diferentes compartilham o mesmo limite. Uma Function pode
 // disparar outras consultas no backend; writes não entram nesta fila.
-const MAX_CONCURRENT_BACKEND_READS = 2;
+// Uma unica leitura autorizada ativa por sessao evita que dois lotes
+// independentes multipliquem a concorrencia de entidades no backend.
+const MAX_CONCURRENT_BACKEND_READS = 1;
 let activeBackendReads = 0;
 const waitingBackendReads = [];
 
