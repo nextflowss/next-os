@@ -225,6 +225,10 @@ export async function ensureFolder(options: {
       // hierarquia são compatíveis; caso contrário procuramos/criamos a pasta
       // canônica sem sobrescrever a referência incorreta.
       if (parentMatches && typeMatches && roleMatches && legacyNameMatches) {
+        const metadataMatches = known.name === options.name
+          && Object.entries(options.appProperties || {}).every(([field, value]) =>
+            known.appProperties?.[field] === value);
+        if (metadataMatches) return { folder: known, alreadyExisted: true };
         const canonical = await renameFolder({
           folderId: known.id,
           name: options.name,
@@ -584,13 +588,15 @@ export async function ensureClientDriveStructure(
 
     const folderExistence = [rootAlreadyExisted];
     structureStarted = true;
-    root = await renameFolder({
-      folderId: root.id,
-      name: nomeCliente,
-      appProperties: folderProperties(clienteId, "client_root"),
-      accessToken,
-      fetchImpl,
-    });
+    if (root.name !== nomeCliente || Object.entries(folderProperties(clienteId, "client_root")).some(([key, value]) => root.appProperties?.[key] !== value)) {
+      root = await renameFolder({
+        folderId: root.id,
+        name: nomeCliente,
+        appProperties: folderProperties(clienteId, "client_root"),
+        accessToken,
+        fetchImpl,
+      });
+    }
     const rootUrl = buildDriveFolderUrl(root.id);
     await clienteEntity.update(clienteId, {
       driveFolderId: root.id,
@@ -702,19 +708,21 @@ export async function ensureClientDriveStructure(
         { name: "04_ENTREGAVEIS", parentId: monthFolder.folder.id, field: "driveEntregaveisFolderId", role: "cycle_deliverables" },
       ];
       const childIds: Record<string, string> = {};
-      for (const spec of childSpecs) {
-        const child = await ensureFolder({
-          name: spec.name,
-          parentId: spec.parentId,
-          knownFolderId: ciclo?.[spec.field],
-          appProperties: folderProperties(clienteId, spec.role, ciclo?.id),
-          accessToken,
-          fetchImpl,
-        });
+      // Filhos independentes no mesmo nível podem nascer em paralelo.
+      // Seus IDs continuam vinculados pelos papéis canônicos da estrutura.
+      const ensuredChildren = await Promise.all(childSpecs.map((spec) => ensureFolder({
+        name: spec.name,
+        parentId: spec.parentId,
+        knownFolderId: ciclo?.[spec.field],
+        appProperties: folderProperties(clienteId, spec.role, ciclo?.id),
+        accessToken,
+        fetchImpl,
+      })));
+      ensuredChildren.forEach((child, index) => {
         folderExistence.push(child.alreadyExisted);
-        childIds[spec.field] = child.folder.id;
-        if (ciclo) await cicloEntity.update(ciclo.id, { [spec.field]: child.folder.id });
-      }
+        childIds[childSpecs[index].field] = child.folder.id;
+      });
+      if (ciclo) await cicloEntity.update(ciclo.id, childIds);
 
       const productionInternal = await ensureFolder({
         name: "02_ROTEIROS_PRODUCAO",
@@ -726,39 +734,44 @@ export async function ensureClientDriveStructure(
       folderExistence.push(productionInternal.alreadyExisted);
 
       if (ciclo) {
-        const selectedImages = await ensureFolder({
-          name: "Imagens",
-          parentId: childIds.driveProjetosFolderId,
-          appProperties: folderProperties(clienteId, "cycle_selection_images", ciclo.id),
-          accessToken,
-          fetchImpl,
-        });
-        folderExistence.push(selectedImages.alreadyExisted);
-
-        const deliverableImages = await ensureFolder({
-          name: "Imagens",
-          parentId: childIds.driveEntregaveisFolderId,
-          appProperties: folderProperties(clienteId, "cycle_deliverable_images", ciclo.id),
-          accessToken,
-          fetchImpl,
-        });
-        folderExistence.push(deliverableImages.alreadyExisted);
-
-        const recordingPlan = await resolveCycleRecordingPlan(base44, ciclo);
-        for (let index = 1; index <= recordingPlan.count; index += 1) {
-          const piece = recordingPlan.pieces[index - 1];
-          const recordingFolder = await ensureFolder({
-            name: `Gravação ${index}`,
+        const [selectedImages, deliverableImages, recordingPlan] = await Promise.all([
+          ensureFolder({
+            name: "Imagens",
             parentId: childIds.driveProjetosFolderId,
-            appProperties: {
-              ...folderProperties(clienteId, `cycle_recording:${index}`, ciclo.id),
-              nextos_recording_index: String(index),
-              ...(piece?.id ? { nextos_piece_id: String(piece.id) } : {}),
-            },
+            appProperties: folderProperties(clienteId, "cycle_selection_images", ciclo.id),
             accessToken,
             fetchImpl,
-          });
-          folderExistence.push(recordingFolder.alreadyExisted);
+          }),
+          ensureFolder({
+            name: "Imagens",
+            parentId: childIds.driveEntregaveisFolderId,
+            appProperties: folderProperties(clienteId, "cycle_deliverable_images", ciclo.id),
+            accessToken,
+            fetchImpl,
+          }),
+          resolveCycleRecordingPlan(base44, ciclo),
+        ]);
+        folderExistence.push(selectedImages.alreadyExisted, deliverableImages.alreadyExisted);
+        // Quatro gravações simultâneas evitam vinte chamadas em série
+        // mantendo um limite conservador para a API do Google.
+        for (let offset = 0; offset < recordingPlan.count; offset += 4) {
+          const end = Math.min(recordingPlan.count, offset + 4);
+          const results = await Promise.all(Array.from({ length: end - offset }, (_, position) => {
+            const index = offset + position + 1;
+            const piece = recordingPlan.pieces[index - 1];
+            return ensureFolder({
+              name: `Gravação ${index}`,
+              parentId: childIds.driveProjetosFolderId,
+              appProperties: {
+                ...folderProperties(clienteId, `cycle_recording:${index}`, ciclo.id),
+                nextos_recording_index: String(index),
+                ...(piece?.id ? { nextos_piece_id: String(piece.id) } : {}),
+              },
+              accessToken,
+              fetchImpl,
+            });
+          }));
+          results.forEach((item) => folderExistence.push(item.alreadyExisted));
         }
       }
 
