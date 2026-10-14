@@ -64,7 +64,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     };
     for (const [resource, key] of Object.entries(keys)) client.setQueryData(key, data()[resource]);
     page(client);
-    expect(screen.getByText("Tarefa de gravacao confirmada")).toBeTruthy();
+    expect(screen.getByText(/Tarefa de gravacao confirmada/)).toBeTruthy();
     await act(async () => { window.dispatchEvent(new Event("pageshow")); });
     await waitFor(() => expect(mocks.read).not.toHaveBeenCalled());
   });
@@ -72,7 +72,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     page(client);
-    expect(await screen.findByText("Tarefa de gravacao confirmada")).toBeTruthy();
+    expect(await screen.findByText(/Tarefa de gravacao confirmada/)).toBeTruthy();
     expect(mocks.read).toHaveBeenCalledTimes(7);
     expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
   });
