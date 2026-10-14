@@ -123,13 +123,13 @@ export function DriveUploadButton({
       const details = error?.response?.data || error?.data || {};
       const correlation = captureOperationalError(error, {
         modulo: "drive",
-        operacao: "enviar_arquivo",
-        etapa: details.etapa || uploadPhaseRef.current,
+        operacao: "upload_arquivo",
+        etapa: error?.etapa || error?.nextosUploadStage || details.etapa || uploadPhaseRef.current,
         codigo: details.code || error?.code,
         origem: "interface",
-        correlation_id: details.correlation_id,
-        google_status: details.google_status,
-        google_motivo: details.google_motivo,
+        correlation_id: error?.correlation_id || details.correlation_id,
+        google_status: error?.google_status || details.google_status,
+        google_motivo: error?.google_motivo || details.google_motivo,
         referencia_tipo: pecaId ? "PecaConteudo" : tarefaId ? "Tarefa" : "Drive",
         referencia_id: pecaId || tarefaId || "-",
         contexto: {
