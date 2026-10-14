@@ -153,8 +153,24 @@ export async function getGoogleProfile(fetchImpl: typeof fetch, accessToken: str
 }
 
 export async function activeGoogleConnection(entities: any, empresaId: string) {
-  const rows = await entities.GoogleConnection.filter({ empresa_id: empresaId, arquivado: false }, "-updated_date", 20).catch(() => []);
-  return (Array.isArray(rows) ? rows : []).find((row: any) => row.status === "active") || (Array.isArray(rows) ? rows[0] : null) || null;
+  // Erro de leitura não equivale a conta desconectada. O fallback [] anterior
+  // gerava GOOGLE_NOT_CONNECTED durante um upload com OAuth ainda ativo.
+  let rows: any[];
+  try {
+    rows = await entities.GoogleConnection.filter({ empresa_id: empresaId, arquivado: false }, "-updated_date", 20);
+  } catch {
+    // Uma repetição curta cobre falhas transitórias sem esconder falhas persistentes.
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    try {
+      rows = await entities.GoogleConnection.filter({ empresa_id: empresaId, arquivado: false }, "-updated_date", 20);
+    } catch {
+      throw new GoogleWorkspaceError(503, "Não foi possível consultar a conexão Google agora. Tente novamente sem desconectar a conta.", "GOOGLE_CONNECTION_LOOKUP_FAILED");
+    }
+  }
+  if (!Array.isArray(rows)) {
+    throw new GoogleWorkspaceError(503, "Não foi possível consultar a conexão Google agora. Tente novamente sem desconectar a conta.", "GOOGLE_CONNECTION_LOOKUP_FAILED");
+  }
+  return rows.find((row: any) => row.status === "active") || rows[0] || null;
 }
 
 export async function getCompanyGoogleAccess(options: { entities: any; empresaId: string; envGet?: (name: string) => string | undefined; fetchImpl?: typeof fetch; requireService?: "drive" | "calendar" | "tasks" }) {
