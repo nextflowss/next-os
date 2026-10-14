@@ -344,7 +344,10 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
   try {
     return await executeDriveUpload();
   } catch (error) {
-    if (error && typeof error === "object") error.nextosUploadStage = diagnosticStage;
+    if (error && typeof error === "object") {
+      error.nextosUploadStage = diagnosticStage;
+      error.nextosUploadId = uploadId;
+    }
     const extension = String(selectedFiles[0]?.type || "").split("/")[0].toLowerCase();
     captureOperationalError(error, {
       modulo: "drive",
@@ -524,6 +527,16 @@ export const driveService = {
     const selected = Array.isArray(files) ? files.filter((file) => file instanceof File && file.size > 0) : [];
     if (!selected.length) throw new Error("Selecione ao menos um arquivo para enviar.");
     return uploadDriveFileWithProgress({ files: selected, bundle, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress });
+  },
+
+  async recoverResumableUpload({ clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId } = {}) {
+    if (!uploadId || !pecaId || !clienteId || (!cicloId && !projetoId)) {
+      throw new Error("Não há upload anterior identificável para recuperar.");
+    }
+    return invokeDriveFunction("uploadDriveFile", {
+      action: "recover_resumable", clienteId, cicloId, projetoId,
+      pecaId, tarefaId, target, uploadId,
+    }, "Não foi possível recuperar a tentativa anterior.");
   },
 
   async recoverPieceFinal(/** @type {UploadDriveFileVariables} */ options = {}) {
