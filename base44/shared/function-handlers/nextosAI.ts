@@ -175,7 +175,8 @@ const AGENT_CONFIG: Record<string, {
   gerar_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 8_000 },
   reescrever_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 8_000 },
   organizar_briefing: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
-  organizar_briefing_mensal: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
+  // Resposta estruturada de 11 campos: limitar saídas excessivas sem afetar roteiros.
+  organizar_briefing_mensal: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 4_800 },
   revisar_tarefa: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
   gerar_conteudo: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
   resumo_dia: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
