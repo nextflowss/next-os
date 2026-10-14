@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { authorizedDataService } from "@/services/access/access.service";
+import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
 import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
@@ -100,17 +100,19 @@ export default function OSCiclos() {
   const { canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
-  const [ciclos, setCiclos] = useState([]);
-  const [clientes, setClientes] = useState([]);
-  const [contratos, setContratos] = useState([]);
-  const [catalogo, setCatalogo] = useState([]);
-  const [tarefas, setTarefas] = useState([]);
-  const [pecas, setPecas] = useState([]);
-  const [conversasRoteiro, setConversasRoteiro] = useState([]);
-  const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [hasLoadedCycles, setHasLoadedCycles] = useState(false);
-  const hasLoadedCyclesRef = useRef(false);
+  const cached = (resource) => queryClient.getQueryData(operationalKey(resource));
+  const [ciclos, setCiclos] = useState(() => cached("CicloMensal") || []);
+  const [clientes, setClientes] = useState(() => cached("Cliente") || []);
+  const [contratos, setContratos] = useState(() => cached("Contrato") || []);
+  const [catalogo, setCatalogo] = useState(() => cached("Catalogo") || []);
+  const [tarefas, setTarefas] = useState(() => cached("Tarefa") || []);
+  const [pecas, setPecas] = useState(() => cached("PecaConteudo") || []);
+  const [conversasRoteiro, setConversasRoteiro] = useState(
+    () => (cached("ConversaIA") || []).filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
+  const [roteiroGeracoes, setRoteiroGeracoes] = useState(() => cached("RoteiroGeracao") || []);
+  const [loading, setLoading] = useState(() => !Array.isArray(cached("CicloMensal")));
+  const [hasLoadedCycles, setHasLoadedCycles] = useState(() => Array.isArray(cached("CicloMensal")));
+  const hasLoadedCyclesRef = useRef(Array.isArray(cached("CicloMensal")));
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
@@ -138,15 +140,23 @@ export default function OSCiclos() {
     const request = (async () => {
       try {
         const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
-        const [result, conversaResult] = await Promise.all([
-          authorizedDataService.listResourcesPartial(resources, { Tarefa: "ordem", PecaConteudo: "ordem_da_peca" }),
+        const operations = resources.map((resource) => readOperationalResource(queryClient, resource));
+        // Conversas privadas somente quando o perfil atual permite a leitura.
+        const results = await Promise.allSettled([
+          ...operations,
           canPerform("read", "ConversaIA")
-            ? authorizedDataService.listResource("ConversaIA", "-data_ultima_interacao")
-              .then((records) => ({ records })).catch((error) => ({ error }))
-            : Promise.resolve({ records: [] }),
+            ? readOperationalResource(queryClient, "ConversaIA") : Promise.resolve([]),
         ]);
+        const data = {};
+        const errors = {};
+        resources.forEach((resource, index) => {
+          if (results[index].status === "fulfilled") data[resource] = results[index].value;
+          else errors[resource] = results[index].reason;
+        });
+        const conversationRead = results[resources.length];
+        const conversaResult = conversationRead.status === "fulfilled"
+          ? { records: conversationRead.value } : { error: conversationRead.reason };
         if (version !== loadVersionRef.current) return;
-        const { resources: data, errors } = result;
         // A lista do ciclo é obrigatória; consulta falhada nunca significa
         // ausência de ciclos. Recursos auxiliares podem carregar parcialmente.
         if (!Array.isArray(data.CicloMensal)) {
@@ -215,7 +225,9 @@ export default function OSCiclos() {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (Date.now() - refreshedAt < 10_000) return;
       refreshedAt = Date.now();
-      void load();
+      const state = queryClient.getQueryState(nextOsKeys.ciclos());
+      if (!state?.dataUpdatedAt || state.isInvalidated ||
+          Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) void load();
     };
     document.addEventListener("visibilitychange", refreshOnResume);
     window.addEventListener("online", refreshOnResume);
