@@ -25,14 +25,19 @@ const waitingBackendReads = [];
 
 async function withBackendReadSlot(operation) {
   if (activeBackendReads >= MAX_CONCURRENT_BACKEND_READS) {
+    // O slot liberado é transferido diretamente ao primeiro da fila.
+    // Não decrementar antes da transferência: um novo leitor poderia
+    // ultrapassar o limite enquanto a Promise do próximo é retomada.
     await new Promise((resolve) => waitingBackendReads.push(resolve));
+  } else {
+    activeBackendReads++;
   }
-  activeBackendReads++;
   try {
     return await operation();
   } finally {
-    activeBackendReads--;
-    waitingBackendReads.shift()?.();
+    const next = waitingBackendReads.shift();
+    if (next) next();
+    else activeBackendReads--;
   }
 }
 
