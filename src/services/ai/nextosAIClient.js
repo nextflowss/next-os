@@ -52,7 +52,10 @@ async function invokeFunction(functionName, payload) {
   const durablePayload = functionName === "nextosAI" && payload?.operation !== "health" && payload?.operation !== "usage_summary"
     ? { ...payload, jobId: payload?.jobId || createAIJobId(payload?.operation || "ai") }
     : payload;
-  const maxAttempts = functionName === "nextosAI" ? 4 : 1;
+  // Consultar health é barato, mas repetir quatro vezes a cada retorno
+  // do Safari sobrecarrega a Function quando o backend já está instável.
+  const maxAttempts = functionName === "nextosAI"
+    ? (durablePayload?.operation === "health" ? 2 : 4) : 1;
   let lastError = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -106,17 +109,34 @@ export async function invokeNextosAI(operation, payload = {}) {
   return content;
 }
 
-export async function getNextosAIHealth() {
-  const health = await invokeFunction("nextosAI", { operation: "health" });
-  if (!health || typeof health !== "object" || Array.isArray(health)) {
-    throw new Base44FunctionError("Não foi possível consultar a configuração.", {
-      code: "INVALID_HEALTH_RESPONSE",
-    });
-  }
+let healthInFlight = null;
+let cachedPositiveHealth = null;
+let lastPositiveHealthAt = 0;
 
-  return {
-    openai_configured: health.openai_configured === true,
-  };
+export async function getNextosAIHealth({ force = false } = {}) {
+  // Não perder o estado válido por consultas repetidas de focus/pageshow.
+  if (!force && cachedPositiveHealth && Date.now() - lastPositiveHealthAt < 60_000) {
+    return cachedPositiveHealth;
+  }
+  if (healthInFlight) return healthInFlight;
+  const request = (async () => {
+    const health = await invokeFunction("nextosAI", { operation: "health" });
+    if (!health || typeof health !== "object" || Array.isArray(health)) {
+      throw new Base44FunctionError("Não foi possível consultar a configuração.", {
+        code: "INVALID_HEALTH_RESPONSE",
+      });
+    }
+    const result = { openai_configured: health.openai_configured === true };
+    if (result.openai_configured) {
+      cachedPositiveHealth = result;
+      lastPositiveHealthAt = Date.now();
+    } else {
+      cachedPositiveHealth = null;
+    }
+    return result;
+  })();
+  healthInFlight = request;
+  try { return await request; } finally { if (healthInFlight === request) healthInFlight = null; }
 }
 
 export async function getNextosAIUsageSummary(month = "") {
