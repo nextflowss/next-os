@@ -12,6 +12,7 @@ let snapshotTimer = null;
 let snapshotUnsubscribe = null;
 let snapshotHydrating = false;
 let activeSnapshotScope = "";
+const dirtySnapshotNames = new Set();
 
 function sessionStore() {
   try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
@@ -48,7 +49,8 @@ function persistSnapshot(client) {
   if (!activeSnapshotScope || snapshotHydrating) return;
   const entries = [];
   for (const [key, rows] of client.getQueriesData({ queryKey: nextOsKeys.all })) {
-    if (key.length !== 2 || !SNAPSHOT_ROOTS.has(key[1]) || !Array.isArray(rows)) continue;
+    if (key.length !== 2 || !SNAPSHOT_ROOTS.has(key[1]) ||
+      dirtySnapshotNames.has(key[1]) || !Array.isArray(rows)) continue;
     const state = client.getQueryState(key);
     if (!state || state.status !== "success" || !state.dataUpdatedAt) continue;
     entries.push({ name: key[1], rows, updatedAt: state.dataUpdatedAt, invalidated: state.isInvalidated });
@@ -64,10 +66,15 @@ function observeSnapshot(client) {
     if (snapshotHydrating || !activeSnapshotScope || event?.type !== "updated") return;
     const query = event.query;
     if (query?.queryKey?.length !== 2 || !SNAPSHOT_ROOTS.has(query.queryKey[1])) return;
-    // setQueryData de UI otimista tem action.manual=true. Nunca persistir
-    // uma alteracao que ainda nao foi confirmada pelo backend.
-    if (event.action?.type !== "invalidate"
-      && !(event.action?.type === "success" && event.action?.manual !== true)) return;
+    // Uma alteracao manual pode ser otimista, mesmo se outra consulta
+    // terminar antes da confirmacao. Nao deixar a escrita de outro recurso
+    // copiar acidentalmente esse registro ainda nao confirmado.
+    if (event.action?.type === "success" && event.action?.manual === true) {
+      dirtySnapshotNames.add(query.queryKey[1]);
+      return;
+    }
+    if (event.action?.type === "success") dirtySnapshotNames.delete(query.queryKey[1]);
+    if (event.action?.type !== "invalidate" && event.action?.type !== "success") return;
     if (snapshotTimer) clearTimeout(snapshotTimer);
     snapshotTimer = setTimeout(() => { snapshotTimer = null; persistSnapshot(client); }, 350);
   });
@@ -149,6 +156,7 @@ export function resetOperationalCacheForAccess(profile, client = queryClientInst
   snapshotUnsubscribe = null;
   accessFingerprint = fingerprint;
   activeSnapshotScope = "";
+  dirtySnapshotNames.clear();
   // Nao deixar uma autorizacao anterior exibir registros de outra empresa.
   void client.cancelQueries({ queryKey: nextOsKeys.all });
   client.removeQueries({ queryKey: nextOsKeys.all });
