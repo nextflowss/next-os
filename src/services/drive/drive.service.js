@@ -344,6 +344,7 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
   try {
     return await executeDriveUpload();
   } catch (error) {
+    if (error && typeof error === "object") error.nextosUploadStage = diagnosticStage;
     const extension = String(selectedFiles[0]?.type || "").split("/")[0].toLowerCase();
     captureOperationalError(error, {
       modulo: "drive",
