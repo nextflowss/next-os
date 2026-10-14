@@ -110,7 +110,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const deletePeca = useDeletePecaMutation();
     const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
     const ensureDrive = useEnsureDriveStructureMutation();
-    const { control, register, handleSubmit, reset, watch, setValue, formState: { errors }, } = useForm({
+    const { control, register, handleSubmit, reset, watch, setValue, formState: { errors, dirtyFields }, } = useForm({
         resolver: zodResolver(pecaFormSchema),
         defaultValues: getPecaDefaultValues(peca),
     });
@@ -269,6 +269,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             publicado: values.status_da_peca === "publicado",
         };
         const { id: _id, ...data } = payload;
+        // Salvar uma legenda ou um responsável com o modal antigo aberto
+        // nunca deve reverter o status mais recente confirmado pelo backend.
+        if (isEditing && dirtyFields.status_da_peca !== true) {
+            delete data.status_da_peca;
+            delete data.publicado;
+            delete data.quantidade_concluida;
+        }
         const saving = savePeca.mutateAsync({ id: peca?.id, data });
         onOpenChange(false);
         void saving
@@ -599,25 +606,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     if (!webViewLink) throw new Error("O Google Drive recebeu o arquivo, mas não retornou o link final.");
                     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(currentUploadTarget);
                     const rawTarget = ["raw_video", "raw_photos", "projects", "project_materials"].includes(currentUploadTarget);
-                    const currentStatus = String(watch("status_da_peca") || peca?.status_da_peca || "producao");
-                    const shouldAdvance = finalTarget && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentStatus);
-
-                    const confirmationPatch = finalTarget
-                      ? {
-                          link_do_arquivo: webViewLink,
-                          ...(shouldAdvance ? { status_da_peca: "aguardando_aprovacao" } : {}),
-                        }
-                      : rawTarget
-                        ? { link_brutos: webViewLink }
-                        : {};
-
-                    if (Object.keys(confirmationPatch).length) {
-                      unwrapCommandResult(await atualizarPeca(peca.id, confirmationPatch, { deferProductionSync: true }));
-                    }
+                    // O backend do upload já confirmou e vinculou o arquivo e
+                    // avançou o status quando permitido. Evitar uma segunda
+                    // escrita que compete com a automação e cria override manual.
+                    const statusAdvanced = result?.statusAdvanced === true;
 
                     if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
                     if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
-                    if (shouldAdvance || result?.statusAdvanced) {
+                    if (statusAdvanced) {
                       setValue("status_da_peca", "aguardando_aprovacao", { shouldDirty: false });
                       toast.success("Arquivo final confirmado. O entregável avançou para Aguardando cliente.");
                     }
@@ -628,7 +624,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                             ...item,
                             ...(finalTarget ? { link_do_arquivo: webViewLink } : {}),
                             ...(rawTarget ? { link_brutos: webViewLink } : {}),
-                            ...((shouldAdvance || result?.statusAdvanced) ? {
+                            ...(statusAdvanced ? {
                               status_da_peca: "aguardando_aprovacao",
                               status_source: "automatico",
                               status_override_ativo: false,
