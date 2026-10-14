@@ -9,6 +9,7 @@ import { createNewConversa, getConversaById, getOrCreateConversa, loadMessages }
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { useCiclosMensais, useClientes, usePecas, useTarefas } from "@/hooks/next-os/useNextOS";
 import { roteiroGeracaoService } from "@/services/ia/roteiro-geracao.service";
+import { authorizedDataService } from "@/services/access/access.service";
 import { buildMonthlyRoteiroRequest, getMonthlyRoteiroPlan } from "@/features/os/roteiros/monthlyRoteiroPlan";
 import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroContextPanel";
 import { clientDisplayName } from "@/lib/client-display";
@@ -51,6 +52,7 @@ export default function OSRoteiros() {
   const [generationRefresh, setGenerationRefresh] = useState(0);
   const [routeRetry, setRouteRetry] = useState(0);
   const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "" });
+  const [recoveredCycle, setRecoveredCycle] = useState({ cycleId: "", record: null, error: "" });
   const clientesQuery = useClientes();
   const ciclosQuery = useCiclosMensais();
   const pecasQuery = usePecas();
@@ -61,7 +63,25 @@ export default function OSRoteiros() {
   const tarefas = tarefasQuery.data || [];
 
   const selectedCliente = clientes.find((item) => item.id === activeContext.clienteId);
-  const selectedCiclo = ciclos.find((item) => item.id === activeContext.cicloId);
+  const selectedCiclo = ciclos.find((item) => item.id === activeContext.cicloId)
+    || (recoveredCycle.cycleId === activeContext.cicloId ? recoveredCycle.record : null);
+
+  // A lista de ciclos pode falhar por instabilidade momentanea. Recuperar
+  // somente o ciclo conhecido, sem interpretar falha da lista como ausencia
+  // de briefing e sem consultar/criar outro cliente ou conversa.
+  useEffect(() => {
+    const id = activeContext.cicloId;
+    if (!id || ciclos.some((item) => item.id === id) || ciclosQuery.isLoading) return;
+    let cancelled = false;
+    void authorizedDataService.getRecord("CicloMensal", id)
+      .then((record) => {
+        if (!cancelled) setRecoveredCycle({ cycleId: id, record: record?.id === id ? record : null, error: "" });
+      })
+      .catch(() => {
+        if (!cancelled) setRecoveredCycle({ cycleId: id, record: null, error: "Não foi possível recuperar os dados do ciclo." });
+      });
+    return () => { cancelled = true; };
+  }, [activeContext.cicloId, ciclosQuery.isLoading, ciclosQuery.isError, routeRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const cicloId = activeContext.cicloId;
@@ -96,12 +116,14 @@ export default function OSRoteiros() {
     [activeContext.cicloId, pecas, tarefas, cycleGenerations]
   );
   const contextLoading = Boolean(activeContext.cicloId) && (
-    clientesQuery.isLoading || ciclosQuery.isLoading || pecasQuery.isLoading || tarefasQuery.isLoading ||
+    clientesQuery.isLoading || (ciclosQuery.isLoading && !selectedCiclo) || pecasQuery.isLoading || tarefasQuery.isLoading ||
     cycleGenerations.loading || cycleGenerations.cycleId !== activeContext.cicloId
   );
   const contextError = [
-    clientesQuery.isError, ciclosQuery.isError, pecasQuery.isError, tarefasQuery.isError,
-  ].some(Boolean) ? "Não foi possível consultar todos os dados do ciclo." : cycleGenerations.error;
+    clientesQuery.isError, (ciclosQuery.isError && !selectedCiclo),
+    pecasQuery.isError, tarefasQuery.isError,
+  ].some(Boolean) || recoveredCycle.cycleId === activeContext.cicloId && recoveredCycle.error && !selectedCiclo
+    ? "Não foi possível consultar todos os dados do ciclo." : cycleGenerations.error;
   const contextReady = Boolean(selectedCiclo) && !contextLoading && !contextError;
 
   const refreshGenerations = () => {
@@ -359,6 +381,7 @@ export default function OSRoteiros() {
           onGenerate={() => void handleGenerateMonth()}
           onRetry={() => {
             setGenerationRefresh((value) => value + 1);
+            setRouteRetry((value) => value + 1);
             void Promise.all([
               clientesQuery.refetch?.(), ciclosQuery.refetch?.(),
               pecasQuery.refetch?.(), tarefasQuery.refetch?.(),
