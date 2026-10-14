@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { hasFinalDeliverableFile } from "../../shared/production-final-file.ts";
 import { agendaPatchFromTask } from "../../shared/agenda-task-state.ts";
 
 const READ_LIMIT = 500;
@@ -227,6 +228,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   const current = pieceStatus(piece);
   const preserveHumanGate = piece.status_override_ativo !== true;
   const preservedGate = preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current) ? current : "";
+  const finalFileReady = hasFinalDeliverableFile(piece);
   let status = "producao";
   let reason = "no_linked_tasks";
 
@@ -239,11 +241,16 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   } else if (preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current)) {
     status = current;
     reason = "human_gate_preserved";
+  } else if (finalFileReady) {
+    // Um arquivo FINAL vinculado habilita o cliente a aprovar mesmo quando o
+    // entregável não possui tarefas individuais. Não usar PDF de roteiro/brutos.
+    // O gate humano de aprovado/publicado/cancelado permanece preservado acima.
+    status = "aguardando_aprovacao";
+    reason = "final_file_ready_waiting_client";
   } else if (activeTasks.length === 0) {
-    // Peças abertas a partir do início da edição podem ser conduzidas diretamente
-    // no board sem tarefas filhas. Nesse caso, o recálculo não deve regredir o
-    // estado operacional já definido pela equipe.
-    status = current || "producao";
+    // Sem tarefas e sem arquivo final, preservar fases operacionais legadas,
+    // mas não deixar um item "Aguardando cliente" sem mídia disponível.
+    status = current === "aguardando_aprovacao" ? "producao" : (current || "producao");
     reason = "no_linked_tasks_preserve_piece_state";
   } else {
     const productionTasks = activeTasks.filter((task) => PRODUCTION_TASK_TYPES.has(task.tipo));
@@ -270,6 +277,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
     preservedGate,
     override: piece.status_override_ativo === true,
     confirmedGate,
+    finalFileReady,
     tasks: tasks.map((task) => ({
       id: task.id,
       status: taskStatus(task),
