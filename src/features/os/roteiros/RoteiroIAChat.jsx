@@ -134,6 +134,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [historyLoadError, setHistoryLoadError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
+  const historyRecoveryCountRef = useRef(0);
+  const historyRecoveryTimerRef = useRef(null);
   const startupReady = !conversationPending && !loadingHistory && !historyLoadError;
   const { configured, healthError } = useRoteiroAIHealth(startupReady);
 
@@ -174,6 +176,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
   const lastMonthlyRequestRef = useRef("");
+
+  useEffect(() => () => window.clearTimeout(historyRecoveryTimerRef.current), []);
 
   useEffect(() => {
     if (!startupReady) return;
@@ -313,10 +317,25 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           setApprovedPackage(approvalEntry?.approval?.videos || []);
           setApprovedPackageMessageId(approvalEntry?.approval?.sourceMessageId || "");
         }
+        window.clearTimeout(historyRecoveryTimerRef.current);
+        historyRecoveryCountRef.current = 0;
         onConversaChange?.(current.id, current);
       } catch (e) {
         console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
         setHistoryLoadError(true);
+        const status = Number(e?.status ?? e?.response?.status ?? e?.data?.status ?? 0);
+        // Reabrir o MESMO historico apos falha transitoria, sem reenviar mensagens
+        // ou criar conversa substituta. As tentativas sao limitadas.
+        if ((status === 0 || status === 408 || status === 429 || status >= 500)
+          && historyRecoveryCountRef.current < 2) {
+          const attempt = ++historyRecoveryCountRef.current;
+          window.clearTimeout(historyRecoveryTimerRef.current);
+          historyRecoveryTimerRef.current = window.setTimeout(() => {
+            if (document.visibilityState !== "hidden" && navigator.onLine !== false) {
+              setHistoryRetry((value) => value + 1);
+            }
+          }, attempt * 5_000);
+        }
         const contextMismatch = e?.code === "CONVERSATION_CONTEXT_MISMATCH";
         setError(contextMismatch
           ? "A conversa não está vinculada ao ciclo esperado. Abra a tarefa de roteiros novamente."
