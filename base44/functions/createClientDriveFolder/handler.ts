@@ -390,14 +390,13 @@ async function ensureExistingClientPdfReaders(
     return productionPdfId ? "" : String(row?.drive_pdf_file_id || "").trim();
   }).filter(Boolean))];
 
-  for (const fileId of fileIds) {
-    try {
-      await ensureAnyoneReader(String(fileId), accessToken, fetchImpl);
-    } catch (error) {
-      // Referências antigas podem apontar para PDFs já removidos do Drive.
-      // Isso não deve impedir a sincronização do restante da estrutura.
-      if (error instanceof SafeFunctionError && error.code === "DRIVE_FOLDER_NOT_FOUND") continue;
-      throw error;
+  for (let offset = 0; offset < fileIds.length; offset += 4) {
+    const results = await Promise.allSettled(fileIds.slice(offset, offset + 4)
+      .map((fileId) => ensureAnyoneReader(String(fileId), accessToken, fetchImpl)));
+    for (const item of results) {
+      if (item.status !== "rejected") continue;
+      if (item.reason instanceof SafeFunctionError && item.reason.code === "DRIVE_FOLDER_NOT_FOUND") continue;
+      throw item.reason;
     }
   }
   return fileIds.length;
@@ -609,9 +608,8 @@ export async function ensureClientDriveStructure(
     // A equipe muda ao longo do tempo. Sincronizamos o acesso sempre, não apenas
     // quando a pasta do cliente nasce, para evitar pastas antigas invisíveis a
     // novos usuários de Produção/Admin.
-    for (const email of teamEmails) {
-      await ensureUserPermission(root.id, email, accessToken, fetchImpl).catch(() => undefined);
-    }
+    await Promise.allSettled(teamEmails.map((email) =>
+      ensureUserPermission(root.id, email, accessToken, fetchImpl)));
 
     const ativos = await ensureFolder({
       name: "01_ATIVOS_FIXOS",
@@ -800,24 +798,26 @@ export async function ensureClientDriveStructure(
         childIds.driveEntregaveisFolderId,
         productionInternal.folder.id,
       ].filter(Boolean);
-      for (const folderId of operationalFolderIds) {
-        for (const email of teamEmails) {
-          await ensureUserPermission(folderId, email, accessToken, fetchImpl).catch(() => undefined);
-        }
+      const permissionsToCheck = operationalFolderIds.flatMap((folderId) =>
+        teamEmails.map((email) => ({ folderId, email })));
+      for (let offset = 0; offset < permissionsToCheck.length; offset += 4) {
+        await Promise.allSettled(permissionsToCheck.slice(offset, offset + 4)
+          .map(({ folderId, email }) => ensureUserPermission(folderId, email, accessToken, fetchImpl)));
       }
 
       // A pasta de produção fica privada. A sincronização nunca move arquivos
       // existentes entre pastas: preservamos IDs, links e a organização já usada
       // pelo Portal do Cliente. Novos PDFs de produção já nascem no destino correto.
-      await removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl);
-
-      // Pastas consumidas pelo Portal do Cliente ficam públicas somente como leitor.
-      // Selecionados, ativos fixos, pasta mensal, ano e produção interna permanecem privados.
-      await ensureAnyoneReader(childIds.driveRoteirosFolderId, accessToken, fetchImpl);
-      await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
-      if (ciclo) {
-        await ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl);
-      }
+      // Permissões de roteiros/entregáveis e privacidade da produção
+      // são independentes. Não ampliar acesso a selecionados ou materiais internos.
+      await Promise.all([
+        removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl),
+        ensureAnyoneReader(childIds.driveRoteirosFolderId, accessToken, fetchImpl),
+        ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl),
+        ciclo
+          ? ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl)
+          : Promise.resolve(0),
+      ]);
 
       const syncedAt = now().toISOString();
       const fullCycleUpdate = {
