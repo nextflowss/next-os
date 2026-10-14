@@ -418,7 +418,7 @@ export default function OSCiclos() {
             const isArchived = ciclo.arquivado === true;
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
-            const responsibleNames = responsibleNamesForRecord(c, responsibleDirectory);
+            const responsibleNames = responsibleNamesForRecord(ciclo, responsibleDirectory);
             const cardTitle = cycleCardTitle(ciclo, cliente);
             const clientLabel = clientDisplayName(cliente, "");
             const showClientMeta = Boolean(clientLabel && cardTitle !== clientLabel);
@@ -440,7 +440,7 @@ export default function OSCiclos() {
                       <span>{humanMonthRef(ciclo.mes_referencia)} · limite {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={responsible} compact /></>}
+                      {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={{ ...responsible, name: responsibleNames[0] || responsible.name.replace(/^[a-f0-9]{18,}$/i, "Responsável indisponível") }} compact /></>}
                     </div>
                   </div>
                   <div className="flex items-start gap-2">
