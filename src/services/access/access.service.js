@@ -126,24 +126,23 @@ export const authorizedDataService = {
   // Telas com recursos opcionais não devem descartar o ciclo ou as tarefas
   // confirmados quando outra consulta falhar. Ausência de resposta não é [].
   async listResourcesPartial(resources, sort = {}) {
-    const result = await invoke("nextosAuthorizedData", {
-      operation: "list_resources", resources, sort, allow_partial: true,
-    });
+    // A mesma montagem de tela tambem pede recursos individuais pelos hooks.
+    // Compartilhar o lote em andamento evita consultas duplicadas ao abrir/recarregar
+    // Ciclos, Tarefas e Roteiros IA. Somente leituras simultaneas; sem cache entre tenants.
+    const results = await Promise.allSettled(resources.map((resource) =>
+      batchedListResource(resource, sort[resource] || "-created_date")));
     const confirmed = {};
     const errors = {};
-    for (const resource of resources) {
-      if (Array.isArray(result?.resources?.[resource])) {
-        confirmed[resource] = result.resources[resource];
+    resources.forEach((resource, index) => {
+      const result = results[index];
+      if (result.status === "fulfilled") {
+        confirmed[resource] = result.value;
       } else {
-        const failure = result?.errors?.[resource];
-        const error = failure ? normalizeBase44FunctionError(failure)
-          : new Base44FunctionError(`A consulta de ${resource} não retornou dados confirmados.`, {
-            status: 503, code: "INVALID_DATA_RESPONSE",
-          });
+        const error = normalizeBase44FunctionError(result.reason);
         error.retryHandled = true;
         errors[resource] = error;
       }
-    }
+    });
     return { resources: confirmed, errors };
   },
   async listResource(resource, sort = "-created_date") {
