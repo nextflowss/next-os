@@ -103,6 +103,8 @@ export async function appendDiagnosticEvent(input: {
   const current = Array.isArray(candidates)
     ? candidates.find((item: any) => item?.status !== "resolvido") || null : null;
   if (current?.id && now.getTime() - new Date(current.ultima_ocorrencia || 0).getTime() < 10 * 60 * 1000) {
+    // Backend e interface podem relatar a mesma tentativa. Nao duplicar.
+    if (String(current.correlation_id || "") === correlationId) return current;
     return entities.EventoDiagnostico.update(current.id, {
       ocorrencias: Math.min(999999, Math.max(1, Number(current.ocorrencias || 1)) + 1),
       ultima_ocorrencia: now.toISOString(),
