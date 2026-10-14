@@ -157,12 +157,12 @@ export async function activeGoogleConnection(entities: any, empresaId: string) {
   // gerava GOOGLE_NOT_CONNECTED durante um upload com OAuth ainda ativo.
   let rows: any[];
   try {
-    rows = await entities.GoogleConnection.filter({ empresa_id: empresaId, arquivado: false }, "-updated_date", 20);
+    rows = await entities.GoogleConnection.filter({ empresa_id: empresaId }, "-updated_date", 40);
   } catch {
     // Uma repetição curta cobre falhas transitórias sem esconder falhas persistentes.
     await new Promise((resolve) => setTimeout(resolve, 180));
     try {
-      rows = await entities.GoogleConnection.filter({ empresa_id: empresaId, arquivado: false }, "-updated_date", 20);
+      rows = await entities.GoogleConnection.filter({ empresa_id: empresaId }, "-updated_date", 40);
     } catch {
       throw new GoogleWorkspaceError(503, "Não foi possível consultar a conexão Google agora. Tente novamente sem desconectar a conta.", "GOOGLE_CONNECTION_LOOKUP_FAILED");
     }
@@ -170,7 +170,10 @@ export async function activeGoogleConnection(entities: any, empresaId: string) {
   if (!Array.isArray(rows)) {
     throw new GoogleWorkspaceError(503, "Não foi possível consultar a conexão Google agora. Tente novamente sem desconectar a conta.", "GOOGLE_CONNECTION_LOOKUP_FAILED");
   }
-  return rows.find((row: any) => row.status === "active") || rows[0] || null;
+  // Filtrar tenant e arquivamento localmente: nenhuma conexão de outra empresa.
+  const owned = rows.filter((row: any) =>
+    String(row?.empresa_id || "") === empresaId && row?.arquivado !== true);
+  return owned.find((row: any) => row.status === "active") || owned[0] || null;
 }
 
 export async function getCompanyGoogleAccess(options: { entities: any; empresaId: string; envGet?: (name: string) => string | undefined; fetchImpl?: typeof fetch; requireService?: "drive" | "calendar" | "tasks" }) {
