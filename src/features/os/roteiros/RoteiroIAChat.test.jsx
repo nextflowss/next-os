@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -739,9 +739,11 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getHealth.mockRejectedValue(new Error("Backend rate limited"));
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     await waitFor(() => expect(mocks.getHealth).toHaveBeenCalledTimes(1));
-    window.dispatchEvent(new Event("focus"));
-    window.dispatchEvent(new Event("pageshow"));
-    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pageshow"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     expect(mocks.getHealth).toHaveBeenCalledTimes(1);
   });
 });
