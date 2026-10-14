@@ -20,6 +20,12 @@ function sessionStore() {
 function discardSnapshot() {
   try { sessionStore()?.removeItem(SNAPSHOT_KEY); } catch { /* sem armazenamento */ }
 }
+function persistableKey(key) {
+  return Array.isArray(key) && key[0] === "next-os" && (
+    (key.length === 2 && SNAPSHOT_ROOTS.has(key[1]))
+    || (key.length === 3 && key[1] === "ciclos" && key[2] === "todos")
+  );
+}
 function hydrateSnapshot(client, scope) {
   const storage = sessionStore();
   if (!storage || !scope) return;
@@ -35,7 +41,8 @@ function hydrateSnapshot(client, scope) {
     for (const entry of Array.isArray(parsed.entries) ? parsed.entries : []) {
       if (!SNAPSHOT_ROOTS.has(entry?.name) || !Array.isArray(entry.rows)
         || entry.rows.some((row) => !row || typeof row !== "object" || !row.id)) continue;
-      const key = [...nextOsKeys.all, entry.name];
+      if (entry.variant && !(entry.name === "ciclos" && entry.variant === "todos")) continue;
+      const key = entry.variant === "todos" ? nextOsKeys.ciclosAll() : [...nextOsKeys.all, entry.name];
       if (client.getQueryData(key) !== undefined) continue;
       const confirmedAt = Number(entry.updatedAt || 0);
       if (confirmedAt <= 0 || Date.now() - confirmedAt > SNAPSHOT_TTL || entry.invalidated) continue;
@@ -49,11 +56,11 @@ function persistSnapshot(client) {
   if (!activeSnapshotScope || snapshotHydrating) return;
   const entries = [];
   for (const [key, rows] of client.getQueriesData({ queryKey: nextOsKeys.all })) {
-    if (key.length !== 2 || !SNAPSHOT_ROOTS.has(key[1]) ||
-      dirtySnapshotNames.has(key[1]) || !Array.isArray(rows)) continue;
+    if (!persistableKey(key) || dirtySnapshotNames.has(key[1]) || !Array.isArray(rows)) continue;
     const state = client.getQueryState(key);
     if (!state || state.status !== "success" || !state.dataUpdatedAt) continue;
-    entries.push({ name: key[1], rows, updatedAt: state.dataUpdatedAt, invalidated: state.isInvalidated });
+    entries.push({ name: key[1], ...(key.length === 3 ? { variant: key[2] } : {}),
+      rows, updatedAt: state.dataUpdatedAt, invalidated: state.isInvalidated });
   }
   try {
     const value = JSON.stringify({ scope: activeSnapshotScope, savedAt: Date.now(), entries });
@@ -65,7 +72,7 @@ function observeSnapshot(client) {
   snapshotUnsubscribe = client.getQueryCache().subscribe((event) => {
     if (snapshotHydrating || !activeSnapshotScope || event?.type !== "updated") return;
     const query = event.query;
-    if (query?.queryKey?.length !== 2 || !SNAPSHOT_ROOTS.has(query.queryKey[1])) return;
+    if (!persistableKey(query?.queryKey)) return;
     // Uma alteracao manual pode ser otimista, mesmo se outra consulta
     // terminar antes da confirmacao. Nao deixar a escrita de outro recurso
     // copiar acidentalmente esse registro ainda nao confirmado.
