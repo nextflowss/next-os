@@ -39,6 +39,21 @@ describe("telemetria de erros do Next OS", () => {
     expect(serialized).not.toContain("contrato_cliente.pdf");
   });
 
+  it("retorna o mesmo identificador para duplicatas da mesma tentativa", async () => {
+    const first = reportDiagnosticEvent({
+      modulo: "drive", operacao: "dedup_serie_5", etapa: "init",
+      codigo: "DRIVE_FAILED", correlation_id: "upload-id-5",
+    });
+    const second = reportDiagnosticEvent({
+      modulo: "drive", operacao: "dedup_serie_5", etapa: "init",
+      codigo: "DRIVE_FAILED",
+    });
+    expect(second).toBe(first);
+    await flushDiagnosticEvents();
+    const calls = invoke.mock.calls.filter((args) => args[1]?.event?.operacao === "dedup_serie_5");
+    expect(calls).toHaveLength(1);
+  });
+
   it("mantem eventos sanitizados offline e reenvia quando a conexao retorna", async () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     const correlationId = captureOperationalError(new Error("Network Error"), {
