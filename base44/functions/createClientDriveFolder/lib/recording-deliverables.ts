@@ -67,9 +67,10 @@ export async function ensureCycleDeliverablesOnServer(options: {
   if (!cycleId || ![isRecordingHandoffTask(task), isCycleEditingHandoffTask(task)].some(Boolean)) {
     return { created: [], skipped: 0, warning: "" };
   }
-  const [cycle, tasks] = await Promise.all([
+  const [cycle, tasks, existing] = await Promise.all([
     entities.CicloMensal.get(cycleId),
     entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 200),
+    entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200),
   ]);
   if (!cycle || text(cycle.empresa_id) !== empresaId || cycle.arquivado === true) {
     throw new Error("Ciclo de gravacao indisponivel.");
@@ -93,7 +94,6 @@ export async function ensureCycleDeliverablesOnServer(options: {
   if (!blueprints.length) {
     return { created: [], skipped: 0, warning: "O produto não possui entregáveis configurados." };
   }
-  const existing = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200);
   if (!Array.isArray(existing) || existing.length >= 200) {
     throw new Error("Conjunto de entregáveis do ciclo excede o limite seguro.");
   }
