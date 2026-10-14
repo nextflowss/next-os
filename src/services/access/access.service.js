@@ -123,6 +123,29 @@ export const authorizedDataService = {
     for (const resource of resources) requireRecords(records[resource]);
     return records;
   },
+  // Telas com recursos opcionais não devem descartar o ciclo ou as tarefas
+  // confirmados quando outra consulta falhar. Ausência de resposta não é [].
+  async listResourcesPartial(resources, sort = {}) {
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_resources", resources, sort, allow_partial: true,
+    });
+    const confirmed = {};
+    const errors = {};
+    for (const resource of resources) {
+      if (Array.isArray(result?.resources?.[resource])) {
+        confirmed[resource] = result.resources[resource];
+      } else {
+        const failure = result?.errors?.[resource];
+        const error = failure ? normalizeBase44FunctionError(failure)
+          : new Base44FunctionError(`A consulta de ${resource} não retornou dados confirmados.`, {
+            status: 503, code: "INVALID_DATA_RESPONSE",
+          });
+        error.retryHandled = true;
+        errors[resource] = error;
+      }
+    }
+    return { resources: confirmed, errors };
+  },
   async listResource(resource, sort = "-created_date") {
     return batchedListResource(resource, sort);
   },
