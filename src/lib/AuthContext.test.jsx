@@ -122,6 +122,30 @@ describe("resolução de acesso após autenticação Base44", () => {
     expect(screen.getByTestId("module").textContent).toBe("true");
   });
 
+  it("revalida em retorno de conexão após 500 sem exigir novo login nem liberar antecipadamente", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("backend unavailable"), { status: 503 }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"), { timeout: 4500 });
+    expect(screen.getByTestId("module").textContent).toBe("false");
+    expect(mocks.me).toHaveBeenCalledTimes(1);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(screen.getByTestId("module").textContent).toBe("true");
+    expect(mocks.me).toHaveBeenCalledTimes(1);
+  });
+
+  it("acesso explicitamente revogado não é revalidado automaticamente por evento online", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved({ ...activeProfile, status: "revogado" }, { allowed: false, reason: "revogado" }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("denied"));
+    window.dispatchEvent(new Event("online"));
+    expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
   it("nega de verdade quando a Function confirma allowed=false para um perfil ausente", async () => {
     mocks.me.mockResolvedValue(user);
     mocks.resolveCurrentAccess.mockResolvedValue({ allowed: false, reason: "profile_missing", accessProfile: null });
