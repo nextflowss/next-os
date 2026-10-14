@@ -60,7 +60,13 @@ function waitForForegroundAndNetwork(timeoutMs = 30_000) {
   });
 }
 
-const RESUMABLE_CHUNK_BYTES = 32 * 1024 * 1024;
+// No iPhone, partes menores reduzem o risco de a suspensão do Safari
+// interromper 32 MB de envio numa única solicitação. Todos os tamanhos
+// permanecem múltiplos de 256 KiB, como exige o upload resumível do Drive.
+function resumableChunkBytes() {
+  const userAgent = typeof navigator !== "undefined" ? String(navigator.userAgent || "") : "";
+  return /iPhone|iPad|iPod/i.test(userAgent) ? 8 * 1024 * 1024 : 32 * 1024 * 1024;
+}
 
 function resumableChunkRequest({ sessionUrl, blob, start, total, onProgress }) {
   return new Promise((resolve, reject) => {
@@ -192,7 +198,7 @@ async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, 
         }
       }
       if (offset >= file.size) break;
-      const retryEnd = Math.min(file.size, offset + RESUMABLE_CHUNK_BYTES);
+      const retryEnd = Math.min(file.size, offset + resumableChunkBytes());
       const retryChunk = file.slice(offset, retryEnd, file.type || "application/octet-stream");
       try {
         const result = await resumableChunkRequest({ sessionUrl, blob: retryChunk, start: offset, total: file.size, onProgress });
