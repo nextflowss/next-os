@@ -488,15 +488,25 @@ function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId
   });
 }
 
+const inFlightDriveStructures = new Map();
+
 export const driveService = {
   async ensureClientStructure(/** @type {DriveStructureVariables} */ options = {}) {
     const { clienteId, cicloId, projetoId, mesReferencia } = options;
-    return invokeDriveFunction("createClientDriveFolder", {
+    const key = [clienteId || "", cicloId || "", projetoId || "", mesReferencia || ""].join(":");
+    if (inFlightDriveStructures.has(key)) return inFlightDriveStructures.get(key);
+    const operation = invokeDriveFunction("createClientDriveFolder", {
       clienteId,
       ...(cicloId ? { cicloId } : {}),
       ...(projetoId ? { projetoId } : {}),
       ...(mesReferencia ? { mesReferencia } : {}),
     }, "Não foi possível sincronizar a estrutura do Drive.");
+    inFlightDriveStructures.set(key, operation);
+    try {
+      return await operation;
+    } finally {
+      if (inFlightDriveStructures.get(key) === operation) inFlightDriveStructures.delete(key);
+    }
   },
 
   async saveRoteiroPdf(/** @type {SaveRoteiroPdfVariables} */ options = {}) {
