@@ -17,6 +17,24 @@ const COMPATIBLE_FUNCTIONS = new Set([
 ]);
 let compatibilityQueue = Promise.resolve();
 let currentAccessInFlight = null;
+// Leituras de telas diferentes compartilham o mesmo limite. Uma Function pode
+// disparar outras consultas no backend; writes não entram nesta fila.
+const MAX_CONCURRENT_BACKEND_READS = 2;
+let activeBackendReads = 0;
+const waitingBackendReads = [];
+
+async function withBackendReadSlot(operation) {
+  if (activeBackendReads >= MAX_CONCURRENT_BACKEND_READS) {
+    await new Promise((resolve) => waitingBackendReads.push(resolve));
+  }
+  activeBackendReads++;
+  try {
+    return await operation();
+  } finally {
+    activeBackendReads--;
+    waitingBackendReads.shift()?.();
+  }
+}
 
 const RETRYABLE_READ_OPERATIONS = new Map([
   ["manageNextOSAccess", new Set(["resolve_current_access", "list_access_profiles", "list_responsible_directory"])],
@@ -34,6 +52,13 @@ function retryableStatus(error) {
 
 function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function statusBasedRetryDelay(status, attempt) {
+  // 429 pede alívio da pressão no servidor: não repetir dezenas de requisições
+  // quase instantaneamente após uma mudança de tela no Safari.
+  if (status === 429) return Math.min(1_500 * (2 ** attempt) + Math.random() * 500, 4_000);
+  return Math.min(500 * (2 ** attempt) + Math.random() * 450, 2_000);
 }
 
 function waitForForegroundAndNetwork(timeoutMs = 15_000) {
@@ -201,7 +226,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
       if (retryResources.length && attempt < maxAttempts - 1) {
         requestPayload = { ...payload, resources: retryResources };
         await waitForForegroundAndNetwork();
-        await wait(Math.min(350 * (2 ** attempt) + Math.random() * 450, 1_800));
+        await wait(statusBasedRetryDelay(retryResources.some((resource) => retryableStatus(resourceErrors[resource]) === 429) ? 429 : 503, attempt));
         continue;
       }
       return { resources: confirmed, errors: Object.fromEntries(Object.entries(resourceErrors).map(([resource, error]) => [resource, { ...error, retryHandled: true }])) };
@@ -213,7 +238,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
       if (!canRetry) throw normalizeBase44FunctionError(error);
       await waitForForegroundAndNetwork();
       if (authLike) await refreshBase44Session();
-      await wait(Math.min(350 * (2 ** attempt) + Math.random() * 450, 1_800));
+      await wait(statusBasedRetryDelay(status, attempt));
     }
   }
   throw new Base44FunctionError("Não foi possível concluir a solicitação.");
@@ -232,7 +257,9 @@ export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
 export function invokeNextOSBackendFunction(functionName, payload = {}) {
   const resolvesCurrentAccess = functionName === "manageNextOSAccess"
     && payload?.operation === "resolve_current_access";
-  const invokeWithRetryBudget = () => invokeNextOSBackendFunctionNow(functionName, payload).catch((error) => {
+  const invokeWithRetryBudget = () => (isRetryableRead(functionName, payload)
+    ? withBackendReadSlot(() => invokeNextOSBackendFunctionNow(functionName, payload))
+    : invokeNextOSBackendFunctionNow(functionName, payload)).catch((error) => {
     const failure = normalizeBase44FunctionError(error);
     // Uma única camada controla retentativas: não multiplicar 3 x 3 chamadas.
     if (isRetryableRead(functionName, payload)) failure.retryHandled = true;
