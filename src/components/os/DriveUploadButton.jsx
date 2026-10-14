@@ -33,6 +33,7 @@ export function DriveUploadButton({
   const [linkCleared, setLinkCleared] = useState(false);
   const [progress, setProgress] = useState(/** @type {{ phase: string, percent: number, loaded?: number, total?: number }} */ ({ phase: "idle", percent: 0 }));
   const [uploadedFile, setUploadedFile] = useState(null);
+  const [recoveryAvailable, setRecoveryAvailable] = useState(false);
 
   useEffect(() => {
     if (!existingUrl || !pecaId) {
@@ -154,6 +155,7 @@ export function DriveUploadButton({
           name: files[0].name, size: files[0].size,
           lastModified: files[0].lastModified, createdAt: Date.now(),
         };
+        setRecoveryAvailable(true);
       }
       // O servico de upload registra esta falha uma unica vez e preserva
       // o mesmo identificador do backend. Aqui mostramos apenas a referencia.
@@ -168,6 +170,7 @@ export function DriveUploadButton({
     }
 
     pendingRecoveryRef.current = null;
+    setRecoveryAvailable(false);
     setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
     setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
     setUploading(false);
@@ -190,6 +193,38 @@ export function DriveUploadButton({
 
     if (result?.replacementWarning) toast.warning(result.replacementWarning);
     else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
+  };
+
+  const handleVerifyPreviousUpload = async () => {
+    const pending = pendingRecoveryRef.current;
+    if (!pending || uploading || !pecaId || pending.pecaId !== pecaId || pending.target !== target) return;
+    setUploading(true);
+    setProgress({ phase: "recovering", percent: 99 });
+    try {
+      // Busca somente o ID da tentativa anterior; nunca faz upload duplicado.
+      const result = await driveService.recoverResumableUpload({
+        clienteId: pending.clienteId, cicloId: pending.cicloId,
+        projetoId: pending.projetoId, pecaId: pending.pecaId,
+        tarefaId, target: pending.target, uploadId: pending.uploadId,
+      });
+      if (!result?.webViewLink) throw new Error("O Google Drive ainda não confirmou o arquivo.");
+      await onUploaded?.(result);
+      setUploadedFile({
+        name: result?.fileName || pending.name, url: result.webViewLink,
+        replaced: Boolean(result.previousFileTrashed), fileCount: 1, itemKind: "file",
+      });
+      pendingRecoveryRef.current = null;
+      setRecoveryAvailable(false);
+      setProgress({ phase: "done", percent: 100 });
+      toast.success("Arquivo anterior confirmado e vinculado ao entregável.");
+    } catch (error) {
+      setProgress({ phase: "error", percent: 0 });
+      toast.warning(error?.code === "DRIVE_UPLOAD_RECOVERY_PENDING"
+        ? "O Google ainda não confirmou a tentativa anterior. Aguarde um pouco e verifique novamente."
+        : "Não foi possível verificar o envio anterior. O arquivo não foi reenviado; tente verificar novamente ou selecione o mesmo arquivo.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleRemove = async () => {
@@ -238,6 +273,15 @@ export function DriveUploadButton({
         </div>
       ) : null}
 
+      {!uploading && !visibleFile && recoveryAvailable ? (
+        <div className="mb-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3">
+          <p className="mb-2 text-xs leading-5 text-amber-200">O envio anterior pode ter chegado ao Drive. Verifique antes de enviar novamente para evitar arquivos duplicados.</p>
+          <button type="button" onClick={() => void handleVerifyPreviousUpload()} disabled={checking || disabled}
+            className="min-h-10 w-full rounded-lg border border-amber-400/35 px-3 text-xs font-semibold text-amber-200 disabled:opacity-40">
+            Verificar envio anterior no Drive
+          </button>
+        </div>
+      ) : null}
       {!checking && !uploading && !visibleFile ? (
         <button
           type="button"
