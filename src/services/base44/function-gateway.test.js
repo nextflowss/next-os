@@ -167,7 +167,7 @@ describe("gateway de Functions do Next OS", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("não serializa leituras concorrentes no host de compatibilidade", async () => {
+  it("serializa leituras concorrentes no host de compatibilidade para prevenir 429", async () => {
     let releaseFirst;
     const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
     mocks.fetch
@@ -180,8 +180,9 @@ describe("gateway de Functions do Next OS", () => {
     const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "list_access_profiles" });
     const second = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources" });
 
-    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(1));
     releaseFirst(Response.json({ first: true }));
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
     await expect(Promise.all([first, second])).resolves.toEqual([{ first: true }, { second: true }]);
   });
 
