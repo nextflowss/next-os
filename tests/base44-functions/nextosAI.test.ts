@@ -55,6 +55,21 @@ async function result(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
 
+Deno.test("429 ao carregar acesso não é atribuído à OpenAI", async () => {
+  let providerCalls = 0;
+  const sdk = client();
+  sdk.auth.me = async () => { throw Object.assign(new Error("private-sdk-detail"), { response: { status: 429 } }); };
+  const response = await result(await handleRequest(request({ operation: "health" }), dependencies({
+    createClient: () => sdk,
+    fetch: async () => { providerCalls++; return new Response(); },
+  })));
+  assertEquals(response.status, 429);
+  assertEquals(response.body.code, "AI_DATA_RATE_LIMITED");
+  assert(!String(response.body.error).includes("OpenAI"));
+  assert(!JSON.stringify(response.body).includes("private-sdk-detail"));
+  assertEquals(providerCalls, 0);
+});
+
 Deno.test("health autenticado informa disponibilidade sem expor o Secret", async () => {
   const response = await result(await handleRequest(request({ operation: "health" }), dependencies()));
   const missing = await result(await handleRequest(

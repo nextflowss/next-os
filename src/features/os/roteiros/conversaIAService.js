@@ -10,6 +10,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
+import roteiroInflight from "@/services/ia/roteiro-inflight";
 
 function padProposalCodePart(value, size) {
   return String(value).padStart(size, "0");
@@ -105,7 +106,14 @@ function conversationMatchesScope(conversa = {}, context = {}) {
     && !String(conversa?.peca_conteudo_id || "").trim();
 }
 
-export async function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions = {}) {
+export function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions = {}) {
+  const operation = () => resolveConversa(context, tipo, auditOptions);
+  return tipo === "roteiro"
+    ? roteiroInflight(["open-conversation", normalizeConversationContext(context)], operation)
+    : operation();
+}
+
+async function resolveConversa(context, tipo, auditOptions) {
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   const normalizedContext = normalizeConversationContext(context);

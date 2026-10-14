@@ -290,9 +290,9 @@ function logOpenAIError(deps: NextosAIDependencies, failure: OpenAIRequestError)
 
 function sanitizedError(error: unknown) {
   if (error instanceof OpenAIRequestError) return [error.status, error.message, error.code] as const;
-  const status = (error as { status?: number })?.status;
+  const status = Number((error as any)?.response?.status ?? (error as any)?.status ?? 0);
   if (status === 401) return [401, "Sua sessão expirou. Entre novamente.", undefined] as const;
-  if (status === 429) return [429, "O limite da API da OpenAI foi atingido.", undefined] as const;
+  if (status === 429) return [429, "Muitas consultas simultâneas ao carregar os dados. Aguarde alguns instantes e tente novamente.", "AI_DATA_RATE_LIMITED"] as const;
   if (status === 504 || (error as Error)?.name === "AbortError") return [504, "A solicitação demorou mais que o esperado.", undefined] as const;
   return [503, "A IA da Base44 está temporariamente indisponível.", undefined] as const;
 }

@@ -95,6 +95,16 @@ describe("OSRoteiros", () => {
     }));
   });
 
+  it("não monta o histórico desktop oculto no iPhone", () => {
+    const previous = window.matchMedia;
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      render(<OSRoteiros />);
+      expect(screen.queryByRole("button", { name: "Novo chat lateral" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Abrir histórico" })).toBeTruthy();
+    } finally { window.matchMedia = previous; }
+  });
+
   it("recupera o briefing do ciclo quando a listagem não trouxe os dados", async () => {
     window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
     mocks.ciclos = [];

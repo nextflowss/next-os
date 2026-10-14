@@ -1,5 +1,6 @@
 import { authorizedDataService } from "@/services/access/access.service";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import roteiroInflight from "@/services/ia/roteiro-inflight";
 
 async function executeRoteiroGeracaoWrite(operation, write) {
   try {
@@ -22,7 +23,8 @@ export const roteiroGeracaoService = {
   },
 
   listByCycle(cicloId) {
-    return authorizedDataService.listRelatedRecords("RoteiroGeracao", "ciclo_mensal_id", cicloId, "numero_geracao");
+    return roteiroInflight(["cycle-generations", cicloId], () =>
+      authorizedDataService.listRelatedRecords("RoteiroGeracao", "ciclo_mensal_id", cicloId, "numero_geracao"));
   },
 
   create(payload) {

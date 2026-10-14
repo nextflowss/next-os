@@ -13,6 +13,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { buildMonthlyRoteiroRequest, getMonthlyRoteiroPlan } from "@/features/os/roteiros/monthlyRoteiroPlan";
 import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroContextPanel";
 import { clientDisplayName } from "@/lib/client-display";
+import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
@@ -39,6 +40,7 @@ export default function OSRoteiros() {
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const desktopViewport = useRoteiroDesktopViewport();
   // Uma tarefa pode abrir um roteiro existente por URL. Preservar cliente/ciclo
   // já no primeiro render impede que o chat monte como "conversa avulsa".
   const [activeContext, setActiveContext] = useState(() => (
@@ -415,7 +417,7 @@ export default function OSRoteiros() {
       {/* Main layout: sidebar + chat */}
       <div className="flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
-        {sidebarOpen && (
+        {sidebarOpen && desktopViewport && (
           <div className="hidden xl:block">
           <ConversasSidebar
             activeConversaId={activeConversaId}

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
-import { getNextosAIHealth } from "@/services/ai/nextosAIClient";
+import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
 import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
@@ -128,14 +128,14 @@ function TypingIndicator() {
 }
 
 export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, clienteNome, cicloNome, cicloBriefing = "", cicloPautas = "", canal, tipoPeca, produto, onRoteirosSalvos, onMonthlyRequestFinished, monthlyGenerationRequest = null, showHeader = true, activeConversaId = null, onConversaChange, conversationPending = false, conversationError = "" }) {
-  // null = verificando, true = chave configurada, false = configuração pendente ou consulta indisponível
-  const [configured, setConfigured] = useState(null);
-  const [healthError, setHealthError] = useState(false);
+  // Consultas auxiliares só começam depois da abertura da conversa.
   const [conversaId, setConversaId] = useState(null);
   const [conversa, setConversa] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [historyLoadError, setHistoryLoadError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
+  const startupReady = !conversationPending && !loadingHistory && !historyLoadError;
+  const { configured, healthError } = useRoteiroAIHealth(startupReady);
 
   const [msgOrder, setMsgOrder] = useState(0);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
@@ -173,17 +173,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const lastMonthlyRequestRef = useRef("");
 
   useEffect(() => {
+    if (!startupReady) return;
     let active = true;
     authorizedDataService.getCompanyBranding()
       .then((branding) => { if (active) setCompanyBranding(branding || {}); })
       .catch(() => { if (active) setCompanyBranding({}); });
     return () => { active = false; };
-  }, []);
+  }, [startupReady]);
 
   useEffect(() => {
     let active = true;
-    if (!conversaId) {
-      setGenerationHistory([]);
+    if (!conversaId || !startupReady) {
+      if (!conversaId) setGenerationHistory([]);
       return () => { active = false; };
     }
     const refreshGenerations = () => {
@@ -203,47 +204,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       window.removeEventListener("focus", refreshOnResume);
       document.removeEventListener("visibilitychange", refreshOnResume);
     };
-  }, [conversaId]);
-
-  // O health da Function Base44 informa apenas configuração; não confirma saldo ou cota.
-  useEffect(() => {
-    let active = true;
-    async function checkStatus({ preserveOnFailure = false } = {}) {
-      try {
-        const health = await getNextosAIHealth();
-        if (!active) return;
-        setHealthError(false);
-        setConfigured(Boolean(health?.openai_configured));
-      } catch {
-        if (!active) return;
-        setHealthError(true);
-        // Indisponibilidade do health NÃO significa chave ausente.
-        // Preservar último estado confirmado; quando desconhecido, a API
-        // de geração poderá responder com um erro real e específico.
-        if (!preserveOnFailure) setConfigured((previous) => previous === true ? true : null);
-      }
-    }
-
-    void checkStatus();
-
-    // iOS/PWA pode congelar a WebView ao bloquear a tela ou trocar de app.
-    // Ao voltar, revalidamos a Function/chave sem derrubar um estado previamente válido
-    // por causa de uma falha momentânea de rede durante a retomada.
-    const refreshAfterResume = () => {
-      if (document.visibilityState && document.visibilityState !== "visible") return;
-      void checkStatus({ preserveOnFailure: true });
-    };
-    document.addEventListener("visibilitychange", refreshAfterResume);
-    window.addEventListener("pageshow", refreshAfterResume);
-    window.addEventListener("focus", refreshAfterResume);
-
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", refreshAfterResume);
-      window.removeEventListener("pageshow", refreshAfterResume);
-      window.removeEventListener("focus", refreshAfterResume);
-    };
-  }, []);
+  }, [conversaId, startupReady]);
 
   // Carrega conversa ao montar (activeConversaId controlado pelo pai via key={chatKey})
   useEffect(() => {
@@ -1147,7 +1108,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       )}
 
 
-      {configured === null && !healthError && (
+      {startupReady && configured === null && !healthError && (
         <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs text-muted-foreground">
           Verificando conexão com a IA...
         </div>

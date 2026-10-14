@@ -106,6 +106,23 @@ describe("RoteiroIAChat com contexto opcional", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
+  it("não consulta health enquanto o pai ainda está abrindo o chat do ciclo", async () => {
+    render(<RoteiroIAChat conversationPending clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
+    await waitFor(() => expect(screen.getByPlaceholderText("Carregando conversa...")).toBeTruthy());
+    expect(mocks.getHealth).not.toHaveBeenCalled();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+  });
+
+  it("espera o histórico antes de consultar a conexão com a IA", async () => {
+    let resolveHistory;
+    mocks.loadMessages.mockImplementationOnce(() => new Promise((resolve) => { resolveHistory = resolve; }));
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    await waitFor(() => expect(mocks.loadMessages).toHaveBeenCalled());
+    expect(mocks.getHealth).not.toHaveBeenCalled();
+    resolveHistory([]);
+    await waitFor(() => expect(mocks.getHealth).toHaveBeenCalledTimes(1));
+  });
+
   it("mostra falha de abertura em vez de carregamento infinito sem iniciar outra conversa", async () => {
     render(<RoteiroIAChat conversationPending conversationError="Falha ao abrir conversa" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
     expect(await screen.findByPlaceholderText("Não foi possível abrir a conversa. Tente novamente.")).toBeTruthy();
