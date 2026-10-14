@@ -633,6 +633,11 @@ async function normalizeResponsible(
 ) {
   const config = RESPONSIBLE_CONFIG[resource];
   if (!config) return data;
+  // Em alteracoes de status, prazo ou prioridade da tarefa, o responsavel
+  // ja foi validado no registro existente: nao repetir consultas de perfis.
+  if (resource === "Tarefa" && current && !["responsavel_id", "responsaveis_ids", "responsavel"].some((field) => Object.prototype.hasOwnProperty.call(data, field))) {
+    return data;
+  }
   const merged = { ...(current || {}), ...data };
   const primaryId = String(merged[config.idField] || "").trim();
   const extraIds = resource === "Tarefa" && Array.isArray(merged.responsaveis_ids)
@@ -1341,7 +1346,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
         if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
-        await requireTenantReferences(entities, profile, { ...current, ...data });
+        // O registro atual ja pertence ao tenant. Validar novamente apenas
+        // referencias alteradas evita varias leituras de rede a cada clique.
+        const changedReferences = Object.fromEntries(Object.entries(data).filter(([field, value]) =>
+          Object.prototype.hasOwnProperty.call(TENANT_REFERENCE_FIELDS, field)
+          && String(value || "").trim() !== String(current?.[field] || "").trim()));
+        await requireTenantReferences(entities, profile, changedReferences);
         if (resource === "SimulacaoDivisao") {
           const merged = { ...current, ...data };
           await requireSplitContext(entities, profile, merged);
@@ -1359,23 +1369,25 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     let auditRecorded = true;
     try {
-      await appendEvent(entities, {
-        empresaId,
-        resource,
-        id: String(record.id),
-        action,
-        actor: actorIdentifier(user),
-        commandId,
-        origin: commandOrigin,
-      }, now);
-      await appendResponsibleEvent(entities, {
-        empresaId,
-        resource,
-        id: String(record.id),
-        before: previousRecord,
-        after: record,
-        actor: actorIdentifier(user),
-      }, now);
+      await Promise.all([
+        appendEvent(entities, {
+          empresaId,
+          resource,
+          id: String(record.id),
+          action,
+          actor: actorIdentifier(user),
+          commandId,
+          origin: commandOrigin,
+        }, now),
+        appendResponsibleEvent(entities, {
+          empresaId,
+          resource,
+          id: String(record.id),
+          before: previousRecord,
+          after: record,
+          actor: actorIdentifier(user),
+        }, now),
+      ]);
     } catch {
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
