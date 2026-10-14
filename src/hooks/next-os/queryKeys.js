@@ -5,6 +5,7 @@ export const nextOsKeys = {
     contratos: (scope) => scope ? [...nextOsKeys.all, "contratos", scope] : [...nextOsKeys.all, "contratos"],
     contrato: (id) => [...nextOsKeys.contratos(), id],
     ciclos: () => [...nextOsKeys.all, "ciclos"],
+    ciclosAll: () => [...nextOsKeys.all, "ciclos", "todos"],
     ciclo: (id) => [...nextOsKeys.ciclos(), id],
     projetos: () => [...nextOsKeys.all, "projetos"],
     projeto: (id) => [...nextOsKeys.projetos(), id],
