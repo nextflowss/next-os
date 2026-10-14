@@ -441,7 +441,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     const userOrder = recovery?.userOrder ?? (msgOrder + 1);
     const attempt = recovery || {
       conversaId, text, newMessages, userOrder, automatedMonthly, monthlyTargetCount,
-      revisionOverride, retryable: automatedMonthly || (!revisionOverride && hasStrongNewGenerationIntent(text)),
+      revisionOverride, retryable: true,
       jobId: `gerar_roteiro:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
       persistedUserMessageId: "", persistedAssistantMessageId: "", responseText: "", initialMetadataSynced: false,
     };
