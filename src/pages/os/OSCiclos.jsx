@@ -175,6 +175,20 @@ export default function OSCiclos() {
         setLoadError("");
       } catch (error) {
         if (version === loadVersionRef.current) {
+          if ([401, 403].includes(Number(error?.status))) {
+            // Revogação ou troca de acesso nunca mantém registros de um escopo
+            // anterior em tela, mesmo que aquela leitura fosse confirmada.
+            setCiclos([]);
+            setClientes([]);
+            setContratos([]);
+            setCatalogo([]);
+            setTarefas([]);
+            setPecas([]);
+            setRoteiroGeracoes([]);
+            setConversasRoteiro([]);
+            hasLoadedCyclesRef.current = false;
+            setHasLoadedCycles(false);
+          }
           setLoadError(error?.message || "Não foi possível consultar os ciclos.");
         }
       } finally {
@@ -193,7 +207,7 @@ export default function OSCiclos() {
     let refreshedAt = Date.now();
     const refreshOnResume = () => {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
-      if (Date.now() - refreshedAt < 30_000) return;
+      if (Date.now() - refreshedAt < 10_000) return;
       refreshedAt = Date.now();
       void load();
     };
