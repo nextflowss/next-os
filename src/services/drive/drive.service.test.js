@@ -91,6 +91,44 @@ describe("driveService", () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
+  it("divide upload de vídeo em blocos de 8 MB no Safari do iPhone sem perder a confirmação do Drive", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", onLine: true });
+    const chunks = [];
+    class GoogleChunkXHR {
+      upload = {};
+      open(method, url) { this.method = method; this.url = url; }
+      setRequestHeader(name, value) { this[name] = value; }
+      send(blob) {
+        chunks.push(blob.size);
+        this.status = chunks.length === 1 ? 308 : 200;
+        this.responseText = chunks.length === 1 ? "" : JSON.stringify({ id: "final-file-id" });
+        this.onload();
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", GoogleChunkXHR);
+    mocks.invoke.mockImplementation(async (fn, body) => {
+      expect(fn).toBe("uploadDriveFile");
+      if (body.action === "init_resumable") {
+        expect(body.empresa_id).toBeUndefined();
+        expect(body.clienteId).toBe("cliente-1");
+        return { data: { ok: true, sessionUrl: "https://www.googleapis.com/upload/drive/v3/files?upload_id=example" } };
+      }
+      if (body.action === "finalize_resumable") {
+        expect(body.fileId).toBe("final-file-id");
+        return { data: { ok: true, fileId: "final-file-id", webViewLink: "https://drive.google.com/file/d/final-file-id/view" } };
+      }
+      throw new Error("Ação inesperada");
+    });
+    const file = new File([new Uint8Array(9 * 1024 * 1024)], "Reel 02.mp4", { type: "video/mp4" });
+    const saved = await driveService.uploadFile({
+      file, clienteId: "cliente-1", cicloId: "cycle-1",
+      pecaId: "reel02", target: "deliverables_video",
+    });
+    expect(saved.fileId).toBe("final-file-id");
+    expect(chunks).toEqual([8 * 1024 * 1024, 1 * 1024 * 1024]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it("mostra o codigo de erro real da Function sem considerar sucesso nao confirmado", async () => {
     class FailedXHR {
       open() {}
