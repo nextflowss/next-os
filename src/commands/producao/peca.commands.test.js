@@ -54,6 +54,37 @@ describe("status manual da peça", () => {
     expect(state.piece.status_da_peca).toBe("briefing");
   });
 
+  it("não sobrescreve o status automático ao atualizar somente a legenda", async () => {
+    state.piece = {
+      ...state.piece, status_da_peca: "aguardando_aprovacao",
+      status_source: "automatico", status_override_ativo: false,
+    };
+    const result = await atualizarPeca("piece-1", { legenda_pronta: "Legenda do Reel 03" });
+    expect(result.success).toBe(true);
+    expect(state.piece).toMatchObject({
+      legenda_pronta: "Legenda do Reel 03",
+      status_da_peca: "aguardando_aprovacao",
+      status_source: "automatico",
+      status_override_ativo: false,
+      publicado: false,
+    });
+  });
+
+  it("não reabre status humano aprovado ao trocar a referência", async () => {
+    state.piece = {
+      ...state.piece, status_da_peca: "aprovado", status_source: "manual",
+      status_override_ativo: false,
+    };
+    const result = await atualizarPeca("piece-1", { responsavel_id: "access-2" });
+    expect(result.success).toBe(true);
+    expect(state.piece).toMatchObject({
+      responsavel_id: "access-2",
+      status_da_peca: "aprovado",
+      status_source: "manual",
+      status_override_ativo: false,
+    });
+  });
+
   it("vincula o PDF de Produção do pacote ao entregável já associado internamente", async () => {
     state.piece = {
       ...state.piece,
