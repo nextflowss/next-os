@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { X, Wand2, Save, RefreshCw } from "lucide-react";
@@ -70,18 +70,22 @@ function monthLabelFromCycle(ciclo) {
 
 const inputClass = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-next-pink/50 focus:outline-none placeholder:text-muted-foreground resize-y";
 
-export function OrganizarBriefingIAModal({ open, onClose, onSave, mode = "generic", cliente = null, ciclo = null }) {
+export function OrganizarBriefingIAModal({ open, onClose, onSave, mode = "generic", cliente = null, ciclo = null, initialText = "", autoGenerateOnOpen = false }) {
   const [rawText, setRawText] = useState("");
   const [step, setStep] = useState("input");
   const [result, setResult] = useState(null);
+  const generatingRef = useRef(false);
+  const generationIdRef = useRef(0);
   const monthly = mode === "monthly";
   const fields = monthly ? MONTHLY_FIELDS : GENERIC_FIELDS;
   const monthLabel = useMemo(() => monthLabelFromCycle(ciclo), [ciclo?.mes_referencia]);
 
-  if (!open) return null;
-
-  const handleOrganizar = async () => {
-    if (!rawText.trim()) return;
+  const handleOrganizar = async (textOverride = null) => {
+    const sourceText = String(typeof textOverride === "string" ? textOverride : rawText).trim();
+    if (!sourceText || generatingRef.current) return;
+    generatingRef.current = true;
+    const requestId = ++generationIdRef.current;
+    setRawText(sourceText);
     setStep("loading");
     try {
       const prompt = monthly
@@ -92,7 +96,7 @@ COMPETÊNCIA: ${monthLabel || "Não informada"}
 
 RESPOSTA / ÁUDIO TRANSCRITO DO CLIENTE:
 """
-${rawText}
+${sourceText}
 """
 
 REGRAS:
@@ -120,7 +124,7 @@ O cliente ou a equipe enviou a seguinte mensagem bruta. Sua tarefa é transforma
 
 MENSAGEM BRUTA:
 """
-${rawText}
+${sourceText}
 """
 
 Organize as informações nos campos solicitados. Se algum campo não foi mencionado, deixe o valor como string vazia "". Não invente informações. Seja direto e claro.
@@ -128,15 +132,40 @@ Organize as informações nos campos solicitados. Se algum campo não foi mencio
 Retorne APENAS o JSON, sem texto adicional.`;
 
       const res = await invokeNextosAI(monthly ? "organizar-briefing-mensal" : "organizar-briefing", { prompt });
+      if (requestId !== generationIdRef.current) return;
       setResult({ ...res });
       setStep("result");
     } catch (err) {
+      if (requestId !== generationIdRef.current) return;
       window.alert("Erro ao organizar: " + (err?.message || "tente novamente."));
       setStep("input");
+    } finally {
+      if (requestId === generationIdRef.current) generatingRef.current = false;
     }
   };
 
+  // A resposta já foi colada na tarefa. Ao abrir pelo botão
+  // "Organizar e salvar com IA", começar diretamente a análise, sem pedir
+  // uma segunda colagem ou outro clique. A revisão continua obrigatória.
+  useEffect(() => {
+    if (!open) {
+      generationIdRef.current += 1;
+      generatingRef.current = false;
+      return;
+    }
+    const received = String(initialText || "").trim();
+    setRawText(received);
+    setResult(null);
+    setStep("input");
+    if (autoGenerateOnOpen && received) void handleOrganizar(received);
+    // Cada abertura/cliente/ciclo reinicia a origem sem misturar outros clientes.
+  }, [open, initialText, autoGenerateOnOpen, cliente?.id, ciclo?.id]);
+
+  if (!open) return null;
+
   const resetAndClose = () => {
+    generationIdRef.current += 1;
+    generatingRef.current = false;
     onClose();
     setStep("input");
     setRawText("");
