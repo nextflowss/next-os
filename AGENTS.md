@@ -17,7 +17,7 @@ Engenharia civil e Next Empreendimentos estão fora do escopo.
 
 ## Regras de alteração
 
-1. Ler este arquivo e a Skill `nextos-alteracao-segura` antes de analisar uma mudança. Em tarefas de landing page, página comercial, hero, pricing, mockups públicos ou copy do Next OS, ler também `nextos-landing-impacto`.
+1. Ler este arquivo e OBRIGATORIAMENTE as Skills `nextos-alteracao-segura` e `nextos-protecao-regressoes` antes de analisar ou executar qualquer mudança. Em tarefas de landing page, página comercial, hero, pricing, mockups públicos ou copy do Next OS, ler também `nextos-landing-impacto`.
 2. Mapear consumidores, imports, entidades Base44, schemas, RLS, enums e efeitos antes de editar.
 3. Fazer alterações pequenas, testáveis e reversíveis; não remover funcionalidades nem fazer grandes refatorações sem autorização.
 4. Não alterar runtime, entidades Base44, telas, serviços ou comandos em tarefas de configuração/documentação.
@@ -25,6 +25,17 @@ Engenharia civil e Next Empreendimentos estão fora do escopo.
 6. Não criar escrita MCP direta em entidades nem ampliar o gateway sem política nominal e testes. O MCP remoto só escreve pelo fluxo controlado descrito acima; agentes autônomos e subagentes continuam proibidos.
 7. Manter o escopo do Next OS separado de outros negócios da NEXT.
 8. Informar todos os arquivos modificados e as pendências que permanecerem.
+
+## Regra obrigatória de proteção contra regressões
+
+A Skill [`nextos-protecao-regressoes`](.agents/skills/nextos-protecao-regressoes/SKILL.md) e sua [matriz de verificação](.agents/skills/nextos-protecao-regressoes/references/matriz-regressao.md) devem ser aplicadas **antes, durante e depois de toda mudança**. Usar também quando a demanda for otimizar performance, cache, salvamentos, requisições ou automações.
+
+- Registrar baseline, mapear dependências e efeitos e criar checkpoint restaurável quando houver mudança operacional.
+- Preservar regras de negócio, efeitos automáticos, persistência de dados, isolamento de empresas, segurança, integrações e contratos existentes.
+- Não declarar sucesso apenas por feedback rápido na interface: confirmar gravação real e consistência após recarregar, navegar e repetir requisições.
+- Executar testes direcionados e de fluxos dependentes. Falhas preexistentes não podem piorar; nova regressão ou validação crítica indisponível = **NO-GO, não publicar**, salvo exceção explicitamente aprovada e documentada pelo responsável.
+- Nunca mascarar problemas com `skip`, remoção de assertivas, dados fictícios ou exclusão de automações. Registrar diffs, resultados, limitações e plano de reversão.
+- Estas são exigências processuais aos agentes. Bloqueios técnicos automáticos exigem configuração específica de CI e proteção de branches.
 
 ## Validação
 
