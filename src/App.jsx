@@ -44,7 +44,7 @@ import OSDocs from "./pages/os/OSDocs";
 import OSConfig from "./pages/os/OSConfig";
 import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
 import { redirectLegacyHostToCanonical } from "@/lib/public-origin";
-import { installDiagnosticCapture } from "@/services/diagnostics/diagnostic-events.service";
+import { installDiagnosticCapture, setDiagnosticTenantScope } from "@/services/diagnostics/diagnostic-events.service";
 
 function PrivateRoute({ children }) {
   const { isLoadingAuth, authChecked, authError, isAuthenticated, accessProfile, accessResolutionStatus } = useAuth();
@@ -160,10 +160,19 @@ function CanonicalDomainRedirect() {
   return null;
 }
 
-function App() {
+function DiagnosticMonitor() {
+  const { accessProfile } = useAuth();
+  useEffect(() => {
+    setDiagnosticTenantScope(accessProfile?.empresa_id || "");
+  }, [accessProfile?.empresa_id]);
   useEffect(() => installDiagnosticCapture(), []);
+  return null;
+}
+
+function App() {
   return (
     <AuthProvider>
+      <DiagnosticMonitor />
       <CanonicalDomainRedirect />
       <QueryClientProvider client={queryClientInstance}>
         <Router>
