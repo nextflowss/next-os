@@ -40,51 +40,75 @@ export function CycleRoteiroContextPanel({
   const pending = plan?.pendingCount || 0;
   const generated = plan?.generated || 0;
 
+  const reference = String(ciclo?.mes_referencia || "");
+  const monthMatch = reference.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  const cycleMonth = monthMatch
+    ? new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
+      .format(new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1)))
+    : String(ciclo?.nome_ciclo || "");
+  const countsAvailable = !loading && !error && plan?.mode !== "unknown";
+
   return (
-    <section className="mb-3 shrink-0 rounded-xl border border-next-cyan/20 bg-card/90" aria-label="Briefing e pautas do ciclo">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10">
+    <section className="mb-3 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" aria-label="Briefing e pautas do ciclo">
+      <div className="min-w-0 p-3 sm:p-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10">
             <FileText className="h-4 w-4 text-next-cyan" />
           </span>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-bold text-foreground">Briefing e pautas do ciclo</h2>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {[clienteNome, ciclo?.nome_ciclo].filter(Boolean).join(" · ")}
-            </p>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-bold text-foreground sm:text-base">Planejamento do mês</h2>
+            {clienteNome ? <p className="mt-1 break-words text-xs font-medium leading-relaxed text-foreground/90">{clienteNome}</p> : null}
+            {cycleMonth ? <p className="mt-0.5 text-xs capitalize text-muted-foreground">{cycleMonth}</p> : null}
           </div>
         </div>
-        <span className={"inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold " +
-          (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
-          {briefing || pautas ? <CheckCircle2 className="h-3 w-3" /> : null}
-          {loading ? "Carregando ciclo" : briefing || pautas ? "Dados carregados" : "Sem briefing"}
+        <div className="mt-3 flex items-center gap-2">
+          <span className={"inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold " +
+            (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
+            {briefing || pautas ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
+            {loading ? "Carregando ciclo" : briefing || pautas ? "Briefing carregado" : "Sem briefing"}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
+          aria-label="Resumo dos roteiros do mês">
+          <div className="min-w-0 px-1.5">
+            <p className="text-base font-bold tabular-nums text-foreground">{pautasCount}</p>
+            <p className="text-[11px] text-muted-foreground">Pautas</p>
+          </div>
+          <div className="min-w-0 px-1.5">
+            <p className="text-base font-bold tabular-nums text-foreground">{countsAvailable ? generated : "—"}</p>
+            <p className="text-[11px] text-muted-foreground">Gerados</p>
+          </div>
+          <div className="min-w-0 px-1.5">
+            <p className="text-base font-bold tabular-nums text-next-cyan">{countsAvailable ? pending : "—"}</p>
+            <p className="text-[11px] text-muted-foreground">Pendentes</p>
+          </div>
+        </div>
+        <span className="sr-only">
+          {pautasCount} pautas; {loading ? "conferindo roteiros" : error ? "contagem indisponível" :
+            plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
         </span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">
-          {pautasCount ? String(pautasCount) + " pautas" : "Sem pautas"}
-          {loading ? " · conferindo roteiros…" : error ? " · contagem indisponível" :
-            plan?.mode === "unknown" ? " · volume não definido" :
-              " · " + generated + " gerados · " + pending + " pendentes"}
-        </span>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls="cycle-roteiro-preview"
-          onClick={() => setExpanded(current => !current)}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 text-xs font-semibold text-foreground hover:bg-secondary/70"
-        >
-          {expanded ? "Ocultar dados" : "Ver briefing e pautas"}
-          <ChevronDown className={"h-3.5 w-3.5 transition-transform " + (expanded ? "rotate-180" : "")} />
-        </button>
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={!ready || generating}
-          aria-label={"Gerar " + pending + " roteiro" + (pending === 1 ? "" : "s") + " do mês"}
-          className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-3 text-xs font-bold text-white hover:bg-next-pink/90 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {generating ? "Preparando..." : "Gerar roteiros do mês"}
-        </button>
+        <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls="cycle-roteiro-preview"
+            onClick={() => setExpanded(current => !current)}
+            className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-2 text-xs font-semibold text-foreground hover:bg-secondary/70"
+          >
+            <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver briefing e pautas"}</span>
+            <ChevronDown className={"h-3.5 w-3.5 shrink-0 transition-transform " + (expanded ? "rotate-180" : "")} />
+          </button>
+          <button
+            type="button"
+            onClick={onGenerate}
+            disabled={!ready || generating}
+            aria-label={"Gerar " + pending + " roteiro" + (pending === 1 ? "" : "s") + " do mês"}
+            className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-2 text-center text-xs font-bold leading-tight text-white hover:bg-next-pink/90 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {generating ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Sparkles className="h-4 w-4 shrink-0" />}
+            <span>{generating ? "Preparando..." : "Gerar roteiros"}</span>
+          </button>
+        </div>
       </div>
       {error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-red-300">
