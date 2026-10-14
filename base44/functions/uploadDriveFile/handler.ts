@@ -337,7 +337,7 @@ function folderForTarget(target: string, cliente: any, ciclo: any, projeto: any)
 
 function canUpload(user: any) {
   const role = normalizeRole(user?.nextos_profile?.papel);
-  if (!["admin", "producao"].includes(role)) return false;
+  if (!role || !["admin", "producao"].includes(role)) return false;
   return canPerform(user?.nextos_profile, "update", "Tarefa") || canPerform(user?.nextos_profile, "update", "PecaConteudo");
 }
 
