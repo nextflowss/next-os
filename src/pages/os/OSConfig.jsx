@@ -21,17 +21,19 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   const [healthError, setHealthError] = useState(false);
 
   useEffect(() => {
+    if (initialSection !== "diagnostico") return;
     resolveNextOSData().then((data) => {
       const contractsWithoutProduct = data.contratos.filter((item) => !item.produto_catalogo_id).length;
       const cyclesWithoutContract = data.ciclos.filter((item) => !item.contrato_id).length;
       const tasksWithoutCycle = data.tarefas.filter((item) => !item.ciclo_mensal_id).length;
       const financialWithoutContract = data.financeiro.filter((item) => !item.contrato_id).length;
       setDiagnostics({ contractsWithoutProduct, cyclesWithoutContract, tasksWithoutCycle, financialWithoutContract });
-    });
-  }, []);
+    }).catch(() => setDiagnostics(null));
+  }, [initialSection]);
 
   // O health não retorna segredos e informa apenas a configuração da Function Base44.
   useEffect(() => {
+    if (initialSection !== "diagnostico") return;
     async function checkOpenAI() {
       try {
         const [health, usage] = await Promise.all([
@@ -47,7 +49,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       }
     }
     checkOpenAI();
-  }, []);
+  }, [initialSection]);
 
   const items = diagnostics ? [
     { label: "Contratos sem produto", value: diagnostics.contractsWithoutProduct },
