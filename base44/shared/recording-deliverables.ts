@@ -109,7 +109,7 @@ export async function ensureCycleDeliverablesOnServer(options: {
   for (const blueprint of blueprints) {
     const normalized = blueprint.name.trim().toLocaleLowerCase("pt-BR");
     const at = unmatched.findIndex((row: any) =>
-      row.tipo_de_peca === blueprint.type
+      (!text(row.tipo_de_peca) || row.tipo_de_peca === blueprint.type)
       && text(row.nome_peca).toLocaleLowerCase("pt-BR") === normalized);
     if (at >= 0) {
       unmatched.splice(at, 1);
