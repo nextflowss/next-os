@@ -11,6 +11,7 @@ export const nextOsKeys = {
     pecas: () => [...nextOsKeys.all, "pecas"],
     peca: (id) => [...nextOsKeys.pecas(), id],
     tarefas: () => [...nextOsKeys.all, "tarefas"],
+    roteiroGeracoes: () => [...nextOsKeys.all, "roteiro-geracoes"],
     tarefa: (id) => [...nextOsKeys.tarefas(), id],
     agenda: () => [...nextOsKeys.all, "agenda"],
     responsibleDirectory: (resource = "all") => [...nextOsKeys.all, "responsible-directory", resource],
