@@ -48,7 +48,7 @@ export function cyclePieceBlueprints(product: any) {
 export function isRecordingHandoffTask(task: any) {
   return Boolean(text(task?.ciclo_mensal_id)) && text(task?.tipo) === "gravacao"
     && !text(task?.peca_conteudo_id)
-    && !/agendar|agenda|data\\/hora|lista de takes/i.test(text(task?.titulo));
+    && !/agendar|agenda|data\/hora|lista de takes/i.test(text(task?.titulo));
 }
 
 export function isCycleEditingHandoffTask(task: any) {
