@@ -93,7 +93,7 @@ Deno.test("Google: falha temporária de leitura não vira conta desconectada", a
       assertEquals(query.empresa_id, "next");
       attempts += 1;
       if (attempts === 1) throw new Error("Interrupção temporária no banco");
-      return [{ id: "google-next", empresa_id: "next", status: "active" }];
+      return [{ id: "google-next", empresa_id: "next", status: "active", arquivado: false }];
     },
   } };
   const connection = await activeGoogleConnection(entities, "next");
