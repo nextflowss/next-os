@@ -6,9 +6,9 @@ import { authorizedDataService } from "@/services/access/access.service";
  * automacoes de entregaveis. Nao usar para conclusao ou reabertura.
  */
 export function canQuickStartTask(task = {}, nextStatus = "") {
-  return task?.id && task.status === "pendente" && nextStatus === "em_andamento"
+  return Boolean(task?.id && task.status === "pendente" && nextStatus === "em_andamento"
     && task.tipo !== "edicao"
-    && !(task.projeto_id && task.tipo === "producao");
+    && !(task.projeto_id && task.tipo === "producao"));
 }
 
 export function inProgressTaskPatch(task = {}, now = new Date()) {
