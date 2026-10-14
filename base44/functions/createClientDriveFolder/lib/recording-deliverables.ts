@@ -1,5 +1,6 @@
 // Geracao idempotente de entregaveis no servidor; nunca depende de o Safari
 // continuar aberto durante o handoff da gravacao para a edicao.
+import { findApprovedRoteiroForDeliverable, loadApprovedCycleRoteiroPackage } from "./approved-roteiro-captions.ts";
 const FORMAT_PREFIX: Record<string, string> = {
   video_curto: "Vídeo", reels: "Reel", storytelling: "Storytelling",
   criativo_campanha: "Criativo", video_institucional: "Vídeo institucional",
@@ -128,11 +129,26 @@ export async function ensureCycleDeliverablesOnServer(options: {
   if (!missing.length) return { created: [], skipped, warning: "" };
   if (!owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
 
+  // O pacote de roteiros pode ter sido aprovado ANTES de a gravação gerar
+  // os entregáveis. Buscar somente a versão aprovada deste mesmo tenant/ciclo.
+  // Falhas dessa consulta não cancelam a criação da peça já confirmada.
+  let approvedScripts: Awaited<ReturnType<typeof loadApprovedCycleRoteiroPackage>> = null;
+  let captionWarning = "";
+  try {
+    approvedScripts = await loadApprovedCycleRoteiroPackage({
+      entities, empresaId, cycleId, clientId: text(cycle.cliente_id),
+    });
+  } catch {
+    captionWarning = "Os entregáveis foram gerados, mas a vinculação de suas legendas precisa ser retomada no Roteiros IA.";
+  }
+
   const created: any[] = [];
   let failed = 0;
   for (let offset = 0; offset < missing.length; offset += BATCH_SIZE) {
     const chunk = missing.slice(offset, offset + BATCH_SIZE);
-    const outcomes = await Promise.allSettled(chunk.map((piece) => entities.PecaConteudo.create({
+    const outcomes = await Promise.allSettled(chunk.map((piece) => {
+      const approved = findApprovedRoteiroForDeliverable(approvedScripts, piece);
+      return entities.PecaConteudo.create({
       empresa_id: empresaId,
       nome_peca: piece.name,
       tipo_de_peca: piece.type,
@@ -146,15 +162,21 @@ export async function ensureCycleDeliverablesOnServer(options: {
       publicado: false,
       ordem_da_peca: piece.order,
       canal: "Instagram",
-      tema_titulo: "",
+      tema_titulo: approved?.title || "",
+      ...(approved ? {
+        roteiro_conversa_id: approved.conversationId,
+        status_roteiro: "gerado",
+        roteiros_ia: JSON.stringify({ status: "roteiros_gerados", ideias: [approved.script] }),
+      } : {}),
       duracao_max_segundos: piece.duration,
       controle_entregavel: "individual",
       quantidade_total: 1,
       quantidade_concluida: 0,
       link_brutos: "",
-      legenda_pronta: "",
+      legenda_pronta: approved?.caption || "",
       link_do_arquivo: "",
-    })));
+    });
+    }));
     for (const outcome of outcomes) {
       if (outcome.status === "fulfilled") created.push(outcome.value);
       else failed += 1;
@@ -167,8 +189,9 @@ export async function ensureCycleDeliverablesOnServer(options: {
   return {
     created,
     skipped,
-    warning: failed
-      ? `Foram criados ${created.length} entregáveis; ${failed} ficaram pendentes para retomada.`
-      : "",
+    warning: [
+      failed ? `Foram criados ${created.length} entregáveis; ${failed} ficaram pendentes para retomada.` : "",
+      captionWarning,
+    ].filter(Boolean).join(" "),
   };
 }
