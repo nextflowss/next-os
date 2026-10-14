@@ -94,6 +94,35 @@ describe("gateway de Functions do Next OS", () => {
       .rejects.toMatchObject({ status: 403, retryHandled: true });
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
+  it("limita o número de leituras em paralelo sem atrasar gravações confirmadas", async () => {
+    const releases = [];
+    mocks.invoke.mockImplementation((_name, payload) => payload.operation === "list_related_records"
+      ? new Promise((resolve) => { releases.push(resolve); })
+      : Promise.resolve({ data: { record: { id: "tarefa-confirmada" } } }));
+    const read = { operation: "list_related_records", resource: "Tarefa", field: "ciclo_mensal_id", value: "ciclo-1" };
+    const requests = [
+      invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-1" }),
+      invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-2" }),
+      invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-3" }),
+      invokeNextOSBackendFunction("nextosAuthorizedData", { ...read, value: "ciclo-4" }),
+    ];
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    await expect(invokeNextOSBackendFunction("nextosAuthorizedData", {
+      operation: "command", resource: "Tarefa", action: "update", id: "tarefa-1",
+    })).resolves.toEqual({ record: { id: "tarefa-confirmada" } });
+    expect(releases).toHaveLength(2);
+    releases[0]({ data: { records: [{ id: "ciclo-1" }] } });
+    await vi.waitFor(() => expect(releases).toHaveLength(3));
+    releases[1]({ data: { records: [{ id: "ciclo-2" }] } });
+    await vi.waitFor(() => expect(releases).toHaveLength(4));
+    releases[2]({ data: { records: [{ id: "ciclo-3" }] } });
+    releases[3]({ data: { records: [{ id: "ciclo-4" }] } });
+    await expect(Promise.all(requests)).resolves.toEqual([
+      { records: [{ id: "ciclo-1" }] }, { records: [{ id: "ciclo-2" }] },
+      { records: [{ id: "ciclo-3" }] }, { records: [{ id: "ciclo-4" }] },
+    ]);
+  });
+
   it("mantém a invocação nominal para Functions fora da ponte", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: true } });
 
