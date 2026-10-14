@@ -730,7 +730,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
-      let data = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
+      let data: Record<string, any> = { ...normalizePayload(resource, body?.data, profile, action), empresa_id: empresaId };
       if (resource === "Financeiro") {
         data = {
           ...data,
