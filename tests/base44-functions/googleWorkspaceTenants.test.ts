@@ -57,6 +57,34 @@ Deno.test("Google: acesso ao Drive respeita empresa_id sem herdar a conta da pla
   assertEquals(queried, ["next", "cliente", "nova-empresa"]);
 });
 
+Deno.test("Google: falha temporária de leitura não vira conta desconectada", async () => {
+  let attempts = 0;
+  const entities = { GoogleConnection: {
+    filter: async (query: { empresa_id: string }) => {
+      assertEquals(query.empresa_id, "next");
+      attempts += 1;
+      if (attempts === 1) throw new Error("Interrupção temporária no banco");
+      return [{ id: "google-next", empresa_id: "next", status: "active" }];
+    },
+  } };
+  const connection = await activeGoogleConnection(entities, "next");
+  assertEquals(connection?.id, "google-next");
+  assertEquals(attempts, 2);
+});
+
+Deno.test("Google: falha persistente de leitura mantém o diagnóstico de serviço, não OAuth", async () => {
+  let attempts = 0;
+  const entities = { GoogleConnection: {
+    filter: async () => { attempts++; throw new Error("falha privada do banco"); },
+  } };
+  let error: { code?: string; status?: number; message?: string } | undefined;
+  try { await activeGoogleConnection(entities, "next"); } catch (caught) { error = caught as typeof error; }
+  assertEquals(attempts, 2);
+  assertEquals(error?.code, "GOOGLE_CONNECTION_LOOKUP_FAILED");
+  assertEquals(error?.status, 503);
+  assert(!String(error?.message || "").includes("falha privada"));
+});
+
 Deno.test("Google: somente callback HTTPS oficial do aplicativo é permitido", () => {
   assertEquals(validateGoogleRedirectUri(GOOGLE_OAUTH_REDIRECT_URI, () => undefined), GOOGLE_OAUTH_REDIRECT_URI);
   for (const invalid of [
