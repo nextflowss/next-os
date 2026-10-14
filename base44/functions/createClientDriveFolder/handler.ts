@@ -588,7 +588,7 @@ export async function ensureClientDriveStructure(
     if (!root?.id) throw new SafeFunctionError(503, "Não foi possível validar a pasta raiz do cliente.", "DRIVE_CLIENT_ROOT_MISSING");
     const folderExistence = [rootAlreadyExisted];
     structureStarted = true;
-    if (root.name !== nomeCliente || Object.entries(folderProperties(clienteId, "client_root")).some(([key, value]) => root.appProperties?.[key] !== value)) {
+    if (root.name !== nomeCliente || Object.entries(folderProperties(clienteId, "client_root")).some(([key, value]) => root?.appProperties?.[key] !== value)) {
       root = await renameFolder({
         folderId: root.id,
         name: nomeCliente,
