@@ -64,6 +64,10 @@ function observeSnapshot(client) {
     if (snapshotHydrating || !activeSnapshotScope || event?.type !== "updated") return;
     const query = event.query;
     if (query?.queryKey?.length !== 2 || !SNAPSHOT_ROOTS.has(query.queryKey[1])) return;
+    // setQueryData de UI otimista tem action.manual=true. Nunca persistir
+    // uma alteracao que ainda nao foi confirmada pelo backend.
+    if (event.action?.type !== "invalidate"
+      && !(event.action?.type === "success" && event.action?.manual !== true)) return;
     if (snapshotTimer) clearTimeout(snapshotTimer);
     snapshotTimer = setTimeout(() => { snapshotTimer = null; persistSnapshot(client); }, 350);
   });
@@ -117,6 +121,8 @@ export async function reconcileOperationalCache(resource, record, client = query
   await Promise.all((related[resource] || []).map((name) => client.invalidateQueries({
     queryKey: [...nextOsKeys.all, name], refetchType: "none",
   })));
+  // Somente apos write confirmado e conciliado, jamais no estado otimista.
+  if (client === queryClientInstance) persistSnapshot(client);
 }
 
 export async function invalidateProductionCaches(client = queryClientInstance) {
