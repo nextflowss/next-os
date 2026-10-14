@@ -101,8 +101,8 @@ export default function OSCiclos() {
   const { canPerform, papel } = useAuth();
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
-  const cached = (resource) => queryClient.getQueryData(operationalKey(resource));
-  const [ciclos, setCiclos] = useState(() => cached("CicloMensal") || []);
+  const cached = (resource, options) => queryClient.getQueryData(operationalKey(resource, options));
+  const [ciclos, setCiclos] = useState(() => cached("CicloMensal", { includeArchived: true }) || []);
   const [clientes, setClientes] = useState(() => cached("Cliente") || []);
   const [contratos, setContratos] = useState(() => cached("Contrato") || []);
   const [catalogo, setCatalogo] = useState(() => cached("Catalogo") || []);
@@ -111,9 +111,9 @@ export default function OSCiclos() {
   const [conversasRoteiro, setConversasRoteiro] = useState(
     () => (cached("ConversaIA") || []).filter((item) => item.tipo === "roteiro" && item.status !== "excluida"));
   const [roteiroGeracoes, setRoteiroGeracoes] = useState(() => cached("RoteiroGeracao") || []);
-  const [loading, setLoading] = useState(() => !Array.isArray(cached("CicloMensal")));
-  const [hasLoadedCycles, setHasLoadedCycles] = useState(() => Array.isArray(cached("CicloMensal")));
-  const hasLoadedCyclesRef = useRef(Array.isArray(cached("CicloMensal")));
+  const [loading, setLoading] = useState(() => !Array.isArray(cached("CicloMensal", { includeArchived: true })));
+  const [hasLoadedCycles, setHasLoadedCycles] = useState(() => Array.isArray(cached("CicloMensal", { includeArchived: true })));
+  const hasLoadedCyclesRef = useRef(Array.isArray(cached("CicloMensal", { includeArchived: true })));
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
@@ -141,7 +141,7 @@ export default function OSCiclos() {
     const request = (async () => {
       try {
         const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
-        const operations = resources.map((resource) => readOperationalResource(queryClient, resource));
+        const operations = resources.map((resource) => readOperationalResource(queryClient, resource, { includeArchived: resource === "CicloMensal" }));
         // Conversas privadas somente quando o perfil atual permite a leitura.
         const results = await Promise.allSettled([
           ...operations,
@@ -226,7 +226,7 @@ export default function OSCiclos() {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (Date.now() - refreshedAt < 10_000) return;
       refreshedAt = Date.now();
-      const state = queryClient.getQueryState(nextOsKeys.ciclos());
+      const state = queryClient.getQueryState(nextOsKeys.ciclosAll());
       if (!state?.dataUpdatedAt || state.isInvalidated ||
           Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) void load();
     };
