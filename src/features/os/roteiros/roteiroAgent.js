@@ -77,10 +77,11 @@ export function prepareRoteiroMessages(messages = []) {
   return selected.reverse();
 }
 
-export async function sendMessageToAgent(messages) {
+export async function sendMessageToAgent(messages, { jobId = "" } = {}) {
   const preparedMessages = prepareRoteiroMessages(messages);
   if (!preparedMessages.length) throw new Error("Envie uma mensagem para continuar o roteiro.");
-  const content = await invokeNextosAI("roteiros", { messages: preparedMessages });
+  // Reutiliza a mesma geração quando o usuário retoma uma tentativa interrompida.
+  const content = await invokeNextosAI("roteiros", { messages: preparedMessages, ...(jobId ? { jobId } : {}) });
   if (!content) throw new Error('Resposta vazia da IA. Tente novamente.');
   return content;
 }
