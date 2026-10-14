@@ -62,6 +62,32 @@ describe("snapshot de sessao, escopo e persistencia", () => {
     fresh.resetOperationalCacheForAccess(null, reloadedClient);
   });
 
+  it("nao restaura snapshot invalidado por gravacao confirmada", async () => {
+    resetOperationalCacheForAccess(PROFILE_A, client);
+    await client.fetchQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => [{ id: "task", status: "pendente" }] });
+    await sleep(430);
+    await client.invalidateQueries({ queryKey: nextOsKeys.tarefas(), refetchType: "none" });
+    await sleep(430);
+    const saved = JSON.parse(sessionStorage.getItem(KEY));
+    expect(saved.entries.find((item) => item.name === "tarefas").invalidated).toBe(true);
+
+    vi.resetModules();
+    const fresh = await import("./operational-cache.js");
+    const newClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    fresh.resetOperationalCacheForAccess(PROFILE_A, newClient);
+    expect(newClient.getQueryData(nextOsKeys.tarefas())).toBeUndefined();
+    fresh.resetOperationalCacheForAccess(null, newClient);
+  });
+
+  it("nao restaura dados de outro usuario do mesmo tenant", async () => {
+    resetOperationalCacheForAccess(PROFILE_A, client);
+    await client.fetchQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => [{ id: "task" }] });
+    await sleep(430);
+    resetOperationalCacheForAccess({ ...PROFILE_A, id: "outro-usuario" }, client);
+    expect(client.getQueryData(nextOsKeys.tarefas())).toBeUndefined();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
   it("nao guarda conversas, contratos e financeiro no armazenamento de sessao", async () => {
     resetOperationalCacheForAccess(PROFILE_A, client);
     await Promise.all([
