@@ -533,7 +533,11 @@ export default function OSTarefas() {
     }
 
     const previousTask = { ...tarefa };
-    const isQuickStart = currentStatus === "pendente" && nextStatus === "em_andamento";
+    // Edicao e projetos de producao possuem handoffs secundarios de
+    // entregaveis; continuam no comando completo para nao perder metadata.
+    const isQuickStart = currentStatus === "pendente" && nextStatus === "em_andamento"
+      && tarefa.tipo !== "edicao"
+      && !(tarefa.projeto_id && tarefa.tipo === "producao");
     const quickPatch = isQuickStart ? inProgressTaskPatch(tarefa) : null;
     const optimisticPatch = {
       status: nextStatus,
@@ -888,6 +892,11 @@ export default function OSTarefas() {
                                   blockers={blockers}
                                   onChange={(nextStatus) => changeTaskStatus(tarefa, nextStatus)}
                                 />
+                                {quickSavingTaskIds.has(String(tarefa.id)) ? (
+                                  <span role="status" className="shrink-0 text-[10px] text-muted-foreground" title="Confirmando alteração no servidor">
+                                    Salvando
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
