@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
+import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export function DriveUploadButton({
@@ -22,6 +23,8 @@ export function DriveUploadButton({
   const inputRef = useRef(null);
   const checkedUrlRef = useRef("");
   const orphanRecoveryKeyRef = useRef("");
+  const uploadAttemptRef = useRef(0);
+  const uploadPhaseRef = useRef("idle");
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -99,6 +102,12 @@ export function DriveUploadButton({
       toast.error("O arquivo deve ter no máximo 5 TB.");
       return;
     }
+    uploadAttemptRef.current += 1;
+    uploadPhaseRef.current = "preparing";
+    const onUploadProgress = (next) => {
+      uploadPhaseRef.current = next?.phase || "uploading";
+      setProgress(next);
+    };
     setUploading(true);
     setLinkCleared(false);
     setUploadedFile(null);
@@ -108,13 +117,36 @@ export function DriveUploadButton({
     let result = null;
     try {
       result = multiple
-        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) })
-        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: (next) => setProgress(next) });
+        ? await driveService.uploadFiles({ files, bundle: true, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress })
+        : await driveService.uploadFile({ file: files[0], clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress: onUploadProgress });
     } catch (error) {
+      const details = error?.response?.data || error?.data || {};
+      const correlation = captureOperationalError(error, {
+        modulo: "drive",
+        operacao: "enviar_arquivo",
+        etapa: details.etapa || uploadPhaseRef.current,
+        codigo: details.code || error?.code,
+        origem: "interface",
+        correlation_id: details.correlation_id,
+        google_status: details.google_status,
+        google_motivo: details.google_motivo,
+        referencia_tipo: pecaId ? "PecaConteudo" : tarefaId ? "Tarefa" : "Drive",
+        referencia_id: pecaId || tarefaId || "-",
+        contexto: {
+          attempt: uploadAttemptRef.current,
+          fileSizeBytes: totalBytes,
+          fileCount: files.length,
+          mimeCategory: files[0]?.type?.split("/")[0] || "other",
+          uploadMode: multiple ? "multipart" : "resumable",
+          phase: uploadPhaseRef.current,
+        },
+      });
       setProgress({ phase: "error", percent: 0 });
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
-      toast.error(error?.message || "O arquivo pode ter sido enviado ao Drive, mas o Next não conseguiu confirmar o vínculo com o entregável.");
+      toast.error(error?.message || "O arquivo pode ter sido enviado ao Drive, mas o Next não conseguiu confirmar o vínculo com o entregável.", {
+        description: correlation ? `Ocorrência ${correlation.slice(0, 12)} · Configurações > Central de Eventos` : undefined,
+      });
       return;
     }
 
@@ -126,6 +158,12 @@ export function DriveUploadButton({
     try {
       await onUploaded?.(result);
     } catch (error) {
+      captureOperationalError(error, {
+        modulo: "entregaveis", operacao: "vincular_arquivo", etapa: "confirmar_vinculo",
+        referencia_tipo: pecaId ? "PecaConteudo" : "Tarefa",
+        referencia_id: pecaId || tarefaId || "-",
+        contexto: { attempt: uploadAttemptRef.current, fileCount: files.length },
+      });
       toast.warning(error?.message
         ? `Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização: ${error.message}`
         : "Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização. Reabra o entregável para sincronizar.");
