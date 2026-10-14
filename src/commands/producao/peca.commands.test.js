@@ -18,7 +18,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
   attachProductionRecalculation: vi.fn(async (result) => result),
 }));
 
-import { atualizarPeca, confirmarAprovacaoPeca, vincularPdfProducaoRoteiroAoPacote } from "./peca.commands";
+import { atualizarPeca, confirmarAprovacaoPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "./peca.commands";
 
 describe("status manual da peça", () => {
   beforeEach(() => {
@@ -82,6 +82,32 @@ describe("status manual da peça", () => {
       status_da_peca: "aprovado",
       status_source: "manual",
       status_override_ativo: false,
+    });
+  });
+
+  it("recupera a legenda aprovada em Reel já entregue sem mudar status nem arquivo", async () => {
+    state.piece = {
+      ...state.piece,
+      nome_peca: "Reel 03",
+      ordem_da_peca: 3,
+      tipo_de_peca: "reels",
+      tema_titulo: "Título revisado pela equipe",
+      legenda_pronta: "",
+      status_da_peca: "aguardando_aprovacao",
+      status_override_ativo: false,
+      link_do_arquivo: "https://drive.google.com/file/d/reel03/view",
+    };
+    const result = await sincronizarTitulosRoteiroDoCiclo("cycle-1", [
+      { num: 3, titulo: "Novo título gerado", legenda: "Legenda aprovada do vídeo 03." },
+    ], "chat-1");
+    expect(result.captionsUpdated).toBe(1);
+    expect(state.piece).toMatchObject({
+      legenda_pronta: "Legenda aprovada do vídeo 03.",
+      tema_titulo: "Título revisado pela equipe",
+      status_da_peca: "aguardando_aprovacao",
+      status_override_ativo: false,
+      link_do_arquivo: "https://drive.google.com/file/d/reel03/view",
+      roteiro_conversa_id: "chat-1",
     });
   });
 
