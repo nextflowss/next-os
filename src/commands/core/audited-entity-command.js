@@ -1,5 +1,6 @@
 import { commandFailure, commandSuccess } from "@/services/core/command-result";
 import { wasAuditedByBackend } from "@/services/access/access.service";
+import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 
 function auditFailureMeta(context, error) {
   const warning = "A operação foi concluída, mas o evento de auditoria não foi registrado.";
@@ -68,6 +69,15 @@ export async function executeAuditedEntityCommand(context, execute, audit) {
       return { ...commandSuccess(data), meta: auditFailureMeta(context, auditError) };
     }
   } catch (error) {
+    captureOperationalError(error, {
+      modulo: "operacional",
+      operacao: context.command || context.operation || "command",
+      referencia_tipo: context.entity || "-",
+      referencia_id: context.recordId || "-",
+      etapa: "persistencia",
+      origem: "comando",
+      correlation_id: context.auditContext?.correlationId,
+    });
     return commandFailure(error, context);
   }
 }
