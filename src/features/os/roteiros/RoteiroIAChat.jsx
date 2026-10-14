@@ -217,7 +217,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       } catch {
         if (!active) return;
         setHealthError(true);
-        if (!preserveOnFailure) setConfigured(false);
+        // Indisponibilidade do health NÃO significa chave ausente.
+        // Preservar último estado confirmado; quando desconhecido, a API
+        // de geração poderá responder com um erro real e específico.
+        if (!preserveOnFailure) setConfigured((previous) => previous === true ? true : null);
       }
     }
 
@@ -463,8 +466,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setError("Inicie um novo chat antes de enviar a mensagem.");
       return;
     }
-    if (!configured) {
-      setError(healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada.");
+    if (configured === false && !healthError) {
+      setError("A chave OpenAI não está configurada.");
       return;
     }
 
@@ -668,7 +671,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     const request = monthlyGenerationRequest;
     if (!request?.id || request.id === lastMonthlyRequestRef.current) return;
-    if (!conversaId || loadingHistory || historyLoadError || configured === null || loading) return;
+    if (!conversaId || loadingHistory || historyLoadError || (configured === null && !healthError) || loading) return;
     if (request.conversaId !== conversaId ||
       request.clientId !== conversa?.cliente_id ||
       request.cycleId !== conversa?.ciclo_mensal_id ||
@@ -679,7 +682,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       return;
     }
     lastMonthlyRequestRef.current = request.id;
-    if (configured === false) {
+    if (configured === false && !healthError) {
       setError("Configure a chave OpenAI antes de gerar os roteiros do mês.");
       onMonthlyRequestFinished?.();
       return;
@@ -690,7 +693,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       monthlyTargetCount: request.count,
     });
   }, [monthlyGenerationRequest, conversaId, conversa?.cliente_id, conversa?.ciclo_mensal_id,
-    conversa?.peca_conteudo_id, loadingHistory, historyLoadError, configured, loading]);
+    conversa?.peca_conteudo_id, loadingHistory, historyLoadError, configured, healthError, loading]);
 
   // Regenerar uma ideia específica sem resetar o chat
   const handleRegenerateIdea = async (index) => {
@@ -884,7 +887,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     }
   };
 
-  const hasApiKey = configured === true;
+  const hasApiKey = configured === true || healthError;
   const expectedPackageQuantity = packageMode
     ? Number(generationHistory.at(-1)?.quantidade_roteiros || conversa?.quantidade_roteiros || draftPackage.length || 0)
     : 0;
@@ -1144,14 +1147,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       )}
 
 
-      {configured === null && (
+      {configured === null && !healthError && (
         <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs text-muted-foreground">
-          Verificando configuração da API...
+          Verificando conexão com a IA...
         </div>
       )}
-      {configured === false && (
+      {healthError && (
+        <div role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
+          Não foi possível verificar a conexão com a IA. Isso não significa que a chave esteja ausente.
+          {conversaId && !historyLoadError ? " Você pode tentar enviar; a geração será confirmada pelo servidor." : ""}
+        </div>
+      )}
+      {configured === false && !healthError && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-400">
-          ⚠️ {healthError ? "Não foi possível consultar a configuração." : "A chave OpenAI não está configurada."}
+          A chave OpenAI não está configurada.
         </div>
       )}
 
