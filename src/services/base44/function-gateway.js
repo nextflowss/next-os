@@ -1,6 +1,5 @@
 import { base44 } from "@/api/base44Client";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
-import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import {
   Base44FunctionError,
   normalizeBase44FunctionError,
@@ -184,20 +183,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
       const authLike = status === 401 || (status === 403 && payload?.operation === "resolve_current_access");
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;
       const canRetry = retryableRead && attempt < maxAttempts - 1 && (authLike || transient);
-      if (!canRetry) {
-        const failure = normalizeBase44FunctionError(error);
-        if (functionName !== "manageDiagnosticEvents") {
-          captureOperationalError(failure, {
-            modulo: functionName === "nextosAuthorizedData" ? String(payload?.resource || "dados") : "backend",
-            operacao: `${functionName}_${String(payload?.operation || "invoke")}`,
-            etapa: "backend_function", origem: "interface",
-            referencia_tipo: String(payload?.resource || "-"),
-            referencia_id: String(payload?.id || payload?.taskId || payload?.pieceId || "-"),
-            contexto: { retryable: retryableRead },
-          });
-        }
-        throw failure;
-      }
+      if (!canRetry) throw normalizeBase44FunctionError(error);
       await waitForForegroundAndNetwork();
       if (authLike) await refreshBase44Session();
       await wait(Math.min(350 * (2 ** attempt) + Math.random() * 450, 1_800));
