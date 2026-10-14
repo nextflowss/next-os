@@ -108,6 +108,26 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     );
   });
 
+  it("mantém ciclos confirmados quando outras consultas falham, sem transformar falha em []", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({
+      resources: { CicloMensal: [{ id: "ciclo-preservado" }], Tarefa: [] },
+      errors: { PecaConteudo: { status: 429, code: "DATA_READ_RATE_LIMITED", message: "Muitas consultas simultâneas." } },
+    }));
+    const { resources, errors } = await authorizedDataService.listResourcesPartial(["CicloMensal", "Tarefa", "PecaConteudo"]);
+    expect(resources.CicloMensal).toEqual([{ id: "ciclo-preservado" }]);
+    expect(resources.Tarefa).toEqual([]);
+    expect(resources.PecaConteudo).toBeUndefined();
+    expect(errors.PecaConteudo).toMatchObject({ status: 429, retryHandled: true });
+  });
+
+  it("detecta resultado omitido pelo backend sem afirmar que o recurso está vazio", async () => {
+    mocks.fetch.mockResolvedValueOnce(Response.json({ resources: { Tarefa: [] } }));
+    const { resources, errors } = await authorizedDataService.listResourcesPartial(["Tarefa", "CicloMensal"]);
+    expect(resources.Tarefa).toEqual([]);
+    expect(resources.CicloMensal).toBeUndefined();
+    expect(errors.CicloMensal).toMatchObject({ status: 503, code: "INVALID_DATA_RESPONSE" });
+  });
+
   it("encaminha leituras relacionadas e identidade juridica pelo mesmo host", async () => {
     mocks.fetch
       .mockResolvedValueOnce(Response.json({ records: [{ id: "task-1" }] }))
