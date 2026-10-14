@@ -190,12 +190,21 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       if (!conversaId) setGenerationHistory([]);
       return () => { active = false; };
     }
-    const refreshGenerations = () => {
+    // Uma falha temporária não apaga o histórico já confirmado nem cria
+    // a impressão de que faltam todos os roteiros. Novo chat começa vazio.
+    setGenerationHistory([]);
+    let inFlight = false;
+    let lastRefreshAt = 0;
+    const refreshGenerations = (force = false) => {
+      if (inFlight || (!force && Date.now() - lastRefreshAt < 10_000)) return;
+      inFlight = true;
+      lastRefreshAt = Date.now();
       void listRoteiroGenerationsByConversation(conversaId)
         .then((rows) => { if (active) setGenerationHistory(rows); })
-        .catch(() => { if (active) setGenerationHistory([]); });
+        .catch(() => { /* preservar o histórico confirmado na mesma conversa */ })
+        .finally(() => { inFlight = false; });
     };
-    refreshGenerations();
+    refreshGenerations(true);
     // O cliente pode solicitar ajuste enquanto a equipe está em outro app.
     const refreshOnResume = () => {
       if (!document.visibilityState || document.visibilityState === "visible") refreshGenerations();
