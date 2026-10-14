@@ -1,26 +1,66 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, ListChecks, Loader2, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { CheckCircle2, FolderOpen, ListChecks, Loader2, RotateCcw, X } from "lucide-react";
+import { toast } from "sonner";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
-import { createTasksForCycle, normalizeTaskTemplates } from "@/lib/nextos";
+import { normalizeTaskTemplates } from "@/lib/nextos";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { driveService } from "@/services/drive/drive.service";
 
 export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) {
   const [assignments, setAssignments] = useState({ gravacao: [], edicao: "" });
   const [saving, setSaving] = useState(false);
+  const [stage, setStage] = useState("");
+  const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [driveState, setDriveState] = useState("idle");
+  const [driveError, setDriveError] = useState("");
+  const startingRef = useRef(false);
   const templates = useMemo(() => normalizeTaskTemplates(produto || 4), [produto]);
 
-  const handleGenerate = async () => {
-    setSaving(true);
+  const prepareDrive = async () => {
+    setDriveState("syncing");
+    setDriveError("");
     try {
-      const tasks = await createTasksForCycle({
-        cycle: ciclo,
-        product: produto,
-        overwrite: false,
-        assignmentsByType: assignments,
+      if (!ciclo.driveFolderId || Number(ciclo.driveStructureVersion || 0) < 8 || ciclo.driveStructureStatus !== "ready") {
+        await driveService.ensureClientStructure({
+          clienteId: ciclo.cliente_id,
+          cicloId: ciclo.id,
+          mesReferencia: ciclo.mes_referencia,
+        });
+      }
+      setDriveState("ready");
+      void Promise.resolve(onSuccess?.()).catch(() => undefined);
+    } catch (caught) {
+      setDriveState("error");
+      setDriveError(caught?.message || "A estrutura do Drive ainda não ficou pronta.");
+      toast.warning("As tarefas foram salvas. O Drive pode ser sincronizado novamente sem duplicar pastas.");
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setSaving(true);
+    setError("");
+    setStage("Salvando tarefas do ciclo...");
+    try {
+      const outcome = await invokeNextOSBackendFunction("initializeCycleTasks", {
+        operation: "start_cycle",
+        cycleId: ciclo.id,
+        recordingIds: assignments.gravacao,
+        editingId: assignments.edicao,
       });
-      setResult(tasks);
-      await onSuccess?.();
+      if (!outcome?.ok || !Array.isArray(outcome?.tasks)) {
+        throw new Error("O servidor não confirmou a inicialização do ciclo.");
+      }
+      setResult(outcome);
+      setStage("");
+      void Promise.resolve(onSuccess?.()).catch(() => undefined);
+      void prepareDrive();
+    } catch (caught) {
+      setError(caught?.message || "Não foi possível iniciar o ciclo. Tente novamente.");
     } finally {
+      startingRef.current = false;
       setSaving(false);
     }
   };
@@ -41,7 +81,23 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             <CheckCircle2 className="mx-auto h-12 w-12 text-green-400" />
             <div>
               <p className="font-bold text-foreground">Ciclo pronto para execução</p>
-              <p className="mt-1 text-sm text-muted-foreground">O ciclo possui {result.length} tarefa(s) operacionais. O videomaker grava, escolhe no próprio dispositivo apenas o material útil e envia somente os selecionados para edição. O arquivo final é enviado pelo entregável.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {result.tasks.length} tarefas operacionais confirmadas no servidor
+                {result.created > 0 ? ` · ${result.created} criada(s)` : " · nenhuma duplicação"}.
+                Os materiais selecionados vão para edição e o arquivo final será enviado pelo entregável.
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/50 p-3 text-left text-xs">
+              <div className="flex items-center gap-2 font-semibold text-foreground">
+                {driveState === "syncing" ? <Loader2 className="h-4 w-4 animate-spin text-next-cyan" /> : <FolderOpen className="h-4 w-4 text-next-cyan" />}
+                Google Drive: {driveState === "syncing" ? "Preparando pastas..." : driveState === "ready" ? "Estrutura pronta" : "Sincronização pendente"}
+              </div>
+              {driveError ? <p className="mt-2 text-amber-400">{driveError}</p> : null}
+              {driveState === "error" ? (
+                <button type="button" className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 font-semibold text-foreground" onClick={() => void prepareDrive()}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Tentar sincronizar
+                </button>
+              ) : null}
             </div>
             <button type="button" onClick={onClose} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Fechar</button>
           </div>
@@ -68,11 +124,13 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
               <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required label="Responsáveis por gravação" multiple />
               <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required label="Responsável por edição" />
-              <p className="text-xs text-muted-foreground">Os selecionados em gravação serão vinculados às etapas 4, 5 e 6, incluindo a seleção dos takes para edição. O responsável por edição assume a etapa 7. As demais etapas continuam com o responsável operacional do ciclo. Ao iniciar a edição, o Next OS cria os entregáveis previstos no produto automaticamente e sem duplicar.</p>
+              <p className="text-xs text-muted-foreground">A gravação será atribuída a quem você selecionar; a edição, ao editor. As outras tarefas continuam com o responsável operacional do ciclo. Os entregáveis serão gerados no momento definido pelo fluxo de gravação/edição, sem duplicações.</p>
             </div>
 
+            {error ? <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-300">{error}<p className="mt-1 text-xs">Se houve uma interrupção, tentar novamente preserva as tarefas já criadas.</p></div> : null}
+            {saving && stage ? <p role="status" className="text-xs text-next-cyan">{stage}</p> : null}
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button>
+              <button type="button" onClick={onClose} disabled={saving} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground disabled:opacity-50">Cancelar</button>
               <button type="button" onClick={() => void handleGenerate()} disabled={saving || !ciclo.responsavel_id || assignments.gravacao.length === 0 || !assignments.edicao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
                 {saving ? "Iniciando..." : "Iniciar ciclo"}
