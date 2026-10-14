@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
-import { authorizedDataService } from "@/services/access/access.service";
+import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
@@ -242,13 +242,17 @@ export default function OSTarefas() {
   const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
   const responsibleDirectory = responsibleDirectoryQuery.data || [];
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tarefas, setTarefas] = useState([]);
-  const [clientes, setClientes] = useState([]);
-  const [ciclos, setCiclos] = useState([]);
-  const [projetos, setProjetos] = useState([]);
-  const [pecas, setPecas] = useState([]);
-  const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
-  const [agenda, setAgenda] = useState([]);
+  const queryClient = useQueryClient();
+  // O acesso foi validado pelo AuthProvider antes de montar a rota protegida.
+  // Usar apenas snapshots do mesmo escopo reidratados apos essa validacao.
+  const cached = (resource) => queryClient.getQueryData(operationalKey(resource));
+  const [tarefas, setTarefas] = useState(() => cached("Tarefa") || []);
+  const [clientes, setClientes] = useState(() => cached("Cliente") || []);
+  const [ciclos, setCiclos] = useState(() => cached("CicloMensal") || []);
+  const [projetos, setProjetos] = useState(() => cached("Projeto") || []);
+  const [pecas, setPecas] = useState(() => cached("PecaConteudo") || []);
+  const [roteiroGeracoes, setRoteiroGeracoes] = useState(() => cached("RoteiroGeracao") || []);
+  const [agenda, setAgenda] = useState(() => cached("Agenda") || []);
   const [search, setSearch] = useState("");
   const [cycleFilter, setCycleFilter] = useState(() => searchParams.get("ciclo") || "todos");
   const [projectFilter, setProjectFilter] = useState(() => searchParams.get("projeto") || "todos");
@@ -256,17 +260,16 @@ export default function OSTarefas() {
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [groupOpenState, setGroupOpenState] = useState({});
   const [stageOpenState, setStageOpenState] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !Array.isArray(cached("Tarefa")));
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(Array.isArray(cached("Tarefa")));
   const deepLinkHandledRef = useRef("");
   const autoCompleteAttemptsRef = useRef(new Set());
   const [modal, setModal] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
-  const queryClient = useQueryClient();
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
   const [quickSavingTaskIds, setQuickSavingTaskIds] = useState(() => new Set());
   const pendingTaskIdsRef = useRef(new Set());
@@ -277,13 +280,15 @@ export default function OSTarefas() {
   const agendaDeepLink = searchParams.get("agenda") || "";
   const requestedView = searchParams.get("view") || "";
 
-  const load = async () => {
+  const load = async ({ force = false } = {}) => {
     const version = ++loadVersionRef.current;
     if (!hasLoadedRef.current) setLoading(true);
     try {
       const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
-      const sort = { Tarefa: "ordem", PecaConteudo: "ordem_da_peca", RoteiroGeracao: "-gerado_em", Agenda: "data" };
-      const results = await Promise.allSettled(resources.map((resource) => authorizedDataService.listResource(resource, sort[resource] || "-created_date")));
+      // fetchQuery reaproveita leituras confirmadas (inclusive apos recarregar).
+      // Uma alteracao do servidor ou um retry manual revalida explicitamente.
+      const results = await Promise.allSettled(resources.map((resource) =>
+        readOperationalResource(queryClient, resource, { force })));
       if (version !== loadVersionRef.current) return;
       if (results[0].status === "rejected") throw results[0].reason;
       const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
@@ -331,8 +336,11 @@ export default function OSTarefas() {
       if (document.visibilityState !== "visible" || navigator.onLine === false) return;
       if (Date.now() - lastRefresh < 10_000) return;
       lastRefresh = Date.now();
-      void load();
-      // Um status ja persistido pode ter perdido apenas o recálculo derivado.
+      // Retorno do WhatsApp nao solicita sete entidades de novo.
+      // Uma leitura realmente expirada podera ser revalidada sem limpar a tela.
+      const state = queryClient.getQueryState(nextOsKeys.tarefas());
+      if (!state?.dataUpdatedAt || state.isInvalidated
+          || Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) void load();
       void resumePendingProductionTaskSync();
     };
     window.addEventListener("online", refreshWhenBack);
@@ -407,13 +415,8 @@ export default function OSTarefas() {
   const getPeca = (id) => pecas.find((item) => item.id === id);
 
   const prepareRoteiroNavigation = () => {
-    // A tarefa ja carregou o ciclo e as pautas; compartilhar o contexto
-    // validado no cache evita quatro novas consultas antes de exibi-los.
-    // O carregamento da Roteiros IA ainda confere dados e histórico do servidor.
-    if (clientes.length) queryClient.setQueryData(nextOsKeys.clientes(), clientes);
-    if (ciclos.length) queryClient.setQueryData(nextOsKeys.ciclos(), ciclos);
-    if (tarefas.length) queryClient.setQueryData(nextOsKeys.tarefas(), tarefas);
-    if (pecas.length) queryClient.setQueryData(nextOsKeys.pecas(), pecas);
+    // Leituras confirmadas ja estao no cache compartilhado da sessao.
+    // Nunca publicar dados otimistas locais antes da confirmacao do servidor.
   };
 
   const ensureTaskDrive = async (tarefa) => {
