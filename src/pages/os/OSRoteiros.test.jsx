@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   createNewConversa: vi.fn(),
   getConversaById: vi.fn(),
   getOrCreateConversa: vi.fn(),
+  loadMessages: vi.fn(),
   findPendingPortalScriptInCycle: vi.fn(),
   listByCycle: vi.fn(),
   tarefas: [],
@@ -18,6 +19,7 @@ vi.mock("@/features/os/roteiros/conversaIAService", () => ({
   createNewConversa: mocks.createNewConversa,
   getConversaById: mocks.getConversaById,
   getOrCreateConversa: mocks.getOrCreateConversa,
+  loadMessages: mocks.loadMessages,
 }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
@@ -60,6 +62,7 @@ describe("OSRoteiros", () => {
     vi.resetAllMocks();
     mocks.findPendingPortalScriptInCycle.mockResolvedValue(null);
     mocks.listByCycle.mockResolvedValue([]);
+    mocks.loadMessages.mockResolvedValue([]);
     mocks.tarefas = [];
     mocks.pecas = [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Reel 06" }];
     window.history.replaceState({}, "", "/os/roteiros");
@@ -220,6 +223,54 @@ describe("OSRoteiros", () => {
     expect(screen.getByTestId("monthly-request").textContent).toContain("Reel 02");
     expect(screen.getByTestId("monthly-request").textContent).toContain("Reel 03");
     expect(screen.getByTestId("monthly-request").textContent).not.toContain("Reel 01");
+  });
+
+  it("gera o mês na conversa vazia do mesmo ciclo, sem tentar criar outra", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.getConversaById.mockImplementation(async (id) => ({
+      id, tipo: "roteiro", status: "ativa",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    }));
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    await waitFor(() => expect(mocks.loadMessages).toHaveBeenCalledWith("conversa-ciclo"));
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+    expect(screen.getByTestId("monthly-request").textContent).toContain("exatamente 8 roteiros");
+  });
+
+  it("protege o histórico existente abrindo conversa nova quando a atual já tem mensagens", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.getConversaById.mockImplementation(async (id) => ({
+      id, tipo: "roteiro", status: "ativa",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    }));
+    mocks.loadMessages.mockResolvedValue([{ id: "message-1", role: "user", conteudo: "Pedido anterior" }]);
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    await waitFor(() => expect(mocks.createNewConversa).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("monthly-request").textContent).toContain("exatamente 8 roteiros");
+  });
+
+  it("não cria conversa após falha ao conferir histórico, protegendo de duplicações", async () => {
+    window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
+    mocks.pecas = [];
+    mocks.tarefas = [{ ciclo_mensal_id: "ciclo-1", tipo: "roteiro", titulo: "Criar roteiros dos 8 vídeos" }];
+    mocks.getConversaById.mockImplementation(async (id) => ({
+      id, tipo: "roteiro", status: "ativa",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    }));
+    mocks.loadMessages.mockRejectedValue(new Error("Falha temporária na consulta"));
+    render(<OSRoteiros />);
+    await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    expect(await screen.findByText("Falha temporária na consulta")).toBeTruthy();
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
   });
 
   it("impede nova geração quando a tarefa de quatro já tem quatro roteiros registrados", async () => {
