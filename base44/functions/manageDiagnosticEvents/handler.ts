@@ -133,8 +133,10 @@ export async function handleRequest(request: Request, deps: DiagnosticEventsDepe
       const updated = await entities.EventoDiagnostico.update(id, {
         status,
         observacao_admin: note === "Falha sem descricao recebida." ? "" : note.slice(0, 350),
-        resolvido_em: status === "resolvido" ? (deps.now?.() || new Date()).toISOString() : "",
-        resolvido_por: status === "resolvido" ? String(user.id || "") : "",
+        ...(status === "resolvido" ? {
+          resolvido_em: (deps.now?.() || new Date()).toISOString(),
+          resolvido_por: String(user.id || ""),
+        } : {}),
       });
       return Response.json({ ok: true, event: publicRow(updated) });
     }
