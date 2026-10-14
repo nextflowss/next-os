@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask, isCycleEditingHandoffTask } from "../lib/recording-deliverables.ts";
 import {
   canAccessModule,
   canPerform,
@@ -343,6 +344,9 @@ async function normalizeResponsible(
 ) {
   const config = RESPONSIBLE_CONFIG[resource];
   if (!config) return data;
+  if (resource === "Tarefa" && current && !["responsavel_id", "responsaveis_ids", "responsavel"].some((field) => Object.prototype.hasOwnProperty.call(data, field))) {
+    return data;
+  }
   const merged = { ...(current || {}), ...data };
   const primaryId = String(merged[config.idField] || "").trim();
   const extraIds = resource === "Tarefa" && Array.isArray(merged.responsaveis_ids)
@@ -817,28 +821,67 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } else {
         let data = normalizePayload(resource, body?.data, profile, action);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
-        await requireTenantReferences(entities, profile, { ...current, ...data });
+        const changedReferences = Object.fromEntries(Object.entries(data).filter(([field, value]) =>
+          Object.prototype.hasOwnProperty.call(TENANT_REFERENCE_FIELDS, field)
+          && String(value || "").trim() !== String(current?.[field] || "").trim()));
+        await requireTenantReferences(entities, profile, changedReferences);
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
       }
     }
+    let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
+    const transitionedStatus = String(body?.data?.status || "");
+    const completedRecording = resource === "Tarefa" && action === "update"
+      && transitionedStatus === "concluida" && isRecordingHandoffTask(record);
+    const editingStarted = resource === "Tarefa" && action === "update"
+      && ["em_andamento", "concluida"].includes(transitionedStatus)
+      && isCycleEditingHandoffTask(record);
+    if (completedRecording || editingStarted) {
+      try {
+        deliveryGeneration = await ensureCycleDeliverablesOnServer({
+          entities,
+          task: record,
+          empresaId,
+          afterCreate: (piece: any) => appendEvent(entities, {
+            empresaId,
+            resource: "PecaConteudo",
+            id: String(piece.id),
+            action: "create",
+            actor: actorIdentifier(user),
+          }, now),
+        });
+      } catch (error) {
+        deliveryGeneration = { created: [], skipped: 0, warning: "A etapa foi salva, mas os entregáveis ainda precisam ser gerados." };
+        deps.log?.({ function: "nextosAuthorizedData", code: "RECORDING_DELIVERABLES_FAILED",
+          taskId: String(record?.id || ""), cycleId: String(record?.ciclo_mensal_id || ""),
+          errorType: error instanceof Error ? error.name : "UnknownError" });
+      }
+    }
     let auditRecorded = true;
     try {
-      await appendEvent(entities, { empresaId, resource, id: String(record.id), action, actor: actorIdentifier(user) }, now);
-      await appendResponsibleEvent(entities, {
-        empresaId,
-        resource,
-        id: String(record.id),
-        before: previousRecord,
-        after: record,
-        actor: actorIdentifier(user),
-      }, now);
+      await Promise.all([
+        appendEvent(entities, { empresaId, resource, id: String(record.id), action, actor: actorIdentifier(user) }, now),
+        appendResponsibleEvent(entities, {
+          empresaId,
+          resource,
+          id: String(record.id),
+          before: previousRecord,
+          after: record,
+          actor: actorIdentifier(user),
+        }, now),
+      ]);
     } catch {
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
     }
-    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded });
+    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded,
+      ...(deliveryGeneration ? { deliveryGeneration: {
+        pieces_created: deliveryGeneration.created.length,
+        pieces_skipped: deliveryGeneration.skipped,
+        warnings: deliveryGeneration.warning ? [deliveryGeneration.warning] : [],
+      } } : {}),
+    });
   } catch (caught) {
     const error = caught instanceof SafeDataError
       ? caught
