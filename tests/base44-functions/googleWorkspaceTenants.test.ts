@@ -57,6 +57,35 @@ Deno.test("Google: acesso ao Drive respeita empresa_id sem herdar a conta da pla
   assertEquals(queried, ["next", "cliente", "nova-empresa"]);
 });
 
+Deno.test("Google: empresa contratante usa sua propria conta para todos os clientes, mesmo quando filtro arquivado falha", async () => {
+  const nextId = "workspace-next";
+  const calls: Record<string, unknown>[] = [];
+  const entities = { GoogleConnection: {
+    filter: async (query: Record<string, unknown>) => {
+      calls.push(query);
+      // O backend de entidades pode falhar silenciosamente em filtros compostos.
+      if (Object.hasOwn(query, "arquivado")) return [];
+      return [
+        { id: "google-next", empresa_id: nextId, status: "active", arquivado: false },
+        { id: "google-archived", empresa_id: nextId, status: "revoked", arquivado: true },
+      ];
+    },
+  } };
+  const connection = await activeGoogleConnection(entities, nextId);
+  assertEquals(connection?.id, "google-next");
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0], { empresa_id: nextId });
+});
+
+Deno.test("Google: consulta de outra empresa nao herda o Google da Next", async () => {
+  const entities = { GoogleConnection: {
+    filter: async () => [
+      { id: "google-next", empresa_id: "workspace-next", status: "active", arquivado: false },
+    ],
+  } };
+  assertEquals(await activeGoogleConnection(entities, "workspace-assinante"), null);
+});
+
 Deno.test("Google: falha temporária de leitura não vira conta desconectada", async () => {
   let attempts = 0;
   const entities = { GoogleConnection: {
