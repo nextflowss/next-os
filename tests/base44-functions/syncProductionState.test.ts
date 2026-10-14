@@ -123,6 +123,68 @@ Deno.test("peÃ§a sem tarefas permanece em briefing e replay nÃ£o cria nova e
   assertEquals(state.log.filter((item) => item.startsWith("update:")).length, updatesAfterFirst);
 });
 
+Deno.test("arquivo final no Drive avança peça sem tarefas para Aguardando cliente e é idempotente", async () => {
+  const data = seed();
+  data.PecaConteudo[0] = {
+    ...data.PecaConteudo[0],
+    status_da_peca: "producao",
+    link_do_arquivo: "https://drive.google.com/file/d/reel03/view",
+    status_override_ativo: false,
+  };
+  const state = setup({ seed: data });
+  const response = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
+  assertEquals(response.status, 200);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aguardando_aprovacao");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_automatico_calculado, "aguardando_aprovacao");
+  const count = state.log.filter((entry) => entry === "update:PecaConteudo:piece-1").length;
+  await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
+  assertEquals(state.log.filter((entry) => entry === "update:PecaConteudo:piece-1").length, count);
+});
+
+Deno.test("arquivo bruto ou PDF de roteiro não dispara aprovação do vídeo", async () => {
+  const data = seed();
+  data.PecaConteudo[0] = {
+    ...data.PecaConteudo[0],
+    status_da_peca: "producao",
+    link_brutos: "https://drive.google.com/file/d/raw/view",
+    roteiro_drive_url: "https://drive.google.com/file/d/pdf-roteiro/view",
+  };
+  const state = setup({ seed: data });
+  await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
+});
+
+Deno.test("aprovação humana é preservada mesmo com arquivo final", async () => {
+  const data = seed();
+  data.PecaConteudo[0] = {
+    ...data.PecaConteudo[0],
+    status_da_peca: "aprovado",
+    status_override_ativo: false,
+    link_do_arquivo: "https://drive.google.com/file/d/final/view",
+  };
+  const state = setup({ seed: data });
+  await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aprovado");
+});
+
+Deno.test("override manual conserva Produção até Retomar automático mesmo com arquivo final", async () => {
+  const data = seed();
+  data.PecaConteudo[0] = {
+    ...data.PecaConteudo[0],
+    status_da_peca: "producao",
+    status_override_ativo: true,
+    status_source: "manual",
+    link_do_arquivo: "https://drive.google.com/file/d/final/view",
+  };
+  const state = setup({ seed: data });
+  await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_automatico_calculado, "aguardando_aprovacao");
+  await handleRequest(request("resume_automatic_status", { entity: "piece", id: "piece-1" }), state.dependencies);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aguardando_aprovacao");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_override_ativo, false);
+});
+
 Deno.test("tarefas pendentes, iniciadas e produÃ§Ã£o concluÃ­da projetam as etapas da peÃ§a", async () => {
   const data = seed();
   data.Tarefa = [
