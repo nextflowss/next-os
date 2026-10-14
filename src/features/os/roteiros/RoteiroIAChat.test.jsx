@@ -722,4 +722,26 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.updateConversa).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "Retomar geração" })).toBeNull();
   });
+
+  it("distingue falta de saldo da OpenAI do rate limit da plataforma", async () => {
+    mocks.sendMessageToAgent.mockRejectedValueOnce(Object.assign(
+      new Error("A conta da API OpenAI está sem saldo."), { status: 429, code: "OPENAI_INSUFFICIENT_QUOTA" },
+    ));
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    fireEvent.change(input, { target: { value: "Gere 1 roteiro de vídeo." } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText(/OpenAI está sem saldo ou limite de faturamento/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retomar geração" })).toBeNull();
+  });
+
+  it("no iPhone, eventos de foco repetidos não disparam várias consultas health", async () => {
+    mocks.getHealth.mockRejectedValue(new Error("Backend rate limited"));
+    render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
+    await waitFor(() => expect(mocks.getHealth).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("pageshow"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mocks.getHealth).toHaveBeenCalledTimes(1);
+  });
 });
