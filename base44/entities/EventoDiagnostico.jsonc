@@ -1,0 +1,143 @@
+{
+  "name": "EventoDiagnostico",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Workspace"
+    },
+    "severidade": {
+      "type": "string",
+      "enum": [
+        "critico",
+        "erro",
+        "aviso",
+        "info"
+      ],
+      "default": "erro",
+      "title": "Severidade"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "aberto",
+        "investigando",
+        "resolvido"
+      ],
+      "default": "aberto",
+      "title": "Andamento"
+    },
+    "modulo": {
+      "type": "string",
+      "title": "M\u00f3dulo"
+    },
+    "operacao": {
+      "type": "string",
+      "title": "Opera\u00e7\u00e3o"
+    },
+    "codigo": {
+      "type": "string",
+      "title": "C\u00f3digo do erro"
+    },
+    "mensagem": {
+      "type": "string",
+      "title": "Mensagem sanitizada"
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem"
+    },
+    "etapa": {
+      "type": "string",
+      "title": "Etapa da opera\u00e7\u00e3o"
+    },
+    "rota": {
+      "type": "string",
+      "title": "Rota sem par\u00e2metros"
+    },
+    "http_status": {
+      "type": "number",
+      "title": "Status HTTP"
+    },
+    "google_status": {
+      "type": "number",
+      "title": "Google HTTP status"
+    },
+    "google_motivo": {
+      "type": "string",
+      "title": "Motivo t\u00e9cnico do Google"
+    },
+    "referencia_tipo": {
+      "type": "string",
+      "title": "Entidade relacionada"
+    },
+    "referencia_id": {
+      "type": "string",
+      "title": "ID do registro relacionado"
+    },
+    "correlation_id": {
+      "type": "string",
+      "title": "ID para localizar a falha"
+    },
+    "fingerprint": {
+      "type": "string",
+      "title": "Agrupamento da falha"
+    },
+    "contexto": {
+      "type": "string",
+      "title": "Metadados t\u00e9cnicos permitidos JSON"
+    },
+    "ocorrencias": {
+      "type": "number",
+      "default": 1,
+      "title": "Ocorr\u00eancias"
+    },
+    "primeira_ocorrencia": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Primeira ocorr\u00eancia"
+    },
+    "ultima_ocorrencia": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltima ocorr\u00eancia"
+    },
+    "usuario_id": {
+      "type": "string",
+      "title": "Usu\u00e1rio (ID)"
+    },
+    "resolvido_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Resolvido em"
+    },
+    "resolvido_por": {
+      "type": "string",
+      "title": "Resolvido por"
+    },
+    "observacao_admin": {
+      "type": "string",
+      "title": "Nota interna"
+    }
+  },
+  "required": [
+    "empresa_id",
+    "severidade",
+    "status",
+    "modulo",
+    "operacao",
+    "codigo",
+    "mensagem",
+    "origem",
+    "correlation_id",
+    "fingerprint",
+    "primeira_ocorrencia",
+    "ultima_ocorrencia"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
