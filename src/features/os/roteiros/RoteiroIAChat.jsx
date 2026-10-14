@@ -519,7 +519,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
       // Nova leva realmente começa do zero. Revisão parcial recebe o pacote atual e
       // instruções explícitas sobre o que preservar/substituir.
-      const historyForAPI = isNewGeneration
+      const historyForAPI = attempt.historyForAPI || (isNewGeneration
         ? [{ role: "user", content: buildCleanGenerationMessage(text) }]
         : isRevisionRequest
           ? buildRejectedRevisionHistory(apiBase, revisionPlan)
@@ -528,9 +528,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
               }
               return { role: m.role, content: m.content };
-            });
-
-      const responseText = normalizeAIContent(await sendMessageToAgent(historyForAPI));
+            }));
+      attempt.historyForAPI = historyForAPI;
+      const responseText = attempt.responseText || normalizeAIContent(await sendMessageToAgent(historyForAPI, { jobId: attempt.jobId }));
+      attempt.responseText = responseText;
       const parsed = parseAgentResponse(responseText);
 
       if (parsed.type === "roteiros") {
@@ -565,9 +566,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           : normalizeAIContent(responseText);
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
-        setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
+        setMessages([...newMessages, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
-          const savedAssistantMessage = await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
+          const savedAssistantMessage = await persistAttemptMessage("assistant", assistantContent, aiOrder, "persistedAssistantMessageId");
           let nextGenerationHistory = generationHistory;
           if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
@@ -620,10 +621,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
-        setMessages((prev) => [...prev, { role: "assistant", content: assistantContent }]);
+        setMessages([...newMessages, { role: "assistant", content: assistantContent }]);
         if (conversaId) {
           const isRoteiro = nextPackage.length > 0 || assistantContent.includes("**Vídeo") || assistantContent.includes("**Take");
-          const savedAssistantMessage = await saveMessage(conversaId, "assistant", assistantContent, aiOrder);
+          const savedAssistantMessage = await persistAttemptMessage("assistant", assistantContent, aiOrder, "persistedAssistantMessageId");
           let nextGenerationHistory = generationHistory;
           if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
@@ -660,10 +661,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
       }
     } catch (err) {
-      setError(err.message || "Erro ao conectar com a OpenAI.");
+      const status = Number(err?.status ?? err?.response?.status ?? 0);
+      const canResume = attempt.retryable && (status === 0 || status === 408 || status === 429 || status >= 500);
+      setFailedSend(canResume ? attempt : null);
+      const message = status === 429
+        ? "O servidor atingiu o limite de requisições (429). Aguarde um momento e retome a geração."
+        : (status >= 500 ? "O servidor não conseguiu concluir a operação. Retome quando estabilizar." : err?.message || "Erro ao gerar roteiros.");
+      setError(canResume ? `${message} Seu pedido está preservado nesta tela.` : message);
+      if (!canResume && !textOverride) setInput(text);
     } finally {
+      sendInFlightRef.current = false;
       setLoading(false);
-      if (automatedMonthly) onMonthlyRequestFinished?.();
+      if (monthlyAttempt) onMonthlyRequestFinished?.();
     }
   };
 
@@ -1394,6 +1403,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 <button type="button" className="rounded-lg border border-red-400/30 px-2.5 py-1.5 font-semibold text-red-200"
                   onClick={() => setHistoryRetry((value) => value + 1)}>
                   Recarregar conversa
+                </button>
+              )}
+              {failedSend && !historyLoadError && !loading && (
+                <button type="button" className="rounded-lg border border-red-400/30 px-2.5 py-1.5 font-semibold text-red-200"
+                  onClick={() => void handleSend({ retryFailed: true })}>
+                  Retomar geração
                 </button>
               )}
             </div>
