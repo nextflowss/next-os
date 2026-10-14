@@ -121,9 +121,9 @@ export function reportDiagnosticEvent(input = {}) {
     if (typeof window === "undefined" || !activeTenantId || !window.location.pathname.startsWith("/os")) return "";
     const event = sanitize(input);
     const key = [event.modulo, event.operacao, event.codigo, event.etapa, event.referencia_id].join("|");
-    const last = deDupe.get(key) || 0;
-    if (Date.now() - last < 1500) return event.correlation_id;
-    deDupe.set(key, Date.now());
+    const last = deDupe.get(key);
+    if (last && Date.now() - last.at < 1500) return last.correlationId;
+    deDupe.set(key, { at: Date.now(), correlationId: event.correlation_id });
     // Limitar memoria de throttling, inclusive em sessoes longas.
     if (deDupe.size > 200) deDupe.clear();
     const pending = readPending();
