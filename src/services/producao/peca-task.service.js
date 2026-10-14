@@ -62,6 +62,11 @@ export function planPieceTaskFormatReconciliation(beforePiece = {}, afterPiece =
   const targetTemplates = getTaskTemplatesForPiece(afterPiece);
   const targetByKey = new Map(targetTemplates.map((template) => [`${template.id}:${template.tipo}`, template]));
   const oldKeys = new Set(oldTemplates.map((template) => `${template.id}:${template.tipo}`));
+  // Peças legadas podem trazer tarefas de vídeo mesmo após terem sido
+  // classificadas como storytelling. Reconhecer templates antigos conhecidos
+  // permite arquivar apenas pendências incompatíveis na troca de formato.
+  const recognizedKeys = new Set(Object.values(TEMPLATES).flatMap((templates) => templates.map((template) => `${template.id}:${template.tipo}`)));
+  const formatChanged = String(beforePiece?.tipo_de_peca || "") !== String(afterPiece?.tipo_de_peca || "");
   const activeTasks = tasks.filter((task) => task?.arquivado !== true && task?.peca_conteudo_id === afterPiece?.id);
   const completed = activeTasks.filter((task) => task.status === "concluida");
   const mutableTasks = activeTasks.filter((task) => ["pendente", "em_andamento"].includes(String(task.status || "")));
@@ -75,7 +80,7 @@ export function planPieceTaskFormatReconciliation(beforePiece = {}, afterPiece =
       keep.push({ task, template: targetTemplate, titleChanged: task.titulo !== targetTemplate.titulo });
       continue;
     }
-    if (key && oldKeys.has(key)) archive.push(task);
+    if (key && (oldKeys.has(key) || (formatChanged && recognizedKeys.has(key)))) archive.push(task);
   }
 
   const preservedKeys = new Set([
