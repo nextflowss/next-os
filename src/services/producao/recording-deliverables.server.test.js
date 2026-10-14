@@ -22,6 +22,9 @@ function fixture({
   const entities = {
     CicloMensal: { get: vi.fn(async () => cycle) },
     Catalogo: { get: vi.fn(async () => ({ ...product, id: "product-1", empresa_id: "company-1" })) },
+    // O handoff também consulta pacotes aprovados; aqui não existe nenhum.
+    // Simular uma consulta vazia é diferente de simular uma falha de rede.
+    RoteiroGeracao: { filter: vi.fn(async () => []) },
     Tarefa: { filter: vi.fn(async () => [recording, editing, ...otherTasks]) },
     PecaConteudo: {
       filter: vi.fn(async () => [...pieces]),
