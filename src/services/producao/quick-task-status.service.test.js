@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { inProgressTaskPatch, startTaskFast } from "./quick-task-status.service";
+import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "./quick-task-status.service";
 
 describe("troca rapida de Pendente para Em andamento", () => {
   it("envia um unico comando autorizado sem consulta previa e preserva o prazo", async () => {
@@ -15,6 +15,15 @@ describe("troca rapida de Pendente para Em andamento", () => {
     });
     expect(saved).toMatchObject({ id: task.id, status: "em_andamento", prazo: "2026-10-31" });
     expect(task.status).toBe("pendente");
+  });
+
+  it("reserva o atalho para tarefas sem handoff especial", () => {
+    const base = { id: "task", status: "pendente", tipo: "roteiro" };
+    expect(canQuickStartTask(base, "em_andamento")).toBe(true);
+    expect(canQuickStartTask({ ...base, tipo: "edicao" }, "em_andamento")).toBe(false);
+    expect(canQuickStartTask({ ...base, tipo: "producao", projeto_id: "project" }, "em_andamento")).toBe(false);
+    expect(canQuickStartTask(base, "concluida")).toBe(false);
+    expect(canQuickStartTask({ ...base, status: "concluida" }, "em_andamento")).toBe(false);
   });
 
   it("nao substitui a data de inicio original", () => {
