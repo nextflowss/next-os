@@ -26,7 +26,10 @@ function setup(options: { user?: any; seed?: Record<string, any[]>; failures?: F
     return true;
   };
   const entities = Object.fromEntries(names.map((name) => {
-    const store = new Map((options.seed?.[name] || []).map((record) => [record.id, { ...record }]));
+    // A Function exige tenant explícito desde a validação de acesso.
+    // Fixtures antigas sem empresa_id retornavam 404 antes de executar a regra.
+    const store = new Map((options.seed?.[name] || []).map((record) =>
+      [record.id, { empresa_id: "empresa-teste", ...record }]));
     stores[name] = store;
     return [name, {
       get: async (id: string) => {
