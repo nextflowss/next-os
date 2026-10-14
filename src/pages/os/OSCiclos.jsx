@@ -110,6 +110,7 @@ export default function OSCiclos() {
   const [roteiroGeracoes, setRoteiroGeracoes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [hasLoadedCycles, setHasLoadedCycles] = useState(false);
+  const hasLoadedCyclesRef = useRef(false);
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
@@ -133,7 +134,7 @@ export default function OSCiclos() {
     // Reutilizar a leitura em curso evita rajadas e respostas fora de ordem.
     if (loadInFlightRef.current) return loadInFlightRef.current;
     const version = ++loadVersionRef.current;
-    if (!hasLoadedCycles) setLoading(true);
+    if (!hasLoadedCyclesRef.current) setLoading(true);
     const request = (async () => {
       try {
         const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
@@ -152,6 +153,7 @@ export default function OSCiclos() {
           throw errors.CicloMensal || new Error("Não foi possível consultar os ciclos.");
         }
         setCiclos(data.CicloMensal);
+        hasLoadedCyclesRef.current = true;
         setHasLoadedCycles(true);
         if (data.Cliente) setClientes(data.Cliente);
         if (data.Contrato) setContratos(data.Contrato);
