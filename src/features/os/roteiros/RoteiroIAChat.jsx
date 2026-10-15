@@ -1015,6 +1015,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         clienteId: syncClientId, cicloId: syncCycleId, conversaId,
         geracaoId: latest.id, videos: draftPackage, marker, clientName: pdfClientName,
         buildPdf: (fileRole) => buildRoteiroPackagePdf(currentPackageText,pdfClientName,canal,options,fileRole),
+        onStage: setApprovalStage,
       });
       publicationReportedRef.current = "";
       setPublicationJobId(queued.jobId);
@@ -1024,7 +1025,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       });
     } catch (approvalError) {
       toast.error(approvalError?.message || "Não foi possível registrar a publicação.", {
-        description:"A tarefa ainda não foi confirmada pelo servidor. Continue nesta tela e tente novamente.",
+        description:"Os PDFs preparados permanecem disponíveis para retomar nesta aba. A aprovação ainda não foi confirmada; tente novamente quando houver conexão.",
+        duration: 9000,
       });
     } finally {
       setApprovalStage("");
