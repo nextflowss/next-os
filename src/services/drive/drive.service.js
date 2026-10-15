@@ -510,14 +510,14 @@ export const driveService = {
   },
 
   async saveRoteiroPdf(/** @type {SaveRoteiroPdfVariables} */ options = {}) {
-    const { blob, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole } = options;
+    const { blob, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole, replaceExisting, contentHash } = options;
     if (!(blob instanceof Blob)) throw new Error("O PDF ainda não está disponível.");
     const safeName = fileName || "roteiro.pdf";
     const pdf = blob instanceof File
       ? blob
       : new File([blob], safeName, { type: "application/pdf" });
     const nativeUpload = uploadRoteiroPdfMultipart({
-      pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole,
+      pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole, replaceExisting, contentHash,
     });
     if (nativeUpload) return nativeUpload;
     return invokeDriveFunction("saveRoteiroPdfToDrive", {
@@ -529,6 +529,7 @@ export const driveService = {
       ...(generationId ? { generationId } : {}),
       ...(fileName ? { fileName } : {}),
       ...(fileRole ? { fileRole } : {}),
+      ...(replaceExisting ? { replaceExisting: "true", contentHash } : {}),
     }, "Não foi possível salvar o PDF no Drive.");
   },
 
