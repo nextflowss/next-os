@@ -52,16 +52,18 @@ export function CycleRoteiroContextPanel({
   const completed = countsAvailable && pending === 0 && generated > 0 && !plan?.needsReconciliation;
 
   return (
-    <section className="mb-3 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" aria-label="Briefing e pautas do ciclo">
-      <div className="min-w-0 p-3 sm:p-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10">
+    <section className={"os-roteiros-context mb-2 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" + (completed ? " os-roteiros-context--complete" : "")} aria-label="Briefing e pautas do ciclo">
+      <div className={completed ? "min-w-0 p-2.5 sm:px-3 sm:py-2.5" : "min-w-0 p-3 sm:p-4"}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className={("flex shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10 ") + (completed ? "h-8 w-8" : "h-10 w-10")}>
             <FileText className="h-4 w-4 text-next-cyan" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold text-foreground sm:text-base">Planejamento do mês</h2>
-            {clienteNome ? <p className="mt-1 break-words text-xs font-medium leading-relaxed text-foreground/90">{clienteNome}</p> : null}
-            {cycleMonth ? <p className="mt-0.5 text-xs capitalize text-muted-foreground">{cycleMonth}</p> : null}
+            <h2 className="text-xs font-bold text-foreground sm:text-sm">Planejamento do mês</h2>
+            <div className={completed ? "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0" : ""}>
+              {clienteNome ? <p className="break-words text-xs font-medium leading-relaxed text-foreground/90">{clienteNome}</p> : null}
+              {cycleMonth ? <p className="text-[11px] capitalize text-muted-foreground">{cycleMonth}</p> : null}
+            </div>
           </div>
         </div>
         {!completed && <div className="mt-3 flex items-center gap-2">
@@ -73,7 +75,7 @@ export function CycleRoteiroContextPanel({
           </span>
         </div>}
         {completed ? (
-          <p role="status" className="mt-2 text-xs font-semibold text-green-300">
+          <p role="status" className="mt-1.5 text-[11px] font-semibold text-green-300">
             {generated} roteiros gerados · Continue na conversa para revisar o pacote.
           </p>
         ) : <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
@@ -95,20 +97,20 @@ export function CycleRoteiroContextPanel({
           {pautasCount ?? "quantidade indisponível"} pautas; {loading ? "conferindo roteiros" : error || unavailable ? "contagem indisponível" :
             plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
         </span>
-        <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
+        <div className={(completed ? "mt-2" : "mt-3") + " grid min-w-0 grid-cols-2 gap-2"}>
           <button
             type="button"
             aria-expanded={expanded}
             aria-controls="cycle-roteiro-preview"
             onClick={() => setExpanded(current => !current)}
-            className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-2 text-xs font-semibold text-foreground hover:bg-secondary/70"
+            className="inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground hover:bg-secondary/70"
           >
             <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver briefing e pautas"}</span>
             <ChevronDown className={"h-3.5 w-3.5 shrink-0 transition-transform " + (expanded ? "rotate-180" : "")} />
           </button>
           {completed ? (
             <button type="button" onClick={onContinueConversation}
-              className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-xs font-bold text-white">
+              className="inline-flex min-h-9 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-[11px] font-bold text-white">
               Conversar e ajustar
             </button>
           ) : <button
