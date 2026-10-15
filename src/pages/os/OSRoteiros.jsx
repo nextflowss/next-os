@@ -188,8 +188,9 @@ export default function OSRoteiros() {
   const refreshGenerations = () => {
     setMonthlyRequest(null);
     setGenerationRefresh(value => value + 1);
+    // O ciclo não mudou durante uma aprovação. Não refazer todas as leituras
+    // do planejamento somente para atualizar links dos PDFs.
     void pecasQuery.refetch?.();
-    void ciclosQuery.refetch?.();
   };
 
   useEffect(() => {
@@ -258,8 +259,10 @@ export default function OSRoteiros() {
   });
 
   // Called by RoteiroIAChat when it creates or updates a conversa
-  const handleConversaChange = (id, updatedConversation) => {
-    setSidebarRefresh((r) => r + 1);
+  const handleConversaChange = (id, updatedConversation, options = {}) => {
+    // Carregar uma conversa não altera a lista lateral. Evita uma segunda
+    // listagem sempre que o chat termina sua abertura inicial.
+    if (!options.initialLoad) setSidebarRefresh((r) => r + 1);
     if (id === null) {
       // Um novo chat dentro do mesmo fluxo não pode perder cliente/ciclo.
       setActiveConversaId(null);
@@ -281,6 +284,7 @@ export default function OSRoteiros() {
 
   // Called by sidebar when user picks a conversa
   const handleSelectConversa = async (id) => {
+    if (id === activeConversaId) { setMobileSidebarOpen(false); return; }
     setChatRetryAction({ type: "select", id });
     setNewChatError("");
     setMonthlyRequest(null);
@@ -414,7 +418,7 @@ export default function OSRoteiros() {
   return (
     <div className="os-ai-page os-roteiros-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
-      <div className="os-ai-page-header mb-4 flex items-center gap-3">
+      <div className="os-ai-page-header os-roteiros-page-header mb-2 flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"
@@ -429,8 +433,8 @@ export default function OSRoteiros() {
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-black text-foreground sm:text-3xl">Roteiros IA</h1>
-            <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">Crie roteiros para Reels, TikTok, Stories e Ads.</p>
+            <h1 className="truncate text-xl font-black text-foreground sm:text-2xl">Roteiros IA</h1>
+            <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">Converse, revise e publique roteiros.</p>
           </div>
         </div>
         <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat || Boolean(monthlyRequest)} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
@@ -472,7 +476,7 @@ export default function OSRoteiros() {
       ) : null}
 
       {/* Main layout: sidebar + chat */}
-      <div className="os-roteiros-workspace flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
+      <div className="os-roteiros-workspace flex w-full min-h-0 flex-1 gap-2.5 items-stretch overflow-hidden">
         {/* Sidebar */}
         {sidebarOpen && desktopViewport && (
           <div className="hidden xl:block">
