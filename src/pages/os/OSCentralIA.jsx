@@ -11,6 +11,7 @@ import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
+import { useAutoResizeChatTextarea } from "@/hooks/useAutoResizeChatTextarea";
 import {
   createNewConversa, downloadConversationText, getOrCreateConversa,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
@@ -86,6 +87,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
+  const textareaRef = useAutoResizeChatTextarea(input);
   const queryClient = useQueryClient();
   const { papel } = useAuth();
 
@@ -318,11 +320,11 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
           </div>
         )}
         <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
-            placeholder="Digite um comando... (Enter para enviar)"
-            rows={2} disabled={loading || conversationPending}
+          <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
+            aria-label="Mensagem para Central IA" placeholder="Digite um comando... (Enter para enviar)"
+            rows={1} disabled={loading || conversationPending}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
-          <AudioTranscriptionButton disabled={loading || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+          <AudioTranscriptionButton disabled={loading || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()} disabled={loading || conversationPending || !input.trim()}
             className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
