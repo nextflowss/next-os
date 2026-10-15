@@ -3,6 +3,7 @@ import {
   type SaveRoteiroPdfDependencies,
 } from "../../base44/functions/saveRoteiroPdfToDrive/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
+import { GoogleWorkspaceError } from "../../base44/shared/google-workspace.ts";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -103,6 +104,10 @@ function setup(options: {
     fetch: fetchImpl,
     now: () => new Date("2027-03-10T12:00:00.000Z"),
     log: () => undefined,
+    getGoogleAccess: async () => {
+      if (options.connector === "missing") throw new GoogleWorkspaceError(503,"O Google Drive não está conectado.","DRIVE_CONNECTOR_UNAVAILABLE");
+      return { accessToken: "token-drive-mock", connection: { status: "active" } } as any;
+    },
   };
   return { cliente, ciclo, conversa, peca, updates, calls, dependencies };
 }
