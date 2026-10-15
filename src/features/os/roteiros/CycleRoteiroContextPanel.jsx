@@ -30,6 +30,7 @@ export function CycleRoteiroContextPanel({
   error = "",
   generating = false,
   onGenerate,
+  onContinueConversation,
   onRetry,
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -48,6 +49,7 @@ export function CycleRoteiroContextPanel({
       .format(new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1)))
     : String(ciclo?.nome_ciclo || "");
   const countsAvailable = !loading && !error && !unavailable && plan?.mode !== "unknown";
+  const completed = countsAvailable && pending === 0 && generated > 0 && !plan?.needsReconciliation;
 
   return (
     <section className="mb-3 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" aria-label="Briefing e pautas do ciclo">
@@ -62,15 +64,19 @@ export function CycleRoteiroContextPanel({
             {cycleMonth ? <p className="mt-0.5 text-xs capitalize text-muted-foreground">{cycleMonth}</p> : null}
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        {!completed && <div className="mt-3 flex items-center gap-2">
           <span className={"inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold " +
             (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
             {briefing || pautas ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
             {loading ? "Carregando ciclo" : unavailable || error && !briefing && !pautas
               ? "Dados indisponíveis" : briefing || pautas ? "Briefing carregado" : "Sem briefing"}
           </span>
-        </div>
-        <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
+        </div>}
+        {completed ? (
+          <p role="status" className="mt-2 text-xs font-semibold text-green-300">
+            {generated} roteiros gerados · Continue na conversa para revisar o pacote.
+          </p>
+        ) : <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
           aria-label="Resumo dos roteiros do mês">
           <div className="min-w-0 px-1.5">
             <p className="text-base font-bold tabular-nums text-foreground">{pautasCount ?? "—"}</p>
@@ -84,7 +90,7 @@ export function CycleRoteiroContextPanel({
             <p className="text-base font-bold tabular-nums text-next-cyan">{countsAvailable ? pending : "—"}</p>
             <p className="text-[11px] text-muted-foreground">Pendentes</p>
           </div>
-        </div>
+        </div>}
         <span className="sr-only">
           {pautasCount ?? "quantidade indisponível"} pautas; {loading ? "conferindo roteiros" : error || unavailable ? "contagem indisponível" :
             plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
@@ -100,7 +106,12 @@ export function CycleRoteiroContextPanel({
             <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver briefing e pautas"}</span>
             <ChevronDown className={"h-3.5 w-3.5 shrink-0 transition-transform " + (expanded ? "rotate-180" : "")} />
           </button>
-          <button
+          {completed ? (
+            <button type="button" onClick={onContinueConversation}
+              className="inline-flex min-h-11 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-xs font-bold text-white">
+              Conversar e ajustar
+            </button>
+          ) : <button
             type="button"
             onClick={onGenerate}
             disabled={!ready || generating}
@@ -109,7 +120,7 @@ export function CycleRoteiroContextPanel({
           >
             {generating ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Sparkles className="h-4 w-4 shrink-0" />}
             <span>{generating ? "Preparando..." : "Gerar roteiros"}</span>
-          </button>
+          </button>}
         </div>
       </div>
       {error ? (
@@ -125,7 +136,7 @@ export function CycleRoteiroContextPanel({
           Existem {plan.unlinkedCount} roteiros gerados sem vínculo com os entregáveis. Revise a associação antes de gerar novos e evitar duplicação.
         </p>
       ) : null}
-      {!loading && !error && !plan?.needsReconciliation && plan?.mode === "task" && pending === 0 ? (
+      {!completed && !loading && !error && !plan?.needsReconciliation && plan?.mode === "task" && pending === 0 ? (
         <p role="status" className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
           Todos os {plan.total} roteiros previstos na tarefa deste ciclo já constam no histórico. Use a conversa existente para revisar, em vez de gerar novamente.
         </p>
