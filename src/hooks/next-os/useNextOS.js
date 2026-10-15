@@ -692,6 +692,10 @@ export function useContratosPageData() {
         error: !contractsConfirmed ? contratosQuery.error : null,
         hasConfirmedContracts: contractsConfirmed,
         financialSummaryAvailable: Array.isArray(financeiroQuery.data),
+        cycleDataAvailable: Array.isArray(ciclosQuery.data),
+        projectDataAvailable: Array.isArray(projetosQuery.data),
+        clientDataAvailable: Array.isArray(clientesQuery.data),
+        catalogDataAvailable: Array.isArray(catalogoQuery.data),
         auxiliaryReadFailures: [
             ["Clientes", clientesQuery], ["Catálogo", catalogoQuery], ["Ciclos", ciclosQuery],
             ["Projetos", projetosQuery], ["Financeiro", financeiroQuery],
