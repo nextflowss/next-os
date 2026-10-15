@@ -5,7 +5,7 @@ import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros,
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { lastRoteiroPublicationJob, queueRoteiroPublication, readRoteiroPublication } from "./roteiroPublication";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
-import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
