@@ -1016,6 +1016,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         geracaoId: latest.id, videos: draftPackage, marker, clientName: pdfClientName,
         buildPdf: (fileRole) => buildRoteiroPackagePdf(currentPackageText,pdfClientName,canal,options,fileRole),
       });
+      publicationReportedRef.current = "";
       setPublicationJobId(queued.jobId);
       setPublicationState({status:queued.status || "pending",stage:"Publicação registrada no servidor"});
       toast.message("Publicação iniciada no servidor.", {
@@ -1048,7 +1049,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         if (cancelled || !status) return;
         setPublicationState(status);
         if (status.status === "completed" && publicationReportedRef.current !== publicationJobId) {
-          publicationReportedRef.current = publicationJobId;
           const [messages, generations] = await Promise.all([
             loadMessages(conversaId),listRoteiroGenerationsByConversation(conversaId),
           ]);
@@ -1059,6 +1059,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             setApprovedPackageMessageId(approval.approval.sourceMessageId || "");
           }
           setGenerationHistory(generations);
+          publicationReportedRef.current = publicationJobId;
           onRoteirosSalvos?.();
           toast.success("Roteiros publicados no Drive e liberados para aprovação no Portal.");
         }
