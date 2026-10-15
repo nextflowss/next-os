@@ -26,6 +26,8 @@ function pdfRequest(options: {
   pecaId?: string;
   folderId?: string;
   fileRole?: "cliente" | "producao";
+  replaceExisting?: boolean;
+  contentHash?: string;
 } = {}) {
   const form = new FormData();
   form.append("pdf", new File([
@@ -37,6 +39,10 @@ function pdfRequest(options: {
   if (options.pecaId !== "") form.append("pecaId", options.pecaId || "peca-1");
   if (options.folderId) form.append("folderId", options.folderId);
   if (options.fileRole) form.append("fileRole", options.fileRole);
+  if (options.replaceExisting) {
+    form.append("replaceExisting","true");
+    form.append("contentHash",options.contentHash || "a".repeat(64));
+  }
   return new Request("http://nextos.test/saveRoteiroPdfToDrive", { method: "POST", body: form });
 }
 
@@ -46,6 +52,7 @@ function setup(options: {
   ciclo?: Record<string, unknown>;
   conversa?: Record<string, unknown>;
   peca?: Record<string, unknown>;
+  generation?: Record<string, unknown>;
   connector?: "ok" | "missing";
   fetch?: typeof fetch;
 } = {}) {
@@ -53,7 +60,8 @@ function setup(options: {
   const ciclo: Record<string, any> = { id: "ciclo-1", empresa_id: "empresa-teste", cliente_id: "cliente-1", mes_referencia: "2027-03", driveFolderId: "cycle-folder", driveRoteirosFolderId: "folder-backend", ...(options.ciclo || {}) };
   const conversa: Record<string, any> = { id: "conversa-1", empresa_id: "empresa-teste", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1", created_by: "owner@next.test", titulo: "Roteiro", ...(options.conversa || {}) };
   const peca: Record<string, any> = { id: "peca-1", empresa_id: "empresa-teste", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Peça", ...(options.peca || {}) };
-  const updates = { conversa: [] as Record<string, unknown>[], peca: [] as Record<string, unknown>[], audit: [] as Record<string, unknown>[] };
+  const updates = { conversa: [] as Record<string, unknown>[], peca: [] as Record<string, unknown>[], generation: [] as Record<string, unknown>[], audit: [] as Record<string, unknown>[] };
+  const generation: Record<string, any> = {id:"generation-1",empresa_id:"empresa-teste",conversa_id:conversa.id,cliente_id:cliente.id,ciclo_mensal_id:ciclo.id,...(options.generation || {})};
   const user = options.user === undefined ? { id: "user-1", email: "owner@next.test", role: "user" } : options.user;
   const accessRole = String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao";
   const client = {
@@ -69,6 +77,10 @@ function setup(options: {
         PecaConteudo: {
           get: async (id: string) => id === peca.id ? peca : null,
           update: async (_id: string, patch: Record<string, unknown>) => { updates.peca.push(patch); Object.assign(peca, patch); },
+        },
+        RoteiroGeracao: {
+          filter: async () => options.generation ? [generation] : [],
+          update: async (_id:string,patch:Record<string, unknown>) => {updates.generation.push(patch);Object.assign(generation,patch);return generation;},
         },
         EventoSistema: { create: async (event: Record<string, unknown>) => { updates.audit.push(event); return event; } },
       }, user, accessRole),
@@ -109,7 +121,7 @@ function setup(options: {
       return { accessToken: "token-drive-mock", connection: { status: "active" } } as any;
     },
   };
-  return { cliente, ciclo, conversa, peca, updates, calls, dependencies };
+  return { cliente, ciclo, conversa, peca, generation, updates, calls, dependencies };
 }
 
 async function result(response: Response) {
