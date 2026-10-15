@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Menu, Plus, X } from "lucide-react";
 import { RoteiroIAChat } from "@/features/os/roteiros/RoteiroIAChat";
@@ -38,6 +38,7 @@ export default function OSRoteiros() {
   const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || (requestedClienteId || requestedCicloId || requestedPecaId ? null : getStoredActiveConversaId()));
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
+  const knownConversationLoadsRef = useRef(new Set());
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const desktopViewport = useRoteiroDesktopViewport();
@@ -259,10 +260,12 @@ export default function OSRoteiros() {
   });
 
   // Called by RoteiroIAChat when it creates or updates a conversa
-  const handleConversaChange = (id, updatedConversation, options = {}) => {
-    // Carregar uma conversa não altera a lista lateral. Evita uma segunda
-    // listagem sempre que o chat termina sua abertura inicial.
-    if (!options.initialLoad) setSidebarRefresh((r) => r + 1);
+  const handleConversaChange = (id, updatedConversation) => {
+    // O primeiro retorno do chat só confirma os dados já lidos. Outras
+    // alterações (título, aprovações, mensagens) atualizam a lista lateral.
+    const firstRead = Boolean(id && updatedConversation && !knownConversationLoadsRef.current.has(id));
+    if (id) knownConversationLoadsRef.current.add(id);
+    if (!firstRead) setSidebarRefresh((r) => r + 1);
     if (id === null) {
       // Um novo chat dentro do mesmo fluxo não pode perder cliente/ciclo.
       setActiveConversaId(null);
@@ -284,7 +287,6 @@ export default function OSRoteiros() {
 
   // Called by sidebar when user picks a conversa
   const handleSelectConversa = async (id) => {
-    if (id === activeConversaId) { setMobileSidebarOpen(false); return; }
     setChatRetryAction({ type: "select", id });
     setNewChatError("");
     setMonthlyRequest(null);
