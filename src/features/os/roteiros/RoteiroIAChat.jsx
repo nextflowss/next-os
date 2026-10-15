@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
-import { roteiroPdfAlreadySavedAfterRevision, savedRoteiroPdf } from "./roteiroApprovalSync";
+import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
 import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
@@ -943,8 +943,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
   const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
   const latestPublishedGeneration = generationHistory.at(-1);
-  const bothPdfsSaved = roteiroPdfAlreadySavedAfterRevision(latestPublishedGeneration, "cliente")
-    && roteiroPdfAlreadySavedAfterRevision(latestPublishedGeneration, "producao");
+  const bothPdfsSaved = Boolean(latestPublishedGeneration?.drive_cliente_pdf_content_hash
+    && latestPublishedGeneration?.drive_producao_pdf_content_hash
+    && latestPublishedGeneration?.drive_cliente_pdf_url
+    && latestPublishedGeneration?.drive_producao_pdf_url);
   const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
     item.aprovacao_cliente_status === "ajuste_solicitado"
     && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
@@ -1003,11 +1005,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const pdfClientName = clienteNome || clientes.find((item) => item.id === syncClientId)?.nome || "Cliente";
       const pdfOptions = { cycleName: resolvedCycleName, branding: companyBranding };
       const savedPdfs = {};
-      // Exatamente como no fluxo de entregáveis: a função já usa PATCH no
-      // mesmo fileId. Se um PDF desta revisão já existe, NÃO enviar novamente.
+      // Como em Entregáveis, um roteiro novo substitui o arquivo antigo.
+      // Um PDF antigo SEM hash é sempre substituído: a data não prova que ele
+      // contém a versão aprovada. Repetições idênticas reutilizam o novo PDF.
       for (const role of ["cliente", "producao"]) {
         const label = role === "cliente" ? "Cliente" : "Produção";
-        if (roteiroPdfAlreadySavedAfterRevision(latest, role)) {
+        const contentHash = await roteiroContentHash({
+          videos: draftPackage, role, cycleName: resolvedCycleName, branding: companyBranding,
+        });
+        if (roteiroPdfMatchesApprovedContent(latest, role, contentHash)) {
           savedPdfs[role] = savedRoteiroPdf(latest, role);
           continue;
         }
@@ -1019,14 +1025,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           savedPdfs[role] = await driveService.saveRoteiroPdf({
             blob: document.blob, fileName: document.fileName, fileRole: role,
             clienteId: syncClientId, cicloId: syncCycleId, conversaId,
-            generationId: latest.id,
+            generationId: latest.id, replaceExisting: true, contentHash,
           });
         } catch (uploadError) {
           // A resposta HTTP pode falhar depois de o Drive concluir o PATCH.
           // Conferir o próprio registro antes de tentar criar outro arquivo.
           const refreshed = (await listRoteiroGenerationsByConversation(conversaId))
             .find((item) => item.id === latest.id);
-          if (!roteiroPdfAlreadySavedAfterRevision(refreshed, role)) throw uploadError;
+          if (!roteiroPdfMatchesApprovedContent(refreshed, role, contentHash)) throw uploadError;
           savedPdfs[role] = savedRoteiroPdf(refreshed, role);
         }
       }
@@ -1081,7 +1087,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       onRoteirosSalvos?.();
     } catch (approvalError) {
       toast.error(approvalError?.message || "Não foi possível confirmar a aprovação.", {
-        description: "O Drive não será reenviado se a versão já estiver salva. Tente concluir novamente.",
+        description: "Se o arquivo novo tiver sido registrado, a próxima tentativa o reutilizará. Se não, tentará substituir a versão antiga.",
         duration: 9000,
       });
     } finally {
