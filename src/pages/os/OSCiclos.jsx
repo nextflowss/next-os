@@ -118,6 +118,8 @@ export default function OSCiclos() {
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const loadVersionRef = useRef(0);
   const loadInFlightRef = useRef(null);
+  const recoveryTimerRef = useRef(null);
+  const recoveryAttemptRef = useRef(0);
   const [modal, setModal] = useState(null);
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
@@ -140,14 +142,26 @@ export default function OSCiclos() {
     if (!hasLoadedCyclesRef.current) setLoading(true);
     const request = (async () => {
       try {
-        const resources = ["CicloMensal", "Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
-        const operations = resources.map((resource) => readOperationalResource(queryClient, resource, { includeArchived: resource === "CicloMensal" }));
-        // Conversas privadas somente quando o perfil atual permite a leitura.
+        // Ciclos tem prioridade: nao concorrer com sete leituras auxiliares na
+        // primeira abertura. Uma falha no detalhe nao esconde a lista principal.
+        const confirmedCycles = await readOperationalResource(queryClient, "CicloMensal", { includeArchived: true });
+        if (version !== loadVersionRef.current) return;
+        if (!Array.isArray(confirmedCycles)) throw new Error("Não foi possível consultar os ciclos.");
+        setCiclos(confirmedCycles);
+        hasLoadedCyclesRef.current = true;
+        setHasLoadedCycles(true);
+        setLoadError("");
+        recoveryAttemptRef.current = 0;
+        if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+        recoveryTimerRef.current = null;
+
+        const resources = ["Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
         const results = await Promise.allSettled([
-          ...operations,
+          ...resources.map((resource) => readOperationalResource(queryClient, resource)),
           canPerform("read", "ConversaIA")
             ? readOperationalResource(queryClient, "ConversaIA") : Promise.resolve([]),
         ]);
+        if (version !== loadVersionRef.current) return;
         const data = {};
         const errors = {};
         resources.forEach((resource, index) => {
@@ -157,15 +171,6 @@ export default function OSCiclos() {
         const conversationRead = results[resources.length];
         const conversaResult = conversationRead.status === "fulfilled"
           ? { records: conversationRead.value } : { error: conversationRead.reason };
-        if (version !== loadVersionRef.current) return;
-        // A lista do ciclo é obrigatória; consulta falhada nunca significa
-        // ausência de ciclos. Recursos auxiliares podem carregar parcialmente.
-        if (!Array.isArray(data.CicloMensal)) {
-          throw errors.CicloMensal || new Error("Não foi possível consultar os ciclos.");
-        }
-        setCiclos(data.CicloMensal);
-        hasLoadedCyclesRef.current = true;
-        setHasLoadedCycles(true);
         const updateOptional = (resource, setter) => {
           if (Array.isArray(data[resource])) setter(data[resource]);
           else if ([401, 403].includes(Number(errors[resource]?.status))) setter([]);
@@ -207,6 +212,18 @@ export default function OSCiclos() {
             setHasLoadedCycles(false);
           }
           setLoadError(error?.message || "Não foi possível consultar os ciclos.");
+          // O gateway ja esgotou suas tentativas. Recuperar a leitura principal
+          // com backoff sem disparar novos lotes a cada renderizacao.
+          const status = Number(error?.status ?? error?.response?.status ?? 0);
+          if (status === 0 || status === 408 || status === 429 || status >= 500) {
+            recoveryAttemptRef.current += 1;
+            const delay = Math.min(5_000 * (2 ** Math.min(recoveryAttemptRef.current - 1, 3)), 40_000);
+            if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+            recoveryTimerRef.current = setTimeout(() => {
+              recoveryTimerRef.current = null;
+              if (document.visibilityState !== "hidden" && navigator.onLine !== false) void load();
+            }, delay);
+          }
         }
       } finally {
         if (version === loadVersionRef.current) setLoading(false);
@@ -235,6 +252,8 @@ export default function OSCiclos() {
     return () => {
       document.removeEventListener("visibilitychange", refreshOnResume);
       window.removeEventListener("online", refreshOnResume);
+      if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
       loadVersionRef.current += 1;
     };
   }, []);
