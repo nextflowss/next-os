@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
+import { CheckCircle2, Copy, Download, Eye, ExternalLink, FileText, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
@@ -138,6 +138,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [historyRetry, setHistoryRetry] = useState(0);
   const historyRecoveryCountRef = useRef(0);
   const historyRecoveryTimerRef = useRef(null);
+  const lastGenerationConversationRef = useRef("");
   const startupReady = !conversationPending && !loadingHistory && !historyLoadError;
   const { configured, healthError } = useRoteiroAIHealth(startupReady);
 
@@ -164,6 +165,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [preservedPackageNumbers, setPreservedPackageNumbers] = useState([]);
   const [approvingPackage, setApprovingPackage] = useState(false);
   const [approvalStage, setApprovalStage] = useState("");
+  // O status só indica envio concluído após confirmação de cada arquivo.
+  const [driveUploadStatus, setDriveUploadStatus] = useState({});
+  const [expectedPdfHashes, setExpectedPdfHashes] = useState({});
   const approvalInFlightRef = useRef(false);
   const [portalTargetOverride, setPortalTargetOverride] = useState({ key: "", targets: [] });
   const clientes = useClientes().data || [];
@@ -201,7 +205,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     }
     // Uma falha temporária não apaga o histórico já confirmado nem cria
     // a impressão de que faltam todos os roteiros. Novo chat começa vazio.
-    setGenerationHistory([]);
+    if (lastGenerationConversationRef.current !== conversaId) {
+      setGenerationHistory([]);
+      lastGenerationConversationRef.current = conversaId;
+    }
     let inFlight = false;
     let lastRefreshAt = 0;
     const refreshGenerations = (force = false) => {
@@ -231,6 +238,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     async function initConversa() {
       setLoadingHistory(true);
+      // Leituras independentes em paralelo sem mudar permissões nem dados.
+      const initialMessagesRead = activeConversaId
+        ? loadMessages(activeConversaId).then((rows) => ({ rows }), (error) => ({ error }))
+        : null;
       setError("");
       setHistoryLoadError(false);
       if (conversationPending && !activeConversaId) {
@@ -300,7 +311,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
 
         setConversa(current);
-        const msgs = await loadMessages(current.id);
+        const preloadedMessages = current.id === activeConversaId && initialMessagesRead
+          ? await initialMessagesRead : null;
+        if (preloadedMessages?.error) throw preloadedMessages.error;
+        const msgs = preloadedMessages ? preloadedMessages.rows : await loadMessages(current.id);
         if (msgs.length > 0) {
           const approvalEntry = latestPackageApproval(msgs);
           const visibleMessages = msgs.filter((message) => message.role !== "system");
@@ -324,7 +338,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
         window.clearTimeout(historyRecoveryTimerRef.current);
         historyRecoveryCountRef.current = 0;
-        onConversaChange?.(current.id, current);
+        onConversaChange?.(current.id, current, { initialLoad: true });
       } catch (e) {
         console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
         setHistoryLoadError(true);
