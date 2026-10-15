@@ -349,3 +349,30 @@ Deno.test("substituição como Entregáveis: publica o novo antes de descartar o
   assertEquals(state.calls.filter(c=>c.url.includes("/upload/drive/v3/files")).length,before);
 });
 
+Deno.test("falha ao enviar substituição mantém PDF antigo e não confirma versão nova", async () => {
+  const oldId="pdf-anterior";
+  const state=setup({
+    conversa:{peca_conteudo_id:""},
+    generation:{
+      drive_cliente_pdf_file_id:oldId,
+      drive_cliente_pdf_url:`https://drive.google.com/file/d/${oldId}/view`,
+      drive_cliente_pdf_saved_at:"2027-03-09T00:00:00.000Z",
+    },
+    fetch:async(input,init={})=>{
+      const url=String(input),method=init.method||"GET";
+      if(url.includes("/upload/drive/v3/files") && method==="POST")
+        return Response.json({error:"Drive sobrecarregado"},{status:503});
+      if(url.includes("/permissions")) return Response.json({permissions:[]});
+      return Response.json({files:[]});
+    },
+  });
+  const response=await result(await handleRequest(pdfRequest({
+    pecaId:"",fileRole:"cliente",replaceExisting:true,
+  }),state.dependencies));
+  assertEquals(response.status,503);
+  assertEquals(state.generation.drive_cliente_pdf_file_id,oldId);
+  assertEquals(state.updates.generation.length,0);
+  assertEquals(state.calls.filter(c=>c.method==="PATCH").length,0);
+});
+
+
