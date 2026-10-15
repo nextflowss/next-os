@@ -942,6 +942,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     && JSON.stringify(approvedPackage) === JSON.stringify(draftPackage));
   const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
   const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
+  const latestPublishedGeneration = generationHistory.at(-1);
+  const bothPdfsSaved = Boolean(latestPublishedGeneration?.drive_cliente_pdf_url
+    && latestPublishedGeneration?.drive_producao_pdf_url);
   const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
     item.aprovacao_cliente_status === "ajuste_solicitado"
     && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
@@ -1015,6 +1018,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         || (latest.cliente_id && latest.cliente_id !== syncClientId)) {
         throw new Error("O pacote não possui uma geração válida para este cliente e ciclo. Reabra a conversa antes de publicar.");
       }
+      // Recuperar pacotes aprovados no fluxo antigo sem sobrescrever um PDF
+      // que o cliente já recebeu e eventualmente aprovou no Portal.
+      if (packageApproved) {
+        if (!progress.clientPdf && latest.drive_cliente_pdf_url) progress.clientPdf = {
+          fileId: latest.drive_cliente_pdf_file_id,
+          webViewLink: latest.drive_cliente_pdf_url,
+          savedAt: latest.drive_cliente_pdf_saved_at,
+        };
+        if (!progress.productionPdf && latest.drive_producao_pdf_url) progress.productionPdf = {
+          fileId: latest.drive_producao_pdf_file_id,
+          webViewLink: latest.drive_producao_pdf_url,
+          savedAt: latest.drive_producao_pdf_saved_at,
+        };
+      }
       const cycle = ciclos.find((item) => item.id === syncCycleId);
       await ensureDriveStructure.mutateAsync({
         clienteId: syncClientId, cicloId: syncCycleId,
@@ -1058,11 +1075,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       });
       // O marcador durável é salvo POR ÚLTIMO. Não anunciar sucesso se algum
       // dos dois PDFs, o vínculo ou a sincronização não foi confirmado.
-      const savedMarker = await saveMessage(conversaId, "system", marker, approvalOrder);
+      const savedMarker = packageApproved
+        ? null : await saveMessage(conversaId, "system", marker, approvalOrder);
       setApprovedPackage(approvedSnapshot);
-      setApprovedPackageMessageId(sourceMessageId || savedMarker?.id || "");
-      setPreservedPackageNumbers([]);
-      setMsgOrder(approvalOrder);
+      if (!packageApproved) {
+        setApprovedPackageMessageId(sourceMessageId || savedMarker?.id || "");
+        setPreservedPackageNumbers([]);
+        setMsgOrder(approvalOrder);
+      }
       setConversa((current) => ({ ...current, ...updated, drive_pdf_url: progress.clientPdf.webViewLink }));
       onConversaChange?.(conversaId, updated);
       onRoteirosSalvos?.();
@@ -1380,10 +1400,20 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={focusRevisionComposer}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
-                <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={focusRevisionComposer}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                  <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
+                </button>
+                {!bothPdfsSaved ? (
+                  <button type="button" onClick={() => void handleApprovePackage()}
+                    disabled={approvingPackage}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
+                    {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                    {approvingPackage ? "Publicando..." : "Concluir publicação no Drive"}
+                  </button>
+                ) : null}
+              </div>
             )}
           </div>
 
@@ -1394,7 +1424,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           ) : null}
           {!packageApproved ? (
             <p className="mt-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              A prévia abre o documento para conferência, mas não salva nada no Drive e ainda não vincula os roteiros aos entregáveis.
+              A prévia é apenas para conferência. Ao aprovar, o Next OS salva automaticamente o PDF Cliente e o PDF Produção no Drive e libera o roteiro para avaliação no Portal do Cliente.
             </p>
           ) : (
             <div className="mt-3 border-t border-green-500/15 pt-3" title={approvedPackageMessageId || undefined}>
