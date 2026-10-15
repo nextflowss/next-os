@@ -679,16 +679,23 @@ export async function handleRequest(
       }
     }
 
+    let previousFileTrashed = false;
+    let replacementWarning = "";
     if (replaceExisting && existingFileId && existingFileId !== fileId) {
       try {
         const trashed = await trashPreviousManagedRoteiroPdf({
           previousId:existingFileId,replacementId:fileId,clienteId,conversaId,
           role:fileRole,accessToken,fetchImpl,
         });
-        if (!trashed) safeLog(dependencies,{ function:"saveRoteiroPdfToDrive",
-          code:"PREVIOUS_MANAGED_PDF_PRESERVED", status:200 });
+        previousFileTrashed = trashed;
+        if (!trashed) {
+          replacementWarning = "O novo PDF foi vinculado, mas o anterior foi preservado porque não foi possível confirmar sua remoção segura.";
+          safeLog(dependencies,{ function:"saveRoteiroPdfToDrive",
+            code:"PREVIOUS_MANAGED_PDF_PRESERVED", status:200 });
+        }
       } catch {
         // Nunca invalidar a publicação concluída por uma falha na limpeza.
+        replacementWarning = "O PDF novo foi vinculado, mas não foi possível arquivar o anterior.";
         safeLog(dependencies,{ function:"saveRoteiroPdfToDrive",
           code:"PREVIOUS_PDF_TRASH_FAILED", status:200 });
       }
@@ -699,6 +706,7 @@ export async function handleRequest(
 
     return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting,
       replacedPreviousFile:replaceExisting && Boolean(existingFileId && existingFileId !== fileId),
+      previousFileTrashed, replacementWarning,
       generationId: generation?.id || "", fileRole });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
