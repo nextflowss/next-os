@@ -3,13 +3,11 @@ import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts"
 
 const clean = (value: unknown, limit = 300) => String(value ?? "").trim().slice(0, limit);
 function storageUrl(value: unknown) {
-  const input = clean(value, 2048);
-  try {
-    const url = new URL(input);
-    const hostname = url.hostname.toLowerCase();
-    const domains = ["base44.app","base44.com","base44.ai","amazonaws.com","cloudfront.net","storage.googleapis.com","r2.dev"];
-    return url.protocol === "https:" && domains.some(domain => hostname === domain || hostname.endsWith("." + domain)) ? url.toString() : "";
-  } catch { return ""; }
+  const input = clean(value,2048);
+  // PDFs privados são guardados como URI opaca do Base44. O worker pede ao
+  // provedor o URL assinado somente na hora de processar, inclusive após retry.
+  if (/^[^\s<>"']{8,2048}$/.test(input) && !/^(?:https?:\/\/|data:|file:|javascript:)/i.test(input)) return input;
+  return "";
 }
 
 export async function handleRequest(request: Request, createClient = createClientFromRequest): Promise<Response> {
