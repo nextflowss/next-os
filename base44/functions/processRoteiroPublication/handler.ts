@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { handleRequest as savePdf } from "../saveRoteiroPdfToDrive/handler.ts";
-import { handleRequest as ensureFolders } from "../createClientDriveFolder/handler.ts";
+import { handleRequest as savePdf } from "../../shared/roteiro-save-drive.ts";
+
 
 const text = (v: unknown, limit = 300) => String(v ?? "").trim().slice(0,limit);
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve,ms));
@@ -104,12 +104,7 @@ async function workOne(base44:any,job:any,fetchImpl:typeof fetch) {
     // Nunca reverificar toda a árvore de pastas. Reparar somente se faltar
     // o par de pastas usado pelo salvamento do roteiro.
     if (!cycle.driveFolderId || !cycle.driveRoteirosFolderId) {
-      await stage("Criando as pastas ausentes do ciclo");
-      const body=JSON.stringify({clienteId:job.cliente_id,cicloId:job.ciclo_mensal_id});
-      const result=await ensureFolders(new Request("https://nextos.internal/ensure",{method:"POST",headers:{"Content-Type":"application/json"},body}),{
-        createClient:()=>asUser(base44,job),fetch:fetchImpl,
-      });
-      if(!result.ok){const data=await result.json().catch(()=>({}));throw new Error(text(data?.error || "Não foi possível criar as pastas do ciclo.",450));}
+      throw new Error("As pastas do ciclo ainda não foram criadas. Abra o ciclo e sincronize a estrutura do Drive; depois retome a publicação.");
     }
     let clientId=text(job.pdf_cliente_drive_file_id||generation.drive_cliente_pdf_file_id);
     let clientUrl=text(job.pdf_cliente_drive_url||generation.drive_cliente_pdf_url,5000);
