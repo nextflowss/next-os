@@ -71,6 +71,27 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     expect(screen.queryByText(/Os ciclos não foram apagados/)).toBeNull();
   });
 
+  it("recupera 429 automaticamente sem novo clique nem outro lote de erro", async () => {
+    mocks.listResourcesPartial
+      .mockRejectedValueOnce(Object.assign(new Error("Muitas consultas simultaneas"), { status: 429 }))
+      .mockResolvedValueOnce(sample);
+    const realSetTimeout = window.setTimeout.bind(window);
+    let recovery = null;
+    const timeoutSpy = vi.spyOn(window, "setTimeout").mockImplementation((callback, delay, ...args) => {
+      if (delay === 5_000) { recovery = callback; return 99999; }
+      return realSetTimeout(callback, delay, ...args);
+    });
+    try {
+      renderPage();
+      expect(await screen.findByText(/Os ciclos não foram apagados/)).toBeTruthy();
+      expect(typeof recovery).toBe("function");
+      await act(async () => { recovery(); });
+      expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+      expect(screen.queryByText(/Os ciclos não foram apagados/)).toBeNull();
+      expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2);
+    } finally { timeoutSpy.mockRestore(); }
+  });
+
   it("exibe o ciclo confirmado mesmo quando a consulta auxiliar de tarefas falha", async () => {
     mocks.listResourcesPartial.mockResolvedValueOnce({
       resources: { ...sample.resources, Tarefa: undefined },
