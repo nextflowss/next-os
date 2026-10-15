@@ -1,20 +1,4 @@
 {
   "name": "processRoteiroPublication",
-  "entry": "entry.ts",
-  "automations": [
-    {
-      "type": "scheduled",
-      "name": "resume_cycle_script_publications",
-      "description": "Retoma publicacoes de roteiro registradas mesmo com a aba fechada.",
-      "function_args": {
-        "mode": "scheduled"
-      },
-      "is_active": true,
-      "schedule_mode": "recurring",
-      "schedule_type": "simple",
-      "repeat_unit": "minutes",
-      "repeat_interval": 5,
-      "ends_type": "never"
-    }
-  ]
+  "entry": "entry.ts"
 }
