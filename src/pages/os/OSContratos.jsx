@@ -83,7 +83,8 @@ export default function OSContratos() {
 
   const {
     contratos, clientes, catalogo, financeiro, stats, currentMonthRef,
-    isLoading, isFetching, error, refetchAll,
+    isLoading, isFetching, error, refetchAll, hasConfirmedContracts,
+    financialSummaryAvailable, auxiliaryReadFailures,
     getClienteById, getProdutoById, getCurrentCycleByContractId, getProjectByContractId, getFinanceiroByContratoId,
   } = useContratosPageData();
 
@@ -205,13 +206,19 @@ export default function OSContratos() {
       </div>
 
       <MetricGrid className="sm:grid-cols-3" items={[
-          { label: "Contratos ativos", value: stats.ativos },
-          { label: "Em proposta", value: stats.propostas },
-          { label: "A vencer", value: stats.aVencer },
-          { label: "Inadimplentes", value: stats.inadimplentes },
-          { label: "Ticket médio", value: formatCurrencyBRL(stats.ticket) },
-          { label: "Encerrados", value: contratos.filter((item) => item.status_contrato === "encerrado").length },
+          { label: "Contratos ativos", value: hasConfirmedContracts ? stats.ativos : "—" },
+          { label: "Em proposta", value: hasConfirmedContracts ? stats.propostas : "—" },
+          { label: "A vencer", value: financialSummaryAvailable ? stats.aVencer : "—" },
+          { label: "Inadimplentes", value: financialSummaryAvailable ? stats.inadimplentes : "—" },
+          { label: "Ticket médio", value: hasConfirmedContracts ? formatCurrencyBRL(stats.ticket) : "—" },
+          { label: "Encerrados", value: hasConfirmedContracts ? contratos.filter((item) => item.status_contrato === "encerrado").length : "—" },
         ]} />
+
+      {auxiliaryReadFailures?.length > 0 ? (
+        <p role="status" className="mb-3 rounded-xl border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+          Contratos preservados. Dados complementares indisponíveis: {auxiliaryReadFailures.join(", ")}. Use Atualizar para consultar novamente.
+        </p>
+      ) : null}
 
       <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
         <div className="relative min-w-0">
