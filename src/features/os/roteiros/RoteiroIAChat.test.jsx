@@ -505,29 +505,17 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Aprovar 1 roteiro" }));
 
-    await waitFor(() => expect(mocks.sincronizarTitulosRoteiroDoCiclo).toHaveBeenCalledWith(
-      "ciclo-1",
-      expect.arrayContaining([expect.objectContaining({ num: 1, titulo: "Roteiro final" })]),
-      "conversa-ciclo",
+    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversaId: "conversa-ciclo", clienteId: "cliente-1", cicloId: "ciclo-1",
+        geracaoId: "geracao-nova", videos: expect.arrayContaining([
+          expect.objectContaining({num:1,titulo:"Roteiro final"}),
+        ]),
+      }),
     ));
-    await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledWith(
-      "conversa-ciclo",
-      "system",
-      expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
-      expect.any(Number),
-    ));
-    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2);
-    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      fileRole: "cliente", clienteId: "cliente-1", cicloId: "ciclo-1",
-      generationId: "geracao-nova",
-    }));
-    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      fileRole: "producao", clienteId: "cliente-1", cicloId: "ciclo-1",
-      generationId: "geracao-nova",
-    }));
-    expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledWith(
-      "ciclo-1", "conversa-ciclo", expect.objectContaining({ fileId: "drive-producao" }),
-    );
+    expect(mocks.saveMessage).not.toHaveBeenCalledWith("conversa-ciclo", "system",expect.any(String),expect.any(Number));
+    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
+    expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
   });
 
   it("recupera pacote aprovado no fluxo antigo e salva PDFs sem criar outro marcador", async () => {
@@ -546,7 +534,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
     expect(await screen.findByText("Pacote aprovado · publicação pendente")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Concluir publicação no Drive" }));
-    await waitFor(() => expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(1));
     expect(mocks.saveMessage).not.toHaveBeenCalledWith(
       "conversa-ciclo", "system", expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"), expect.any(Number),
     );
@@ -564,22 +552,19 @@ describe("RoteiroIAChat com contexto opcional", () => {
       id: "geracao-1", conversa_id: "conversa-ciclo", cliente_id: "cliente-1",
       ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
     }]);
-    let failed = false;
-    mocks.saveRoteiroPdf.mockImplementation(async ({ fileRole }) => {
-      if (fileRole === "producao" && !failed) { failed = true; throw new Error("Drive indisponível"); }
-      return { fileId: `drive-${fileRole}`, webViewLink: `https://drive.google.com/file/d/${fileRole}/view` };
-    });
+    mocks.queueRoteiroPublication
+      .mockRejectedValueOnce(new Error("Fila indisponível"))
+      .mockResolvedValueOnce({queued:true,jobId:"job-retry",status:"pending"});
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
       cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
     const publish = await screen.findByRole("button", { name: "Concluir publicação no Drive" });
     fireEvent.click(publish);
-    await waitFor(() => expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(publish.disabled).toBe(false));
     expect(mocks.saveMessage).not.toHaveBeenCalled();
     fireEvent.click(publish);
-    await waitFor(() => expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1));
-    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(3);
-    expect(mocks.saveRoteiroPdf.mock.calls.map(([args]) => args.fileRole)).toEqual(["cliente", "producao", "producao"]);
+    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(2));
+    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
     expect(mocks.saveMessage).not.toHaveBeenCalled();
   });
 
