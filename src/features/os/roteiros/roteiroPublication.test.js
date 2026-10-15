@@ -36,6 +36,37 @@ describe("Fila persistente de publicacao", () => {
     expect(lastRoteiroPublicationJob("chat-1")).toBe("job-1");
     expect((await readRoteiroPublication("job-1")).status).toBe("processing");
   });
+  it("recupera 503 no armazenamento e no registro da fila, sem duplicar PDFs", async () => {
+    mocks.uploadPrivate.mockRejectedValueOnce({response:{status:503}});
+    mocks.invoke.mockRejectedValueOnce({response:{status:503}});
+    const stages = [];
+    const buildPdf = async role => ({fileName:`${role}.pdf`,blob:new Blob(["%PDF-mock"],{type:"application/pdf"})});
+    const result = await queueRoteiroPublication({
+      conversaId:"chat-503",clienteId:"client-1",cicloId:"cycle-1",geracaoId:"generation-1",
+      videos:[{num:1,titulo:"Video 503"}],marker:"__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:xyz",
+      buildPdf,onStage:stage=>stages.push(stage),
+    });
+    expect(result.jobId).toBe("job-1");
+    expect(mocks.uploadPrivate).toHaveBeenCalledTimes(3);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(stages.some(stage=>stage.includes("Tentando novamente"))).toBe(true);
+  });
+
+  it("retoma somente o PDF que falhou e mantem o primeiro no armazenamento privado",async()=>{
+    mocks.uploadPrivate.mockResolvedValueOnce({file_uri:"private://uploaded/client.pdf"})
+      .mockRejectedValueOnce({response:{status:403}})
+      .mockResolvedValueOnce({file_uri:"private://uploaded/production.pdf"});
+    const buildPdf=vi.fn(async role=>({fileName:`${role}.pdf`,blob:new Blob(["%PDF-mock"],{type:"application/pdf"})}));
+    const payload={conversaId:"chat-resume",clienteId:"client-1",cicloId:"cycle-1",geracaoId:"generation-1",
+      videos:[{num:1}],marker:"__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:abc",buildPdf};
+    await expect(queueRoteiroPublication(payload)).rejects.toThrow("armazenar PDF Produção");
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    await queueRoteiroPublication(payload);
+    expect(mocks.uploadPrivate).toHaveBeenCalledTimes(3);
+    expect(buildPdf.mock.calls.map(([role])=>role)).toEqual(["cliente","producao","producao"]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("nao anuncia publicacao em fila quando armazenamento privado falha",async()=>{
     mocks.uploadPrivate.mockRejectedValueOnce(new Error("Armazenamento indisponível"));
     const buildPdf = async role=>({fileName:`${role}.pdf`,blob:new Blob(["%PDF-mock"],{type:"application/pdf"})});
