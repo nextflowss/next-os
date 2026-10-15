@@ -1044,13 +1044,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           generationId: latest.id,
         });
       }
+      setApprovalStage("Vinculando os roteiros aos entregáveis...");
+      await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
       if (!progress.productionLinked) {
         setApprovalStage("Vinculando o PDF de produção aos entregáveis...");
         await vincularPdfProducaoRoteiroAoPacote(syncCycleId, conversaId, progress.productionPdf);
         progress.productionLinked = true;
       }
-      setApprovalStage("Sincronizando os roteiros e confirmando a aprovação...");
-      await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
+      setApprovalStage("Confirmando a aprovação...");
       const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
         possui_roteiros: true,
         quantidade_roteiros: draftPackage.length,
@@ -1375,7 +1376,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-1.5 py-2 text-[10px] font-semibold leading-tight text-white disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
                   {approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
-                  {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
+                  {approvingPackage ? "Salvando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
                 </button>
               </div>
             ) : (
@@ -1386,6 +1387,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             )}
           </div>
 
+          {approvingPackage && approvalStage ? (
+            <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-3 py-2 text-xs text-next-pink">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
+            </p>
+          ) : null}
           {!packageApproved ? (
             <p className="mt-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
               A prévia abre o documento para conferência, mas não salva nada no Drive e ainda não vincula os roteiros aos entregáveis.
