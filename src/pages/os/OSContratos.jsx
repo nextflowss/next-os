@@ -84,7 +84,8 @@ export default function OSContratos() {
   const {
     contratos, clientes, catalogo, financeiro, stats, currentMonthRef,
     isLoading, isFetching, error, refetchAll, hasConfirmedContracts,
-    financialSummaryAvailable, auxiliaryReadFailures,
+    financialSummaryAvailable, auxiliaryReadFailures, cycleDataAvailable,
+    projectDataAvailable, clientDataAvailable, catalogDataAvailable,
     getClienteById, getProdutoById, getCurrentCycleByContractId, getProjectByContractId, getFinanceiroByContratoId,
   } = useContratosPageData();
 
@@ -294,11 +295,11 @@ export default function OSContratos() {
                     </div>
                     <div className="rounded-xl border border-border bg-secondary/35 p-3">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Financeiro</p>
-                      <p className="mt-1 truncate font-semibold text-foreground">{financeiroResumo?.status_pagamento || "Sem registro"}</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{!financialSummaryAvailable ? "Consultando..." : financeiroResumo?.status_pagamento || "Sem registro"}</p>
                     </div>
                     <div className="rounded-xl border border-border bg-secondary/35 p-3">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Operação</p>
-                      <p className="mt-1 truncate font-semibold text-foreground">{operacao ? (recorrente ? humanMonthRef(currentMonthRef) : operacao.nome_projeto) : "Não iniciada"}</p>
+                      <p className="mt-1 truncate font-semibold text-foreground">{!(recorrente ? cycleDataAvailable : projectDataAvailable) ? "Consultando..." : operacao ? (recorrente ? humanMonthRef(currentMonthRef) : operacao.nome_projeto) : "Não iniciada"}</p>
                     </div>
                   </div>
 
@@ -316,7 +317,7 @@ export default function OSContratos() {
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> {vigenciaEncerrada ? "Vigência encerrada" : "Ativar contrato"}
                     </button> : null}
-                    {contrato.status_contrato === "ativo" && canCreateFinance && !cobrancasGeradas ? <button
+                    {contrato.status_contrato === "ativo" && canCreateFinance && financialSummaryAvailable && clientDataAvailable && !cobrancasGeradas ? <button
                       type="button"
                       onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
                       disabled={vigenciaEncerrada}
@@ -324,14 +325,14 @@ export default function OSContratos() {
                     >
                       <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
                     </button> : null}
-                    {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && !currentCycle ? <button
+                    {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && cycleDataAvailable && catalogDataAvailable && !currentCycle ? <button
                       type="button"
                       onClick={(event) => handleAbrirCicloDialog(event, contrato)}
                       className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
                     >
                       <RefreshCw className="h-3.5 w-3.5" /> Criar ciclo faltante
                     </button> : null}
-                    {contrato.status_contrato === "ativo" && !recorrente && !currentProject ? <button
+                    {contrato.status_contrato === "ativo" && !recorrente && projectDataAvailable && catalogDataAvailable && !currentProject ? <button
                       type="button"
                       onClick={(event) => handleAbrirAtivacao(event, contrato)}
                       className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400"
@@ -423,12 +424,12 @@ export default function OSContratos() {
                         <p className="text-xs text-muted-foreground">Mídia: {formatCurrencyBRL(contrato.verba_anuncio ?? 0)}</p>
                       </td>
                       <td className="hidden lg:table-cell px-4 py-3 align-top">
-                        <p className="text-sm text-foreground/60">{financeiroResumo?.status_pagamento || "Sem registro"}</p>
+                        <p className="text-sm text-foreground/60">{!financialSummaryAvailable ? "Consultando..." : financeiroResumo?.status_pagamento || "Sem registro"}</p>
                         <p className="text-xs text-muted-foreground">{financeiroResumo?.dias_para_vencer ?? "—"} dias • {financeiroResumo?.saude_financeira || "—"}</p>
                       </td>
                       <td className="hidden xl:table-cell px-4 py-3 align-top">
                         <p className="text-sm text-foreground/60">{recorrente ? humanMonthRef(currentMonthRef) : "Projeto"}</p>
-                        <p className="text-xs text-muted-foreground">{operacao ? (recorrente ? operacao.nome_ciclo : operacao.nome_projeto) : "Ainda não iniciada"}</p>
+                        <p className="text-xs text-muted-foreground">{!(recorrente ? cycleDataAvailable : projectDataAvailable) ? "Consultando..." : operacao ? (recorrente ? operacao.nome_ciclo : operacao.nome_projeto) : "Ainda não iniciada"}</p>
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
@@ -441,7 +442,7 @@ export default function OSContratos() {
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" /> {vigenciaEncerrada ? "Vigência encerrada" : "Ativar contrato"}
                           </button> : null}
-                          {contrato.status_contrato === "ativo" && canCreateFinance && !cobrancasGeradas ? <button
+                          {contrato.status_contrato === "ativo" && canCreateFinance && financialSummaryAvailable && clientDataAvailable && !cobrancasGeradas ? <button
                             type="button"
                             onClick={(event) => handleAbrirCobrancasDialog(event, contrato)}
                             disabled={vigenciaEncerrada}
@@ -450,7 +451,7 @@ export default function OSContratos() {
                           >
                             <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
                           </button> : null}
-                          {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && !currentCycle ? <button
+                          {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && cycleDataAvailable && catalogDataAvailable && !currentCycle ? <button
                             type="button"
                             onClick={(event) => handleAbrirCicloDialog(event, contrato)}
                             title="Recuperação: o ciclo deste mês não foi encontrado"
@@ -458,7 +459,7 @@ export default function OSContratos() {
                           >
                             <RefreshCw className="h-3.5 w-3.5" /> Criar ciclo faltante
                           </button> : null}
-                          {contrato.status_contrato === "ativo" && !recorrente && !currentProject ? <button
+                          {contrato.status_contrato === "ativo" && !recorrente && projectDataAvailable && catalogDataAvailable && !currentProject ? <button
                             type="button"
                             onClick={(event) => handleAbrirAtivacao(event, contrato)}
                             title="Recuperação: o projeto vinculado ao contrato não foi encontrado"
