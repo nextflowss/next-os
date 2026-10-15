@@ -1052,7 +1052,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setApprovedPackageMessageId(approvedSourceId);
       setPreservedPackageNumbers([]);
       if (marker) setMsgOrder(nextOrder);
-      setGenerationHistory(await listRoteiroGenerationsByConversation(conversaId));
+      void listRoteiroGenerationsByConversation(conversaId)
+        .then(setGenerationHistory)
+        .catch(() => { /* Falha ao atualizar a visualização não desfaz aprovação salva. */ });
       setApprovalStage("");
       toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs vinculados no Drive e disponíveis no Portal.`);
 
