@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, X } from "lucide-react";
+import { Loader2, Mic, Square, X } from "lucide-react";
 import { transcribeAudioFile } from "@/services/ai/nextosAIClient";
 
 const MAX_SECONDS = 120;
@@ -58,8 +58,12 @@ function errorMessage(error) {
 }
 export function AudioTranscriptionButton({ onTranscribed, disabled = false }) {
   const recorderRef = useRef(null), streamRef = useRef(null), chunksRef = useRef([]), cancelledRef = useRef(false), timerRef = useRef(null);
+  const wakeLockRef = useRef(null);
   const [state, setState] = useState("idle"); const [seconds, setSeconds] = useState(0); const [message, setMessage] = useState("");
-  const release = () => { if (timerRef.current) clearInterval(timerRef.current); timerRef.current = null; streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null; recorderRef.current = null; chunksRef.current = []; };
+  const release = () => { if (timerRef.current) clearInterval(timerRef.current); timerRef.current = null; void wakeLockRef.current?.release?.().catch?.(() => {}); wakeLockRef.current = null; streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null; recorderRef.current = null; chunksRef.current = []; };
+  const keepScreenAwake = async () => {
+    try { if (navigator.wakeLock?.request && document.visibilityState !== "hidden") wakeLockRef.current = await navigator.wakeLock.request("screen"); } catch { /* Safari can decline wake locks. */ }
+  };
   useEffect(() => () => { cancelledRef.current = true; try { recorderRef.current?.stop(); } catch {} release(); }, []);
   const stop = () => { if (recorderRef.current?.state === "recording") recorderRef.current.stop(); };
   const cancel = () => { cancelledRef.current = true; stop(); release(); setSeconds(0); setState("idle"); };
@@ -89,9 +93,9 @@ export function AudioTranscriptionButton({ onTranscribed, disabled = false }) {
         setState("transcribing");
         try { const base = actualMime.split(";")[0]; const file = new File([new Blob(chunks, { type: base })], `audio.${EXTENSIONS[base] || "m4a"}`, { type: base }); const text = await transcribeAudioFile(file); onTranscribed(text); setState("idle"); setSeconds(0); } catch (error) { setState("error"); setMessage(errorMessage(error)); }
       };
-      media.start(); setState("recording"); setSeconds(0); timerRef.current = setInterval(() => setSeconds((current) => { if (current + 1 >= MAX_SECONDS) { stop(); return MAX_SECONDS; } return current + 1; }), 1000);
+      media.start(); void keepScreenAwake(); setState("recording"); setSeconds(0); timerRef.current = setInterval(() => setSeconds((current) => { if (current + 1 >= MAX_SECONDS) { stop(); return MAX_SECONDS; } return current + 1; }), 1000);
     } catch (error) { release(); setState("error"); setMessage(errorMessage(error)); }
   };
   if (state === "recording") return <div className="os-ai-audio-control os-ai-audio-control--recording flex items-center gap-1"><span className="text-xs text-red-400">Gravando {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span><button type="button" onClick={stop} className="rounded-lg bg-red-500 p-2 text-white" aria-label="Parar gravação"><Square className="h-4 w-4" /></button><button type="button" onClick={cancel} className="rounded-lg border p-2" aria-label="Cancelar gravação"><X className="h-4 w-4" /></button></div>;
-  return <div className="os-ai-audio-control flex items-center gap-1"><button type="button" onClick={start} disabled={disabled || ["starting", "transcribing"].includes(state)} className="os-ai-audio-button flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-secondary text-foreground disabled:opacity-50" aria-label={state === "error" ? "Tentar gravar novamente" : "Gravar áudio"}><Mic className="h-4 w-4" /></button>{state === "starting" && <span className="max-w-64 text-xs text-muted-foreground">{message || "Abrindo microfone…"}</span>}{state === "transcribing" && <span className="text-xs text-muted-foreground">Transcrevendo…</span>}{state === "error" && <span className="max-w-64 text-xs text-red-400">{message}</span>}</div>;
+  return <div className="os-ai-audio-control flex items-center gap-1"><button type="button" onClick={start} disabled={disabled || ["starting", "transcribing"].includes(state)} className="os-ai-audio-button flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-secondary text-foreground disabled:opacity-50" aria-label={state === "error" ? "Tentar gravar novamente" : "Gravar áudio"}>{state === "transcribing" || state === "starting" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}</button>{state === "starting" && <span className="max-w-64 text-xs text-muted-foreground">{message || "Abrindo microfone…"}</span>}{state === "error" && <span className="max-w-64 text-xs text-red-400">{message}</span>}</div>;
 }
