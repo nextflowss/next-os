@@ -1,0 +1,34 @@
+{
+  "name": "Publicar roteiros ao registrar publicacao",
+  "description": "Dispara no servidor a publicacao de PDFs privados assim que uma tarefa e registrada.",
+  "trigger": {
+    "condition": "${ (.trigger.data.status == \"pending\") }",
+    "config": {
+      "trigger_type": "entity",
+      "events": [
+        "create"
+      ],
+      "entity_name": "RoteiroPublicacaoJob"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "publicar_roteiros_no_drive",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run_function": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "processRoteiroPublication",
+            "args": {}
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
