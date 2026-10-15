@@ -527,7 +527,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getConversaById.mockResolvedValue({
       id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
     });
-    mocks.loadMessages.mockResolvedValue([]);
+    mocks.loadMessages.mockResolvedValue([{role:"assistant",conteudo:"**Vídeo 1**\\n**Take 1:** Cena 1",ordem:1}]);
     mocks.parseRoteirosFromText.mockReturnValue(videos);
     mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
       id: "geracao-1", conversa_id: "conversa-ciclo",
@@ -566,7 +566,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getConversaById.mockResolvedValue({
       id:"conversa-ciclo",cliente_id:"cliente-1",ciclo_mensal_id:"ciclo-1",peca_conteudo_id:"",
     });
-    mocks.loadMessages.mockResolvedValue([]);
+    mocks.loadMessages.mockResolvedValue([{role:"assistant",conteudo:"**Vídeo 1**\\n**Take 1:** Cena 1",ordem:1}]);
     mocks.parseRoteirosFromText.mockReturnValue(videos);
     mocks.listRoteiroGenerationsByConversation.mockImplementation(async()=>[generation]);
     let productionFailed = false;
