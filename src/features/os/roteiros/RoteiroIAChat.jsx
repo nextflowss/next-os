@@ -1121,6 +1121,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
   const draftPdfPreviewOptions = { ...pdfPreviewOptions, driveSave: undefined };
 
+  // Ajustes acontecem na mesma conversa: focar o campo não cria geração nem altera aprovação.
+  const focusRevisionComposer = () => {
+    const composer = textareaRef.current;
+    if (!composer) return;
+    composer.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    composer.focus({ preventScroll: true });
+  };
+
   return (
     <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
       {/* Header */}
@@ -1304,6 +1312,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
             {!packageApproved ? (
               <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={focusRevisionComposer}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                  <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
+                </button>
                 <button
                   type="button"
                   onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
@@ -1321,7 +1333,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                   {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <button type="button" onClick={focusRevisionComposer}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
+              </button>
+            )}
           </div>
 
           {!packageApproved ? (
