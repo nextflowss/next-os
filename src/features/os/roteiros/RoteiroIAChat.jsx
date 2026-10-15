@@ -1042,11 +1042,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           savedPdfs[role] = savedRoteiroPdf(latest, role);
           continue;
         }
-        setApprovalStage(`Substituindo PDF ${label} no Drive...`);
-        setDriveUploadStatus((current) => ({ ...current, [role]: { phase: "uploading" } }));
+        setApprovalStage(`Preparando PDF ${label}...`);
         const document = await buildRoteiroPackagePdf(
           currentPackageText, pdfClientName, canal, pdfOptions, role,
         );
+        setApprovalStage(`Substituindo PDF ${label} no Drive...`);
+        setDriveUploadStatus((current) => ({ ...current, [role]: { phase: "uploading" } }));
         try {
           savedPdfs[role] = await driveService.saveRoteiroPdf({
             blob: document.blob, fileName: document.fileName, fileRole: role,
@@ -1561,7 +1562,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 : msg}
               onCopy={handleCopy}
               copiedId={copiedId}
-              msgId={i}
+              msgId={Math.max(0, messages.length - visibleMessageCount) + i}
               clienteNome={clienteNome}
               canal={canal}
               pdfPreviewOptions={pdfPreviewOptions}
