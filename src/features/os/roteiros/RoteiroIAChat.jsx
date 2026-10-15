@@ -948,6 +948,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const latestPublishedGeneration = generationHistory.at(-1);
   const bothPdfsSaved = Boolean(latestPublishedGeneration?.drive_cliente_pdf_url
     && latestPublishedGeneration?.drive_producao_pdf_url);
+  const publicationPending = Boolean(publicationState && ["pending", "processing"].includes(publicationState.status));
   const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
     item.aprovacao_cliente_status === "ajuste_solicitado"
     && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
@@ -1345,7 +1346,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <div>
               <div className="flex items-center gap-2">
                 {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
-                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · publicação pendente") : "Pacote em revisão"}</p>
+                <p className="text-sm font-bold text-foreground">{publicationPending ? "Publicação em andamento" : packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · publicação pendente") : "Pacote em revisão"}</p>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
@@ -1376,7 +1377,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 <button
                   type="button"
                   onClick={() => void handleApprovePackage()}
-                  disabled={!packageComplete || approvingPackage}
+                  disabled={!packageComplete || approvingPackage || publicationPending}
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-1.5 py-2 text-[10px] font-semibold leading-tight text-white disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
                   {approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
@@ -1391,7 +1392,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 </button>
                 {!bothPdfsSaved ? (
                   <button type="button" onClick={() => void handleApprovePackage()}
-                    disabled={approvingPackage}
+                    disabled={approvingPackage || publicationPending}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
                     {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                     {approvingPackage ? "Publicando..." : "Concluir publicação no Drive"}
@@ -1401,9 +1402,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             )}
           </div>
 
-          {approvingPackage && approvalStage ? (
+          {(approvingPackage && approvalStage) || publicationPending || publicationState?.status === "failed" ? (
             <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-3 py-2 text-xs text-next-pink">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
+              {publicationPending || approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <X className="h-3.5 w-3.5 shrink-0" />}
+              {approvingPackage ? approvalStage : publicationState?.status === "failed"
+                ? (publicationState.error || "Falha ao publicar. Tente novamente.")
+                : `${publicationState?.stage || "Publicação em fila"}. Pode sair e voltar à página.`}
             </p>
           ) : null}
           {!packageApproved ? (
