@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta, restaurarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
@@ -608,12 +608,36 @@ function getCommonState(queries) {
 }
 export function useContratosPageData() {
     const { canPerform } = useAuth();
+    // A primeira leitura deve ser de Contrato. Dados auxiliares nao podem
+    // disputar o lote inicial nem bloquear contratos confirmados na tela.
     const contratosQuery = useContratos(true, true);
-    const clientesQuery = useClientes(canPerform("read", "Cliente"));
-    const catalogoQuery = useCatalogo(canPerform("read", "Catalogo"));
-    const ciclosQuery = useCiclosMensais(canPerform("read", "CicloMensal"));
-    const projetosQuery = useProjetos(canPerform("read", "Projeto"));
-    const financeiroQuery = useFinanceiro(canPerform("read", "Financeiro"));
+    const contractsConfirmed = Array.isArray(contratosQuery.data);
+    const clientesQuery = useClientes(contractsConfirmed && canPerform("read", "Cliente"));
+    const catalogoQuery = useCatalogo(contractsConfirmed && canPerform("read", "Catalogo"));
+    const ciclosQuery = useCiclosMensais(contractsConfirmed && canPerform("read", "CicloMensal"));
+    const projetosQuery = useProjetos(contractsConfirmed && canPerform("read", "Projeto"));
+    const financeiroQuery = useFinanceiro(contractsConfirmed && canPerform("read", "Financeiro"));
+    const recoveryAttemptRef = useRef(0);
+    useEffect(() => {
+        if (contractsConfirmed) { recoveryAttemptRef.current = 0; return undefined; }
+        if (!contratosQuery.isError || contratosQuery.isFetching) return undefined;
+        const status = Number(contratosQuery.error?.status ?? contratosQuery.error?.response?.status ?? 0);
+        if (!(status === 0 || status === 408 || status === 429 || status >= 500)) return undefined;
+        const delay = Math.min(5_000 * (2 ** Math.min(recoveryAttemptRef.current++, 3)), 40_000);
+        const timer = setTimeout(() => {
+            if (document.visibilityState !== "hidden" && navigator.onLine !== false) void contratosQuery.refetch();
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [contractsConfirmed, contratosQuery.isError, contratosQuery.isFetching, contratosQuery.error]);
+    useEffect(() => {
+        const recover = () => {
+            if (document.visibilityState !== "hidden" && navigator.onLine !== false
+                && !contractsConfirmed && contratosQuery.isError && !contratosQuery.isFetching) void contratosQuery.refetch();
+        };
+        document.addEventListener("visibilitychange", recover);
+        window.addEventListener("online", recover);
+        return () => { document.removeEventListener("visibilitychange", recover); window.removeEventListener("online", recover); };
+    }, [contractsConfirmed, contratosQuery.isError, contratosQuery.isFetching, contratosQuery.refetch]);
     const contratos = contratosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const catalogo = catalogoQuery.data ?? [];
@@ -662,7 +686,26 @@ export function useContratosPageData() {
         financeiro,
         stats,
         currentMonthRef,
-        ...getCommonState([contratosQuery, clientesQuery, catalogoQuery, ciclosQuery, projetosQuery, financeiroQuery]),
+        // Somente falha na lista principal deve bloquear o modulo de contratos.
+        isLoading: !contractsConfirmed && (contratosQuery.isLoading || contratosQuery.isFetching),
+        isFetching: contratosQuery.isFetching || [clientesQuery, catalogoQuery, ciclosQuery, projetosQuery, financeiroQuery].some((query) => query.isFetching),
+        error: !contractsConfirmed ? contratosQuery.error : null,
+        hasConfirmedContracts: contractsConfirmed,
+        financialSummaryAvailable: Array.isArray(financeiroQuery.data),
+        auxiliaryReadFailures: [
+            ["Clientes", clientesQuery], ["Catálogo", catalogoQuery], ["Ciclos", ciclosQuery],
+            ["Projetos", projetosQuery], ["Financeiro", financeiroQuery],
+        ].filter(([, query]) => query.isError && query.data === undefined).map(([name]) => name),
+        refetchAll: async () => {
+            const primary = await contratosQuery.refetch();
+            if (primary.isError) return primary;
+            const extras = [
+                ["Cliente", clientesQuery], ["Catalogo", catalogoQuery], ["CicloMensal", ciclosQuery],
+                ["Projeto", projetosQuery], ["Financeiro", financeiroQuery],
+            ].filter(([resource]) => canPerform("read", resource));
+            await Promise.allSettled(extras.map(([, query]) => query.refetch()));
+            return primary;
+        },
         getClienteById,
         getProdutoById,
         getCurrentCycleByContractId,
