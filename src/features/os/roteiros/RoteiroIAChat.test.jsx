@@ -16,9 +16,6 @@ const mocks = vi.hoisted(() => ({
   buildRoteiroPackagePdf: vi.fn(),
   saveRoteiroPdf: vi.fn(),
   ensureDriveStructure: vi.fn(),
-  queueRoteiroPublication: vi.fn(),
-  readRoteiroPublication: vi.fn(),
-  lastRoteiroPublicationJob: vi.fn(),
   listRoteiroGenerationsByConversation: vi.fn(),
   registerRoteiroGeneration: vi.fn(),
   registerLatestRoteiroRevision: vi.fn(),
@@ -31,11 +28,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./roteiroAgent", () => ({
   sendMessageToAgent: mocks.sendMessageToAgent, parseAgentResponse: mocks.parseAgentResponse, getSavedRoteiros: vi.fn(),
   saveRoteiros: vi.fn(), clearRoteiros: vi.fn(),
-}));
-vi.mock("./roteiroPublication", () => ({
-  queueRoteiroPublication: mocks.queueRoteiroPublication,
-  readRoteiroPublication: mocks.readRoteiroPublication,
-  lastRoteiroPublicationJob: mocks.lastRoteiroPublicationJob,
 }));
 vi.mock("./exportRoteirosPDF", () => ({
   exportPDFCliente: vi.fn(),
@@ -116,9 +108,6 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.sincronizarTitulosRoteiroDoCiclo.mockResolvedValue({ linked: 1, updated: 1 });
     mocks.vincularPdfProducaoRoteiroAoPacote.mockResolvedValue({ updated: 1 });
     mocks.ensureDriveStructure.mockResolvedValue({ alreadyExisted: true });
-    mocks.queueRoteiroPublication.mockResolvedValue({queued:true,jobId:"job-1",status:"pending"});
-    mocks.readRoteiroPublication.mockResolvedValue({jobId:"job-1",status:"pending",stage:"Processando"});
-    mocks.lastRoteiroPublicationJob.mockReturnValue("");
     mocks.buildRoteiroPackagePdf.mockImplementation(async (_text, _client, _canal, _options, fileRole) => ({
       blob: new Blob(["%PDF-1.7 sample"], { type: "application/pdf" }),
       fileName: `Roteiros-${fileRole}.pdf`, fileRole,
@@ -517,7 +506,6 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(2, expect.objectContaining({
       clienteId:"cliente-1",cicloId:"ciclo-1",generationId:"geracao-nova",fileRole:"producao",
     }));
-    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
     await waitFor(() => expect(mocks.sincronizarTitulosRoteiroDoCiclo).toHaveBeenCalledTimes(1));
     expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1);
   });
@@ -548,7 +536,6 @@ describe("RoteiroIAChat com contexto opcional", () => {
     ));
     expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
     expect(mocks.buildRoteiroPackagePdf).not.toHaveBeenCalled();
-    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
     expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
   });
 
@@ -595,7 +582,6 @@ describe("RoteiroIAChat com contexto opcional", () => {
     await waitFor(()=>expect(mocks.saveMessage).toHaveBeenCalledTimes(1));
     expect(mocks.saveRoteiroPdf.mock.calls.map(([args])=>args.fileRole))
       .toEqual(["cliente","producao","producao"]);
-    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
   });
 
   it("recebe ajuste do Portal, revisa só V2 e não cria outra geração nem envia PDF sem aprovação", async () => {
