@@ -1266,6 +1266,76 @@
   }
 }
 
+/* Roteiros IA: interface compacta e conversa como área principal. */
+.os-roteiros-page .os-roteiros-page-header {
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.85rem;
+}
+.os-roteiros-page .os-ai-chat-shell {
+  gap: 0.6rem;
+}
+.os-roteiros-page .os-roteiros-package {
+  flex: 0 0 auto;
+}
+.os-roteiros-page .os-ai-chat {
+  min-height: 14rem;
+}
+.os-roteiros-page .os-ai-composer {
+  position: relative;
+  z-index: 2;
+}
+.os-roteiros-page .os-roteiros-drive-status a {
+  white-space: nowrap;
+}
+@media (min-width: 1280px) {
+  .os-roteiros-page .os-ai-sidebar {
+    width: 13.75rem !important;
+  }
+  .os-roteiros-page .os-roteiros-workspace {
+    gap: 0.625rem;
+  }
+  .os-roteiros-page .os-roteiros-context--complete > div:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1.25rem;
+  }
+  .os-roteiros-page .os-roteiros-context--complete > div:first-child > [role="status"] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .os-roteiros-page .os-roteiros-context--complete > div:first-child > .grid {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+    min-width: 19rem;
+  }
+}
+@media (max-width: 639px) {
+  .os-roteiros-page .os-roteiros-page-header {
+    padding: 0.5rem 0.6rem;
+  }
+  .os-roteiros-page .os-ai-chat {
+    height: clamp(22rem, 57dvh, 38rem);
+    min-height: 22rem;
+  }
+  .os-roteiros-page .os-roteiros-package {
+    padding: 0.6rem;
+  }
+  .os-roteiros-page .os-roteiros-drive-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .os-roteiros-page .os-roteiros-drive-status > div {
+    padding: 0.5rem;
+    gap: 0.35rem;
+  }
+  .os-roteiros-page .os-roteiros-drive-status > div > a {
+    padding: 0.25rem;
+  }
+  .os-roteiros-page .os-roteiros-context--complete {
+    margin-bottom: 0.45rem;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .os-contract-row,
   .os-ai-conversation,
