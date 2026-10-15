@@ -1209,20 +1209,21 @@
 
   .os-ai-composer-row {
     width: 100%;
-    align-items: center !important;
+    align-items: flex-end !important;
     gap: 0.5rem !important;
   }
 
   .os-ai-composer-input {
-    height: 3rem !important;
     min-height: 3rem !important;
-    max-height: 3rem !important;
-    padding: 0 0.85rem !important;
+    max-height: 12rem !important;
+    padding: 0.75rem 0.85rem !important;
     font-size: 16px !important;
-    line-height: 3rem !important;
-    overflow: hidden !important;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 1.5rem !important;
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    overflow-x: hidden !important;
+    text-overflow: clip;
+    -webkit-overflow-scrolling: touch;
     -webkit-text-size-adjust: 100%;
   }
 
