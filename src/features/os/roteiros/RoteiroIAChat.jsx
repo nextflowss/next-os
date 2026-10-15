@@ -1005,6 +1005,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const pdfClientName = clienteNome || clientes.find((item) => item.id === syncClientId)?.nome || "Cliente";
       const pdfOptions = { cycleName: resolvedCycleName, branding: companyBranding };
       const savedPdfs = {};
+      const savedHashes = {};
       // Como em Entregáveis, um roteiro novo substitui o arquivo antigo.
       // Um PDF antigo SEM hash é sempre substituído: a data não prova que ele
       // contém a versão aprovada. Repetições idênticas reutilizam o novo PDF.
@@ -1013,6 +1014,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const contentHash = await roteiroContentHash({
           videos: draftPackage, role, cycleName: resolvedCycleName, branding: companyBranding,
         });
+        savedHashes[role] = contentHash;
         if (roteiroPdfMatchesApprovedContent(latest, role, contentHash)) {
           savedPdfs[role] = savedRoteiroPdf(latest, role);
           continue;
@@ -1056,11 +1058,19 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const approvedSourceId = latest.mensagem_assistente_id || savedMarker?.id || "";
       setApprovedPackage(JSON.parse(JSON.stringify(draftPackage)));
       setApprovedPackageMessageId(approvedSourceId);
+      // Atualização local só com PDFs confirmados pelo backend: não depender
+      // de nova consulta potencialmente atrasada para exibir a aprovação.
+      setGenerationHistory((current) => current.map((generation) => generation.id === latest.id ? {
+        ...generation,
+        drive_cliente_pdf_file_id: savedPdfs.cliente.fileId,
+        drive_cliente_pdf_url: savedPdfs.cliente.webViewLink,
+        drive_cliente_pdf_content_hash: savedHashes.cliente,
+        drive_producao_pdf_file_id: savedPdfs.producao.fileId,
+        drive_producao_pdf_url: savedPdfs.producao.webViewLink,
+        drive_producao_pdf_content_hash: savedHashes.producao,
+      } : generation));
       setPreservedPackageNumbers([]);
       if (marker) setMsgOrder(nextOrder);
-      void listRoteiroGenerationsByConversation(conversaId)
-        .then(setGenerationHistory)
-        .catch(() => { /* Falha ao atualizar a visualização não desfaz aprovação salva. */ });
       setApprovalStage("");
       toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs vinculados no Drive e disponíveis no Portal.`);
 
