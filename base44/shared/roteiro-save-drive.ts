@@ -253,6 +253,30 @@ async function ensureProductionFolder(options: {
   return String(folder.id);
 }
 
+async function existingProductionPdfParent(options: {
+  fileId: string; clienteId: string; conversaId: string;
+  rootFolderId: string; scriptsFolderId: string;
+  accessToken: string; fetchImpl: typeof fetch;
+}): Promise<string> {
+  if (!options.fileId) return "";
+  try {
+    const response = await options.fetchImpl(
+      `${DRIVE_API}/${encodeURIComponent(options.fileId)}?fields=id,parents,trashed,mimeType,appProperties&supportsAllDrives=true`,
+      {headers:{authorization:`Bearer ${options.accessToken}`}},
+    );
+    if (!response.ok) return "";
+    const file = await readJson(response);
+    const props = file?.appProperties || {};
+    const parentId = String(file?.parents?.[0] || "");
+    if (!file?.id || file.trashed || file.mimeType !== PDF_MIME
+      || String(props.nextos_client_id || "") !== options.clienteId
+      || String(props.nextos_conversation_id || "") !== options.conversaId
+      || String(props.nextos_file_role || "") !== "roteiro_producao_pdf"
+      || !parentId || parentId === options.rootFolderId || parentId === options.scriptsFolderId) return "";
+    return parentId;
+  } catch { return ""; }
+}
+
 async function uploadPdf(options: {
   pdf: File;
   fileName: string;
@@ -521,8 +545,19 @@ export async function handleRequest(
 
     const savedAt = now().toISOString();
     const fileName = sanitizeFileName(form.get("fileName") || defaultFileName(cliente, conversa, peca, now()));
+    // Ao trocar um PDF de produção já existente, utilizar a mesma pasta do
+    // próprio arquivo gerenciado em vez de reconstruir todas as pastas.
+    const savedProductionParent = fileRole === "producao" && replaceExisting
+      ? await existingProductionPdfParent({
+        fileId: String(generation?.drive_producao_pdf_file_id || ""),
+        clienteId, conversaId,
+        rootFolderId: String(ciclo.driveFolderId),
+        scriptsFolderId: String(ciclo.driveRoteirosFolderId),
+        accessToken, fetchImpl,
+      })
+      : "";
     const targetFolderId = fileRole === "producao"
-      ? await ensureProductionFolder({
+      ? savedProductionParent || await ensureProductionFolder({
         cycleFolderId: String(ciclo.driveFolderId),
         clienteId,
         cicloId,
