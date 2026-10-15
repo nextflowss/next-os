@@ -3,7 +3,6 @@ import { handleRequest as savePdf } from "../../shared/roteiro-save-drive.ts";
 
 
 const text = (v: unknown, limit = 300) => String(v ?? "").trim().slice(0,limit);
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve,ms));
 function asUser(base44: any, job: any) {
   const user = { id:job.owner_user_id, email:job.owner_email };
   return new Proxy(base44,{
@@ -29,7 +28,7 @@ async function validatePdfUrl(source: string, fetchImpl: typeof fetch) {
   }
   return blob;
 }
-async function invokePdfHandler(base44: any, job: any, role: "cliente"|"producao", fetchImpl: typeof fetch) {
+async function invokePdfHandler(base44: any, job: any, role: "cliente"|"producao", fetchImpl: typeof fetch, saveFunction: typeof savePdf = savePdf) {
   const blob = await validatePdfUrl(role === "cliente" ? job.pdf_cliente_source_url : job.pdf_producao_source_url,fetchImpl);
   const pdf = new File([blob], `Roteiros-${role}-${text(job.nome_cliente,80)}.pdf`,{type:"application/pdf"});
   const form = new FormData();
@@ -37,7 +36,7 @@ async function invokePdfHandler(base44: any, job: any, role: "cliente"|"producao
   form.set("cicloId",job.ciclo_mensal_id);form.set("conversaId",job.conversa_id);
   form.set("generationId",job.geracao_id);form.set("fileRole",role);
   form.set("fileName",pdf.name);
-  const response = await savePdf(new Request("https://nextos.internal/savePdf",{method:"POST",body:form}),{
+  const response = await saveFunction(new Request("https://nextos.internal/savePdf",{method:"POST",body:form}),{
     createClient:()=>asUser(base44,job),fetch:fetchImpl,
   });
   const result = await response.json().catch(()=>({}));
@@ -84,7 +83,7 @@ async function syncPieces(base44:any,job:any,productionUrl:string,productionFile
     await entities.PecaConteudo.update(p.id,patch);
   }
 }
-async function workOne(base44:any,job:any,fetchImpl:typeof fetch) {
+async function workOne(base44:any,job:any,fetchImpl:typeof fetch,saveFunction:typeof savePdf = savePdf) {
   const entities=base44.asServiceRole.entities;
   const jobs=entities.RoteiroPublicacaoJob;
   const stamp=()=>new Date().toISOString();
@@ -112,13 +111,13 @@ async function workOne(base44:any,job:any,fetchImpl:typeof fetch) {
     let productionUrl=text(job.pdf_producao_drive_url||generation.drive_producao_pdf_url,5000);
     if (!clientUrl || !clientId) {
       await stage("Salvando PDF Cliente no Drive");
-      const result=await invokePdfHandler(base44,job,"cliente",fetchImpl);
+      const result=await invokePdfHandler(base44,job,"cliente",fetchImpl,saveFunction);
       clientId=result.fileId;clientUrl=result.webViewLink;
       await stage("PDF Cliente salvo",{pdf_cliente_drive_file_id:clientId,pdf_cliente_drive_url:clientUrl});
     }
     if (!productionUrl || !productionId) {
       await stage("Salvando PDF Produção no Drive");
-      const result=await invokePdfHandler(base44,job,"producao",fetchImpl);
+      const result=await invokePdfHandler(base44,job,"producao",fetchImpl,saveFunction);
       productionId=result.fileId;productionUrl=result.webViewLink;
       await stage("PDF Produção salvo",{pdf_producao_drive_file_id:productionId,pdf_producao_drive_url:productionUrl});
     }
@@ -151,7 +150,7 @@ async function workOne(base44:any,job:any,fetchImpl:typeof fetch) {
       erro:text((error as Error)?.message || "Não foi possível concluir a publicação.",500)});
   }
 }
-export async function handleRequest(request:Request,deps:{createClient?:(r:Request)=>any,fetch?:typeof fetch}={}) {
+export async function handleRequest(request:Request,deps:{createClient?:(r:Request)=>any,fetch?:typeof fetch,savePdf?:typeof savePdf}={}) {
   const base44=(deps.createClient||createClientFromRequest)(request);
   try {
     const entities=base44.asServiceRole.entities;
@@ -161,7 +160,7 @@ export async function handleRequest(request:Request,deps:{createClient?:(r:Reque
     const now=Date.now();
     const retry=(Array.isArray(stale)?stale:[]).filter((j:any)=>Date.parse(j.atualizado_em||j.iniciado_em||"") < now-4*60_000 && Number(j.tentativas||0)<4);
     const jobs=[...(Array.isArray(pending)?pending:[]),...retry].slice(0,4);
-    for(const job of jobs) await workOne(base44,job,deps.fetch||fetch);
+    for(const job of jobs) await workOne(base44,job,deps.fetch||fetch,deps.savePdf || savePdf);
     return Response.json({ok:true,processed:jobs.length});
   }catch(error) {
     console.error("[processRoteiroPublication]",{code:"PROCESS_FAILED",message:text((error as Error)?.message,160)});
