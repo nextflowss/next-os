@@ -13,13 +13,16 @@ function asUser(base44: any, job: any) {
     },
   });
 }
-async function validatePdfUrl(source: string, fetchImpl: typeof fetch) {
-  const url = new URL(source);
-  const host = url.hostname.toLowerCase();
-  const domains = ["base44.app","base44.com","base44.ai","amazonaws.com","cloudfront.net","storage.googleapis.com","r2.dev"];
-  if (url.protocol !== "https:" || !domains.some(domain => host === domain || host.endsWith("." + domain))) {
-    throw new Error("Origem temporária do PDF não permitida.");
-  }
+async function validatePdfUrl(base44: any, source: string, fetchImpl: typeof fetch) {
+  // URI privada do Base44 não é uma URL pública. O servidor obtém uma URL
+  // assinada quando for processar, mesmo após a aba ter sido fechada.
+  const signed = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({
+    file_uri: source, expires_in: 3600,
+  });
+  const signedUrl = String(signed?.signed_url || signed?.data?.signed_url || "");
+  if (!signedUrl) throw new Error("Não foi possível obter acesso temporário ao PDF privado.");
+  const url = new URL(signedUrl);
+  if (url.protocol !== "https:") throw new Error("Endereço assinado inválido.");
   const response = await fetchImpl(url.toString(),{redirect:"error"});
   if (!response.ok) throw new Error("Não foi possível recuperar o PDF temporário.");
   const blob = await response.blob();
@@ -29,7 +32,7 @@ async function validatePdfUrl(source: string, fetchImpl: typeof fetch) {
   return blob;
 }
 async function invokePdfHandler(base44: any, job: any, role: "cliente"|"producao", fetchImpl: typeof fetch, saveFunction: typeof savePdf = savePdf) {
-  const blob = await validatePdfUrl(role === "cliente" ? job.pdf_cliente_source_url : job.pdf_producao_source_url,fetchImpl);
+  const blob = await validatePdfUrl(base44,role === "cliente" ? job.pdf_cliente_source_url : job.pdf_producao_source_url,fetchImpl);
   const pdf = new File([blob], `Roteiros-${role}-${text(job.nome_cliente,80)}.pdf`,{type:"application/pdf"});
   const form = new FormData();
   form.set("pdf",pdf);form.set("clienteId",job.cliente_id);
