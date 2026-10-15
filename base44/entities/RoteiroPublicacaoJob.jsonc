@@ -1,0 +1,105 @@
+{
+  "name": "RoteiroPublicacaoJob",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string"
+    },
+    "job_key": {
+      "type": "string"
+    },
+    "cliente_id": {
+      "type": "string"
+    },
+    "ciclo_mensal_id": {
+      "type": "string"
+    },
+    "conversa_id": {
+      "type": "string"
+    },
+    "geracao_id": {
+      "type": "string"
+    },
+    "owner_user_id": {
+      "type": "string"
+    },
+    "owner_email": {
+      "type": "string"
+    },
+    "pdf_cliente_source_url": {
+      "type": "string"
+    },
+    "pdf_producao_source_url": {
+      "type": "string"
+    },
+    "roteiros_json": {
+      "type": "string"
+    },
+    "marcador_aprovacao": {
+      "type": "string"
+    },
+    "nome_cliente": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "processing",
+        "completed",
+        "failed"
+      ],
+      "default": "pending"
+    },
+    "etapa": {
+      "type": "string"
+    },
+    "pdf_cliente_drive_file_id": {
+      "type": "string"
+    },
+    "pdf_cliente_drive_url": {
+      "type": "string"
+    },
+    "pdf_producao_drive_file_id": {
+      "type": "string"
+    },
+    "pdf_producao_drive_url": {
+      "type": "string"
+    },
+    "erro": {
+      "type": "string"
+    },
+    "tentativas": {
+      "type": "number",
+      "default": 0
+    },
+    "iniciado_em": {
+      "type": "string"
+    },
+    "concluido_em": {
+      "type": "string"
+    },
+    "atualizado_em": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "empresa_id",
+    "job_key",
+    "cliente_id",
+    "ciclo_mensal_id",
+    "conversa_id",
+    "geracao_id",
+    "owner_user_id",
+    "pdf_cliente_source_url",
+    "pdf_producao_source_url",
+    "roteiros_json",
+    "status"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
