@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Copy, Download, Eye, ExternalLink, FileText, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
+import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
@@ -145,6 +145,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
   const [msgOrder, setMsgOrder] = useState(0);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
+  const [visibleMessageCount, setVisibleMessageCount] = useState(12);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [roteiros, setRoteiros] = useState(null);
@@ -239,10 +240,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     async function initConversa() {
       setLoadingHistory(true);
-      // Leituras independentes em paralelo sem mudar permissões nem dados.
-      const initialMessagesRead = activeConversaId
-        ? loadMessages(activeConversaId).then((rows) => ({ rows }), (error) => ({ error }))
-        : null;
       setError("");
       setHistoryLoadError(false);
       if (conversationPending && !activeConversaId) {
@@ -312,10 +309,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
 
         setConversa(current);
-        const preloadedMessages = current.id === activeConversaId && initialMessagesRead
-          ? await initialMessagesRead : null;
-        if (preloadedMessages?.error) throw preloadedMessages.error;
-        const msgs = preloadedMessages ? preloadedMessages.rows : await loadMessages(current.id);
+        // Conferir o escopo antes de carregar mensagens: impede buscar dados
+        // de outro cliente e evita uma chamada desperdiçada se a conversa falhar.
+        const msgs = await loadMessages(current.id);
         if (msgs.length > 0) {
           const approvalEntry = latestPackageApproval(msgs);
           const visibleMessages = msgs.filter((message) => message.role !== "system");
@@ -339,7 +335,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         }
         window.clearTimeout(historyRecoveryTimerRef.current);
         historyRecoveryCountRef.current = 0;
-        onConversaChange?.(current.id, current, { initialLoad: true });
+        onConversaChange?.(current.id, current);
       } catch (e) {
         console.error("Erro ao inicializar conversa", safeErrorLog(e, "Inicializacao da conversa indisponivel."));
         setHistoryLoadError(true);
@@ -1552,9 +1548,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
             </div>
           )}
-          {messages.map((msg, i) => (
+          {messages.length > visibleMessageCount && (
+            <button type="button" className="mx-auto block rounded-full border border-border bg-secondary/70 px-3 py-1.5 text-[11px] font-semibold text-foreground hover:border-next-cyan/30" onClick={() => setVisibleMessageCount((count) => count + 12)}>
+              Ver mensagens anteriores ({messages.length - visibleMessageCount})
+            </button>
+          )}
+          {messages.slice(-visibleMessageCount).map((msg, i) => (
             <MessageBubble
-              key={i}
+              key={Math.max(0, messages.length - visibleMessageCount) + i}
               msg={msg === WELCOME_MESSAGE && linkedCycleWelcome
                 ? { ...msg, content: linkedCycleWelcome }
                 : msg}
