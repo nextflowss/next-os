@@ -1,12 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ previewPdfHtml: vi.fn() }));
-vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: mocks.previewPdfHtml }));
+const mocks = vi.hoisted(() => ({ previewPdfHtml: vi.fn(), buildPdfBlobFromHtml: vi.fn() }));
+vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: mocks.previewPdfHtml, buildPdfBlobFromHtml: mocks.buildPdfBlobFromHtml }));
 
-import { exportPDFCliente, parseRoteirosFromText } from "./exportRoteirosPDF";
+import { buildRoteiroPackagePdf, exportPDFCliente, parseRoteirosFromText } from "./exportRoteirosPDF";
 
 describe("exportRoteirosPDF", () => {
-  beforeEach(() => mocks.previewPdfHtml.mockReset());
+  beforeEach(() => {
+    mocks.previewPdfHtml.mockReset();
+    mocks.buildPdfBlobFromHtml.mockReset().mockResolvedValue(new Blob(["%PDF-1.7 teste"], { type: "application/pdf" }));
+  });
+
+  it("gera Cliente e Produção a partir do mesmo pacote sem abrir prévia", async () => {
+    const text = `**Vídeo 1**\n**Título do vídeo:** Planejamento de outubro\n**Formato:** Reels\n**Gancho:** Gancho original\n**Take 1:**\n- Imagem: Cliente demonstrando o produto\n- Fala/narração: Fala: Este é o vídeo aprovado.\n**CTA final:** N/A`;
+    const client = await buildRoteiroPackagePdf(text, "ZéphOnes", "Reels", { cycleName: "Outubro" }, "cliente");
+    const production = await buildRoteiroPackagePdf(text, "ZéphOnes", "Reels", { cycleName: "Outubro" }, "producao");
+    expect(client.fileRole).toBe("cliente");
+    expect(production.fileRole).toBe("producao");
+    expect(client.fileName).toContain("Cliente");
+    expect(production.fileName).toContain("Producao");
+    expect(mocks.buildPdfBlobFromHtml).toHaveBeenCalledTimes(2);
+    expect(mocks.buildPdfBlobFromHtml.mock.calls[0][0].html).toContain("Cliente · Aprovação");
+    expect(mocks.buildPdfBlobFromHtml.mock.calls[1][0].html).toContain("Equipe · Produção");
+    expect(mocks.previewPdfHtml).not.toHaveBeenCalled();
+  });
 
   it("aceita vídeo institucional sem CTA e preserva a decisão estratégica", () => {
     const text = `
