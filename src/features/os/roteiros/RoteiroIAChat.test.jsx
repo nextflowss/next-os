@@ -470,6 +470,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
     expect(screen.getByText(/PDF e Drive finais ficam bloqueados/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ajustar com IA" }));
+    expect(document.activeElement).toBe(input);
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Aprovar 1 roteiro" }));
