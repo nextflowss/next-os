@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ listResource: vi.fn() }));
@@ -59,6 +59,31 @@ describe("Contratos: leitura principal preservada", () => {
     expect(result.current.error).toBeNull();
     expect(result.current.financialSummaryAvailable).toBe(false);
     expect(result.current.stats.ativos).toBe(2);
+  });
+
+  it("recupera 429 automaticamente e preserva os contratos", async () => {
+    let attempts = 0;
+    mocks.listResource.mockImplementation(async (resource) => {
+      if (resource !== "Contrato") return [];
+      if (attempts++ === 0) throw Object.assign(new Error("Limite temporario"), { status: 429 });
+      return contratosConfirmados;
+    });
+    const realSetTimeout = window.setTimeout.bind(window);
+    let recovery = null;
+    const timeoutSpy = vi.spyOn(window, "setTimeout").mockImplementation((callback, delay, ...args) => {
+      if (delay === 5_000) { recovery = callback; return 99999; }
+      return realSetTimeout(callback, delay, ...args);
+    });
+    try {
+      const { result } = setup();
+      await waitFor(() => expect(result.current.error?.status).toBe(429));
+      expect(typeof recovery).toBe("function");
+      await act(async () => { recovery(); });
+      await waitFor(() => expect(result.current.hasConfirmedContracts).toBe(true));
+      expect(result.current.contratos).toHaveLength(2);
+      expect(result.current.error).toBeNull();
+      expect(attempts).toBe(2);
+    } finally { timeoutSpy.mockRestore(); }
   });
 
   it("429 na lista principal nao e tratado como zero contratos", async () => {
