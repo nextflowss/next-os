@@ -1072,7 +1072,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setPreservedPackageNumbers([]);
       if (marker) setMsgOrder(nextOrder);
       setApprovalStage("");
-      toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs vinculados no Drive e disponíveis no Portal.`);
+      toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs novos vinculados no Drive e disponíveis no Portal.`);
+      const replacementWarnings = [savedPdfs.cliente?.replacementWarning, savedPdfs.producao?.replacementWarning].filter(Boolean);
+      if (replacementWarnings.length) toast.warning("O novo arquivo foi publicado, mas um PDF anterior ainda precisa ser arquivado.", {
+        description: replacementWarnings.join(" "),
+      });
 
       // A sincronização de títulos e entregáveis é complementar. Ela não deve
       // desfazer uma aprovação que o cliente já consegue acessar pelo Portal.
