@@ -510,7 +510,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1);
   });
 
-  it("reconcilia pacote com PDFs já salvos sem reupload, incluindo o marcador de aprovação", async () => {
+  it("substitui PDFs antigos mesmo quando salvos após a data da revisão", async () => {
     const videos = [{ num: 1, titulo: "Roteiro antigo aprovado", formato: "Reels", takes: [{ fala: "Cena 1" }] }];
     mocks.getConversaById.mockResolvedValue({
       id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
@@ -534,8 +534,10 @@ describe("RoteiroIAChat com contexto opcional", () => {
       "conversa-ciclo","system",expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
       expect.any(Number),
     ));
-    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
-    expect(mocks.buildRoteiroPackagePdf).not.toHaveBeenCalled();
+    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2);
+    expect(mocks.buildRoteiroPackagePdf).toHaveBeenCalledTimes(2);
+    expect(mocks.saveRoteiroPdf.mock.calls.map(([args]) => args.replaceExisting)).toEqual([true,true]);
+    expect(mocks.saveRoteiroPdf.mock.calls.every(([args]) => /^[a-f0-9]{64}$/.test(args.contentHash))).toBe(true);
     expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
   });
 
@@ -557,7 +559,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.parseRoteirosFromText.mockReturnValue(videos);
     mocks.listRoteiroGenerationsByConversation.mockImplementation(async()=>[generation]);
     let productionFailed = false;
-    mocks.saveRoteiroPdf.mockImplementation(async ({fileRole})=>{
+    mocks.saveRoteiroPdf.mockImplementation(async ({fileRole,contentHash})=>{
       if(fileRole==="producao"&&!productionFailed){
         productionFailed=true;
         throw new Error("Drive temporariamente indisponível");
@@ -568,6 +570,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
         [`drive_${fileRole}_pdf_file_id`]:fileId,
         [`drive_${fileRole}_pdf_url`]:webViewLink,
         [`drive_${fileRole}_pdf_saved_at`]:"2026-10-15T13:00:00Z",
+        [`drive_${fileRole}_pdf_content_hash`]:contentHash,
       });
       return {fileId,webViewLink,savedAt:"2026-10-15T13:00:00Z"};
     });
