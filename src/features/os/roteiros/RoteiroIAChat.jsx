@@ -984,124 +984,105 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const handleApprovePackage = async () => {
     if (!packageMode || !draftPackage.length || approvalInFlightRef.current) return;
     if (!packageComplete) {
-      toast.warning("O pacote ainda não está completo.", {
-        description: expectedPackageQuantity ? `Esperado: ${expectedPackageQuantity}. Atual: ${draftPackage.length}.` : "Revise a quantidade antes de aprovar.",
-      });
+      toast.warning("O pacote ainda não está completo.");
       return;
     }
     const syncCycleId = conversationCycleId || cicloId;
-    if (!syncCycleId || !conversaId) {
-      toast.error("Não foi possível identificar o ciclo deste pacote.");
-      return;
-    }
-
     const syncClientId = conversationClientId || clienteId;
-    if (!syncClientId) {
-      toast.error("Não foi possível identificar o cliente para publicar os roteiros.");
+    if (!syncCycleId || !syncClientId || !conversaId) {
+      toast.error("Identifique o cliente e o ciclo antes de publicar.");
       return;
     }
-    const approvalOrder = msgOrder + 1;
-    const sourceMessageId = generationHistory.at(-1)?.mensagem_assistente_id || "";
-    const marker = makePackageApprovalMarker({ videos: draftPackage, sourceMessageId });
-    const approvedSnapshot = JSON.parse(JSON.stringify(draftPackage));
-    const approvalKey = `${conversaId}:${syncCycleId}:${JSON.stringify(draftPackage)}`;
-    if (approvalProgressRef.current.key !== approvalKey) {
-      approvalProgressRef.current = { key: approvalKey, clientPdf: null, productionPdf: null, productionLinked: false };
-    }
-    const progress = approvalProgressRef.current;
     approvalInFlightRef.current = true;
     setApprovingPackage(true);
     try {
-      // O portal utiliza RoteiroGeracao.drive_cliente_pdf_url. Sem uma geração
-      // vinculada ao mesmo ciclo, a aprovação não pode ser anunciada.
-      setApprovalStage("Verificando a geração e as pastas do Drive...");
-      const generations = await listRoteiroGenerationsByConversation(conversaId);
-      const latest = generations.at(-1);
+      setApprovalStage("Preparando PDFs para publicação...");
+      const latest = generationHistory.at(-1)
+        || (await listRoteiroGenerationsByConversation(conversaId)).at(-1);
       if (!latest?.id || (latest.ciclo_mensal_id && latest.ciclo_mensal_id !== syncCycleId)
         || (latest.cliente_id && latest.cliente_id !== syncClientId)) {
-        throw new Error("O pacote não possui uma geração válida para este cliente e ciclo. Reabra a conversa antes de publicar.");
+        throw new Error("A geração não está vinculada a este cliente e ciclo.");
       }
-      // Recuperar pacotes aprovados no fluxo antigo sem sobrescrever um PDF
-      // que o cliente já recebeu e eventualmente aprovou no Portal.
-      if (packageApproved) {
-        if (!progress.clientPdf && latest.drive_cliente_pdf_url) progress.clientPdf = {
-          fileId: latest.drive_cliente_pdf_file_id,
-          webViewLink: latest.drive_cliente_pdf_url,
-          savedAt: latest.drive_cliente_pdf_saved_at,
-        };
-        if (!progress.productionPdf && latest.drive_producao_pdf_url) progress.productionPdf = {
-          fileId: latest.drive_producao_pdf_file_id,
-          webViewLink: latest.drive_producao_pdf_url,
-          savedAt: latest.drive_producao_pdf_saved_at,
-        };
-      }
-      const cycle = ciclos.find((item) => item.id === syncCycleId);
-      await ensureDriveStructure.mutateAsync({
-        clienteId: syncClientId, cicloId: syncCycleId,
-        mesReferencia: cycle?.mes_referencia, silentError: true,
+      const marker = makePackageApprovalMarker({
+        videos: draftPackage,
+        sourceMessageId: latest.mensagem_assistente_id || "",
       });
-      const pdfContext = {
-        cycleName: resolvedCycleName,
-        branding: companyBranding,
-      };
       const pdfClientName = clienteNome || clientes.find((item) => item.id === syncClientId)?.nome || "Cliente";
-      // Renderizar antes de publicar: um erro de PDF não cria aprovação falsa.
-      if (!progress.clientPdf || !progress.productionPdf) {
-        setApprovalStage("Preparando as versões Cliente e Produção...");
-      }
-      const documents = [];
-      if (!progress.clientPdf) documents.push(await buildRoteiroPackagePdf(currentPackageText, pdfClientName, canal, pdfContext, "cliente"));
-      if (!progress.productionPdf) documents.push(await buildRoteiroPackagePdf(currentPackageText, pdfClientName, canal, pdfContext, "producao"));
-
-      for (const role of ["cliente", "producao"]) {
-        const field = role === "cliente" ? "clientPdf" : "productionPdf";
-        if (progress[field]) continue;
-        const file = documents.find((item) => item.fileRole === role);
-        setApprovalStage(role === "cliente" ? "Salvando PDF Cliente no Drive..." : "Salvando PDF Produção no Drive...");
-        progress[field] = await driveService.saveRoteiroPdf({
-          blob: file.blob, fileName: file.fileName, fileRole: role,
-          clienteId: syncClientId, cicloId: syncCycleId, conversaId,
-          generationId: latest.id,
-        });
-      }
-      setApprovalStage("Vinculando os roteiros aos entregáveis...");
-      await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
-      if (!progress.productionLinked) {
-        setApprovalStage("Vinculando o PDF de produção aos entregáveis...");
-        await vincularPdfProducaoRoteiroAoPacote(syncCycleId, conversaId, progress.productionPdf);
-        progress.productionLinked = true;
-      }
-      setApprovalStage("Confirmando a aprovação...");
-      const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
-        possui_roteiros: true,
-        quantidade_roteiros: draftPackage.length,
+      const options = { cycleName: resolvedCycleName, branding: companyBranding };
+      setApprovalStage("Preparando e enviando as versões para a fila...");
+      const queued = await queueRoteiroPublication({
+        clienteId: syncClientId, cicloId: syncCycleId, conversaId,
+        geracaoId: latest.id, videos: draftPackage, marker, clientName: pdfClientName,
+        buildPdf: (fileRole) => buildRoteiroPackagePdf(currentPackageText,pdfClientName,canal,options,fileRole),
       });
-      // O marcador durável é salvo POR ÚLTIMO. Não anunciar sucesso se algum
-      // dos dois PDFs, o vínculo ou a sincronização não foi confirmado.
-      const savedMarker = packageApproved
-        ? null : await saveMessage(conversaId, "system", marker, approvalOrder);
-      setApprovedPackage(approvedSnapshot);
-      if (!packageApproved) {
-        setApprovedPackageMessageId(sourceMessageId || savedMarker?.id || "");
-        setPreservedPackageNumbers([]);
-        setMsgOrder(approvalOrder);
-      }
-      setConversa((current) => ({ ...current, ...updated, drive_pdf_url: progress.clientPdf.webViewLink }));
-      onConversaChange?.(conversaId, updated);
-      onRoteirosSalvos?.();
-      void listRoteiroGenerationsByConversation(conversaId).then(setGenerationHistory).catch(() => {});
-      setApprovalStage("");
-      toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs Cliente e Produção salvos no Drive e disponíveis no fluxo do portal.`);
+      setPublicationJobId(queued.jobId);
+      setPublicationState({status:queued.status || "pending",stage:"Publicação registrada no servidor"});
+      toast.message("Publicação iniciada no servidor.", {
+        description:"Agora você pode sair da página. O Next OS concluirá as etapas no backend; consulte o status ao retornar.",
+      });
     } catch (approvalError) {
-      setApprovalStage("");
-      toast.error(approvalError?.message || "Não foi possível concluir a aprovação e salvar os PDFs.", {
-        description: "Nenhuma nova aprovação foi confirmada. Tente novamente; os arquivos já salvos serão reutilizados.",
+      toast.error(approvalError?.message || "Não foi possível registrar a publicação.", {
+        description:"A tarefa ainda não foi confirmada pelo servidor. Continue nesta tela e tente novamente.",
       });
     } finally {
+      setApprovalStage("");
       approvalInFlightRef.current = false;
       setApprovingPackage(false);
     }
   };
+
+  useEffect(() => {
+    if (conversaId) setPublicationJobId(lastRoteiroPublicationJob(conversaId));
+  }, [conversaId]);
+
+  useEffect(() => {
+    if (!publicationJobId || !conversaId) return undefined;
+    let cancelled = false;
+    let busy = false;
+    const check = async () => {
+      if (cancelled || busy || document.visibilityState === "hidden" || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const status = await readRoteiroPublication(publicationJobId);
+        if (cancelled || !status) return;
+        setPublicationState(status);
+        if (status.status === "completed" && publicationReportedRef.current !== publicationJobId) {
+          publicationReportedRef.current = publicationJobId;
+          const [messages, generations] = await Promise.all([
+            loadMessages(conversaId),listRoteiroGenerationsByConversation(conversaId),
+          ]);
+          if (cancelled) return;
+          const approval = latestPackageApproval(messages);
+          if (approval?.approval?.videos?.length) {
+            setApprovedPackage(approval.approval.videos);
+            setApprovedPackageMessageId(approval.approval.sourceMessageId || "");
+          }
+          setGenerationHistory(generations);
+          onRoteirosSalvos?.();
+          toast.success("Roteiros publicados no Drive e liberados para aprovação no Portal.");
+        }
+        if (status.status === "failed" && publicationReportedRef.current !== publicationJobId) {
+          publicationReportedRef.current = publicationJobId;
+          toast.error(status.error || "A publicação não foi concluída.", {
+            description:"O progresso foi preservado. Você pode retomar usando o botão de publicação.",
+          });
+        }
+      } catch {
+        // A consulta de status pode falhar por rede. Tentar ao voltar ao app.
+      } finally { busy = false; }
+    };
+    void check();
+    const timer = window.setInterval(() => {
+      if (publicationReportedRef.current !== publicationJobId) void check();
+    }, 7000);
+    const resume = () => { if (document.visibilityState !== "hidden") void check(); };
+    document.addEventListener("visibilitychange",resume);
+    window.addEventListener("online",resume);
+    return () => { cancelled = true; window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",resume);
+      window.removeEventListener("online",resume);
+    };
+  }, [conversaId, publicationJobId]);
 
   const pdfPreviewOptions = {
     clientName: clienteNome || clientes.find((client) => client.id === conversationClientId)?.nome || clientes.find((client) => client.id === conversationClientId)?.nome_fantasia || "",
