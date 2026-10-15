@@ -519,6 +519,59 @@ describe("RoteiroIAChat com contexto opcional", () => {
     );
   });
 
+  it("recupera pacote aprovado no fluxo antigo e salva PDFs sem criar outro marcador", async () => {
+    const videos = [{ num: 1, titulo: "Roteiro antigo aprovado", formato: "Reels", takes: [{ fala: "Cena 1" }] }];
+    mocks.getConversaById.mockResolvedValue({
+      id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.loadMessages.mockResolvedValue([
+      { role: "system", conteudo: makePackageApprovalMarker({ videos }), ordem: 1 },
+    ]);
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
+      id: "geracao-1", conversa_id: "conversa-ciclo", cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
+    }]);
+    render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
+      cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
+    expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Concluir publicação no Drive" }));
+    await waitFor(() => expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
+    expect(mocks.saveMessage).not.toHaveBeenCalledWith(
+      "conversa-ciclo", "system", expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"), expect.any(Number),
+    );
+  });
+
+  it("falha no segundo PDF não anuncia sucesso e permite retomar sem reenviar o primeiro", async () => {
+    const videos = [{ num: 1, titulo: "Roteiro", formato: "Reels", takes: [{ fala: "Cena 1" }] }];
+    mocks.getConversaById.mockResolvedValue({
+      id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.loadMessages.mockResolvedValue([
+      { role: "system", conteudo: makePackageApprovalMarker({ videos }), ordem: 1 },
+    ]);
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
+      id: "geracao-1", conversa_id: "conversa-ciclo", cliente_id: "cliente-1",
+      ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
+    }]);
+    let failed = false;
+    mocks.saveRoteiroPdf.mockImplementation(async ({ fileRole }) => {
+      if (fileRole === "producao" && !failed) { failed = true; throw new Error("Drive indisponível"); }
+      return { fileId: `drive-${fileRole}`, webViewLink: `https://drive.google.com/file/d/${fileRole}/view` };
+    });
+    render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
+      cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
+    const publish = await screen.findByRole("button", { name: "Concluir publicação no Drive" });
+    fireEvent.click(publish);
+    await waitFor(() => expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(publish.disabled).toBe(false));
+    expect(mocks.saveMessage).not.toHaveBeenCalled();
+    fireEvent.click(publish);
+    await waitFor(() => expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1));
+    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(3);
+    expect(mocks.saveRoteiroPdf.mock.calls.map(([args]) => args.fileRole)).toEqual(["cliente", "producao", "producao"]);
+    expect(mocks.saveMessage).not.toHaveBeenCalled();
+  });
+
   it("recebe ajuste do Portal, revisa só V2 e não cria outra geração nem envia PDF sem aprovação", async () => {
     const videos = [1, 2, 3].map((num) => ({
       num, titulo: `Vídeo ${num} original`, formato: "Reels", duracao_alvo: "20s",
