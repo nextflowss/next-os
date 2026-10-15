@@ -41,6 +41,7 @@ vi.mock("@/features/os/roteiros/RoteiroIAChat", () => ({
       <div data-testid="roteiro-chat">{[activeConversaId, clienteId, cicloId, pecaId].map((value) => value || "vazio").join("|")}</div>
       <div data-testid="monthly-request">{monthlyGenerationRequest?.prompt || ""}</div>
       <div data-testid="conversation-error">{conversationError || ""}</div>
+      <textarea className="os-ai-composer-input" aria-label="Mensagem de roteiro" />
     </div>
   ),
 }));
@@ -349,9 +350,11 @@ describe("OSRoteiros", () => {
     mocks.listByCycle.mockResolvedValue([{ id: "gen1", ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 4 }]);
 
     render(<OSRoteiros />);
-    const button = await screen.findByRole("button", { name: "Gerar 0 roteiros do mês" });
-    expect(button.disabled).toBe(true);
-    expect(await screen.findByText(/Todos os 4 roteiros previstos/)).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "Conversar e ajustar" });
+    expect(screen.queryByRole("button", { name: "Gerar 0 roteiros do mês" })).toBeNull();
+    expect(await screen.findByText(/4 roteiros gerados/)).toBeTruthy();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Mensagem de roteiro" }));
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
   });
 
