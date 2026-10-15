@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   sendMessageToAgent: vi.fn(),
   parseAgentResponse: vi.fn(),
   parseRoteirosFromText: vi.fn(),
+  buildRoteiroPackagePdf: vi.fn(),
+  saveRoteiroPdf: vi.fn(),
+  ensureDriveStructure: vi.fn(),
   listRoteiroGenerationsByConversation: vi.fn(),
   registerRoteiroGeneration: vi.fn(),
   registerLatestRoteiroRevision: vi.fn(),
@@ -29,6 +32,7 @@ vi.mock("./roteiroAgent", () => ({
 vi.mock("./exportRoteirosPDF", () => ({
   exportPDFCliente: vi.fn(),
   exportPDFVideomaker: vi.fn(),
+  buildRoteiroPackagePdf: mocks.buildRoteiroPackagePdf,
   parseRoteirosFromText: mocks.parseRoteirosFromText,
 }));
 vi.mock("@/services/ai/nextosAIClient", () => ({ getNextosAIHealth: mocks.getHealth }));
@@ -56,9 +60,9 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({
   useClientes: () => ({ data: [{ id: "cliente-1", nome: "Cliente" }] }),
   useCiclosMensais: () => ({ data: [{ id: "ciclo-1", cliente_id: "cliente-1", nome_ciclo: "Março" }] }),
   usePecas: () => ({ data: [{ id: "peca-1", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", nome_peca: "Vídeo 01", tipo_de_peca: "reels", status_da_peca: "producao" }] }),
-  useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
+  useEnsureDriveStructureMutation: () => ({ mutateAsync: mocks.ensureDriveStructure }),
 }));
-vi.mock("@/services/drive/drive.service", () => ({ driveService: { saveRoteiroPdf: vi.fn() } }));
+vi.mock("@/services/drive/drive.service", () => ({ driveService: { saveRoteiroPdf: mocks.saveRoteiroPdf } }));
 vi.mock("./roteiroGenerationHistory", () => ({
   listRoteiroGenerationsByConversation: mocks.listRoteiroGenerationsByConversation,
   registerRoteiroGeneration: mocks.registerRoteiroGeneration,
@@ -103,6 +107,15 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.linkLatestRoteiroGenerationPdf.mockResolvedValue({ generation: null, generations: [] });
     mocks.sincronizarTitulosRoteiroDoCiclo.mockResolvedValue({ linked: 1, updated: 1 });
     mocks.vincularPdfProducaoRoteiroAoPacote.mockResolvedValue({ updated: 1 });
+    mocks.ensureDriveStructure.mockResolvedValue({ alreadyExisted: true });
+    mocks.buildRoteiroPackagePdf.mockImplementation(async (_text, _client, _canal, _options, fileRole) => ({
+      blob: new Blob(["%PDF-1.7 sample"], { type: "application/pdf" }),
+      fileName: `Roteiros-${fileRole}.pdf`, fileRole,
+    }));
+    mocks.saveRoteiroPdf.mockImplementation(async ({ fileRole }) => ({
+      fileId: `drive-${fileRole}`, webViewLink: `https://drive.google.com/file/d/${fileRole}/view`,
+      savedAt: "2026-10-15T12:00:00Z", fileRole,
+    }));
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   });
 
@@ -453,6 +466,11 @@ describe("RoteiroIAChat com contexto opcional", () => {
       },
     });
 
+    mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
+      id: "geracao-nova", conversa_id: "conversa-ciclo",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1",
+      quantidade_roteiros: 1,
+    }]);
     render(
       <RoteiroIAChat
         activeConversaId="conversa-ciclo"
@@ -481,11 +499,23 @@ describe("RoteiroIAChat com contexto opcional", () => {
       expect.arrayContaining([expect.objectContaining({ num: 1, titulo: "Roteiro final" })]),
       "conversa-ciclo",
     ));
-    expect(mocks.saveMessage).toHaveBeenCalledWith(
+    await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledWith(
       "conversa-ciclo",
       "system",
       expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
       expect.any(Number),
+    ));
+    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2);
+    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      fileRole: "cliente", clienteId: "cliente-1", cicloId: "ciclo-1",
+      generationId: "geracao-nova",
+    }));
+    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      fileRole: "producao", clienteId: "cliente-1", cicloId: "ciclo-1",
+      generationId: "geracao-nova",
+    }));
+    expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledWith(
+      "ciclo-1", "conversa-ciclo", expect.objectContaining({ fileId: "drive-producao" }),
     );
   });
 
