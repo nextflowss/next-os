@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
+import { lastRoteiroPublicationJob, queueRoteiroPublication, readRoteiroPublication } from "./roteiroPublication";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
 import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
@@ -164,7 +165,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [approvingPackage, setApprovingPackage] = useState(false);
   const [approvalStage, setApprovalStage] = useState("");
   const approvalInFlightRef = useRef(false);
-  const approvalProgressRef = useRef({ key: "", clientPdf: null, productionPdf: null, productionLinked: false });
+  const [publicationJobId, setPublicationJobId] = useState("");
+  const [publicationState, setPublicationState] = useState(null);
+  const publicationReportedRef = useRef("");
   const [portalTargetOverride, setPortalTargetOverride] = useState({ key: "", targets: [] });
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
