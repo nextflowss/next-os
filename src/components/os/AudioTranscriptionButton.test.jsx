@@ -245,7 +245,7 @@ describe("AudioTranscriptionButton", () => {
     expect(screen.queryByText(/Gravando/)).toBeNull();
   });
 
-  it("mostra Transcrevendo enquanto aguarda a Function", async () => {
+  it("mostra somente indicador girando enquanto aguarda a Function", async () => {
     let resolveInvoke;
     base44Mocks.transcribeAudioFile.mockImplementation(() => new Promise((resolve) => { resolveInvoke = resolve; }));
     const onTranscribed = vi.fn();
@@ -254,7 +254,8 @@ describe("AudioTranscriptionButton", () => {
     recorder.emit();
 
     fireEvent.click(screen.getByRole("button", { name: "Parar gravação" }));
-    expect(await screen.findByText("Transcrevendo…")).toBeTruthy();
+    expect(screen.queryByText("Transcrevendo…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Gravar áudio" }).querySelector(".animate-spin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gravar áudio" }).disabled).toBe(true);
 
     await act(async () => resolveInvoke("final"));
