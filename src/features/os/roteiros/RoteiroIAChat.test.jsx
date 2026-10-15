@@ -533,7 +533,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     }]);
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
       cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
-    expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
+    expect(await screen.findByText("Pacote aprovado · publicação pendente")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Concluir publicação no Drive" }));
     await waitFor(() => expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
     expect(mocks.saveMessage).not.toHaveBeenCalledWith(
