@@ -309,7 +309,7 @@ export default function OSContratos() {
                     {cliente ? <Link to="/os/clientes" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-next-cyan">
                       <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
                     </Link> : null}
-                    {canUpdateContract && contrato.status_contrato === "proposta" ? <button
+                    {canUpdateContract && clientDataAvailable && catalogDataAvailable && contrato.status_contrato === "proposta" ? <button
                       type="button"
                       onClick={(event) => handleAbrirAtivacao(event, contrato)}
                       disabled={vigenciaEncerrada}
@@ -433,7 +433,7 @@ export default function OSContratos() {
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
-                          {canUpdateContract && contrato.status_contrato === "proposta" ? <button
+                          {canUpdateContract && clientDataAvailable && catalogDataAvailable && contrato.status_contrato === "proposta" ? <button
                             type="button"
                             onClick={(event) => handleAbrirAtivacao(event, contrato)}
                             disabled={vigenciaEncerrada}
