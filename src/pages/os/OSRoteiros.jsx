@@ -58,10 +58,14 @@ export default function OSRoteiros() {
   const [contextRecoveryAttempt, setContextRecoveryAttempt] = useState(0);
   const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "", status: 0 });
   const [recoveredCycle, setRecoveredCycle] = useState({ cycleId: "", record: null, error: "" });
-  const clientesQuery = useClientes();
-  const ciclosQuery = useCiclosMensais();
-  const pecasQuery = usePecas();
-  const tarefasQuery = useTarefas();
+  // Abrindo um chat avulso, o planejamento não precisa disputar a primeira
+  // resposta com 4 listagens operacionais. Carregar só ao confirmar contexto.
+  const needsCyclePlan = Boolean(activeContext.cicloId || requestedCicloId);
+  const needsPiece = Boolean(activeContext.pecaId || requestedPecaId);
+  const clientesQuery = useClientes(Boolean(activeContext.clienteId || needsCyclePlan || needsPiece));
+  const ciclosQuery = useCiclosMensais(needsCyclePlan || needsPiece);
+  const pecasQuery = usePecas(needsCyclePlan || needsPiece);
+  const tarefasQuery = useTarefas(needsCyclePlan);
   const clientes = clientesQuery.data || [];
   const ciclos = ciclosQuery.data || [];
   const pecas = pecasQuery.data || [];
