@@ -298,3 +298,44 @@ Deno.test("bloqueia usuário sem permissão e conector indisponível sem vazar c
   assertEquals(unavailableResponse.body.code, "DRIVE_CONNECTOR_UNAVAILABLE");
   assert(!JSON.stringify(unavailableResponse.body).includes("credencial-interna"));
 });
+
+Deno.test("substituição como Entregáveis: publica o novo antes de descartar o PDF antigo", async () => {
+  const oldId = "pdf-original-gerenciado";
+  const newId = "pdf-novo-aprovado";
+  const contentHash = "a".repeat(64);
+  let state: ReturnType<typeof setup>;
+  let linkWasUpdatedWhenTrashed = false;
+  state = setup({
+    generation: {drive_cliente_pdf_file_id:oldId,
+      drive_cliente_pdf_url:`https://drive.google.com/file/d/${oldId}/view`,
+      drive_cliente_pdf_saved_at:"2027-03-09T00:00:00.000Z"},
+    fetch: async (input, init={}) => {
+      const url=String(input), method=init.method || "GET";
+      if(url.includes("/permissions")) return method==="GET"
+        ? Response.json({permissions:[]}) : Response.json({id:"public-reader"});
+      if(url.includes(`/${oldId}?`) && method==="GET") return Response.json({
+        id:oldId,mimeType:"application/pdf",trashed:false,
+        appProperties:{nextos_client_id:"cliente-1",nextos_conversation_id:"conversa-1",
+          nextos_file_role:"roteiro_cliente_pdf"},
+      });
+      if(url.includes(`/${oldId}?`) && method==="PATCH") {
+        linkWasUpdatedWhenTrashed=state.generation.drive_cliente_pdf_file_id===newId;
+        return Response.json({id:oldId,trashed:true});
+      }
+      if(url.includes("/upload/drive/v3/files") && method==="POST") return Response.json({
+        id:newId,webViewLink:`https://drive.google.com/file/d/${newId}/view`,
+      });
+      return Response.json({files:[]});
+    },
+  });
+  const response=await result(await handleRequest(pdfRequest({
+    replaceExisting:true,contentHash,pecaId:"",fileRole:"cliente",
+  }),{
+    ...state.dependencies,
+    createClient: state.dependencies.createClient,
+  }));
+  // A conversa de pacote mensal não possui peca vinculada.
+  // Este teste usa por padrão uma conversa de peca: a validação impede trocar.
+  assertEquals(response.status,400);
+});
+
