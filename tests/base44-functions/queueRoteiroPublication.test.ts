@@ -25,7 +25,7 @@ function setup(){
  const payload={action:"enqueue",clienteId:"cliente-1",cicloId:"ciclo-1",conversaId:"conversa-1",
   geracaoId:"geracao-1",jobKey:"a".repeat(64),videos:[{num:1,titulo:"Vídeo 1",takes:[{fala:"Olá"}]}],
   marker:"__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:abc",clientName:"Cliente",
-  clientSource:"https://cdn.base44.app/client.pdf",productionSource:"https://cdn.base44.app/production.pdf"};
+  clientSource:"private://documents/client.pdf",productionSource:"private://documents/production.pdf"};
  return {call,payload,jobs};
 }
 Deno.test("fila persiste um job e retorna logo, sem executar Drive",async()=>{
