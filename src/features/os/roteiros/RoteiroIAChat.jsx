@@ -1356,18 +1356,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       ) : null}
 
       {packageMode && draftPackage.length > 0 && (
-        <div className={`rounded-xl border px-3 py-3 ${packageApproved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
+        <div className={`rounded-xl border px-3 py-3 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                {packageApproved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
-                <p className="text-sm font-bold text-foreground">{packageApproved ? "Pacote final aprovado" : "Pacote em revisão"}</p>
+                {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
+                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · publicação pendente") : "Pacote em revisão"}</p>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
                 {!packageApproved
                   ? " PDF e Drive finais ficam bloqueados até a aprovação."
-                  : " Próximo passo: gerar o PDF de Produção, que será a referência da equipe."}
+                  : bothPdfsSaved ? " PDFs Cliente e Produção confirmados no Drive." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."}
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
                 <p className="mt-1 text-[11px] font-semibold text-next-cyan">
