@@ -30,8 +30,8 @@ export async function queueRoteiroPublication({conversaId,clienteId,cicloId,gera
   if (!client?.blob || !production?.blob) throw new Error("Não foi possível gerar as duas versões do PDF.");
   const [first,second] = await Promise.all([client,production].map(async doc => {
     const file = new File([doc.blob],doc.fileName,{type:"application/pdf"});
-    const result = await base44.integrations.Core.UploadFile({file});
-    const url = String(result?.file_url || result?.data?.file_url || "").trim();
+    const result = await base44.integrations.Core.UploadPrivateFile({file});
+    const url = String(result?.file_uri || result?.data?.file_uri || "").trim();
     if (!url) throw new Error("O armazenamento temporário não confirmou um dos PDFs.");
     return url;
   }));
