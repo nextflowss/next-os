@@ -172,9 +172,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [expectedPdfHashes, setExpectedPdfHashes] = useState({});
   const approvalInFlightRef = useRef(false);
   const [portalTargetOverride, setPortalTargetOverride] = useState({ key: "", targets: [] });
-  const clientes = useClientes().data || [];
-  const ciclos = useCiclosMensais().data || [];
-  const pecas = usePecas().data || [];
+  const clientes = useClientes(startupReady && Boolean(conversa?.cliente_id || clienteId)).data || [];
+  const ciclos = useCiclosMensais(startupReady && Boolean(conversa?.ciclo_mensal_id || cicloId)).data || [];
+  const pecas = usePecas(startupReady && Boolean(conversa?.ciclo_mensal_id || conversa?.peca_conteudo_id || cicloId || pecaId)).data || [];
   const ensureDriveStructure = useEnsureDriveStructureMutation();
 
   const handleCopy = (content, id, shouldNormalize = true) => {
