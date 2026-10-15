@@ -151,6 +151,7 @@ export default function OSCiclos() {
         hasLoadedCyclesRef.current = true;
         setHasLoadedCycles(true);
         setLoadError("");
+        setPartialLoadErrors([]);
         recoveryAttemptRef.current = 0;
         if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current);
         recoveryTimerRef.current = null;
