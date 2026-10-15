@@ -433,7 +433,7 @@ async function invokeDriveFunction(functionName, payload, fallbackMessage) {
   }
 }
 
-function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole }) {
+function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId, generationId, fileName, fileRole, replaceExisting, contentHash }) {
   const token = currentAccessToken();
   const appId = String(appParams.appId || "");
   if (!token || !appId || typeof XMLHttpRequest === "undefined") return null;
@@ -447,6 +447,7 @@ function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId
   if (generationId) form.append("generationId", String(generationId));
   if (fileName) form.append("fileName", String(fileName));
   if (fileRole) form.append("fileRole", String(fileRole));
+  if (replaceExisting) { form.append("replaceExisting", "true"); form.append("contentHash", String(contentHash || "")); }
 
   // Use o mesmo endpoint autenticado dos outros uploads do Next OS.
   // O navegador define o boundary multipart; não forçar Content-Type.
