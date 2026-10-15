@@ -498,74 +498,104 @@ describe("RoteiroIAChat com contexto opcional", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
-    expect(screen.getByText(/PDF e Drive finais ficam bloqueados/i)).toBeTruthy();
+    expect(screen.getByText(/Ao aprovar, o Next OS vincula os PDFs/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ajustar com IA" }));
     expect(document.activeElement).toBe(input);
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Aprovar 1 roteiro" }));
 
-    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledWith(
-      expect.objectContaining({
-        conversaId: "conversa-ciclo", clienteId: "cliente-1", cicloId: "ciclo-1",
-        geracaoId: "geracao-nova", videos: expect.arrayContaining([
-          expect.objectContaining({num:1,titulo:"Roteiro final"}),
-        ]),
-      }),
+    await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledWith(
+      "conversa-ciclo", "system",
+      expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
+      expect.any(Number),
     ));
-    expect(mocks.saveMessage).not.toHaveBeenCalledWith("conversa-ciclo", "system",expect.any(String),expect.any(Number));
-    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
-    expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
+    expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2);
+    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      clienteId:"cliente-1",cicloId:"ciclo-1",generationId:"geracao-nova",fileRole:"cliente",
+    }));
+    expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      clienteId:"cliente-1",cicloId:"ciclo-1",generationId:"geracao-nova",fileRole:"producao",
+    }));
+    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.sincronizarTitulosRoteiroDoCiclo).toHaveBeenCalledTimes(1));
+    expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1);
   });
 
-  it("recupera pacote aprovado no fluxo antigo e salva PDFs sem criar outro marcador", async () => {
+  it("reconcilia pacote com PDFs já salvos sem reupload, incluindo o marcador de aprovação", async () => {
     const videos = [{ num: 1, titulo: "Roteiro antigo aprovado", formato: "Reels", takes: [{ fala: "Cena 1" }] }];
     mocks.getConversaById.mockResolvedValue({
       id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
     });
-    mocks.loadMessages.mockResolvedValue([
-      { role: "system", conteudo: makePackageApprovalMarker({ videos }), ordem: 1 },
-    ]);
+    mocks.loadMessages.mockResolvedValue([]);
+    mocks.parseRoteirosFromText.mockReturnValue(videos);
     mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
-      id: "geracao-1", conversa_id: "conversa-ciclo", cliente_id: "cliente-1",
-      ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
+      id: "geracao-1", conversa_id: "conversa-ciclo",
+      cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
+      gerado_em: "2026-10-15T10:00:00Z", ultima_revisao_em: "2026-10-15T12:00:00Z",
+      drive_cliente_pdf_url:"https://drive.google.com/file/d/file-cliente/view",
+      drive_cliente_pdf_file_id:"file-cliente",drive_cliente_pdf_saved_at:"2026-10-15T14:00:00Z",
+      drive_producao_pdf_url:"https://drive.google.com/file/d/file-producao/view",
+      drive_producao_pdf_file_id:"file-producao",drive_producao_pdf_saved_at:"2026-10-15T14:02:00Z",
     }]);
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
       cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
-    expect(await screen.findByText("Pacote aprovado · publicação pendente")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Concluir publicação no Drive" }));
-    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(1));
-    expect(mocks.saveMessage).not.toHaveBeenCalledWith(
-      "conversa-ciclo", "system", expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"), expect.any(Number),
-    );
+    const button = await screen.findByRole("button", { name:"Aprovar 1 roteiro" });
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.saveMessage).toHaveBeenCalledWith(
+      "conversa-ciclo","system",expect.stringContaining("__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:"),
+      expect.any(Number),
+    ));
+    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
+    expect(mocks.buildRoteiroPackagePdf).not.toHaveBeenCalled();
+    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
+    expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
   });
 
-  it("falha no segundo PDF não anuncia sucesso e permite retomar sem reenviar o primeiro", async () => {
+  it("substitui PDF defasado e retoma somente a versão que faltou após falha", async () => {
     const videos = [{ num: 1, titulo: "Roteiro", formato: "Reels", takes: [{ fala: "Cena 1" }] }];
+    const generation = {
+      id:"geracao-1",conversa_id:"conversa-ciclo",cliente_id:"cliente-1",
+      ciclo_mensal_id:"ciclo-1",quantidade_roteiros:1,
+      ultima_revisao_em:"2026-10-15T12:00:00Z",gerado_em:"2026-10-15T11:00:00Z",
+      drive_cliente_pdf_url:"https://drive.google.com/file/d/original-client/view",
+      drive_cliente_pdf_file_id:"original-client",drive_cliente_pdf_saved_at:"2026-10-15T10:00:00Z",
+      drive_producao_pdf_url:"https://drive.google.com/file/d/original-production/view",
+      drive_producao_pdf_file_id:"original-production",drive_producao_pdf_saved_at:"2026-10-15T10:00:00Z",
+    };
     mocks.getConversaById.mockResolvedValue({
-      id: "conversa-ciclo", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+      id:"conversa-ciclo",cliente_id:"cliente-1",ciclo_mensal_id:"ciclo-1",peca_conteudo_id:"",
     });
-    mocks.loadMessages.mockResolvedValue([
-      { role: "system", conteudo: makePackageApprovalMarker({ videos }), ordem: 1 },
-    ]);
-    mocks.listRoteiroGenerationsByConversation.mockResolvedValue([{
-      id: "geracao-1", conversa_id: "conversa-ciclo", cliente_id: "cliente-1",
-      ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 1,
-    }]);
-    mocks.queueRoteiroPublication
-      .mockRejectedValueOnce(new Error("Fila indisponível"))
-      .mockResolvedValueOnce({queued:true,jobId:"job-retry",status:"pending"});
+    mocks.loadMessages.mockResolvedValue([]);
+    mocks.parseRoteirosFromText.mockReturnValue(videos);
+    mocks.listRoteiroGenerationsByConversation.mockImplementation(async()=>[generation]);
+    let productionFailed = false;
+    mocks.saveRoteiroPdf.mockImplementation(async ({fileRole})=>{
+      if(fileRole==="producao"&&!productionFailed){
+        productionFailed=true;
+        throw new Error("Drive temporariamente indisponível");
+      }
+      const fileId = fileRole==="cliente"?"original-client":"original-production";
+      const webViewLink = `https://drive.google.com/file/d/${fileId}/view`;
+      Object.assign(generation, {
+        [`drive_${fileRole}_pdf_file_id`]:fileId,
+        [`drive_${fileRole}_pdf_url`]:webViewLink,
+        [`drive_${fileRole}_pdf_saved_at`]:"2026-10-15T13:00:00Z",
+      });
+      return {fileId,webViewLink,savedAt:"2026-10-15T13:00:00Z"};
+    });
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1"
       cicloId="ciclo-1" clienteNome="Cliente" showHeader={false} />);
-    const publish = await screen.findByRole("button", { name: "Concluir publicação no Drive" });
-    fireEvent.click(publish);
-    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(publish.disabled).toBe(false));
+    const approve = await screen.findByRole("button", {name:"Aprovar 1 roteiro"});
+    fireEvent.click(approve);
+    await waitFor(()=>expect(mocks.saveRoteiroPdf).toHaveBeenCalledTimes(2));
     expect(mocks.saveMessage).not.toHaveBeenCalled();
-    fireEvent.click(publish);
-    await waitFor(() => expect(mocks.queueRoteiroPublication).toHaveBeenCalledTimes(2));
-    expect(mocks.saveRoteiroPdf).not.toHaveBeenCalled();
-    expect(mocks.saveMessage).not.toHaveBeenCalled();
+    await waitFor(()=>expect(approve.disabled).toBe(false));
+    fireEvent.click(approve);
+    await waitFor(()=>expect(mocks.saveMessage).toHaveBeenCalledTimes(1));
+    expect(mocks.saveRoteiroPdf.mock.calls.map(([args])=>args.fileRole))
+      .toEqual(["cliente","producao","producao"]);
+    expect(mocks.queueRoteiroPublication).not.toHaveBeenCalled();
   });
 
   it("recebe ajuste do Portal, revisa só V2 e não cria outra geração nem envia PDF sem aprovação", async () => {
