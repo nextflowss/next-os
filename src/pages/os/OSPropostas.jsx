@@ -12,6 +12,7 @@ import {
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
+import { useAutoResizeChatTextarea } from "@/hooks/useAutoResizeChatTextarea";
 import {
   createNewConversa, downloadConversationText, ensureProposalCode, getConversaById, getOrCreateConversa,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
@@ -314,6 +315,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
   // Persists the DB search result for the whole conversation session
   const searchCtxRef = useRef({ done: false, text: "" });
   const bottomRef = useRef(null);
+  const textareaRef = useAutoResizeChatTextarea(input);
   const companyIdentityReady = hasCompleteProposalCompanyIdentity(ctx?.companyIdentity);
   const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending;
 
@@ -626,15 +628,17 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         )}
         <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea
+            ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKey}
+            aria-label="Mensagem para Propostas IA"
             placeholder="Digite o nome do cliente ou sua mensagem... (Enter para enviar)"
-            rows={2}
+            rows={1}
             disabled={loading || interactionDisabled}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
           />
-          <AudioTranscriptionButton disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+          <AudioTranscriptionButton disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()}
             disabled={loading || interactionDisabled || !input.trim()}
             className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
