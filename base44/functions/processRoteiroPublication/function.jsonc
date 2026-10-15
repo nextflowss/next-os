@@ -7,7 +7,7 @@
       "name": "publish_cycle_scripts_on_job_change",
       "description": "Processa publicacoes dos roteiros no servidor.",
       "entity_name": "RoteiroPublicacaoJob",
-      "event_types": ["create", "update"],
+      "event_types": ["create"],
       "is_active": true
     },
     {
