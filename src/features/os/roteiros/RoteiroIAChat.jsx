@@ -10,6 +10,7 @@ import { associateConversaContext, downloadConversationText, getConversaById, ge
 import MessageActions from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
+import { useAutoResizeChatTextarea } from "@/hooks/useAutoResizeChatTextarea";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePecas } from "@/hooks/next-os/useNextOS";
@@ -175,6 +176,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+  useAutoResizeChatTextarea(input, textareaRef);
   const lastMonthlyRequestRef = useRef("");
 
   useEffect(() => () => window.clearTimeout(historyRecoveryTimerRef.current), []);
@@ -1311,25 +1313,25 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </div>
 
             {!packageApproved ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="os-roterios-review-actions grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:gap-2">
                 <button type="button" onClick={focusRevisionComposer}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
+                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-1.5 py-2 text-[10px] font-semibold leading-tight text-next-pink sm:gap-1.5 sm:px-3 sm:text-xs">
                   <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
                 </button>
                 <button
                   type="button"
                   onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground"
+                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-secondary px-1.5 py-2 text-[10px] font-semibold leading-tight text-foreground sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
-                  <Eye className="h-3.5 w-3.5" /> Prévia PDF
+                  <Eye className="h-3.5 w-3.5 shrink-0" /> Prévia PDF
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleApprovePackage()}
                   disabled={!packageComplete || approvingPackage}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-1.5 py-2 text-[10px] font-semibold leading-tight text-white disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
-                  {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                  {approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
                   {approvingPackage ? "Aprovando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
                 </button>
               </div>
@@ -1466,12 +1468,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <textarea
               ref={textareaRef}
               rows={1}
+              aria-label="Mensagem para Roteiros IA"
               value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                e.currentTarget.style.height = "3rem";
-                e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 112)}px`;
-              }}
+              onChange={(e) => setInput(e.target.value)}
               placeholder={conversationError ? "Não foi possível abrir a conversa. Tente novamente." :
                 historyLoadError ? "Recarregue a conversa para continuar" :
                 loadingHistory || conversationPending ? "Carregando conversa..." :
@@ -1481,7 +1480,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current} ${text}` : text)} />
+            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
             <button
               type="button"
               aria-label="Enviar mensagem"
