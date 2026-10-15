@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   buildRoteiroPackagePdf: vi.fn(),
   saveRoteiroPdf: vi.fn(),
   ensureDriveStructure: vi.fn(),
+  queueRoteiroPublication: vi.fn(),
+  readRoteiroPublication: vi.fn(),
+  lastRoteiroPublicationJob: vi.fn(),
   listRoteiroGenerationsByConversation: vi.fn(),
   registerRoteiroGeneration: vi.fn(),
   registerLatestRoteiroRevision: vi.fn(),
@@ -28,6 +31,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./roteiroAgent", () => ({
   sendMessageToAgent: mocks.sendMessageToAgent, parseAgentResponse: mocks.parseAgentResponse, getSavedRoteiros: vi.fn(),
   saveRoteiros: vi.fn(), clearRoteiros: vi.fn(),
+}));
+vi.mock("./roteiroPublication", () => ({
+  queueRoteiroPublication: mocks.queueRoteiroPublication,
+  readRoteiroPublication: mocks.readRoteiroPublication,
+  lastRoteiroPublicationJob: mocks.lastRoteiroPublicationJob,
 }));
 vi.mock("./exportRoteirosPDF", () => ({
   exportPDFCliente: vi.fn(),
@@ -108,6 +116,9 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.sincronizarTitulosRoteiroDoCiclo.mockResolvedValue({ linked: 1, updated: 1 });
     mocks.vincularPdfProducaoRoteiroAoPacote.mockResolvedValue({ updated: 1 });
     mocks.ensureDriveStructure.mockResolvedValue({ alreadyExisted: true });
+    mocks.queueRoteiroPublication.mockResolvedValue({queued:true,jobId:"job-1",status:"pending"});
+    mocks.readRoteiroPublication.mockResolvedValue({jobId:"job-1",status:"pending",stage:"Processando"});
+    mocks.lastRoteiroPublicationJob.mockReturnValue("");
     mocks.buildRoteiroPackagePdf.mockImplementation(async (_text, _client, _canal, _options, fileRole) => ({
       blob: new Blob(["%PDF-1.7 sample"], { type: "application/pdf" }),
       fileName: `Roteiros-${fileRole}.pdf`, fileRole,
