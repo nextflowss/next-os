@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { buildPdfBlobFromHtml, previewPdfHtml } from "@/services/pdf/pdfDownload";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
  * exportRoteirosPDF.js
@@ -681,8 +681,8 @@ function roteiroFileName({ clienteNome, cycleName, role }) {
   return `Roteiros - ${versao} - ${cliente} - ${competencia}.pdf`;
 }
 
-function openPDF(htmlBody, title, previewOptions = {}) {
-  return previewPdfHtml({ ...previewOptions, title, html: `
+function formatRoteiroPdfHtml(htmlBody, title) {
+  return `
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -692,7 +692,11 @@ function openPDF(htmlBody, title, previewOptions = {}) {
 <body>
   ${htmlBody}
 </body>
-</html>` });
+</html>`;
+}
+
+function openPDF(htmlBody, title, previewOptions = {}) {
+  return previewPdfHtml({ ...previewOptions, title, html: formatRoteiroPdfHtml(htmlBody, title) });
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -719,6 +723,26 @@ function assertValidRoteirosForPDF(videos) {
   }
 
   return true;
+}
+
+/** Gera o mesmo PDF da prévia, sem abrir modal nem baixar arquivo.
+ * Usado exclusivamente após aprovação interna, para salvar ambas versões no Drive. */
+export async function buildRoteiroPackagePdf(text, clienteNome = "", canal = "", options = {}, fileRole = "cliente") {
+  const videos = parseRoteirosFromText(normalizeAIContent(text));
+  if (!videos.length || videos.some((video) =>
+    !(video.titulo || video.gancho || video.ideia || video.objetivo)
+    || !(video.takes?.length || video.take1 || video.take2 || video.cta))) {
+    throw new Error("O pacote está incompleto para gerar os PDFs. Revise os takes antes de aprovar.");
+  }
+  const role = fileRole === "producao" ? "producao" : "cliente";
+  const fileName = roteiroFileName({ clienteNome, cycleName: options?.cycleName, role });
+  const title = role === "producao" ? "Roteiros — Produção" : "Roteiros — Versão Cliente";
+  const pages = role === "producao"
+    ? renderProductionPages(videos, clienteNome, canal, options?.branding)
+    : renderClientePages(videos, clienteNome, canal, options?.branding);
+  const blob = await buildPdfBlobFromHtml({ title, html: formatRoteiroPdfHtml(pages, title) });
+  if (!(blob instanceof Blob) || !blob.size) throw new Error(`Não foi possível gerar o PDF ${role}.`);
+  return { blob, fileName, fileRole: role };
 }
 
 export function exportPDFCliente(text, clienteNome = "", canal = "", previewOptions = {}) {
