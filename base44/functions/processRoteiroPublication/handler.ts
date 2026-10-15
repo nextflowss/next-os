@@ -162,7 +162,8 @@ export async function handleRequest(request:Request,deps:{createClient?:(r:Reque
     const stale=await entities.RoteiroPublicacaoJob.filter({status:"processing"},"updated_date",12);
     const now=Date.now();
     const retry=(Array.isArray(stale)?stale:[]).filter((j:any)=>Date.parse(j.atualizado_em||j.iniciado_em||"") < now-4*60_000 && Number(j.tentativas||0)<4);
-    const jobs=[...(Array.isArray(pending)?pending:[]),...retry].slice(0,4);
+    // Um pacote por execução evita rajadas de upload, limite 429 e worker exceder seu tempo de execução.
+    const jobs=[...(Array.isArray(pending)?pending:[]),...retry].slice(0,1);
     for(const job of jobs) await workOne(base44,job,deps.fetch||fetch,deps.savePdf || savePdf);
     return Response.json({ok:true,processed:jobs.length});
   }catch(error) {
