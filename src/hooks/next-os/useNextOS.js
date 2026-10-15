@@ -62,17 +62,18 @@ export function useCiclosMensais(enabled = true) {
 export function useProjetos(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.projetos(), queryFn: async () => (await authorizedDataService.listResource("Projeto", "-created_date")).filter((item) => item.arquivado !== true), enabled });
 }
-export function usePecas() {
+export function usePecas(enabled = true) {
     return useQuery({
         queryKey: nextOsKeys.pecas(),
+        enabled,
         queryFn: async () => {
             const pecas = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
             return pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord);
         },
     });
 }
-export function useTarefas() {
-    return useQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
+export function useTarefas(enabled = true) {
+    return useQuery({ queryKey: nextOsKeys.tarefas(), enabled, queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
 }
 export function useAgenda() {
     return useQuery({ queryKey: nextOsKeys.agenda(), queryFn: async () => (await authorizedDataService.listResource("Agenda", "data")).filter((item) => item.arquivado !== true && item.status !== "cancelado") });
