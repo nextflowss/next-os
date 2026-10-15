@@ -5,7 +5,7 @@ function setup(failProductionOnce=false){
  const empresa_id="empresa-teste";
  const job:any={id:"job-1",empresa_id,cliente_id:"cliente-1",ciclo_mensal_id:"ciclo-1",
   conversa_id:"conversa-1",geracao_id:"geracao-1",owner_user_id:"user-1",owner_email:"admin@teste.com",
-  pdf_cliente_source_url:"https://cdn.base44.app/client.pdf",pdf_producao_source_url:"https://cdn.base44.app/production.pdf",
+  pdf_cliente_source_url:"private://documents/client.pdf",pdf_producao_source_url:"private://documents/production.pdf",
   roteiros_json:JSON.stringify([{num:1,titulo:"Video de teste",legenda:"Legenda nova",takes:[{fala:"Fala"}]}]),
   marcador_aprovacao:"__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:teste",status:"pending",tentativas:0};
  const messages:any[]=[];
@@ -34,7 +34,7 @@ function setup(failProductionOnce=false){
    return Response.json({ok:true,fileId:`file-${role}`,webViewLink:`https://drive.google.com/file/d/${role}/view`});
  };
  const fetchImpl:typeof fetch=async()=>new Response("%PDF-test",{status:200});
- const client:any={asServiceRole:{entities},cleanup:()=>undefined};
+ const client:any={asServiceRole:{entities,integrations:{Core:{CreateFileSignedUrl:async()=>({signed_url:"https://storage.googleapis.com/base44-test/pdf"})}}},cleanup:()=>undefined};
  const run=async()=>handleRequest(new Request("https://nextos.local/process"),{createClient:()=>client,savePdf:savePdf as any,fetch:fetchImpl});
  return {job,messages,piece,saveRoles,calls,run};
 }
