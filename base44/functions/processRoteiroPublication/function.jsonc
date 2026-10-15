@@ -1,0 +1,26 @@
+{
+  "name": "processRoteiroPublication",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "entity",
+      "name": "publish_cycle_scripts_on_job_change",
+      "description": "Processa publicacoes dos roteiros no servidor.",
+      "entity_name": "RoteiroPublicacaoJob",
+      "event_types": ["create", "update"],
+      "is_active": true
+    },
+    {
+      "type": "scheduled",
+      "name": "resume_cycle_script_publications",
+      "description": "Retoma publicacoes interrompidas.",
+      "function_args": {"mode": "scheduled"},
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "minutes",
+      "repeat_interval": 5,
+      "ends_type": "never"
+    }
+  ]
+}
