@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
-import { lastRoteiroPublicationJob, queueRoteiroPublication, readRoteiroPublication } from "./roteiroPublication";
+import { roteiroPdfAlreadySavedAfterRevision, savedRoteiroPdf } from "./roteiroApprovalSync";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
-import { salvarRoteirosGeradosPeca, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
@@ -165,9 +165,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const [approvingPackage, setApprovingPackage] = useState(false);
   const [approvalStage, setApprovalStage] = useState("");
   const approvalInFlightRef = useRef(false);
-  const [publicationJobId, setPublicationJobId] = useState("");
-  const [publicationState, setPublicationState] = useState(null);
-  const publicationReportedRef = useRef("");
   const [portalTargetOverride, setPortalTargetOverride] = useState({ key: "", targets: [] });
   const clientes = useClientes().data || [];
   const ciclos = useCiclosMensais().data || [];
@@ -948,7 +945,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const latestPublishedGeneration = generationHistory.at(-1);
   const bothPdfsSaved = Boolean(latestPublishedGeneration?.drive_cliente_pdf_url
     && latestPublishedGeneration?.drive_producao_pdf_url);
-  const publicationPending = Boolean(publicationState && ["pending", "processing"].includes(publicationState.status));
   const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
     item.aprovacao_cliente_status === "ajuste_solicitado"
     && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
@@ -991,41 +987,99 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     const syncCycleId = conversationCycleId || cicloId;
     const syncClientId = conversationClientId || clienteId;
     if (!syncCycleId || !syncClientId || !conversaId) {
-      toast.error("Identifique o cliente e o ciclo antes de publicar.");
+      toast.error("Identifique o cliente e o ciclo antes de aprovar.");
       return;
     }
     approvalInFlightRef.current = true;
     setApprovingPackage(true);
     try {
-      setApprovalStage("Preparando PDFs para publicação...");
-      const latest = generationHistory.at(-1)
-        || (await listRoteiroGenerationsByConversation(conversaId)).at(-1);
+      setApprovalStage("Conferindo PDFs já salvos para esta revisão...");
+      const generations = await listRoteiroGenerationsByConversation(conversaId);
+      const latest = generations.at(-1);
       if (!latest?.id || (latest.ciclo_mensal_id && latest.ciclo_mensal_id !== syncCycleId)
         || (latest.cliente_id && latest.cliente_id !== syncClientId)) {
         throw new Error("A geração não está vinculada a este cliente e ciclo.");
       }
-      const marker = makePackageApprovalMarker({
-        videos: draftPackage,
-        sourceMessageId: latest.mensagem_assistente_id || "",
-      });
       const pdfClientName = clienteNome || clientes.find((item) => item.id === syncClientId)?.nome || "Cliente";
-      const options = { cycleName: resolvedCycleName, branding: companyBranding };
-      setApprovalStage("Preparando e enviando as versões para a fila...");
-      const queued = await queueRoteiroPublication({
-        clienteId: syncClientId, cicloId: syncCycleId, conversaId,
-        geracaoId: latest.id, videos: draftPackage, marker, clientName: pdfClientName,
-        buildPdf: (fileRole) => buildRoteiroPackagePdf(currentPackageText,pdfClientName,canal,options,fileRole),
-        onStage: setApprovalStage,
+      const pdfOptions = { cycleName: resolvedCycleName, branding: companyBranding };
+      const savedPdfs = {};
+      // Exatamente como no fluxo de entregáveis: a função já usa PATCH no
+      // mesmo fileId. Se um PDF desta revisão já existe, NÃO enviar novamente.
+      for (const role of ["cliente", "producao"]) {
+        const label = role === "cliente" ? "Cliente" : "Produção";
+        if (roteiroPdfAlreadySavedAfterRevision(latest, role)) {
+          savedPdfs[role] = savedRoteiroPdf(latest, role);
+          continue;
+        }
+        setApprovalStage(`Substituindo PDF ${label} no Drive...`);
+        const document = await buildRoteiroPackagePdf(
+          currentPackageText, pdfClientName, canal, pdfOptions, role,
+        );
+        try {
+          savedPdfs[role] = await driveService.saveRoteiroPdf({
+            blob: document.blob, fileName: document.fileName, fileRole: role,
+            clienteId: syncClientId, cicloId: syncCycleId, conversaId,
+            generationId: latest.id,
+          });
+        } catch (uploadError) {
+          // A resposta HTTP pode falhar depois de o Drive concluir o PATCH.
+          // Conferir o próprio registro antes de tentar criar outro arquivo.
+          const refreshed = (await listRoteiroGenerationsByConversation(conversaId))
+            .find((item) => item.id === latest.id);
+          if (!roteiroPdfAlreadySavedAfterRevision(refreshed, role)) throw uploadError;
+          savedPdfs[role] = savedRoteiroPdf(refreshed, role);
+        }
+      }
+      if (!savedPdfs.cliente?.fileId || !savedPdfs.producao?.fileId) {
+        throw new Error("Os dois arquivos precisam estar vinculados à geração antes da aprovação.");
+      }
+      // O Portal do Cliente consome diretamente RoteiroGeracao.drive_cliente_pdf_url.
+      // A aprovação interna só depende desse vínculo e do marcador no histórico,
+      // não da fila RoteiroPublicacaoJob nem da existência de entregáveis.
+      setApprovalStage("Confirmando aprovação no histórico...");
+      const storedMessages = await loadMessages(conversaId);
+      const existing = latestPackageApproval(storedMessages);
+      const sameApprovedPackage = JSON.stringify(existing?.approval?.videos || []) === JSON.stringify(draftPackage);
+      const marker = sameApprovedPackage ? null : makePackageApprovalMarker({
+        videos: draftPackage, sourceMessageId: latest.mensagem_assistente_id || "",
       });
-      publicationReportedRef.current = "";
-      setPublicationJobId(queued.jobId);
-      setPublicationState({status:queued.status || "pending",stage:"Publicação registrada no servidor"});
-      toast.message("Publicação iniciada no servidor.", {
-        description:"Agora você pode sair da página. O Next OS concluirá as etapas no backend; consulte o status ao retornar.",
-      });
+      const nextOrder = Math.max(msgOrder, ...(storedMessages || []).map((message) => Number(message?.ordem || 0))) + 1;
+      const savedMarker = marker
+        ? await saveMessage(conversaId, "system", marker, nextOrder)
+        : existing?.message;
+      const approvedSourceId = latest.mensagem_assistente_id || savedMarker?.id || "";
+      setApprovedPackage(JSON.parse(JSON.stringify(draftPackage)));
+      setApprovedPackageMessageId(approvedSourceId);
+      setPreservedPackageNumbers([]);
+      if (marker) setMsgOrder(nextOrder);
+      setGenerationHistory(await listRoteiroGenerationsByConversation(conversaId));
+      setApprovalStage("");
+      toast.success(`Pacote aprovado: ${draftPackage.length} roteiros. PDFs vinculados no Drive e disponíveis no Portal.`);
+
+      // A sincronização de títulos e entregáveis é complementar. Ela não deve
+      // desfazer uma aprovação que o cliente já consegue acessar pelo Portal.
+      try {
+        const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
+          possui_roteiros: true, quantidade_roteiros: draftPackage.length,
+        });
+        setConversa((current) => ({ ...current, ...updated }));
+        onConversaChange?.(conversaId, updated);
+      } catch (metadataError) {
+        console.warn("A aprovação foi salva, mas os metadados da conversa precisam ser sincronizados.", safeErrorLog(metadataError, "Metadados pendentes."));
+      }
+      try {
+        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
+        await vincularPdfProducaoRoteiroAoPacote(syncCycleId, conversaId, savedPdfs.producao);
+      } catch (syncError) {
+        console.warn("A aprovação e os PDFs estão salvos; sincronização auxiliar pendente.", safeErrorLog(syncError, "Entregáveis pendentes."));
+        toast.message("Roteiros aprovados e disponíveis no Portal.", {
+          description: "A sincronização complementar dos entregáveis poderá ser atualizada depois.",
+        });
+      }
+      onRoteirosSalvos?.();
     } catch (approvalError) {
-      toast.error(approvalError?.message || "Não foi possível registrar a publicação.", {
-        description:"Os PDFs preparados permanecem disponíveis para retomar nesta aba. A aprovação ainda não foi confirmada; tente novamente quando houver conexão.",
+      toast.error(approvalError?.message || "Não foi possível confirmar a aprovação.", {
+        description: "O Drive não será reenviado se a versão já estiver salva. Tente concluir novamente.",
         duration: 9000,
       });
     } finally {
@@ -1034,59 +1088,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       setApprovingPackage(false);
     }
   };
-
-  useEffect(() => {
-    if (conversaId) setPublicationJobId(lastRoteiroPublicationJob(conversaId));
-  }, [conversaId]);
-
-  useEffect(() => {
-    if (!publicationJobId || !conversaId) return undefined;
-    let cancelled = false;
-    let busy = false;
-    const check = async () => {
-      if (cancelled || busy || document.visibilityState === "hidden" || navigator.onLine === false) return;
-      busy = true;
-      try {
-        const status = await readRoteiroPublication(publicationJobId);
-        if (cancelled || !status) return;
-        setPublicationState(status);
-        if (status.status === "completed" && publicationReportedRef.current !== publicationJobId) {
-          const [messages, generations] = await Promise.all([
-            loadMessages(conversaId),listRoteiroGenerationsByConversation(conversaId),
-          ]);
-          if (cancelled) return;
-          const approval = latestPackageApproval(messages);
-          if (approval?.approval?.videos?.length) {
-            setApprovedPackage(approval.approval.videos);
-            setApprovedPackageMessageId(approval.approval.sourceMessageId || "");
-          }
-          setGenerationHistory(generations);
-          publicationReportedRef.current = publicationJobId;
-          onRoteirosSalvos?.();
-          toast.success("Roteiros publicados no Drive e liberados para aprovação no Portal.");
-        }
-        if (status.status === "failed" && publicationReportedRef.current !== publicationJobId) {
-          publicationReportedRef.current = publicationJobId;
-          toast.error(status.error || "A publicação não foi concluída.", {
-            description:"O progresso foi preservado. Você pode retomar usando o botão de publicação.",
-          });
-        }
-      } catch {
-        // A consulta de status pode falhar por rede. Tentar ao voltar ao app.
-      } finally { busy = false; }
-    };
-    void check();
-    const timer = window.setInterval(() => {
-      if (publicationReportedRef.current !== publicationJobId) void check();
-    }, 7000);
-    const resume = () => { if (document.visibilityState !== "hidden") void check(); };
-    document.addEventListener("visibilitychange",resume);
-    window.addEventListener("online",resume);
-    return () => { cancelled = true; window.clearInterval(timer);
-      document.removeEventListener("visibilitychange",resume);
-      window.removeEventListener("online",resume);
-    };
-  }, [conversaId, publicationJobId]);
 
   const pdfPreviewOptions = {
     clientName: clienteNome || clientes.find((client) => client.id === conversationClientId)?.nome || clientes.find((client) => client.id === conversationClientId)?.nome_fantasia || "",
@@ -1349,12 +1350,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <div>
               <div className="flex items-center gap-2">
                 {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
-                <p className="text-sm font-bold text-foreground">{publicationPending ? "Publicação em andamento" : packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · publicação pendente") : "Pacote em revisão"}</p>
+                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
                 {!packageApproved
-                  ? " PDF e Drive finais ficam bloqueados até a aprovação."
+                  ? " Ao aprovar, o Next OS vincula os PDFs à revisão atual."
                   : bothPdfsSaved ? " PDFs Cliente e Produção confirmados no Drive." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."}
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
@@ -1380,7 +1381,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 <button
                   type="button"
                   onClick={() => void handleApprovePackage()}
-                  disabled={!packageComplete || approvingPackage || publicationPending}
+                  disabled={!packageComplete || approvingPackage}
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-1.5 py-2 text-[10px] font-semibold leading-tight text-white disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:text-xs"
                 >
                   {approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
@@ -1395,7 +1396,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 </button>
                 {!bothPdfsSaved ? (
                   <button type="button" onClick={() => void handleApprovePackage()}
-                    disabled={approvingPackage || publicationPending}
+                    disabled={approvingPackage}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
                     {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                     {approvingPackage ? "Publicando..." : "Concluir publicação no Drive"}
@@ -1405,12 +1406,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             )}
           </div>
 
-          {(approvingPackage && approvalStage) || publicationPending || publicationState?.status === "failed" ? (
+          {approvingPackage && approvalStage ? (
             <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-3 py-2 text-xs text-next-pink">
-              {publicationPending || approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <X className="h-3.5 w-3.5 shrink-0" />}
-              {approvingPackage ? approvalStage : publicationState?.status === "failed"
-                ? (publicationState.error || "Falha ao publicar. Tente novamente.")
-                : `${publicationState?.stage || "Publicação em fila"}. Pode sair e voltar à página.`}
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
             </p>
           ) : null}
           {!packageApproved ? (
