@@ -14,6 +14,7 @@ export type SaveRoteiroPdfDependencies = {
   fetch?: typeof fetch;
   now?: () => Date;
   log?: (event: Record<string, unknown>) => void;
+  getGoogleAccess?: typeof getCompanyGoogleAccess;
 };
 
 const defaultDependencies: SaveRoteiroPdfDependencies = {
@@ -469,7 +470,7 @@ export async function handleRequest(
 
     let googleAccess;
     try {
-      googleAccess = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
+      googleAccess = await (dependencies.getGoogleAccess || getCompanyGoogleAccess)({ entities, empresaId, requireService: "drive", fetchImpl });
     } catch (error) {
       if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
       throw error;
