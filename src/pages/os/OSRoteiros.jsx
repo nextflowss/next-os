@@ -195,7 +195,7 @@ export default function OSRoteiros() {
     setGenerationRefresh(value => value + 1);
     // O ciclo não mudou durante uma aprovação. Não refazer todas as leituras
     // do planejamento somente para atualizar links dos PDFs.
-    void pecasQuery.refetch?.();
+    if (needsCyclePlan || needsPiece) void pecasQuery.refetch?.();
   };
 
   useEffect(() => {
