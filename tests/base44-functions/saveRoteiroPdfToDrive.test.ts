@@ -306,6 +306,7 @@ Deno.test("substituição como Entregáveis: publica o novo antes de descartar o
   let state: ReturnType<typeof setup>;
   let linkWasUpdatedWhenTrashed = false;
   state = setup({
+    conversa: {peca_conteudo_id:""},
     generation: {drive_cliente_pdf_file_id:oldId,
       drive_cliente_pdf_url:`https://drive.google.com/file/d/${oldId}/view`,
       drive_cliente_pdf_saved_at:"2027-03-09T00:00:00.000Z"},
@@ -330,12 +331,21 @@ Deno.test("substituição como Entregáveis: publica o novo antes de descartar o
   });
   const response=await result(await handleRequest(pdfRequest({
     replaceExisting:true,contentHash,pecaId:"",fileRole:"cliente",
-  }),{
-    ...state.dependencies,
-    createClient: state.dependencies.createClient,
-  }));
-  // A conversa de pacote mensal não possui peca vinculada.
-  // Este teste usa por padrão uma conversa de peca: a validação impede trocar.
-  assertEquals(response.status,400);
+  }),state.dependencies));
+  assertEquals(response.status,200);
+  assertEquals(response.body.fileId,newId);
+  assertEquals(response.body.replacedPreviousFile,true);
+  assertEquals(state.generation.drive_cliente_pdf_file_id,newId);
+  assertEquals(state.generation.drive_cliente_pdf_content_hash,contentHash);
+  assert(linkWasUpdatedWhenTrashed,"O arquivo antigo só pode ir para a lixeira após o novo vínculo");
+  const upload=state.calls.filter(c=>c.url.includes("/upload/drive/v3/files"));
+  assertEquals(upload.map(c=>c.method),["POST"]);
+  const before=upload.length;
+  const repeated=await result(await handleRequest(pdfRequest({
+    replaceExisting:true,contentHash,pecaId:"",fileRole:"cliente",
+  }),state.dependencies));
+  assertEquals(repeated.status,200);
+  assertEquals(repeated.body.reusedConfirmedVersion,true);
+  assertEquals(state.calls.filter(c=>c.url.includes("/upload/drive/v3/files")).length,before);
 });
 
