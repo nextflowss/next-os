@@ -73,7 +73,7 @@ describe("Fila persistente de publicacao", () => {
     await expect(queueRoteiroPublication({
       conversaId:"chat-2",clienteId:"client-1",cicloId:"cycle-1",geracaoId:"generation-1",
       videos:[{num:1}],marker:"__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:abc",buildPdf,
-    })).rejects.toThrow("Armazenamento indisponível");
+    })).rejects.toThrow("armazenar PDF Cliente");
     expect(lastRoteiroPublicationJob("chat-2")).toBe("");
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
