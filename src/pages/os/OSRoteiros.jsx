@@ -176,6 +176,15 @@ export default function OSRoteiros() {
     if (contextReady && contextRecoveryAttempt) setContextRecoveryAttempt(0);
   }, [contextReady, contextRecoveryAttempt]);
 
+  // No celular, o resumo do ciclo pode empurrar o chat para fora da primeira tela.
+  // Leva o usuário à conversa atual sem criar uma conversa ou nova geração.
+  const focusCurrentConversation = () => {
+    const composer = document.querySelector(".os-roteiros-page .os-ai-composer-input");
+    if (!composer) return;
+    composer.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    composer.focus({ preventScroll: true });
+  };
+
   const refreshGenerations = () => {
     setMonthlyRequest(null);
     setGenerationRefresh(value => value + 1);
@@ -403,7 +412,7 @@ export default function OSRoteiros() {
   };
 
   return (
-    <div className="os-ai-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
+    <div className="os-ai-page os-roteiros-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
       {/* Page header */}
       <div className="os-ai-page-header mb-4 flex items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -437,6 +446,7 @@ export default function OSRoteiros() {
           error={contextError}
           generating={creatingChat || Boolean(monthlyRequest)}
           onGenerate={() => void handleGenerateMonth()}
+          onContinueConversation={focusCurrentConversation}
           onRetry={() => {
             setGenerationRefresh((value) => value + 1);
             setRouteRetry((value) => value + 1);
@@ -462,7 +472,7 @@ export default function OSRoteiros() {
       ) : null}
 
       {/* Main layout: sidebar + chat */}
-      <div className="flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
+      <div className="os-roteiros-workspace flex w-full min-h-0 flex-1 gap-4 items-stretch overflow-hidden">
         {/* Sidebar */}
         {sidebarOpen && desktopViewport && (
           <div className="hidden xl:block">
