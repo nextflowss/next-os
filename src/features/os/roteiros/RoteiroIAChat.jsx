@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, Download, Eye, ExternalLink, FileText, Send, Loader
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
+import { RoteiroDriveStatus } from "./RoteiroDriveStatus";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
 import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
@@ -994,6 +995,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const conversationPieceId = conversa?.peca_conteudo_id || "";
   const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
 
+  useEffect(() => {
+    if (!packageMode || !draftPackage.length) { setExpectedPdfHashes({}); return undefined; }
+    let active = true;
+    setDriveUploadStatus({});
+    void Promise.all(["cliente", "producao"].map(async (role) => [role, await roteiroContentHash({
+      videos: draftPackage, role, cycleName: resolvedCycleName, branding: companyBranding,
+    })])).then((pairs) => {
+      if (active) setExpectedPdfHashes(Object.fromEntries(pairs));
+    }).catch(() => { if (active) setExpectedPdfHashes({}); });
+    return () => { active = false; };
+  }, [packageMode, currentPackageText, resolvedCycleName, companyBranding]);
+
   const handleApprovePackage = async () => {
     if (!packageMode || !draftPackage.length || approvalInFlightRef.current) return;
     if (!packageComplete) {
@@ -1034,6 +1047,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           continue;
         }
         setApprovalStage(`Substituindo PDF ${label} no Drive...`);
+        setDriveUploadStatus((current) => ({ ...current, [role]: { phase: "uploading" } }));
         const document = await buildRoteiroPackagePdf(
           currentPackageText, pdfClientName, canal, pdfOptions, role,
         );
@@ -1048,9 +1062,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           // Conferir o próprio registro antes de tentar criar outro arquivo.
           const refreshed = (await listRoteiroGenerationsByConversation(conversaId))
             .find((item) => item.id === latest.id);
-          if (!roteiroPdfMatchesApprovedContent(refreshed, role, contentHash)) throw uploadError;
+          if (!roteiroPdfMatchesApprovedContent(refreshed, role, contentHash)) {
+            setDriveUploadStatus((current) => ({ ...current, [role]: { phase: "error" } }));
+            throw uploadError;
+          }
           savedPdfs[role] = savedRoteiroPdf(refreshed, role);
         }
+        setDriveUploadStatus((current) => ({ ...current, [role]: {
+          phase: "saved", url: savedPdfs[role].webViewLink, savedAt: savedPdfs[role].savedAt,
+        } }));
       }
       if (!savedPdfs.cliente?.fileId || !savedPdfs.producao?.fileId) {
         throw new Error("Os dois arquivos precisam estar vinculados à geração antes da aprovação.");
@@ -1442,6 +1462,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             )}
           </div>
 
+          {(generationHistory.length > 0 || approvingPackage) && (
+            <RoteiroDriveStatus generation={latestPublishedGeneration} expectedHashes={expectedPdfHashes} status={driveUploadStatus} />
+          )}
           {approvingPackage && approvalStage ? (
             <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-3 py-2 text-xs text-next-pink">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
