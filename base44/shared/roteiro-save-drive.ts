@@ -262,6 +262,7 @@ async function uploadPdf(options: {
   conversaId: string;
   clienteId: string;
   generationId?: string;
+  contentHash?: string;
   accessToken: string;
   fetchImpl: typeof fetch;
 }) {
@@ -275,6 +276,7 @@ async function uploadPdf(options: {
       nextos_conversation_id: options.conversaId,
       ...(options.generationId ? { nextos_generation_id: options.generationId } : {}),
       nextos_file_role: `roteiro_${options.fileRole}_pdf`,
+      ...(options.contentHash ? { nextos_content_hash: options.contentHash } : {}),
     },
   };
   const multipart = multipartRelated(metadata, options.pdf);
@@ -337,6 +339,40 @@ async function findExistingPdf(options: {
     throw new SafeFunctionError(503, "Não foi possível verificar o PDF no Google Drive.", "DRIVE_LOOKUP_FAILED");
   }
   return Array.isArray(data?.files) ? data.files[0] || null : null;
+}
+
+
+/** Segue a política de Entregáveis: remover só um PDF verificado como
+ * gerenciado por este cliente, conversa e papel, DEPOIS do novo vínculo. */
+async function trashPreviousManagedRoteiroPdf(options: {
+  previousId: string;
+  replacementId: string;
+  clienteId: string;
+  conversaId: string;
+  role: "cliente" | "producao";
+  accessToken: string;
+  fetchImpl: typeof fetch;
+}) {
+  if (!options.previousId || options.previousId === options.replacementId) return false;
+  const metadata = await options.fetchImpl(
+    `${DRIVE_API}/${encodeURIComponent(options.previousId)}?fields=id,mimeType,trashed,appProperties&supportsAllDrives=true`,
+    { headers: { authorization: `Bearer ${options.accessToken}` } },
+  );
+  if (!metadata.ok) return false;
+  const item = await readJson(metadata);
+  const props = item?.appProperties || {};
+  if (!item?.id || item.trashed || item.mimeType !== PDF_MIME
+    || String(props.nextos_client_id || "") !== options.clienteId
+    || String(props.nextos_conversation_id || "") !== options.conversaId
+    || String(props.nextos_file_role || "") !== `roteiro_${options.role}_pdf`) return false;
+  const trash = await options.fetchImpl(
+    `${DRIVE_API}/${encodeURIComponent(options.previousId)}?supportsAllDrives=true`,
+    { method: "PATCH", headers: {
+      authorization: `Bearer ${options.accessToken}`,
+      "content-type": "application/json",
+    }, body: JSON.stringify({ trashed: true }) },
+  );
+  return trash.ok;
 }
 
 function safeLog(dependencies: SaveRoteiroPdfDependencies, event: Record<string, unknown>) {
@@ -405,6 +441,12 @@ export async function handleRequest(
       throw new SafeFunctionError(400, "A versão do PDF deve ser cliente ou produção.", "INVALID_FILE_ROLE");
     }
     const fileRole = fileRoleRaw as "cliente" | "producao";
+    const replaceExisting = String(form.get("replaceExisting") || "") === "true";
+    const contentHash = String(form.get("contentHash") || "").trim().toLowerCase();
+    if (replaceExisting && !/^[a-f0-9]{64}$/.test(contentHash)) {
+      throw new SafeFunctionError(400, "A versão do roteiro não foi identificada. Atualize e tente novamente.", "INVALID_SCRIPT_VERSION");
+    }
+
     if (!(pdf instanceof File) || pdf.type !== PDF_MIME || pdf.size === 0 || pdf.size > MAX_PDF_BYTES) {
       throw new SafeFunctionError(400, "O arquivo deve ser um PDF válido de até 20 MB.", "INVALID_PDF");
     }
@@ -488,59 +530,57 @@ export async function handleRequest(
         fetchImpl,
       })
       : String(ciclo.driveRoteirosFolderId);
-    let recoveredFile = await findExistingPdf({
-      folderId: targetFolderId,
-      conversaId,
-      clienteId,
-      fileRole,
-      generationId: generation?.id || "",
-      accessToken,
-      fetchImpl,
-    });
-    if (!recoveredFile && fileRole === "producao") {
+    const rolePrefix = fileRole === "producao" ? "drive_producao_pdf" : "drive_cliente_pdf";
+    const storedRoleFileId = String(generation?.[`${rolePrefix}_file_id`] || "");
+    const storedRoleUrl = String(generation?.[`${rolePrefix}_url`] || "");
+    const storedHash = String(generation?.[`${rolePrefix}_content_hash`] || "");
+    // Reenvio após timeout: se esta MESMA versão já foi confirmada,
+    // nunca criar outra cópia no Drive.
+    if (replaceExisting && storedRoleFileId && storedRoleUrl && storedHash === contentHash) {
+      return Response.json({ok:true,fileId:storedRoleFileId,webViewLink:storedRoleUrl,
+        savedAt:String(generation?.[`${rolePrefix}_saved_at`]||""),updatedExisting:true,
+        generationId:generation?.id||"",fileRole,reusedConfirmedVersion:true});
+    }
+    let recoveredFile = null;
+    // Quando há um arquivo registrado, não pesquisar nem reconstruir a árvore:
+    // o fluxo de Entregáveis envia um novo e depois arquiva o anterior.
+    if (!storedRoleFileId && !replaceExisting) {
       recoveredFile = await findExistingPdf({
-        folderId: String(ciclo.driveRoteirosFolderId),
-        conversaId,
-        clienteId,
-        fileRole,
-        generationId: generation?.id || "",
-        accessToken,
-        fetchImpl,
+        folderId:targetFolderId, conversaId,clienteId,fileRole,
+        generationId:generation?.id||"",accessToken,fetchImpl,
+      });
+      if (!recoveredFile && fileRole === "producao") recoveredFile = await findExistingPdf({
+        folderId:String(ciclo.driveRoteirosFolderId),conversaId,clienteId,fileRole,
+        generationId:generation?.id||"",accessToken,fetchImpl,
       });
     }
-    const storedRoleFileId = fileRole === "producao"
-      ? String(generation?.drive_producao_pdf_file_id || "")
-      : String(generation?.drive_cliente_pdf_file_id || "");
     const existingFileId = storedRoleFileId || String(recoveredFile?.id || "");
     let updatedExisting = Boolean(existingFileId);
     let uploaded;
-    try {
+    if (replaceExisting) {
+      // Mesmo comportamento dos Entregáveis: novo POST, atualização dos
+      // vínculos e só então descarte do antigo gerenciado pelo Next OS.
       uploaded = await uploadPdf({
-        pdf,
-        fileName,
-        fileRole,
-        folderId: targetFolderId,
-        existingFileId,
-        conversaId,
-        clienteId,
-        generationId: generation?.id || "",
-        accessToken,
-        fetchImpl,
+        pdf,fileName,fileRole,folderId:targetFolderId,
+        conversaId,clienteId,generationId:generation?.id||"",
+        contentHash,accessToken,fetchImpl,
       });
-    } catch (error) {
-      if (!(error instanceof SafeFunctionError) || error.code !== "DRIVE_FILE_NOT_FOUND") throw error;
-      updatedExisting = false;
-      uploaded = await uploadPdf({
-        pdf,
-        fileName,
-        fileRole,
-        folderId: targetFolderId,
-        conversaId,
-        clienteId,
-        generationId: generation?.id || "",
-        accessToken,
-        fetchImpl,
-      });
+    } else {
+      try {
+        uploaded = await uploadPdf({
+          pdf,fileName,fileRole,folderId:targetFolderId,
+          existingFileId,conversaId,clienteId,generationId:generation?.id||"",
+          accessToken,fetchImpl,
+        });
+      } catch (error) {
+        if (!(error instanceof SafeFunctionError) || error.code !== "DRIVE_FILE_NOT_FOUND") throw error;
+        updatedExisting = false;
+        uploaded = await uploadPdf({
+          pdf,fileName,fileRole,folderId:targetFolderId,
+          conversaId,clienteId,generationId:generation?.id||"",
+          accessToken,fetchImpl,
+        });
+      }
     }
 
     const fileId = String(uploaded?.id || "");
@@ -568,7 +608,6 @@ export async function handleRequest(
       });
     }
     if (generation) {
-      const rolePrefix = fileRole === "producao" ? "drive_producao_pdf" : "drive_cliente_pdf";
       await entities.RoteiroGeracao.update(generation.id, {
         cliente_id: generation.cliente_id || clienteId,
         ciclo_mensal_id: generation.ciclo_mensal_id || cicloId,
@@ -579,6 +618,7 @@ export async function handleRequest(
         [`${rolePrefix}_file_id`]: fileId,
         [`${rolePrefix}_url`]: webViewLink,
         [`${rolePrefix}_saved_at`]: savedAt,
+        ...(replaceExisting ? { [`${rolePrefix}_content_hash`]: contentHash } : {}),
         ...(fileRole === "cliente" ? {
           aprovacao_cliente_status: "aguardando_cliente",
           aprovacao_cliente_em: "",
@@ -604,11 +644,27 @@ export async function handleRequest(
       }
     }
 
+    if (replaceExisting && existingFileId && existingFileId !== fileId) {
+      try {
+        const trashed = await trashPreviousManagedRoteiroPdf({
+          previousId:existingFileId,replacementId:fileId,clienteId,conversaId,
+          role:fileRole,accessToken,fetchImpl,
+        });
+        if (!trashed) safeLog(dependencies,{ function:"saveRoteiroPdfToDrive",
+          code:"PREVIOUS_MANAGED_PDF_PRESERVED", status:200 });
+      } catch {
+        // Nunca invalidar a publicação concluída por uma falha na limpeza.
+        safeLog(dependencies,{ function:"saveRoteiroPdfToDrive",
+          code:"PREVIOUS_PDF_TRASH_FAILED", status:200 });
+      }
+    }
     await appendSanitizedAudit(base44, user, empresaId, conversaId, fileId, savedAt).catch(() => {
       safeLog(dependencies, { function: "saveRoteiroPdfToDrive", code: "AUDIT_APPEND_FAILED", status: 500 });
     });
 
-    return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting, generationId: generation?.id || "", fileRole });
+    return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting,
+      replacedPreviousFile:replaceExisting && Boolean(existingFileId && existingFileId !== fileId),
+      generationId: generation?.id || "", fileRole });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
       ? caught
