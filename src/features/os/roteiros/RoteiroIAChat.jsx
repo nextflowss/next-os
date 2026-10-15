@@ -1401,9 +1401,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       ) : null}
 
       {packageMode && draftPackage.length > 0 && (
-        <div className={`rounded-xl border px-3 py-3 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+        <div className={`os-roteiros-package rounded-xl border px-2.5 py-2.5 sm:px-3 sm:py-2.5 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
                 <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
@@ -1471,8 +1471,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </p>
           ) : null}
           {!packageApproved ? (
-            <p className="mt-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              A prévia é apenas para conferência. Ao aprovar, o Next OS salva automaticamente o PDF Cliente e o PDF Produção no Drive e libera o roteiro para avaliação no Portal do Cliente.
+            <p className="mt-2 hidden text-[11px] leading-relaxed text-muted-foreground sm:block">
+              A prévia não altera o Drive. Aprovar substitui os PDFs e disponibiliza a versão Cliente no Portal.
             </p>
           ) : (
             <div className="mt-3 border-t border-green-500/15 pt-3" title={approvedPackageMessageId || undefined}>
@@ -1547,7 +1547,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
         <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-4">
-          {loadingHistory && (
+          {loadingHistory && messages.length <= 1 && (
             <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
             </div>
