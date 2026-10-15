@@ -943,8 +943,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
   const approvedPackageText = approvedPackage.length ? roteiroPackageToText(approvedPackage) : "";
   const latestPublishedGeneration = generationHistory.at(-1);
-  const bothPdfsSaved = Boolean(latestPublishedGeneration?.drive_cliente_pdf_url
-    && latestPublishedGeneration?.drive_producao_pdf_url);
+  const bothPdfsSaved = roteiroPdfAlreadySavedAfterRevision(latestPublishedGeneration, "cliente")
+    && roteiroPdfAlreadySavedAfterRevision(latestPublishedGeneration, "producao");
   const pendingPortalGeneration = [...generationHistory].reverse().find((item) =>
     item.aprovacao_cliente_status === "ajuste_solicitado"
     && String(item.ciclo_mensal_id || "") === String(conversa?.ciclo_mensal_id || cicloId || "")
