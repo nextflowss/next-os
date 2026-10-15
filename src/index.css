@@ -979,6 +979,31 @@
     overflow: hidden;
   }
 
+  /* Roteiros: planejamento + aprovação não podem reduzir o chat a 0px.
+     Rolar a página e manter uma janela real para histórico e campo de mensagem. */
+  .os-roteiros-page.os-ai-page {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .os-roteiros-page .os-roteiros-workspace {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .os-roteiros-page .os-ai-chat-shell {
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  .os-roteiros-page .os-ai-chat {
+    flex: 0 0 auto;
+    height: clamp(19rem, 54dvh, 34rem);
+    min-height: 19rem;
+  }
+
   .os-ai-page-header {
     flex: 0 0 auto;
     margin-bottom: 0.55rem !important;
