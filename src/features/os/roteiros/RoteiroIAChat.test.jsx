@@ -431,7 +431,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     );
   });
 
-  it("só vincula o pacote do ciclo aos entregáveis depois da aprovação final", async () => {
+  it("aprovação interna salva PDFs sem alterar entregáveis antes do aceite no Portal", async () => {
     mocks.getConversaById.mockResolvedValueOnce({
       id: "conversa-ciclo",
       cliente_id: "cliente-1",
@@ -506,8 +506,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.saveRoteiroPdf).toHaveBeenNthCalledWith(2, expect.objectContaining({
       clienteId:"cliente-1",cicloId:"ciclo-1",generationId:"geracao-nova",fileRole:"producao",
     }));
-    await waitFor(() => expect(mocks.sincronizarTitulosRoteiroDoCiclo).toHaveBeenCalledTimes(1));
-    expect(mocks.vincularPdfProducaoRoteiroAoPacote).toHaveBeenCalledTimes(1);
+    expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
+    expect(mocks.vincularPdfProducaoRoteiroAoPacote).not.toHaveBeenCalled();
   });
 
   it("substitui PDFs antigos mesmo quando salvos após a data da revisão", async () => {
