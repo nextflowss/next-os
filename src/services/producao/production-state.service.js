@@ -2,6 +2,7 @@ import { base44 } from "@/api/base44Client";
 import { ServiceError } from "@/services/core/service-error";
 import { invalidateProductionCaches, getOperationalAccessScope } from "@/services/access/operational-cache";
 import { queryClientInstance } from "@/lib/query-client";
+import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 
 function backendPayload(response) {
   return response?.data ?? response;
@@ -90,6 +91,7 @@ export function normalizeProductionStateError(caught, operation) {
 }
 
 async function invoke(operation, payload = {}) {
+  const started = performance.now();
   const writeAccessScope = getOperationalAccessScope();
   try {
     const data = backendPayload(await base44.functions.invoke("syncProductionState", {
@@ -98,6 +100,9 @@ async function invoke(operation, payload = {}) {
       ...payload,
     }));
     if (data?.error) throw normalizeProductionStateError({ data }, operation);
+    if (operation !== "preview_recalculation") {
+      recordPerformanceMetric({ kind: "sync", operation: `producao.${operation}`, elapsedMs: performance.now() - started });
+    }
     if (operation !== "preview_recalculation" && writeAccessScope === getOperationalAccessScope()) {
       // Usar os IDs efetivamente afetados retornados pela Function;
       // sem nova consulta automatica das quatro colecoes globais.
@@ -105,6 +110,10 @@ async function invoke(operation, payload = {}) {
     }
     return data;
   } catch (caught) {
+    if (operation !== "preview_recalculation") {
+      recordPerformanceMetric({ kind: "sync", operation: `producao.${operation}`, elapsedMs: performance.now() - started,
+        status: Number(caught?.response?.status || caught?.status || 0), failed: true });
+    }
     if (caught instanceof ServiceError) throw caught;
     throw normalizeProductionStateError(caught, operation);
   }
