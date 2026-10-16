@@ -433,7 +433,10 @@ export default function OSTarefas() {
           setCiclos((rows) => rowsAfterRead(rows, cycleResult));
           setPecas((rows) => rowsAfterRead(rows, pieceResult));
           setAgenda((rows) => rowsAfterRead(rows, agendaResult));
-          const ready = [cycleResult, pieceResult, agendaResult].every((result) => result.status === "fulfilled");
+          const results = [cycleResult, pieceResult, agendaResult];
+          const ready = results.every((result) => result.status === "fulfilled");
+          setPartialLoadErrors(results.flatMap((result, i) => result.status === "rejected"
+            ? [["Ciclos", "Entregáveis", "Agenda"][i]] : []));
           referenceReadyRef.current = ready;
           setReferenceReady(ready);
         });
@@ -782,6 +785,7 @@ export default function OSTarefas() {
       {loadError && <LoadingIssueNotice message={loadError + " Os últimos dados confirmados foram mantidos."} loading={loading} onRetry={() => void load()} />}
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       {detailsLoading && !loadError && <p role="status" className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Tarefas disponíveis. Sincronizando dados complementares em segundo plano...</p>}
+      {!detailsLoading && !referenceReady && !loadError && partialLoadErrors.length === 0 && <p role="status" className="mb-3 text-xs text-muted-foreground">Validando as dependências do ciclo. As tarefas continuam visíveis; conclusões aguardam confirmação.</p>}
       <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
