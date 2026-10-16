@@ -228,8 +228,11 @@ async function invokeNextOSBackendFunctionNow(functionName, payload, perfStats =
       Object.assign(confirmed, result?.resources || {});
       for (const resource of requestPayload.resources || []) delete resourceErrors[resource];
       Object.assign(resourceErrors, result?.errors || {});
-      if (perfStats) perfStats.rateLimits += Object.values(result?.errors || {})
-        .filter((item) => retryableStatus(item) === 429).length;
+      // Uma resposta parcialmente limitada conta como uma ocorrência 429,
+      // mesmo quando inclui vários recursos com o mesmo erro.
+      if (perfStats && Object.values(result?.errors || {}).some((item) => retryableStatus(item) === 429)) {
+        perfStats.rateLimits++;
+      }
       const retryResources = Object.keys(resourceErrors).filter((resource) => {
         const status = retryableStatus(resourceErrors[resource]);
         return status === 0 || status === 408 || status === 429 || status >= 500;
