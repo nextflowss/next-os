@@ -1402,7 +1402,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
                 {!packageApproved
                   ? " Ao aprovar, os PDFs da nova versão serão salvos para aprovação no Portal do Cliente."
-                  : bothPdfsSaved ? " PDFs Cliente e Produção no Drive; aguardando aceite do cliente no Portal." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."
+                  : bothPdfsSaved ? " PDFs Cliente e Produção no Drive; aguardando aceite do cliente no Portal." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."}
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
                 <p className="mt-1 text-[11px] font-semibold text-next-cyan">
