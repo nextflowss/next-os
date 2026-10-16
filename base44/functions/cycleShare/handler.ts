@@ -3,6 +3,7 @@ import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-acces
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
+import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -709,6 +710,8 @@ export async function handleRequest(
         // preencher automaticamente os campos vazios dos entregáveis,
         // sem exigir cliques ou alteração de status das tarefas.
         let piecesSynced = 0;
+        let piecesPendingRevision = 0;
+        let piecesSyncWarning = "";
         if (allApproved) {
           const recordingTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
             task.arquivado !== true && isRecordingHandoffTask(task)
@@ -722,6 +725,19 @@ export async function handleRequest(
             } catch {
               // A aprovação já foi confirmada. Falha auxiliar nunca desfaz o aceite.
             }
+          }
+          // Somente o aceite no Portal aplica a revisao seletiva.
+          // Um Reel ja entregue/manual ganha aviso, sem perder seus dados.
+          try {
+            const selective = await syncSelectiveApprovedRoteiros({
+              entities, empresaId, cycleId, clientId: String(cycle.cliente_id || ""),
+              generation: { ...generation, aprovacao_cliente_status: "aprovado", aprovacao_cliente_em: generation.aprovacao_cliente_em || timestamp },
+            });
+            piecesSynced += selective.updated;
+            piecesPendingRevision = selective.pending;
+            piecesSyncWarning = selective.warning;
+          } catch {
+            piecesSyncWarning = "Sincronização seletiva pendente; a aprovação do cliente foi mantida.";
           }
         }
 
@@ -748,7 +764,8 @@ export async function handleRequest(
           erro_processamento: "",
           data_evento: timestamp,
         }).catch(() => undefined);
-        return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved, piecesSynced,
+        return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved,
+          piecesSynced, piecesPendingRevision, piecesSyncWarning,
           taskSynced: Boolean(allApproved && scriptTask?.id && scriptTask.status === "concluida" && scriptTask.concluida === true) });
       }
 
