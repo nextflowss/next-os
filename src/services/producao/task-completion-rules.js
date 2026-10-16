@@ -78,7 +78,7 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
   if (task?.tipo === "edicao" && cycleId && !text(task?.peca_conteudo_id)) {
     const targets = activeCyclePieces(pieces, cycleId).filter((piece) => PUBLISHABLE_TYPES.has(text(piece?.tipo_de_peca)));
     const ready = targets.filter((piece) => Boolean(text(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(text(piece?.status_da_peca)));
-    if (!targets.length) missing.push("Gerar os entregáveis após a gravação antes de concluir a edição");
+    if (!targets.length) missing.push("Gerar os entregáveis após iniciar a gravação antes de concluir a edição");
     else if (ready.length < targets.length) missing.push(`Finalizar os arquivos dos entregáveis (${ready.length}/${targets.length})`);
   }
 
