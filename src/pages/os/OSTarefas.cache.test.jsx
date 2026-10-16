@@ -4,8 +4,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set() }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => false }) }));
+vi.mock("@/services/access/operational-cache", () => ({
+  subscribeOperationalChanges: (callback) => {
+    mocks.listeners.add(callback);
+    return () => mocks.listeners.delete(callback);
+  },
+}));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useResponsibleDirectory: () => ({ data: [] }),
   useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
@@ -55,6 +61,7 @@ function data() {
 beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (name) => data()[name]);
   mocks.sync.mockClear();
+  mocks.listeners.clear();
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 });
 
@@ -167,6 +174,40 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     await act(async () => { fireEvent.change(select, { target: { value: "todos" } }); });
     await waitFor(() => expect(screen.getByText("Total").parentElement.textContent).toContain("2"));
     expect(client.getQueryData(nextOsKeys.tarefas())).toEqual(globalTasks);
+  });
+
+  it("atualiza tarefa confirmada por outro modulo sem consultar o servidor", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    page(client);
+    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(mocks.listeners.size).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText(/Sincronizando dados complementares/)).toBeNull());
+    const reads = mocks.read.mock.calls.length;
+    await act(async () => {
+      for (const emit of mocks.listeners) {
+        emit({ kind: "confirmed", resource: "Tarefa", record: {
+          id: "task-1", status: "concluida", concluida: true, ciclo_mensal_id: "cycle-1",
+        } });
+      }
+    });
+    expect(screen.getByText("Concluídas", { selector: "p" }).parentElement.textContent).toContain("1");
+    expect(mocks.read).toHaveBeenCalledTimes(reads);
+  });
+
+  it("recálculo confirma somente ciclos entregáveis e agenda em lote", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    page(client);
+    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText(/Sincronizando dados complementares/)).toBeNull());
+    const start = mocks.read.mock.calls.length;
+    await act(async () => {
+      for (const emit of mocks.listeners) {
+        emit({ kind: "production_sync", cycleIds: ["cycle-1"], affected: { cycleId: "cycle-1" } });
+      }
+    });
+    await waitFor(() => expect(mocks.read.mock.calls.length).toBe(start + 3), { timeout: 3000 });
+    expect(mocks.read.mock.calls.slice(start).map(([resource]) => resource).sort())
+      .toEqual(["Agenda", "CicloMensal", "PecaConteudo"]);
   });
 
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
