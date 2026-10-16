@@ -487,7 +487,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
-    expect(screen.getByText(/Ao aprovar, o Next OS vincula os PDFs/i)).toBeTruthy();
+    expect(screen.getByText(/Ao aprovar, os PDFs da nova versão serão salvos/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ajustar com IA" }));
     expect(document.activeElement).toBe(input);
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
@@ -538,7 +538,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.buildRoteiroPackagePdf).toHaveBeenCalledTimes(2);
     expect(mocks.saveRoteiroPdf.mock.calls.map(([args]) => args.replaceExisting)).toEqual([true,true]);
     expect(mocks.saveRoteiroPdf.mock.calls.every(([args]) => /^[a-f0-9]{64}$/.test(args.contentHash))).toBe(true);
-    expect(await screen.findByText("Pacote final aprovado")).toBeTruthy();
+    expect(await screen.findByText("Pacote aprovado internamente")).toBeTruthy();
   });
 
   it("substitui PDF defasado e retoma somente a versão que faltou após falha", async () => {
