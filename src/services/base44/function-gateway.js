@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
+import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import {
   Base44FunctionError,
   normalizeBase44FunctionError,
@@ -200,7 +201,7 @@ function enqueueCompatibilityRoute(functionName, payload) {
   return request;
 }
 
-async function invokeNextOSBackendFunctionNow(functionName, payload) {
+async function invokeNextOSBackendFunctionNow(functionName, payload, perfStats = null) {
   const retryableRead = isRetryableRead(functionName, payload);
   const maxAttempts = retryableRead ? 3 : 1;
   const partialRead = functionName === "nextosAuthorizedData" && payload?.operation === "list_resources" && payload?.allow_partial === true;
@@ -209,6 +210,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
   const confirmed = {};
   const resourceErrors = {};
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (perfStats) perfStats.attempts++;
     try {
       let result;
       try {
@@ -226,6 +228,8 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
       Object.assign(confirmed, result?.resources || {});
       for (const resource of requestPayload.resources || []) delete resourceErrors[resource];
       Object.assign(resourceErrors, result?.errors || {});
+      if (perfStats) perfStats.rateLimits += Object.values(result?.errors || {})
+        .filter((item) => retryableStatus(item) === 429).length;
       const retryResources = Object.keys(resourceErrors).filter((resource) => {
         const status = retryableStatus(resourceErrors[resource]);
         return status === 0 || status === 408 || status === 429 || status >= 500;
@@ -239,6 +243,7 @@ async function invokeNextOSBackendFunctionNow(functionName, payload) {
       return { resources: confirmed, errors: Object.fromEntries(Object.entries(resourceErrors).map(([resource, error]) => [resource, { ...error, retryHandled: true }])) };
     } catch (error) {
       const status = retryableStatus(error);
+      if (perfStats && status === 429) perfStats.rateLimits++;
       const authLike = status === 401 || (status === 403 && payload?.operation === "resolve_current_access");
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;
       const canRetry = retryableRead && attempt < maxAttempts - 1 && (authLike || transient);
@@ -262,12 +267,26 @@ export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
 }
 
 export function invokeNextOSBackendFunction(functionName, payload = {}) {
+  const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const perfStats = { attempts: 0, rateLimits: 0 };
+  const record = (failed = false, status = 0) => {
+    if (functionName === "manageDiagnosticEvents") return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    recordPerformanceMetric({ kind: "gateway", operation: `${functionName}.${String(payload?.operation || "invoke")}`,
+      elapsedMs: Math.max(0, now - started), failed, status,
+      retries: Math.max(0, perfStats.attempts - 1), rateLimits: perfStats.rateLimits });
+  };
   const resolvesCurrentAccess = functionName === "manageNextOSAccess"
     && payload?.operation === "resolve_current_access";
   const invokeWithRetryBudget = () => (isRetryableRead(functionName, payload)
-    ? withBackendReadSlot(() => invokeNextOSBackendFunctionNow(functionName, payload))
-    : invokeNextOSBackendFunctionNow(functionName, payload)).catch((error) => {
+    ? withBackendReadSlot(() => invokeNextOSBackendFunctionNow(functionName, payload, perfStats))
+    : invokeNextOSBackendFunctionNow(functionName, payload, perfStats)).then((result) => {
+    record(Object.keys(result?.errors || {}).length > 0,
+      Object.values(result?.errors || {}).some((e) => retryableStatus(e) === 429) ? 429 : 200);
+    return result;
+  }).catch((error) => {
     const failure = normalizeBase44FunctionError(error);
+    record(true, retryableStatus(failure));
     // Uma única camada controla retentativas: não multiplicar 3 x 3 chamadas.
     if (isRetryableRead(functionName, payload)) failure.retryHandled = true;
     // Registrar erros efetivamente nao resolvidos pelas retentativas do gateway.
