@@ -91,6 +91,41 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     expect(client.getQueryData(nextOsKeys.tarefas())[0].status).toBe("concluida");
   });
 
+  it("mostra tarefas antes de Agenda, Projetos e Historico concluirem as leituras", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let finishSecondary;
+    const secondaryPending = new Promise((resolve) => { finishSecondary = resolve; });
+    mocks.read.mockImplementation(async (resource) => {
+      if (["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"].includes(resource)) {
+        await secondaryPending;
+      }
+      return data()[resource];
+    });
+    page(client);
+    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    expect(screen.getByText(/Sincronizando dados complementares/)).toBeTruthy();
+    expect(mocks.read.mock.calls.slice(0, 3).map(([resource]) => resource)).toEqual(["Tarefa", "Cliente", "CicloMensal"]);
+    await act(async () => { finishSecondary(); });
+    await waitFor(() => expect(screen.queryByText(/Sincronizando dados complementares/)).toBeNull());
+    expect(client.getQueryData(nextOsKeys.tarefas())).toHaveLength(1);
+  });
+
+  it("mantem a tarefa confirmada em cache se o backend responder 429", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(nextOsKeys.tarefas(), data().Tarefa, { updatedAt: Date.now() - 60_000 });
+    client.setQueryData(nextOsKeys.clientes(), data().Cliente);
+    client.setQueryData(nextOsKeys.ciclos(), data().CicloMensal);
+    mocks.read.mockImplementation(async (resource) => {
+      if (resource === "Tarefa") throw Object.assign(new Error("Muitas consultas simultâneas"), { status: 429 });
+      return data()[resource];
+    });
+    page(client);
+    await waitFor(() => expect(screen.getByText(/últimos dados confirmados foram mantidos/)).toBeTruthy());
+    expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0);
+    expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
+    expect(mocks.read.mock.calls.map(([resource]) => resource)).toEqual(["Tarefa"]);
+  });
+
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     page(client);
