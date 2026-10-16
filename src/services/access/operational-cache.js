@@ -231,6 +231,16 @@ export async function invalidateProductionCaches(client = queryClientInstance, a
     persistSnapshot(client);
     notifyOperationalChange({ kind: "production_sync", cycleIds: [...cycleIds], affected });
   }
+  // Dashboards que usam useQuery ainda precisam receber as mudanças.
+  // Revalidar APENAS queries com observadores ativos, uma de cada vez.
+  // Páginas com cache manual tratam o evento local sem criar novo lote.
+  for (const name of ["ciclos", "pecas", "agenda", "tarefas"]) {
+    const key = [...nextOsKeys.all, name];
+    const observed = client.getQueryCache().find({ queryKey: key, exact: true });
+    if (observed?.getObserversCount() > 0) {
+      await client.refetchQueries({ queryKey: key, exact: true, type: "active" });
+    }
+  }
 }
 
 // Keys are shared by screens but must never survive a change of identity,
