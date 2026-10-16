@@ -1141,27 +1141,39 @@ export default function CycleClientView() {
                 </div>
                 <p className="mt-2 text-[11px] text-muted-foreground">Pago no ciclo: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
 
-                <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
-                  <div className="bg-background/50 px-4 py-3 text-xs font-bold text-muted-foreground">Pendências de todos os meses e pagamentos deste ciclo</div>
-                  {finance.items.map((item) => (
-                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
-                      <div>
-                        <p className="font-semibold">{formatCurrency(item.amount)}</p>
-                        {Number(item.settledAmount || 0) > 0 && item.statusKey !== "pago" ? (
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            Pago {formatCurrency(item.settledAmount)} · saldo <strong className="text-foreground">{formatCurrency(item.openBalance)}</strong>
-                          </p>
-                        ) : null}
-                        <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
-                        {item.statusKey !== "pago" && item.competency && item.competency < cycle.month ? <p className="mt-0.5 text-xs font-semibold text-amber-300">Pendência de mês anterior</p> : null}
-                        <p className="mt-0.5 text-xs text-muted-foreground">{item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)} · vencimento ${formatDateBR(item.dueDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}</p>
+                <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-background/25">
+                  {previousMonthDebts.length ? (
+                    <div>
+                      <div className="flex items-center justify-between gap-2 bg-background/60 px-3.5 py-2.5 sm:px-4">
+                        <p className="text-xs font-bold text-amber-300">Pendências de meses anteriores</p>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">{previousMonthDebts.length}</span>
                       </div>
-                      <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : item.statusKey === "parcial" ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-300" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
-                        {item.status}
-                      </span>
+                      {previousMonthDebts.map((item) => (
+                        <div key={item.id}>
+                          <p className="border-t border-border/60 px-3.5 pt-2.5 text-[11px] font-semibold text-muted-foreground sm:px-4">{competencyLabel(item.competency)}</p>
+                          <PortalFinanceEntry item={item} />
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  ) : null}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-background/60 px-3.5 py-2.5 sm:px-4">
+                      <p className="text-xs font-bold text-foreground">{competencyLabel(financeCutoffMonth)} · Ciclo em andamento</p>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{currentMonthDebts.length}</span>
+                    </div>
+                    {currentMonthDebts.length
+                      ? currentMonthDebts.map((item) => <PortalFinanceEntry key={item.id} item={item} />)
+                      : <p className="border-t border-border/70 px-3.5 py-4 text-xs text-muted-foreground">Nenhuma cobrança em aberto neste mês.</p>}
+                  </div>
                 </div>
+                {paidFinanceItems.length ? (
+                  <details className="mt-3 overflow-hidden rounded-xl border border-border/70 bg-background/30">
+                    <summary className="cursor-pointer px-3.5 py-3 text-xs font-semibold text-emerald-300">
+                      Pagamentos deste ciclo ({paidFinanceItems.length})
+                    </summary>
+                    {paidFinanceItems.map((item) => <PortalFinanceEntry key={item.id} item={item} />)}
+                  </details>
+                ) : null}
               </div>
             ) : null}
           </section>
