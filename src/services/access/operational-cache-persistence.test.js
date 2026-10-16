@@ -111,6 +111,16 @@ describe("snapshot de sessao, escopo e persistencia", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("guarda tarefas confirmadas mesmo quando galeria excede o limite de 2 MB", async () => {
+    resetOperationalCacheForAccess(PROFILE_A, client);
+    await client.fetchQuery({ queryKey: nextOsKeys.tarefas(), queryFn: async () => [{ id: "task-safe", status: "pendente" }] });
+    await client.fetchQuery({ queryKey: nextOsKeys.pecas(), queryFn: async () => [{ id: "piece-large", descricao: "A".repeat(2_050_000) }] });
+    await sleep(430);
+    const snapshot = JSON.parse(sessionStorage.getItem(KEY));
+    expect(snapshot.entries.find((row) => row.name === "tarefas")?.rows[0].id).toBe("task-safe");
+    expect(snapshot.entries.some((row) => row.name === "pecas")).toBe(false);
+  });
+
   it("nao guarda conversas, contratos e financeiro no armazenamento de sessao", async () => {
     resetOperationalCacheForAccess(PROFILE_A, client);
     await Promise.all([
