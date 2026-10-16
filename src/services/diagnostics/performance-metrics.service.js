@@ -34,10 +34,11 @@ function validSample(value) {
 function hydrate() {
   try {
     const parsed = JSON.parse(store()?.getItem(STORAGE_KEY) || "null");
-    if (parsed?.scope === scope && Date.now() - Number(parsed.savedAt) <= TTL_MS
+    if (parsed?.scope === scope && Date.now() - Number(parsed.startedAt || 0) <= TTL_MS
       && parsed.metrics && typeof parsed.metrics === "object" && !Array.isArray(parsed.metrics)) {
       return parsed;
     }
+    store()?.removeItem(STORAGE_KEY);
   } catch { /* sessao privada, quota cheia ou valor invalido */ }
   return emptySession();
 }
@@ -61,7 +62,8 @@ export function recordPerformanceMetric(input = {}) {
     const kind = String(input.kind || "");
     const operation = safeOperation(input.operation);
     if (!ALLOWED_KINDS.has(kind) || !operation || !validSample(Number(input.elapsedMs))) return;
-    if (!session) session = hydrate();
+    if (!session || Date.now() - session.startedAt > TTL_MS) session = hydrate();
+    if (Date.now() - session.startedAt > TTL_MS) session = emptySession();
     const key = kind + ":" + operation;
     const metrics = session.metrics;
     if (!metrics[key] && Object.keys(metrics).length >= MAX_GROUPS) {
@@ -88,7 +90,8 @@ function percentile(sorted, ratio) {
 }
 export function getPerformanceMetrics() {
   if (!scope) return { startedAt: null, rows: [], totals: { requests: 0, rateLimits: 0, errors: 0, retries: 0 } };
-  if (!session) session = hydrate();
+  if (!session || Date.now() - session.startedAt > TTL_MS) session = hydrate();
+  if (Date.now() - session.startedAt > TTL_MS) session = emptySession();
   const rows = Object.values(session.metrics).filter((m) => m && ALLOWED_KINDS.has(m.kind)
     && safeOperation(m.operation)).map((m) => {
     const samples = Array.isArray(m.samples) ? m.samples.filter(validSample).sort((a,b) => a-b) : [];
