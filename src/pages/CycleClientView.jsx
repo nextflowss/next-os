@@ -655,7 +655,7 @@ export default function CycleClientView() {
     <main className="cycle-client-portal min-h-screen bg-background text-foreground">
       <div className="cycle-client-glow cycle-client-glow--pink" />
       <div className="cycle-client-glow cycle-client-glow--cyan" />
-      <div className="relative mx-auto flex max-w-6xl flex-col px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
+      <div className="cycle-client-portal-content relative mx-auto flex max-w-6xl flex-col px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
         <header className="cycle-client-brandbar relative z-[300] order-1 mb-3 flex items-center justify-between gap-3 overflow-visible rounded-xl border border-border/70 bg-card/75 px-3 py-2.5 backdrop-blur-xl sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-3">
           <div className="min-w-0">
             <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
