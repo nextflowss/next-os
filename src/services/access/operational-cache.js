@@ -169,14 +169,17 @@ async function invalidateScopedCycles(client, cycleIds) {
     await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
     return;
   }
-  await Promise.all(ids.map((id) => client.invalidateQueries({
-    queryKey: [...nextOsKeys.all, "cycle-scope", id], refetchType: "none",
-  })));
+  await Promise.all(ids.map(async (id) => {
+    const queryKey = [...nextOsKeys.all, "cycle-scope", id];
+    await client.cancelQueries({ queryKey });
+    await client.invalidateQueries({ queryKey, refetchType: "none" });
+  }));
 }
 
 export async function reconcileOperationalCache(resource, record, client = queryClientInstance, expectedScope = undefined) {
   // Uma resposta antiga nao pode repovoar cache apos a troca de tenant.
   if (expectedScope !== undefined && expectedScope !== activeSnapshotScope) return;
+  const sameScope = () => expectedScope === undefined || expectedScope === activeSnapshotScope;
   const root = roots[resource];
   const cycleIds = cycleIdsFromCache(client, resource, record, root);
   if (root) {
@@ -184,6 +187,7 @@ export async function reconcileOperationalCache(resource, record, client = query
     // Ignore reads started before this commit instead of letting them restore
     // old status/owner data after the write response arrives.
     await client.cancelQueries({ queryKey });
+    if (!sameScope()) return;
     for (const [key, previous] of client.getQueriesData({ queryKey })) {
       client.setQueryData(key, mergeConfirmedRecord(previous, record, key.includes("todos")));
     }
@@ -202,13 +206,15 @@ export async function reconcileOperationalCache(resource, record, client = query
     await invalidateScopedCycles(client, cycleIds);
   }
   // Somente apos write confirmado e conciliado, jamais no estado otimista.
-  if (client === queryClientInstance) {
+  if (client === queryClientInstance && sameScope()) {
     persistSnapshot(client);
     notifyOperationalChange({ kind: "confirmed", resource, record, cycleIds });
   }
 }
 
-export async function invalidateProductionCaches(client = queryClientInstance, affected = {}) {
+export async function invalidateProductionCaches(client = queryClientInstance, affected = {}, expectedScope = undefined) {
+  const sameScope = () => expectedScope === undefined || expectedScope === activeSnapshotScope;
+  if (!sameScope()) return;
   // Recalculo de producao altera status de ciclo/peca: invalidar sem
   // disparar varios refetches simultaneos, mantendo os ultimos dados visiveis.
   const cycleIds = new Set();
@@ -226,7 +232,9 @@ export async function invalidateProductionCaches(client = queryClientInstance, a
     await client.cancelQueries({ queryKey });
     await client.invalidateQueries({ queryKey, refetchType: "none" });
   }));
+  if (!sameScope()) return;
   await invalidateScopedCycles(client, [...cycleIds]);
+  if (!sameScope()) return;
   if (client === queryClientInstance) {
     persistSnapshot(client);
     notifyOperationalChange({ kind: "production_sync", cycleIds: [...cycleIds], affected });
@@ -235,6 +243,7 @@ export async function invalidateProductionCaches(client = queryClientInstance, a
   // Revalidar APENAS queries com observadores ativos, uma de cada vez.
   // Páginas com cache manual tratam o evento local sem criar novo lote.
   for (const name of ["ciclos", "pecas", "agenda", "tarefas"]) {
+    if (!sameScope()) return;
     const key = [...nextOsKeys.all, name];
     const observed = client.getQueryCache().find({ queryKey: key, exact: true });
     if (observed?.getObserversCount() > 0) {
