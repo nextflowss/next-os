@@ -7,6 +7,15 @@ const TTL_MS = 24 * 60 * 60_000;
 const ALLOWED_KINDS = new Set(["gateway", "screen", "sync"]);
 let scope = "";
 let session = null;
+let persistTimer = null;
+function persistSoon() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try { if (scope && session?.scope === scope) store()?.setItem(STORAGE_KEY, JSON.stringify(session)); }
+    catch { /* quota e modo privado nao interferem nas operações */ }
+  }, 600);
+}
 
 function store() {
   try { return typeof window === "undefined" ? null : window.sessionStorage; }
@@ -36,6 +45,8 @@ export function setPerformanceScope(tenantId = "", userId = "") {
   const next = tenantId && userId ? String(userId) + "|" + String(tenantId) : "";
   if (next === scope) return;
   const oldScope = scope;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
   scope = next;
   session = null;
   // Na primeira autenticacao permitir restaurar a MESMA sessao; trocar de
@@ -68,7 +79,8 @@ export function recordPerformanceMetric(input = {}) {
     old.lastAt = Date.now();
     metrics[key] = old;
     session.savedAt = Date.now();
-    store()?.setItem(STORAGE_KEY, JSON.stringify(session));
+    // As metricas nao devem adicionar I/O sincronizado a cada consulta.
+    persistSoon();
   } catch { /* telemetria nunca interfere na operacao real */ }
 }
 function percentile(sorted, ratio) {
@@ -93,6 +105,8 @@ export function getPerformanceMetrics() {
 }
 export function clearPerformanceMetrics() {
   if (!scope) return;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
   session = emptySession();
   try { store()?.removeItem(STORAGE_KEY); } catch { /* sem storage */ }
 }
