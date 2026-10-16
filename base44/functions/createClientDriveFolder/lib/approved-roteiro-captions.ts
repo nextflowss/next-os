@@ -81,8 +81,12 @@ export async function loadApprovedCycleRoteiroPackage(options: {
   if (!Array.isArray(generations) || !generations.length || generations.length >= MAX_GENERATIONS) return null;
   const latest = [...generations].sort((left, right) =>
     clean(right.gerado_em || right.created_date).localeCompare(clean(left.gerado_em || left.created_date)))[0];
+  // Aprovacao interna e PDF no Drive nao autorizam alterar entregaveis:
+  // usar somente a versao efetivamente aprovada no Portal do Cliente.
   if (!latest || clean(latest.empresa_id) !== empresaId || clean(latest.cliente_id) !== clientId
-    || clean(latest.aprovacao_cliente_status) === "ajuste_solicitado") return null;
+    || clean(latest.aprovacao_cliente_status) !== "aprovado"
+    || (latest.ultima_revisao_em && latest.aprovacao_cliente_em
+      && Date.parse(latest.ultima_revisao_em) > Date.parse(latest.aprovacao_cliente_em))) return null;
 
   const conversationId = clean(latest.conversa_id);
   if (!conversationId) return null;
