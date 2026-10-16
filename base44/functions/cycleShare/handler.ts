@@ -718,7 +718,7 @@ export async function handleRequest(
               const sync = await ensureCycleDeliverablesOnServer({
                 entities, task: recordingTask, empresaId,
               });
-              piecesSynced = sync.updated + sync.created.length;
+              piecesSynced = Number(sync.updated || 0) + sync.created.length;
             } catch {
               // A aprovação já foi confirmada. Falha auxiliar nunca desfaz o aceite.
             }
