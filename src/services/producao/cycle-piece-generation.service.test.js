@@ -64,8 +64,17 @@ describe("geração de peças no handoff de edição", () => {
     mocks.listRelatedRecords.mockResolvedValue([{ tipo: "gravacao", titulo: "Gravar materiais", status: "pendente" }]);
     const result = await ensureEditingPiecesForTask({ tipo: "edicao", ciclo_mensal_id: "cycle-1", status: "em_andamento" });
     expect(result.created).toHaveLength(0);
-    expect(result.warning).toContain("Conclua a gravação");
+    expect(result.warning).toContain("Inicie a gravação");
     expect(mocks.criarPeca).not.toHaveBeenCalled();
+  });
+
+  it("permite a edição com gravação em andamento mesmo havendo outras tarefas pendentes", async () => {
+    mocks.listRelatedRecords.mockResolvedValueOnce([
+      { tipo: "gravacao", titulo: "Gravar materiais", status: "em_andamento" },
+      { tipo: "gravacao", titulo: "Gravar em outra data", status: "pendente" },
+    ]).mockResolvedValueOnce([]);
+    const result = await ensureEditingPiecesForTask({ tipo: "edicao", ciclo_mensal_id: "cycle-1", status: "em_andamento" });
+    expect(result.created).toHaveLength(4);
   });
 
   it("expande os entregáveis do produto em peças individuais", () => {
