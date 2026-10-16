@@ -225,7 +225,7 @@ export function DiagnosticEventsPanel() {
         </div>
       </div>
 
-      <details className="group" open={false}>
+      <details className="group">
         <summary className="mb-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground">
           <span>Desempenho · tempos de carregamento, consultas e erro 429</span>
           <span className="text-xs font-normal text-muted-foreground group-open:hidden">Mostrar</span>
