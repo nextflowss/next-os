@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -140,6 +140,33 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     await waitFor(() => expect(mocks.read.mock.calls.some(([resource, cycleId]) => resource === "RoteiroGeracao" && cycleId === "cycle-1")).toBe(true));
     expect(client.getQueryData(nextOsKeys.tarefas())).toEqual(original);
     expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])[0].id).toBe("task-1");
+  });
+
+  it("volta ao cache global quando troca do ciclo especifico para todos", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const globalTasks = [
+      ...data().Tarefa,
+      { id: "task-2", titulo: "Outra tarefa", ciclo_mensal_id: "cycle-2", tipo: "outro", status: "em_andamento" },
+    ];
+    client.setQueryData(nextOsKeys.tarefas(), globalTasks);
+    client.setQueryData(nextOsKeys.clientes(), data().Cliente);
+    client.setQueryData(nextOsKeys.ciclos(), [
+      ...data().CicloMensal,
+      { id: "cycle-2", nome_ciclo: "Outro ciclo", cliente_id: "client-1" },
+    ]);
+    for (const [resource, key] of Object.entries({
+      Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(),
+      RoteiroGeracao: nextOsKeys.roteiroGeracoes(), Agenda: nextOsKeys.agenda(),
+    })) client.setQueryData(key, data()[resource]);
+    mocks.read.mockImplementation(async (resource, cycleId) => resource === "Tarefa" && cycleId === "cycle-1"
+      ? data().Tarefa : data()[resource]);
+    page(client);
+    const select = screen.getByText("Todos os ciclos").closest("select");
+    await act(async () => { fireEvent.change(select, { target: { value: "cycle-1" } }); });
+    await waitFor(() => expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])).toHaveLength(1));
+    await act(async () => { fireEvent.change(select, { target: { value: "todos" } }); });
+    await waitFor(() => expect(screen.getByText("Outro ciclo")).toBeTruthy());
+    expect(client.getQueryData(nextOsKeys.tarefas())).toEqual(globalTasks);
   });
 
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
