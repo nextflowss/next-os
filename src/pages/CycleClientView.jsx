@@ -1134,9 +1134,9 @@ export default function CycleClientView() {
                     <p className="mt-1 text-[10px] text-muted-foreground">{overdueItems.length ? `${overdueItems.length} cobrança(s) · até ${overdueDays} dias` : "Sem atrasos"}</p>
                   </div>
                   <div className="min-w-0 rounded-2xl border border-border bg-background/40 p-3 sm:p-4">
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CalendarClock className="h-3.5 w-3.5 shrink-0 text-next-purple" /> Mês em andamento</div>
-                    <p className="mt-1.5 text-base font-black tabular-nums sm:text-xl">{formatCurrency(finance.currentMonthTotal || 0)}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">{competencyLabel(financeCutoffMonth)}</p>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CalendarClock className="h-3.5 w-3.5 shrink-0 text-next-purple" /> A vencer</div>
+                    <p className="mt-1.5 text-base font-black tabular-nums sm:text-xl">{formatCurrency(finance.upcomingTotal || 0)}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{finance.nextDueDate ? `Próximo: ${formatDateBR(finance.nextDueDate)}` : "Sem próximos vencimentos"}</p>
                   </div>
                 </div>
                 <p className="mt-2 text-[11px] text-muted-foreground">Pago no ciclo: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
