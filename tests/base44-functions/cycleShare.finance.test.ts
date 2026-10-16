@@ -90,6 +90,7 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
   const current = await view();
   equal(current.finance.visibleThroughMonth, currentMonth);
   equal(current.finance.openTotal, 1625);
+  equal(current.finance.openTotal, current.finance.overdueTotal + current.finance.upcomingTotal);
   equal(current.finance.paidTotal, 200);
   equal(current.finance.items.some((item: any) => item.id.startsWith("future-") || item.id === "current-cycle-future-due"), false);
   equal(current.finance.items.map((item: any) => item.id), [
