@@ -667,36 +667,44 @@ export async function handleRequest(
       let scriptTask: any = null;
 
       if (operation === "client_approve_script") {
-        if (currentStatus === "aprovado") return Response.json({ ok: true, status: "aprovado", idempotent: true });
-        if (currentStatus === "ajuste_solicitado") {
+        const alreadyApproved = currentStatus === "aprovado";
+        if (!alreadyApproved && currentStatus === "ajuste_solicitado") {
           return Response.json({ error: "Aguarde a nova versão do roteiro antes de aprovar." }, { status: 409 });
         }
-        await entities.RoteiroGeracao.update(scriptId, {
-          aprovacao_cliente_status: "aprovado",
-          aprovacao_cliente_em: timestamp,
-          aprovacao_cliente_atualizado_em: timestamp,
-        });
+        if (!alreadyApproved) {
+          await entities.RoteiroGeracao.update(scriptId, {
+            aprovacao_cliente_status: "aprovado",
+            aprovacao_cliente_em: timestamp,
+            aprovacao_cliente_atualizado_em: timestamp,
+          });
+        }
 
         const [allRows, taskRows] = await Promise.all([
-          entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
-          entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100).catch(() => []),
+          entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200),
+          entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100),
         ]);
         scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
           task?.arquivado !== true
           && String(task?.tipo || "") === "roteiro"
           && !String(task?.peca_conteudo_id || "").trim(),
         ) || null;
-        const clientScripts = (Array.isArray(allRows) ? allRows : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
-        const allApproved = clientScripts.length > 0 && clientScripts.every((item: any) => item.id === scriptId || scriptApprovalStatus(item.aprovacao_cliente_status) === "aprovado");
-        if (allApproved && scriptTask?.id) {
+        const clientScripts = (Array.isArray(allRows) ? allRows : []).filter((item: any) =>
+          Boolean(scriptClientPdfUrl(item))
+          && (!item.cliente_id || String(item.cliente_id) === String(cycle.cliente_id || "")));
+        const allApproved = clientScripts.length > 0 && clientScripts.every((item: any) =>
+          (String(item.id) === scriptId || scriptApprovalStatus(item.aprovacao_cliente_status) === "aprovado")
+          && !(item.ultima_revisao_em && item.aprovacao_cliente_em
+            && new Date(item.ultima_revisao_em) > new Date(item.aprovacao_cliente_em)));
+        if (allApproved && scriptTask?.id && (scriptTask.status !== "concluida" || scriptTask.concluida !== true)) {
+          // Em caso de falha, a proxima aprovacao idempotente conclui a tarefa.
           scriptTask = await entities.Tarefa.update(scriptTask.id, {
             concluida: true,
             status: "concluida",
             data_conclusao: timestamp.slice(0, 10),
-          }).catch(() => scriptTask);
+          });
         }
 
-        await entities.EventoSistema.create({
+        if (!alreadyApproved) await entities.EventoSistema.create({
           empresa_id: empresaId,
           entidade: "RoteiroGeracao",
           registro_id: scriptId,
@@ -719,7 +727,8 @@ export async function handleRequest(
           erro_processamento: "",
           data_evento: timestamp,
         }).catch(() => undefined);
-        return Response.json({ ok: true, status: "aprovado", allApproved });
+        return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved,
+          taskSynced: Boolean(allApproved && scriptTask?.id && scriptTask.status === "concluida" && scriptTask.concluida === true) });
       }
 
       const comment = safeText(body?.comment, 2000);
