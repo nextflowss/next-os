@@ -37,6 +37,29 @@ function competencyLabel(value) {
   return humanMonth(value || "").replace(/^./, (letter) => letter.toUpperCase());
 }
 
+function PortalFinanceEntry({ item }) {
+  const paid = item.statusKey === "pago";
+  const partiallyPaid = Number(item.settledAmount || 0) > 0 && !paid;
+  const overdue = !paid && (item.statusKey === "atrasado"
+    || (item.dueDate && item.dueDate < new Date().toISOString().slice(0, 10)));
+  return (
+    <div className="flex items-start justify-between gap-3 border-t border-border/70 px-3.5 py-3 sm:px-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-black tabular-nums text-foreground">{formatCurrency(paid ? item.amount : item.openBalance)}</p>
+        {partiallyPaid ? <p className="mt-0.5 text-[11px] text-muted-foreground">De {formatCurrency(item.amount)} · pago {formatCurrency(item.settledAmount)}</p> : null}
+        <p className="mt-1 text-xs text-muted-foreground">{paid && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}</p>
+      </div>
+      <span className={`mt-0.5 shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${paid
+        ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
+        : overdue ? "border-red-400/25 bg-red-400/10 text-red-300"
+          : partiallyPaid ? "border-cyan-400/25 bg-cyan-400/10 text-cyan-300"
+            : "border-amber-400/25 bg-amber-400/10 text-amber-300"}`}>
+        {paid ? "Pago" : overdue ? "Vencido" : partiallyPaid ? "Parcial" : "A vencer"}
+      </span>
+    </div>
+  );
+}
+
 function formatBrazilDocument(value) {
   const digits = String(value || "").replace(/\D/g, "");
   if (digits.length === 11) {
@@ -561,9 +584,12 @@ export default function CycleClientView() {
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
-  const previousMonthDebts = openFinanceItems.filter((item) => item.competency && cycle.month && item.competency < cycle.month);
+  const financeCutoffMonth = finance.visibleThroughMonth || cycle.month;
+  const previousMonthDebts = openFinanceItems.filter((item) => item.competency && item.competency < financeCutoffMonth);
+  const currentMonthDebts = openFinanceItems.filter((item) => item.competency === financeCutoffMonth);
+  const paidFinanceItems = hasFinancialData ? finance.items.filter((item) => item.statusKey === "pago") : [];
   const portalToday = new Date().toISOString().slice(0, 10);
-  const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado" || (item.statusKey === "parcial" && item.dueDate && item.dueDate < portalToday));
+  const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado" || (item.dueDate && item.dueDate < portalToday));
   const oldestOverdueItem = overdueItems
     .filter((item) => item.dueDate)
     .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0] || null;
@@ -1086,7 +1112,7 @@ export default function CycleClientView() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-black sm:text-lg">Financeiro</h2>
-                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{financeVisible ? `${openFinanceItems.length} pendência(s) no total${previousMonthDebts.length ? ` · ${previousMonthDebts.length} de meses anteriores` : ""}` : "Valores ocultos"}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{financeVisible ? `Até ${competencyLabel(financeCutoffMonth)} · ${openFinanceItems.length} pendência(s)` : "Valores ocultos"}</p>
                 </div>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
