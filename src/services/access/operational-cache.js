@@ -63,8 +63,24 @@ function persistSnapshot(client) {
       rows, updatedAt: state.dataUpdatedAt, invalidated: state.isInvalidated });
   }
   try {
-    const value = JSON.stringify({ scope: activeSnapshotScope, savedAt: Date.now(), entries });
-    if (value.length <= SNAPSHOT_MAX_BYTES) sessionStore()?.setItem(SNAPSHOT_KEY, value);
+    const savedAt = Date.now();
+    const value = JSON.stringify({ scope: activeSnapshotScope, savedAt, entries });
+    if (value.length <= SNAPSHOT_MAX_BYTES) {
+      sessionStore()?.setItem(SNAPSHOT_KEY, value);
+      return;
+    }
+    // Redundancia: se uma galeria ou historico ocupar o limite do Safari,
+    // ainda guardar as colecoes operacionais INTEIRAS que couberem.
+    // Nunca truncar registros individuais nem persistir outra empresa.
+    const priority = ["tarefas", "ciclos", "clientes", "projetos", "agenda", "roteiro-geracoes", "pecas"];
+    const ordered = [...entries].sort((a, b) => priority.indexOf(a.name) - priority.indexOf(b.name));
+    const retained = [];
+    for (const entry of ordered) {
+      const candidate = JSON.stringify({ scope: activeSnapshotScope, savedAt, entries: [...retained, entry] });
+      if (candidate.length <= SNAPSHOT_MAX_BYTES) retained.push(entry);
+    }
+    if (retained.length) sessionStore()?.setItem(SNAPSHOT_KEY, JSON.stringify({ scope: activeSnapshotScope, savedAt, entries: retained }));
+    else discardSnapshot();
   } catch { /* quota do Safari: o cache em memoria permanece valido */ }
 }
 function observeSnapshot(client) {
