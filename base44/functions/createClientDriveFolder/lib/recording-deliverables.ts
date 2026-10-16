@@ -137,9 +137,10 @@ export async function ensureCycleDeliverablesOnServer(options: {
       skipped += 1;
     } else missing.push({ ...blueprint, order: nextOrder++ });
   }
-  const needsBackfill = matched.some(({ row, exact }) => exact
-    && row.publicado !== true
-    && !["publicado", "cancelado"].includes(text(row.status_da_peca))
+  const canAutoBackfill = (row: any) => row.publicado !== true
+    && !text(row.link_do_arquivo) && !text(row.link_brutos)
+    && !["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(text(row.status_da_peca));
+  const needsBackfill = matched.some(({ row, exact }) => exact && canAutoBackfill(row)
     && (!text(row.tema_titulo) || !text(row.legenda_pronta) || !text(row.roteiro_conversa_id)));
   if (!missing.length && !needsBackfill) return { created: [], skipped, updated: 0, warning: "" };
   if (missing.length && !owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
@@ -163,8 +164,7 @@ export async function ensureCycleDeliverablesOnServer(options: {
   let updated = 0;
   let failedUpdates = 0;
   if (approvedScripts && needsBackfill) {
-    const patches = matched.filter(({ exact, row }) => exact
-      && row.publicado !== true && !["publicado", "cancelado"].includes(text(row.status_da_peca)))
+    const patches = matched.filter(({ exact, row }) => exact && canAutoBackfill(row))
       .map(({ row, blueprint }) => {
         const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
         if (!approved || (text(row.roteiro_conversa_id) && text(row.roteiro_conversa_id) !== approved.conversationId)) return null;
