@@ -2,6 +2,7 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
+import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -704,6 +705,26 @@ export async function handleRequest(
           });
         }
 
+        // Se a gravação já começou, uma aprovação tardia do cliente deve
+        // preencher automaticamente os campos vazios dos entregáveis,
+        // sem exigir cliques ou alteração de status das tarefas.
+        let piecesSynced = 0;
+        if (allApproved) {
+          const recordingTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
+            task.arquivado !== true && isRecordingHandoffTask(task)
+            && ["em_andamento", "concluida"].includes(String(task.status || "")));
+          if (recordingTask) {
+            try {
+              const sync = await ensureCycleDeliverablesOnServer({
+                entities, task: recordingTask, empresaId,
+              });
+              piecesSynced = sync.updated + sync.created.length;
+            } catch {
+              // A aprovação já foi confirmada. Falha auxiliar nunca desfaz o aceite.
+            }
+          }
+        }
+
         if (!alreadyApproved) await entities.EventoSistema.create({
           empresa_id: empresaId,
           entidade: "RoteiroGeracao",
@@ -727,7 +748,7 @@ export async function handleRequest(
           erro_processamento: "",
           data_evento: timestamp,
         }).catch(() => undefined);
-        return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved,
+        return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved, piecesSynced,
           taskSynced: Boolean(allApproved && scriptTask?.id && scriptTask.status === "concluida" && scriptTask.concluida === true) });
       }
 
