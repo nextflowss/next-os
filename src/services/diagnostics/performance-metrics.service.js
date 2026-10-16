@@ -35,10 +35,14 @@ function hydrate() {
 export function setPerformanceScope(tenantId = "", userId = "") {
   const next = tenantId && userId ? String(userId) + "|" + String(tenantId) : "";
   if (next === scope) return;
+  const oldScope = scope;
   scope = next;
   session = null;
-  // Troca de empresa, login ou logout invalida metricas anteriores.
-  try { store()?.removeItem(STORAGE_KEY); } catch { /* sem sessionStorage */ }
+  // Na primeira autenticacao permitir restaurar a MESMA sessao; trocar de
+  // usuario/empresa ou fazer logout apaga as medições da identidade anterior.
+  if (oldScope || !next) {
+    try { store()?.removeItem(STORAGE_KEY); } catch { /* sem sessionStorage */ }
+  }
 }
 export function recordPerformanceMetric(input = {}) {
   try {
