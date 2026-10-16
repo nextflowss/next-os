@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
 import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
+import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
@@ -267,6 +268,8 @@ export default function OSTarefas() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [referenceReady, setReferenceReady] = useState(false);
   const retryTimerRef = useRef(null);
+  const productionRefreshTimerRef = useRef(null);
+  const referenceReadyRef = useRef(false);
   const retryAttemptsRef = useRef(0);
   const loadVersionRef = useRef(0);
   const displayedCycleFilterRef = useRef(cycleFilter);
@@ -380,6 +383,67 @@ export default function OSTarefas() {
       loadVersionRef.current += 1;
     };
   }, [cycleFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { referenceReadyRef.current = referenceReady; }, [referenceReady]);
+
+  useEffect(() => {
+    // Notificacoes locais so ocorrem apos respostas confirmadas do servidor.
+    // Um status salvo em outro modulo atualiza uma linha existente sem GET.
+    const unsubscribe = subscribeOperationalChanges((event) => {
+      if (event.kind === "confirmed" && event.record?.id) {
+        const setters = {
+          Tarefa: setTarefas, CicloMensal: setCiclos, PecaConteudo: setPecas,
+          Agenda: setAgenda, RoteiroGeracao: setRoteiroGeracoes,
+        };
+        const setter = setters[event.resource];
+        if (!setter) return;
+        if (event.resource === "Tarefa" && pendingTaskIdsRef.current.has(String(event.record.id))) return;
+        setter((rows) => rows.some((row) => String(row.id) === String(event.record.id))
+          ? rows.filter((row) => String(row.id) !== String(event.record.id)
+            || (event.record.deleted !== true && event.record.arquivado !== true
+              && (event.resource === "CicloMensal" || cycleFilter === "todos"
+                || !["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(event.resource)
+                || String(event.record.ciclo_mensal_id || row.ciclo_mensal_id) === String(cycleFilter))))
+            .map((row) => String(row.id) === String(event.record.id) ? { ...row, ...event.record } : row)
+          : rows);
+        return;
+      }
+      if (event.kind !== "production_sync" || document.visibilityState === "hidden") return;
+      const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
+      if (cycleId && event.cycleIds?.length && !event.cycleIds.includes(cycleId)) return;
+      if (productionRefreshTimerRef.current) clearTimeout(productionRefreshTimerRef.current);
+      // Juntar recalculos consecutivos e confirmar apenas tres dependencias.
+      productionRefreshTimerRef.current = setTimeout(() => {
+        productionRefreshTimerRef.current = null;
+        if (document.visibilityState === "hidden" || navigator.onLine === false || !referenceReadyRef.current) return;
+        const version = loadVersionRef.current;
+        referenceReadyRef.current = false;
+        setReferenceReady(false);
+        void Promise.allSettled([
+          readOperationalResource(queryClient, "CicloMensal", { force: true }),
+          readOperationalResource(queryClient, "PecaConteudo", { force: true, cycleId }),
+          readOperationalResource(queryClient, "Agenda", { force: true, cycleId }),
+        ]).then(([cycleResult, pieceResult, agendaResult]) => {
+          if (version !== loadVersionRef.current) {
+            // Outro salvamento ocorreu durante a confirmação: validar tudo de novo
+            // antes de autorizar conclusão automática com dados possivelmente velhos.
+            void load();
+            return;
+          }
+          setCiclos((rows) => rowsAfterRead(rows, cycleResult));
+          setPecas((rows) => rowsAfterRead(rows, pieceResult));
+          setAgenda((rows) => rowsAfterRead(rows, agendaResult));
+          const ready = [cycleResult, pieceResult, agendaResult].every((result) => result.status === "fulfilled");
+          referenceReadyRef.current = ready;
+          setReferenceReady(ready);
+        });
+      }, 800);
+    });
+    return () => {
+      unsubscribe();
+      if (productionRefreshTimerRef.current) clearTimeout(productionRefreshTimerRef.current);
+    };
+  }, [cycleFilter, queryClient]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // Retomar writes confirmados apenas ao entrar, nao ao trocar filtros.
