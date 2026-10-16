@@ -1396,13 +1396,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
-                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote final aprovado" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
+                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote aprovado internamente" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
                 {!packageApproved
-                  ? " Ao aprovar, o Next OS vincula os PDFs à revisão atual."
-                  : bothPdfsSaved ? " PDFs Cliente e Produção confirmados no Drive." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."}
+                  ? " Ao aprovar, os PDFs da nova versão serão salvos para aprovação no Portal do Cliente."
+                  : bothPdfsSaved ? " PDFs Cliente e Produção no Drive; aguardando aceite do cliente no Portal." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
                 <p className="mt-1 text-[11px] font-semibold text-next-cyan">
