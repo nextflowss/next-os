@@ -136,6 +136,7 @@ export function OperationalCycleTaskModal({
   tarefas = [],
   agenda = [],
   roteiroGeracoes = [],
+  completionAllowed = true,
   ensureDrive,
   onClose,
   onSaved,
@@ -260,6 +261,10 @@ export function OperationalCycleTaskModal({
   };
 
   const completeManualTask = async () => {
+    if (!completionAllowed) {
+      toast.warning("Aguarde a confirmação dos dados do ciclo antes de concluir.");
+      return;
+    }
     if (!completion.ready) {
       toast.warning("Ainda existe uma etapa obrigatória pendente.", { description: completion.missing.join(" · ") });
       return;
@@ -357,7 +362,7 @@ export function OperationalCycleTaskModal({
             <Link to={roteiroTaskHref} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4" /> Abrir pacote de roteiros
             </Link>
-            {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
+            {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready || !completionAllowed} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir roteiro aprovado
             </button>}
             {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>}
