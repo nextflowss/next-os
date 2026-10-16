@@ -34,6 +34,7 @@ import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from 
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
+import { getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
 
 const STATUS_C = {
@@ -605,7 +606,8 @@ export default function OSTarefas() {
       const updated = isQuickStart
         ? await startTaskFast(tarefa, { now: new Date(quickPatch.data_inicio) })
         : unwrapCommandResult(result);
-      for (const warning of result?.meta?.warnings || []) toast.warning(warning);
+      const quickDelivery = isQuickStart ? getAuthorizedDeliveryGeneration(updated) : null;
+      for (const warning of [...(result?.meta?.warnings || []), ...(quickDelivery?.warnings || [])]) toast.warning(warning);
       loadVersionRef.current += 1;
       if (nextStatus === "pendente") autoCompleteAttemptsRef.current.add(`${updated.id}:${updated.updated_date || ""}:${updated.status || ""}`);
       setTarefas((current) => current.map((item) => String(item.id) === taskId ? { ...item, ...updated } : item));
@@ -615,7 +617,7 @@ export default function OSTarefas() {
         void productionStateService.recalculateFromTask(taskId, { reason: "task_status_updated" })
           .catch(() => toast.warning("Status salvo; o recálculo automático está pendente."));
       }
-      if (result?.meta?.pieces_created) void load();
+      if (result?.meta?.pieces_created || quickDelivery?.pieces_created) void load();
     } catch (error) {
       // No Safari a chamada pode perder a resposta apos o commit. Consultar
       // a tarefa antes de informar falha ou desfazer uma alteracao ja salva.
