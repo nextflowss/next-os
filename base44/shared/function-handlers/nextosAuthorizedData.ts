@@ -1115,6 +1115,20 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
       const allowPartial = body?.allow_partial === true;
+      const filters = body?.filters || {};
+      if (!filters || typeof filters !== "object" || Array.isArray(filters)) {
+        throw new SafeDataError(400, "Filtro operacional invalido.", "INVALID_OPERATIONAL_FILTER");
+      }
+      for (const [resource, filter] of Object.entries(filters)) {
+        if (!resources.includes(resource as ResourceName)
+          || !["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
+          || !filter || typeof filter !== "object" || Array.isArray(filter)
+          || Object.keys(filter).length !== 1
+          || typeof (filter as any).ciclo_mensal_id !== "string"
+          || !/^[a-zA-Z0-9_-]{1,100}$/.test((filter as any).ciclo_mensal_id)) {
+          throw new SafeDataError(400, "Filtro operacional invalido.", "INVALID_OPERATIONAL_FILTER");
+        }
+      }
       if (!allowPartial) for (const resource of resources) requireRead(profile, resource);
       const errors: Record<string, { status: number; code: string; message: string }> = {};
       // Uma requisicao de ate 10 recursos nao deve saturar o limite do SDK.
@@ -1123,9 +1137,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         try {
           requireRead(profile, resource);
           const sort = String(body?.sort?.[resource] || "-created_date");
+          // Escopo validado antes de consultar: a empresa vem exclusivamente
+          // da autorizacao, nunca do navegador.
+          const scopedCycleId = (filters[resource] as any)?.ciclo_mensal_id;
+          const query = scopedCycleId ? { empresa_id: empresaId, ciclo_mensal_id: scopedCycleId } : { empresa_id: empresaId };
           const rows = OWNED_READ_RESOURCES.has(resource)
             ? await listVisibleAIResource(entities, resource, user, empresaId, sort, read)
-            : await read(() => entities[resource].filter({ empresa_id: empresaId }, sort, 500));
+            : await read(() => entities[resource].filter(query, sort, 500));
           const scopedRows = resource === "Financeiro"
             ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
             : (Array.isArray(rows) ? rows : []);
