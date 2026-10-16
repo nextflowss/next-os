@@ -1029,6 +1029,7 @@ export default function OSTarefas() {
             tarefas={tarefas}
             agenda={agenda}
             roteiroGeracoes={roteiroGeracoes}
+            completionAllowed={referenceReady}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
             onSaved={load}
