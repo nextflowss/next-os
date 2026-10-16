@@ -1,5 +1,5 @@
 import { Base44FunctionError, normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
-import { reconcileOperationalCache } from "./operational-cache";
+import { reconcileOperationalCache, getOperationalAccessScope } from "./operational-cache";
 
 function requireRecords(value) {
   if (!Array.isArray(value)) {
@@ -190,6 +190,7 @@ export const authorizedDataService = {
     return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
   },
   async command(resource, action, options = {}) {
+    const writeAccessScope = getOperationalAccessScope();
     const result = await invoke("nextosAuthorizedData", {
       operation: "command", resource, action,
       ...(options.id ? { id: options.id } : {}),
@@ -207,7 +208,7 @@ export const authorizedDataService = {
     }
     // Direct commands and hooks now share the same confirmed cache state.
     // A cache failure must never reclassify an already committed write as failed.
-    await reconcileOperationalCache(resource, record).catch(() => undefined);
+    await reconcileOperationalCache(resource, record, undefined, writeAccessScope).catch(() => undefined);
     return record;
   },
 };
