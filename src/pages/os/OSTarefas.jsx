@@ -6,6 +6,7 @@ import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
 import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
+import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
@@ -292,6 +293,7 @@ export default function OSTarefas() {
   // Duas fases: listar tarefas primeiro e buscar referencias depois.
   // A segunda fase nunca e requisito para MOSTRAR dados confirmados.
   const load = async ({ force = false, backgroundRetry = false } = {}) => {
+    const started = performance.now();
     const version = ++loadVersionRef.current;
     const current = () => version === loadVersionRef.current;
     if (!backgroundRetry) retryAttemptsRef.current = 0;
@@ -318,6 +320,7 @@ export default function OSTarefas() {
       setClientes((rows) => rowsAfterRead(rows, first[1]));
       setCiclos((rows) => rowsAfterRead(rows, first[2]));
       if (first[0].status !== "fulfilled") throw first[0].reason;
+      recordPerformanceMetric({ kind: "screen", operation: "tarefas.primeiros_dados", elapsedMs: performance.now() - started });
       setTarefas((rows) => rowsAfterRead(rows, first[0], pendingTaskIdsRef.current));
       hasLoadedRef.current = true;
       setLoading(false);
@@ -335,9 +338,13 @@ export default function OSTarefas() {
       // Cache serve para leitura; conclusao automatica exige todas as
       // referencias confirmadas, sem interpretar erro como lista vazia.
       setReferenceReady(errors.length === 0 && laterErrors.length === 0);
+      recordPerformanceMetric({ kind: "screen", operation: "tarefas.referencias", elapsedMs: performance.now() - started,
+        failed: errors.length > 0 || laterErrors.length > 0 });
     } catch (error) {
       if (!current()) return;
       const status = Number(error?.status ?? error?.response?.status ?? 0);
+      recordPerformanceMetric({ kind: "screen", operation: "tarefas.primeiros_dados", elapsedMs: performance.now() - started,
+        status, failed: true });
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;
       setLoadError(error?.message || "Não foi possível confirmar as tarefas agora.");
       if ([401, 403].includes(status)) {
