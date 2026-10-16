@@ -1,6 +1,7 @@
 import { base44 } from "@/api/base44Client";
 import { ServiceError } from "@/services/core/service-error";
-import { invalidateProductionCaches } from "@/services/access/operational-cache";
+import { invalidateProductionCaches, getOperationalAccessScope } from "@/services/access/operational-cache";
+import { queryClientInstance } from "@/lib/query-client";
 
 function backendPayload(response) {
   return response?.data ?? response;
@@ -89,6 +90,7 @@ export function normalizeProductionStateError(caught, operation) {
 }
 
 async function invoke(operation, payload = {}) {
+  const writeAccessScope = getOperationalAccessScope();
   try {
     const data = backendPayload(await base44.functions.invoke("syncProductionState", {
       operation,
@@ -96,8 +98,10 @@ async function invoke(operation, payload = {}) {
       ...payload,
     }));
     if (data?.error) throw normalizeProductionStateError({ data }, operation);
-    if (operation !== "preview_recalculation") {
-      void invalidateProductionCaches().catch(() => undefined);
+    if (operation !== "preview_recalculation" && writeAccessScope === getOperationalAccessScope()) {
+      // Usar os IDs efetivamente afetados retornados pela Function;
+      // sem nova consulta automatica das quatro colecoes globais.
+      void invalidateProductionCaches(queryClientInstance, data?.affected || {}).catch(() => undefined);
     }
     return data;
   } catch (caught) {
