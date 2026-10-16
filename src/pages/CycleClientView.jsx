@@ -584,7 +584,8 @@ export default function CycleClientView() {
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
-  const financeCutoffMonth = finance.visibleThroughMonth || cycle.month;
+  const financeCutoffMonth = finance.visibleThroughMonth || "";
+  const financePeriodLabel = financeCutoffMonth ? competencyLabel(financeCutoffMonth) : "Ciclo ainda não iniciado";
   const previousMonthDebts = openFinanceItems.filter((item) => item.competency && item.competency < financeCutoffMonth);
   const currentMonthDebts = openFinanceItems.filter((item) => item.competency === financeCutoffMonth);
   const paidFinanceItems = hasFinancialData ? finance.items.filter((item) => item.statusKey === "pago") : [];
@@ -1112,7 +1113,7 @@ export default function CycleClientView() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-black sm:text-lg">Financeiro</h2>
-                  <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{financeVisible ? `Até ${competencyLabel(financeCutoffMonth)} · ${openFinanceItems.length} pendência(s)` : "Valores ocultos"}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{financeVisible ? `${financeCutoffMonth ? `Até ${financePeriodLabel}` : financePeriodLabel} · ${openFinanceItems.length} pendência(s)` : "Valores ocultos"}</p>
                 </div>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
@@ -1126,7 +1127,7 @@ export default function CycleClientView() {
                   <div className="col-span-2 rounded-2xl border border-border bg-background/40 p-4 sm:col-span-1">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Saldo em aberto</div>
                     <p className="mt-1.5 text-2xl font-black tabular-nums">{formatCurrency(finance.openTotal)}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">Até {competencyLabel(financeCutoffMonth)}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{financeCutoffMonth ? `Até ${financePeriodLabel}` : "Aguardando início do ciclo"}</p>
                   </div>
                   <div className={`min-w-0 rounded-2xl border p-3 sm:p-4 ${overdueItems.length ? "border-red-400/20 bg-red-400/[0.045]" : "border-border bg-background/40"}`}>
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-300" /> Total vencido</div>
@@ -1158,7 +1159,7 @@ export default function CycleClientView() {
                   ) : null}
                   <div>
                     <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-background/60 px-3.5 py-2.5 sm:px-4">
-                      <p className="text-xs font-bold text-foreground">{competencyLabel(financeCutoffMonth)} · Ciclo em andamento</p>
+                      <p className="text-xs font-bold text-foreground">{financePeriodLabel} · Mês liberado</p>
                       <span className="shrink-0 text-[11px] text-muted-foreground">{currentMonthDebts.length}</span>
                     </div>
                     {currentMonthDebts.length
