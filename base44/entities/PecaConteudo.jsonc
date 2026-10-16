@@ -8,7 +8,7 @@
     },
     "nome_peca": {
       "type": "string",
-      "title": "Nome da Peça"
+      "title": "Nome da Pe\u00e7a"
     },
     "canal": {
       "type": "string",
@@ -51,7 +51,7 @@
     },
     "controle_entregavel": {
       "type": "string",
-      "title": "Controle do Entregável",
+      "title": "Controle do Entreg\u00e1vel",
       "enum": [
         "lote",
         "individual"
@@ -64,7 +64,7 @@
     },
     "quantidade_concluida": {
       "type": "number",
-      "title": "Quantidade Concluída"
+      "title": "Quantidade Conclu\u00edda"
     },
     "ordem_da_peca": {
       "type": "number",
@@ -78,7 +78,7 @@
     "data_publicacao_prevista": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publicação Prevista"
+      "title": "Data de Publica\u00e7\u00e3o Prevista"
     },
     "produto": {
       "type": "string",
@@ -91,15 +91,15 @@
     },
     "responsavel": {
       "type": "string",
-      "title": "Responsável"
+      "title": "Respons\u00e1vel"
     },
     "responsavel_id": {
       "type": "string",
-      "title": "Responsável ID"
+      "title": "Respons\u00e1vel ID"
     },
     "responsavel_nome_snapshot": {
       "type": "string",
-      "title": "Nome do responsável"
+      "title": "Nome do respons\u00e1vel"
     },
     "status_da_peca": {
       "type": "string",
@@ -118,7 +118,7 @@
     },
     "tema_titulo": {
       "type": "string",
-      "title": "Tema / Título"
+      "title": "Tema / T\u00edtulo"
     },
     "tipo_de_peca": {
       "type": "string",
@@ -140,12 +140,12 @@
     },
     "duracao_max_segundos": {
       "type": "number",
-      "title": "Duração máxima (s)"
+      "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
     },
     "data_publicacao_real": {
       "type": "string",
       "format": "date",
-      "title": "Data de Publicação Real"
+      "title": "Data de Publica\u00e7\u00e3o Real"
     },
     "roteiro_id": {
       "type": "string",
@@ -153,7 +153,7 @@
     },
     "comentario_cliente": {
       "type": "string",
-      "title": "Comentário do Cliente"
+      "title": "Coment\u00e1rio do Cliente"
     },
     "prompt_ia": {
       "type": "string",
@@ -183,7 +183,7 @@
     },
     "status_automatico_calculado": {
       "type": "string",
-      "title": "Status automático calculado"
+      "title": "Status autom\u00e1tico calculado"
     },
     "status_recalculado_em": {
       "type": "string",
@@ -192,11 +192,11 @@
     },
     "status_recalculo_motivo": {
       "type": "string",
-      "title": "Motivo do recálculo"
+      "title": "Motivo do rec\u00e1lculo"
     },
     "status_recalculo_hash": {
       "type": "string",
-      "title": "Hash do recálculo"
+      "title": "Hash do rec\u00e1lculo"
     },
     "roteiro_conversa_id": {
       "type": "string",
@@ -209,6 +209,15 @@
     "status_roteiro": {
       "type": "string",
       "title": "Status do roteiro"
+    },
+    "roteiro_revisao_pendente": {
+      "type": "boolean",
+      "title": "Revis\u00e3o de roteiro requer aten\u00e7\u00e3o",
+      "default": false
+    },
+    "roteiro_revisao_motivo": {
+      "type": "string",
+      "title": "Motivo da revis\u00e3o de roteiro pendente"
     },
     "roteiro_drive_file_id": {
       "type": "string",
