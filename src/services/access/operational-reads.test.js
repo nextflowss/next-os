@@ -3,15 +3,19 @@ import { QueryClient } from "@tanstack/react-query";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { readOperationalResource } from "./operational-reads";
 
-const mocks = vi.hoisted(() => ({ listResource: vi.fn() }));
+const mocks = vi.hoisted(() => ({ listResource: vi.fn(), listScoped: vi.fn() }));
 vi.mock("./access.service", () => ({
-  authorizedDataService: { listResource: (...args) => mocks.listResource(...args) },
+  authorizedDataService: {
+    listResource: (...args) => mocks.listResource(...args),
+    listResourceForCycle: (...args) => mocks.listScoped(...args),
+  },
 }));
 
 let client;
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mocks.listResource.mockReset().mockResolvedValue([{ id: "task-1", status: "pendente" }]);
+  mocks.listScoped.mockReset().mockResolvedValue([{ id: "task-focused", status: "pendente" }]);
 });
 
 describe("cache compartilhado para leituras do Next OS", () => {
@@ -42,6 +46,18 @@ describe("cache compartilhado para leituras do Next OS", () => {
     mocks.listResource.mockRejectedValueOnce(Object.assign(new Error("Limite"), { status: 429 }));
     await expect(readOperationalResource(client, "Tarefa")).rejects.toMatchObject({ status: 429 });
     expect(client.getQueryData(nextOsKeys.tarefas())).toEqual([{ id: "task-1", status: "pendente" }]);
+  });
+
+  it("consulta um ciclo isoladamente, sem substituir a lista global", async () => {
+    const [globalTasks, focusedTasks] = await Promise.all([
+      readOperationalResource(client, "Tarefa"),
+      readOperationalResource(client, "Tarefa", { cycleId: "cycle-1" }),
+    ]);
+    expect(globalTasks[0].id).toBe("task-1");
+    expect(focusedTasks[0].id).toBe("task-focused");
+    expect(mocks.listScoped).toHaveBeenCalledWith("Tarefa", "cycle-1", "ordem");
+    expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
+    expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])[0].id).toBe("task-focused");
   });
 
   it("preserva historico de ciclos arquivados em cache isolado da lista ativa", async () => {
