@@ -15,14 +15,15 @@ describe("entregáveis após gravação", () => {
     expect((await ensureRecordingPiecesForTask(recording)).created).toHaveLength(1);
     expect(mocks.ensure).toHaveBeenCalledWith(expect.objectContaining({ responsibleId: "editor", initialStatus: "producao" }));
   });
-  it.each([{ titulo: "Agendar gravação" }, { tipo: "roteiro" }, { status: "em_andamento" }, { peca_conteudo_id: "piece" }])("não gera antes da entrega à edição: %j", async (patch) => {
+  it.each([{ titulo: "Agendar gravação" }, { tipo: "roteiro" }, { status: "pendente" }, { peca_conteudo_id: "piece" }])("não gera antes do início da gravação: %j", async (patch) => {
     await ensureRecordingPiecesForTask({ ...recording, ...patch });
     expect(mocks.ensure).not.toHaveBeenCalled();
   });
-  it("aguarda outras tarefas de gravação", async () => {
+  it("libera na primeira gravação em andamento, sem esperar a segunda", async () => {
     mocks.listRelatedRecords.mockResolvedValue([recording, { ...recording, id: "r2", status: "pendente" }]);
-    await ensureRecordingPiecesForTask(recording);
-    expect(mocks.ensure).not.toHaveBeenCalled();
+    const result = await ensureRecordingPiecesForTask({ ...recording, status: "em_andamento" });
+    expect(result.created).toHaveLength(1);
+    expect(mocks.ensure).toHaveBeenCalledTimes(1);
   });
   it("informa falha para permitir retomada, sem fingir geração", async () => {
     mocks.ensure.mockRejectedValue(new Error("Indisponível"));
