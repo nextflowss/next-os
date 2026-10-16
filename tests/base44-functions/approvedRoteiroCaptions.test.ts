@@ -107,6 +107,13 @@ Deno.test("gravação em andamento libera Reels com título e legenda aprovados,
   assertEquals(state.created.length, 5);
   assertEquals(state.created[0].tema_titulo, "Título ajustado pelo editor");
   assertEquals(state.created[0].link_do_arquivo, "https://drive.google.com/file/d/first-video/view");
+
+  // Video ja enviado nao recebe automaticamente legenda em branco.
+  state.created[0].legenda_pronta = "";
+  await ensureCycleDeliverablesOnServer({
+    entities: state.entities, task: state.task, empresaId: state.empresaId,
+  });
+  assertEquals(state.created[0].legenda_pronta, "");
 });
 
 Deno.test("não associa legendas quando conversa pertence a outra empresa", async () => {
