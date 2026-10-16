@@ -220,9 +220,12 @@ export async function invalidateProductionCaches(client = queryClientInstance, a
     const row = rows.find((item) => String(item?.id) === String(id));
     if (row?.ciclo_mensal_id) cycleIds.add(String(row.ciclo_mensal_id));
   }
-  await Promise.all(["tarefas", "pecas", "ciclos"].map((name) => client.invalidateQueries({
-    queryKey: [...nextOsKeys.all, name], refetchType: "none",
-  })));
+  await Promise.all(["tarefas", "pecas", "ciclos", "agenda"].map(async (name) => {
+    const queryKey = [...nextOsKeys.all, name];
+    // Descartar respostas iniciadas antes do recálculo confirmado.
+    await client.cancelQueries({ queryKey });
+    await client.invalidateQueries({ queryKey, refetchType: "none" });
+  }));
   await invalidateScopedCycles(client, [...cycleIds]);
   if (client === queryClientInstance) {
     persistSnapshot(client);
