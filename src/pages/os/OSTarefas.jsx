@@ -269,6 +269,7 @@ export default function OSTarefas() {
   const retryTimerRef = useRef(null);
   const retryAttemptsRef = useRef(0);
   const loadVersionRef = useRef(0);
+  const displayedCycleFilterRef = useRef(cycleFilter);
   const hasLoadedRef = useRef(Array.isArray(cached("Tarefa")));
   const deepLinkHandledRef = useRef("");
   const autoCompleteAttemptsRef = useRef(new Set());
@@ -360,6 +361,19 @@ export default function OSTarefas() {
   };
 
   useEffect(() => {
+    if (displayedCycleFilterRef.current !== cycleFilter) {
+      // Evitar que resultados do ciclo anterior aparecam como se fossem do
+      // proximo. Um snapshot especifico ou global so e reutilizado na chave
+      // certa e enquanto o novo escopo e confirmado pelo servidor.
+      displayedCycleFilterRef.current = cycleFilter;
+      const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
+      const snapshot = queryClient.getQueryData(operationalKey("Tarefa", { cycleId }));
+      if (Array.isArray(snapshot)) setTarefas(snapshot);
+      else {
+        setTarefas([]);
+        setLoading(true);
+      }
+    }
     void load();
     return () => {
       if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
@@ -394,8 +408,10 @@ export default function OSTarefas() {
           || Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) {
         void load();
       } else {
+        const refreshVersion = loadVersionRef.current;
         void Promise.allSettled(["Tarefa", "RoteiroGeracao"].map((resource) =>
           readOperationalResource(queryClient, resource, { force: true, cycleId }))).then(([tasksResult, scriptsResult]) => {
+          if (loadVersionRef.current !== refreshVersion) return;
           setTarefas((current) => rowsAfterRead(current, tasksResult, pendingTaskIdsRef.current));
           setRoteiroGeracoes((current) => rowsAfterRead(current, scriptsResult));
         });
