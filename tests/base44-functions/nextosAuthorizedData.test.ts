@@ -43,6 +43,49 @@ function request(body: Record<string, unknown>) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("iniciar captacao libera entregaveis individuais sem concluir a etapa e sem duplicar", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Catalogo.push({
+    id: "product-1", empresa_id: "empresa-a", nome_produto: "Plano reels", qtd_videos: 2,
+  });
+  const recording = {
+    id: "recording-1", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1",
+    tipo: "gravacao", titulo: "Gravar, selecionar e enviar materiais para edição",
+    ordem: 5, status: "pendente", concluida: false, responsavel_id: "access-1",
+  };
+  const schedule = { ...recording, id: "recording-agenda", titulo: "Agendar gravação", ordem: 4 };
+  const later = { ...recording, id: "recording-later", titulo: "Gravar em outra data", ordem: 6 };
+  const editing = { ...recording, id: "editing-1", tipo: "edicao", titulo: "Editar materiais", ordem: 7 };
+  state.stores.Tarefa.push(schedule, recording, later, editing);
+  const command = (id: string) => request({
+    operation: "command", resource: "Tarefa", action: "update", id,
+    data: { status: "em_andamento", concluida: false },
+  });
+
+  const scheduled = await result(await handleRequest(command(schedule.id), state.deps));
+  assertEquals(scheduled.status, 200);
+  assertEquals(state.stores.PecaConteudo.length, 0);
+
+  const started = await result(await handleRequest(command(recording.id), state.deps));
+  assertEquals(started.status, 200);
+  assertEquals(started.body.record.status, "em_andamento");
+  assertEquals(started.body.deliveryGeneration.pieces_created, 2);
+  assertEquals(state.stores.PecaConteudo.length, 2);
+  assert(state.stores.PecaConteudo.every((piece: any) =>
+    piece.status_da_peca === "producao" && piece.responsavel_id === "access-1"));
+  assertEquals(state.stores.Tarefa.find((row: any) => row.id === later.id).status, "pendente");
+
+  // Depois de editar o primeiro vídeo, uma repetição do comando não o substitui.
+  state.stores.PecaConteudo[0].link_do_arquivo = "https://drive.google.com/file/d/video-1/view";
+  state.stores.PecaConteudo[0].tema_titulo = "Título revisado";
+  const repeated = await result(await handleRequest(command(recording.id), state.deps));
+  assertEquals(repeated.status, 200);
+  assertEquals(repeated.body.deliveryGeneration.pieces_created, 0);
+  assertEquals(state.stores.PecaConteudo.length, 2);
+  assertEquals(state.stores.PecaConteudo[0].tema_titulo, "Título revisado");
+  assertEquals(state.stores.PecaConteudo[0].link_do_arquivo, "https://drive.google.com/file/d/video-1/view");
+});
+
 Deno.test("lote controla concorrencia das consultas reais inclusive historico privado", async () => {
   const state = setup();
   const entities = state.deps.createClient().asServiceRole.entities;
