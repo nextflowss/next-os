@@ -20,7 +20,7 @@ function fixture(options: {
   const clientId = "client-1";
   const conversationId = "chat-1";
   const task = { id: "task-1", ciclo_mensal_id: cycleId, cliente_id: clientId, tipo: "gravacao",
-    titulo: "Gravar e enviar materiais", status: "concluida", responsavel_id: "editor-1", arquivado: false };
+    titulo: "Gravar e enviar materiais", status: "em_andamento", responsavel_id: "editor-1", arquivado: false };
   const created: any[] = [];
   const videos = [
     { num: 1, titulo: "Movimento também é cuidado", formato: "Reels", legenda: "Legenda do Reel 01" },
@@ -74,7 +74,7 @@ function fixture(options: {
   return { entities, task, created, videos, empresaId, cycleId, clientId };
 }
 
-Deno.test("handoff cria Reels com as legendas e a conversa aprovadas antes da gravação", async () => {
+Deno.test("gravação em andamento libera Reels com título e legenda aprovados, sem concluir o lote", async () => {
   const state = fixture();
   const result = await ensureCycleDeliverablesOnServer({
     entities: state.entities, task: state.task, empresaId: state.empresaId,
@@ -94,6 +94,10 @@ Deno.test("handoff cria Reels com as legendas e a conversa aprovadas antes da gr
   assertEquals(state.created[4].legenda_pronta, "");
   assertEquals(result.warning, "");
 
+  // A primeira gravação pode ser editada e enviada sem esperar as outras.
+  state.created[0].link_do_arquivo = "https://drive.google.com/file/d/first-video/view";
+  state.created[0].tema_titulo = "Título ajustado pelo editor";
+
   // Retry depois de perder a tela do Safari não duplica peças nem sobrescreve.
   const retried = await ensureCycleDeliverablesOnServer({
     entities: state.entities, task: state.task, empresaId: state.empresaId,
@@ -101,6 +105,8 @@ Deno.test("handoff cria Reels com as legendas e a conversa aprovadas antes da gr
   assertEquals(retried.created.length, 0);
   assertEquals(retried.skipped, 5);
   assertEquals(state.created.length, 5);
+  assertEquals(state.created[0].tema_titulo, "Título ajustado pelo editor");
+  assertEquals(state.created[0].link_do_arquivo, "https://drive.google.com/file/d/first-video/view");
 });
 
 Deno.test("não associa legendas quando conversa pertence a outra empresa", async () => {
