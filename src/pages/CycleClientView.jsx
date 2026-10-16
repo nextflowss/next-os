@@ -1121,31 +1121,25 @@ export default function CycleClientView() {
             </button>
 
             {financeVisible ? (
-              <div id="cycle-client-finance" className="border-t border-border px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Total em aberto</div>
-                    <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
+              <div id="cycle-client-finance" className="border-t border-border px-3 pb-4 pt-1 sm:px-6 sm:pb-6">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <div className="col-span-2 rounded-2xl border border-border bg-background/40 p-4 sm:col-span-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Saldo em aberto</div>
+                    <p className="mt-1.5 text-2xl font-black tabular-nums">{formatCurrency(finance.openTotal)}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">Até {competencyLabel(financeCutoffMonth)}</p>
                   </div>
-                  <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-emerald-300" /> Pago no ciclo</div>
-                    <p className="mt-2 text-xl font-black">{formatCurrency(finance.paidTotal)}</p>
+                  <div className={`min-w-0 rounded-2xl border p-3 sm:p-4 ${overdueItems.length ? "border-red-400/20 bg-red-400/[0.045]" : "border-border bg-background/40"}`}>
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-300" /> Total vencido</div>
+                    <p className="mt-1.5 text-base font-black tabular-nums text-red-200 sm:text-xl">{formatCurrency(finance.overdueTotal || 0)}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{overdueItems.length ? `${overdueItems.length} cobrança(s) · até ${overdueDays} dias` : "Sem atrasos"}</p>
                   </div>
-                  <div className={`rounded-2xl border p-4 ${overdueItems.length ? "border-red-400/20 bg-red-400/[0.045]" : "border-border bg-background/40"}`}>
-                    {overdueItems.length ? (
-                      <>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 text-red-300" /> Em atraso</div>
-                        <p className="mt-2 text-xl font-black text-red-200">{overdueDays > 0 ? `${overdueDays} ${overdueDays === 1 ? "dia" : "dias"}` : "Vencido"}</p>
-                        {oldestOverdueItem?.dueDate ? <p className="mt-1 text-xs text-muted-foreground">Venceu em {formatDateBR(oldestOverdueItem.dueDate)}</p> : null}
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground"><CalendarClock className="h-4 w-4 text-next-purple" /> Próximo vencimento</div>
-                        <p className="mt-2 text-xl font-black">{finance.nextDueDate ? formatDateBR(finance.nextDueDate) : "Sem pendência"}</p>
-                      </>
-                    )}
+                  <div className="min-w-0 rounded-2xl border border-border bg-background/40 p-3 sm:p-4">
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><CalendarClock className="h-3.5 w-3.5 shrink-0 text-next-purple" /> Mês em andamento</div>
+                    <p className="mt-1.5 text-base font-black tabular-nums sm:text-xl">{formatCurrency(finance.currentMonthTotal || 0)}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{competencyLabel(financeCutoffMonth)}</p>
                   </div>
                 </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">Pago no ciclo: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
 
                 <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
                   <div className="bg-background/50 px-4 py-3 text-xs font-bold text-muted-foreground">Pendências de todos os meses e pagamentos deste ciclo</div>
