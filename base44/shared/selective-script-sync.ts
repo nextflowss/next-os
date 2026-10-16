@@ -33,13 +33,50 @@ function comparable(video: any) {
     edicao: sourceField(video, "edicao", "Orientação de edição"),
   };
 }
+function comparableTakes(video: any) {
+  if (Array.isArray(video?.takes) && video.takes.length) {
+    return video.takes.map((take: any) => ({
+      imagem: clean(take?.imagem),
+      fala: clean(take?.fala),
+      enquadramento: clean(take?.enquadramento),
+      audio: clean(take?.audio),
+      tempo: clean(take?.tempo),
+    }));
+  }
+  const raw = String(video?.texto_original || "");
+  if (!raw) return [];
+  const headings = [...raw.matchAll(/(?:^|\n)\s*\*\*Take\s*\d+:\*\*/gi)];
+  const takeFields = (part: string, label: string) => {
+    const line = part.split("\n").find((row) =>
+      clean(row).toLocaleLowerCase("pt-BR").startsWith(("- " + label + ":").toLocaleLowerCase("pt-BR")));
+    return line ? clean(line.slice(line.indexOf(":") + 1)) : "";
+  };
+  return headings.map((heading, index) => {
+    const block = raw.slice(heading.index || 0, headings[index + 1]?.index ?? raw.length).split("**CTA final:")[0].split("### Edição")[0];
+    return {
+      imagem: takeFields(block, "Imagem"),
+      fala: takeFields(block, "Fala/narração"),
+      enquadramento: takeFields(block, "Enquadramento"),
+      audio: takeFields(block, "Áudio"),
+      tempo: takeFields(block, "Tempo"),
+    };
+  });
+}
 function scriptChanged(previous: any, next: any) {
   const before = comparable(previous);
   const after = comparable(next);
-  // Campos opcionais so sao comparados se existirem nos dois formatos.
-  return ["titulo", "legenda"].some((key) => before[key] !== after[key])
+  const fieldsChanged = ["titulo", "legenda"].some((key) => before[key] !== after[key])
     || ["formato", "gancho", "ideia", "objetivo", "duracao", "edicao"]
       .some((key) => before[key] && after[key] && before[key] !== after[key]);
+  if (fieldsChanged) return true;
+  const oldTakes = comparableTakes(previous);
+  const newTakes = comparableTakes(next);
+  // Nao deduzir mudanca pela ausencia de um formato de take em scripts legados.
+  if (!oldTakes.length || !newTakes.length) return false;
+  if (oldTakes.length !== newTakes.length) return true;
+  return oldTakes.some((take, index) =>
+    ["imagem", "fala", "enquadramento", "audio", "tempo"]
+      .some((key) => take[key] && newTakes[index]?.[key] && take[key] !== newTakes[index][key]));
 }
 function hasFinishedWork(piece: any) {
   return piece.publicado === true
