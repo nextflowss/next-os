@@ -1147,6 +1147,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           const scopedRows = resource === "Financeiro"
             ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
             : (Array.isArray(rows) ? rows : []);
+          // Nao permitir que um lote cortado em 500 registros seja interpretado
+          // como um ciclo completo para efeitos de automacao ou aprovacao.
+          if (scopedCycleId && scopedRows.length >= 500) {
+            throw new SafeDataError(409, "O ciclo possui muitos registros para esta consulta. Consulte o historico completo.", "OPERATIONAL_SCOPE_LIMIT");
+          }
           return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
         } catch (caught) {
           if (!allowPartial) throw caught;
