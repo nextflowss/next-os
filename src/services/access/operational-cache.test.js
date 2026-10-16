@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { mergeConfirmedRecord, reconcileOperationalCache, resetOperationalCacheForAccess, invalidateProductionCaches, getOperationalAccessScope } from "./operational-cache";
 
 let client;
@@ -66,6 +66,23 @@ describe("cache de alteracoes confirmadas", () => {
     expect(client.getQueryState(queryKey).isInvalidated).toBe(true);
     expect(client.getQueryState(["next-os", "cycle-scope", "c1", "PecaConteudo"]).isInvalidated).toBe(true);
     expect(client.getQueryState(["next-os", "cycle-scope", "c2", "PecaConteudo"]).isInvalidated).toBe(false);
+  });
+
+  it("mantem dashboards observados sincronizados sem consultar telas inativas", async () => {
+    let cycleReads = 0;
+    let taskReads = 0;
+    const cyclesKey = ["next-os", "ciclos"];
+    const tasksKey = ["next-os", "tarefas"];
+    const cyclesFn = async () => { cycleReads += 1; return [{ id: "c1" }]; };
+    await client.fetchQuery({ queryKey: cyclesKey, queryFn: cyclesFn });
+    await client.fetchQuery({ queryKey: tasksKey, queryFn: async () => { taskReads += 1; return []; } });
+    const observer = new QueryObserver(client, { queryKey: cyclesKey, queryFn: cyclesFn, staleTime: Infinity });
+    const unsubscribe = observer.subscribe(() => undefined);
+    try {
+      await invalidateProductionCaches(client, { cycleId: "c1" });
+      expect(cycleReads).toBe(2);
+      expect(taskReads).toBe(1);
+    } finally { unsubscribe(); }
   });
 
   it("nao reconcilia resposta da empresa anterior apos trocar acesso", async () => {
