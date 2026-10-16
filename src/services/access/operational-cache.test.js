@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { mergeConfirmedRecord, reconcileOperationalCache, resetOperationalCacheForAccess } from "./operational-cache";
+import { mergeConfirmedRecord, reconcileOperationalCache, resetOperationalCacheForAccess, invalidateProductionCaches, getOperationalAccessScope } from "./operational-cache";
 
 let client;
 beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); });
@@ -31,6 +31,57 @@ describe("cache de alteracoes confirmadas", () => {
     expect(client.getQueryState(scoped).isInvalidated).toBe(true);
     expect(client.getQueryData(scoped)).toEqual([{ id: "t", status: "pendente" }]);
     // Confirmacao nao inventa rows de um escopo parcialmente carregado.
+  });
+
+  it("invalida somente o ciclo alterado, sem descartar outros ciclos", async () => {
+    client.setQueryData(["next-os", "tarefas"], [{ id: "task-a", ciclo_mensal_id: "c1", status: "pendente" }]);
+    for (const id of ["c1", "c2", "c3"]) {
+      client.setQueryData(["next-os", "cycle-scope", id, "Tarefa"], [{ id }]);
+    }
+    await reconcileOperationalCache("Tarefa", { id: "task-a", ciclo_mensal_id: "c1", status: "concluida" }, client);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c1", "Tarefa"]).isInvalidated).toBe(true);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c2", "Tarefa"]).isInvalidated).toBe(false);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c3", "Tarefa"]).isInvalidated).toBe(false);
+  });
+
+  it("invalida ciclos de origem e destino se a tarefa for movida", async () => {
+    client.setQueryData(["next-os", "tarefas"], [{ id: "task-moved", ciclo_mensal_id: "c1" }]);
+    for (const id of ["c1", "c2", "c3"]) {
+      client.setQueryData(["next-os", "cycle-scope", id, "Tarefa"], [{ id }]);
+    }
+    await reconcileOperationalCache("Tarefa", { id: "task-moved", ciclo_mensal_id: "c2" }, client);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c1", "Tarefa"]).isInvalidated).toBe(true);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c2", "Tarefa"]).isInvalidated).toBe(true);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c3", "Tarefa"]).isInvalidated).toBe(false);
+  });
+
+  it("recálculo invalida apenas o ciclo afetado e nao faz GET automatico", async () => {
+    const queryKey = ["next-os", "tarefas"];
+    let reads = 0;
+    await client.fetchQuery({ queryKey, queryFn: async () => { reads++; return [{ id: "task-a", ciclo_mensal_id: "c1" }]; } });
+    client.setQueryData(["next-os", "cycle-scope", "c1", "PecaConteudo"], [{ id: "p1" }]);
+    client.setQueryData(["next-os", "cycle-scope", "c2", "PecaConteudo"], [{ id: "p2" }]);
+    await invalidateProductionCaches(client, { taskId: "task-a", cycleId: "c1" });
+    expect(reads).toBe(1);
+    expect(client.getQueryState(queryKey).isInvalidated).toBe(true);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c1", "PecaConteudo"]).isInvalidated).toBe(true);
+    expect(client.getQueryState(["next-os", "cycle-scope", "c2", "PecaConteudo"]).isInvalidated).toBe(false);
+  });
+
+  it("nao reconcilia resposta da empresa anterior apos trocar acesso", async () => {
+    const profile = { id: "user-a", empresa_id: "tenant-a", status: "ativo", papel: "admin", effectiveModules: ["tarefas"] };
+    resetOperationalCacheForAccess(profile, client);
+    const formerScope = getOperationalAccessScope();
+    resetOperationalCacheForAccess({ ...profile, empresa_id: "tenant-b" }, client);
+    client.setQueryData(["next-os", "tarefas"], [{ id: "task", status: "pendente" }]);
+    await reconcileOperationalCache("Tarefa", { id: "task", status: "concluida" }, client, formerScope);
+    expect(client.getQueryData(["next-os", "tarefas"])[0].status).toBe("pendente");
+  });
+
+  it("atualiza roteiro confirmado sem reler toda a coleção", async () => {
+    client.setQueryData(["next-os", "roteiro-geracoes"], [{ id: "script", aprovacao_cliente_status: "pendente" }]);
+    await reconcileOperationalCache("RoteiroGeracao", { id: "script", aprovacao_cliente_status: "aprovado", ciclo_mensal_id: "c1" }, client);
+    expect(client.getQueryData(["next-os", "roteiro-geracoes"])[0].aprovacao_cliente_status).toBe("aprovado");
   });
 
   it("nao duplica um novo registro com placeholders de uma mutation", () => {
