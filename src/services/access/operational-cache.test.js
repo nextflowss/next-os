@@ -24,6 +24,15 @@ describe("cache de alteracoes confirmadas", () => {
     await read;
     expect(client.getQueryData(key)[0].status).toBe("concluida");
   });
+  it("invalida o cache de um ciclo apos uma alteracao confirmada na tarefa", async () => {
+    const scoped = ["next-os", "cycle-scope", "cycle-1", "Tarefa"];
+    client.setQueryData(scoped, [{ id: "t", status: "pendente" }]);
+    await reconcileOperationalCache("Tarefa", { id: "t", status: "concluida" }, client);
+    expect(client.getQueryState(scoped).isInvalidated).toBe(true);
+    expect(client.getQueryData(scoped)).toEqual([{ id: "t", status: "pendente" }]);
+    // Confirmacao nao inventa rows de um escopo parcialmente carregado.
+  });
+
   it("nao duplica um novo registro com placeholders de uma mutation", () => {
     const rows = [{ id: "optimistic-new" }];
     expect(mergeConfirmedRecord(rows, { id: "server-new" })).toEqual(rows);
