@@ -426,13 +426,14 @@ function referencedFinancialId(item: any) {
   return "";
 }
 
-function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string) {
+function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string, cycleMonths: Map<string, string>) {
   const referenceId = referencedFinancialId(item);
   const source = referenceId ? byId.get(referenceId) : null;
   const sourceMonth = safeText(source?.data_vencimento, 30).slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(sourceMonth)) return sourceMonth;
 
-  if (String(item?.ciclo_mensal_id || "") && cycleMonth) return cycleMonth;
+  const linkedCycleMonth = cycleMonths.get(String(item?.ciclo_mensal_id || "")) || "";
+  if (/^\d{4}-\d{2}$/.test(linkedCycleMonth)) return linkedCycleMonth;
   const dueMonth = safeText(item?.data_vencimento, 30).slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(dueMonth)) return dueMonth;
   return cycleMonth;
@@ -1112,7 +1113,7 @@ export async function handleRequest(
       if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
-      const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, roteiroRows] = await Promise.all([
+      const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, clientFinancialRows, roteiroRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
@@ -1124,6 +1125,7 @@ export async function handleRequest(
         cycle.contrato_id
           ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500)
           : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
+        entities.Financeiro.filter({ cliente_id: String(cycle.cliente_id), empresa_id: empresaId }, "data_vencimento", 500),
         entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
 
@@ -1192,7 +1194,20 @@ export async function handleRequest(
       const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
       const progress = Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
-      const allFinancial = (Array.isArray(financialRows) ? financialRows : [])
+      // O link público é vinculado a um único cliente/tenant: nunca expor cobranças de outros clientes.
+      // Inclui todos os contratos e meses do cliente, preservando registros legados sem cliente_id
+      // vinculados ao contrato/ciclo selecionado.
+      const allowedCycleIds = new Set((Array.isArray(cycles) ? cycles : []).map((item: any) => String(item.id || "")));
+      allowedCycleIds.add(String(cycle.id || ""));
+      const financialRowsForClient = [...(Array.isArray(clientFinancialRows) ? clientFinancialRows : []), ...(Array.isArray(financialRows) ? financialRows : [])]
+        .filter((item: any) => String(item.empresa_id || "") === empresaId && (
+          String(item.cliente_id || "") === String(cycle.cliente_id || "")
+          || (!item.cliente_id && (
+            (Boolean(cycle.contrato_id) && String(item.contrato_id || "") === String(cycle.contrato_id))
+            || (Boolean(item.ciclo_mensal_id) && allowedCycleIds.has(String(item.ciclo_mensal_id)))
+          ))
+        ));
+      const allFinancial = [...new Map(financialRowsForClient.map((item: any) => [String(item.id || ""), item])).values()]
         .filter((item: any) => item.arquivado !== true && (
           item.status_pagamento !== "cancelado"
           || (historicalMode && item.cancelamento_origem === "arquivamento_ciclo")
@@ -1203,23 +1218,33 @@ export async function handleRequest(
             ? (safeText(item.status_antes_cancelamento, 40) || "pendente")
             : effectiveFinancialStatus(item),
         }));
+      const cycleMonths = new Map((Array.isArray(cycles) ? cycles : []).map((item: any) => [String(item.id || ""), safeText(item.mes_referencia, 20)]));
       const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
-        .filter((item: any) => {
-          if (String(item.natureza || "") !== "conta_receber") return false;
-          if (String(item.tipo_movimento || "entrada") !== "entrada") return false;
-          if (!["pendente", "parcial", "atrasado", "pago"].includes(String(item.status_pagamento || ""))) return false;
-          const sameCycle = String(item.ciclo_mensal_id || "") === String(cycle.id || "");
-          const sameContractMonth = !item.ciclo_mensal_id
-            && Boolean(cycle.contrato_id)
-            && String(item.contrato_id || "") === String(cycle.contrato_id || "")
-            && Boolean(monthRef)
-            && String(item.data_vencimento || "").slice(0, 7) === monthRef;
-          return sameCycle || sameContractMonth;
-        })
-        .sort((left: any, right: any) => String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || "")));
-      const financialItems = [...new Map(billingItems.map((item: any) => [String(item.id || ""), item])).values()];
-      const openItems = financialItems.filter((item: any) => ["pendente", "parcial", "atrasado"].includes(String(item.status_pagamento || "")));
+        .filter((item: any) =>
+          String(item.natureza || "") === "conta_receber"
+          && String(item.tipo_movimento || "entrada") === "entrada"
+          && ["pendente", "parcial", "atrasado", "pago"].includes(String(item.status_pagamento || ""))
+        );
+      const belongsToSelectedCycle = (item: any) => {
+        const sameCycle = String(item.ciclo_mensal_id || "") === String(cycle.id || "");
+        const sameContractMonth = !item.ciclo_mensal_id
+          && Boolean(cycle.contrato_id)
+          && String(item.contrato_id || "") === String(cycle.contrato_id || "")
+          && Boolean(monthRef)
+          && String(item.data_vencimento || "").slice(0, 7) === monthRef;
+        return sameCycle || sameContractMonth;
+      };
+      const currentCycleFinancialItems = billingItems.filter(belongsToSelectedCycle);
+      const isOpen = (item: any) => ["pendente", "parcial", "atrasado"].includes(String(item.status_pagamento || ""));
+      // Cobranças abertas de QUALQUER mês + pagamentos do ciclo selecionado para o histórico.
+      const financialItems = billingItems
+        .filter((item: any) => isOpen(item) || belongsToSelectedCycle(item))
+        .sort((left: any, right: any) =>
+          Number(isOpen(right)) - Number(isOpen(left))
+          || String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || ""))
+        );
+      const openItems = financialItems.filter(isOpen);
       const openAmountFor = (item: any) => {
         const total = safeAmount(item.total_previsto || item.valor_mensal);
         const settled = Math.min(total, safeAmount(item.total_baixado));
@@ -1233,7 +1258,7 @@ export async function handleRequest(
         return Math.min(total, safeAmount(item.total_baixado));
       };
       const openTotal = openItems.reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
-      const paidTotal = financialItems.reduce((sum: number, item: any) => sum + settledAmountFor(item), 0);
+      const paidTotal = currentCycleFinancialItems.reduce((sum: number, item: any) => sum + settledAmountFor(item), 0);
       const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
 
       const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
@@ -1312,7 +1337,7 @@ export async function handleRequest(
             openBalance: openAmountFor(item),
             dueDate: safeText(item.data_vencimento, 30),
             paidDate: safeText(item.data_pagamento, 30),
-            competency: financialCompetency(item, financialById, monthRef),
+            competency: financialCompetency(item, financialById, monthRef, cycleMonths),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
           })),
