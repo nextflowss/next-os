@@ -1109,8 +1109,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         description: replacementWarnings.join(" "),
       });
 
-      // A sincronização de títulos e entregáveis é complementar. Ela não deve
-      // desfazer uma aprovação que o cliente já consegue acessar pelo Portal.
+      // Metadados da conversa sao complementares. A sincronizacao dos
+      // entregaveis aguarda a aprovacao definitiva no Portal.
       try {
         const updated = await updateConversa(conversaId, `Pacote final aprovado com ${draftPackage.length} roteiro(s).`, {
           possui_roteiros: true, quantidade_roteiros: draftPackage.length,
@@ -1121,8 +1121,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         console.warn("A aprovação foi salva, mas os metadados da conversa precisam ser sincronizados.", safeErrorLog(metadataError, "Metadados pendentes."));
       }
       try {
-        await sincronizarTitulosRoteiroDoCiclo(syncCycleId, draftPackage, conversaId);
-        await vincularPdfProducaoRoteiroAoPacote(syncCycleId, conversaId, savedPdfs.producao);
+        // A aprovacao interna apenas publica os PDFs para o cliente.
+        // Titulo, legenda e roteiro dos entregaveis sao sincronizados pelo
+        // backend SOMENTE apos o cliente aprovar no Portal.
       } catch (syncError) {
         console.warn("A aprovação e os PDFs estão salvos; sincronização auxiliar pendente.", safeErrorLog(syncError, "Entregáveis pendentes."));
         toast.message("Roteiros aprovados e disponíveis no Portal.", {
