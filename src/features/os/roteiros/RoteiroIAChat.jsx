@@ -6,7 +6,7 @@ import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRot
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
 import { RoteiroDriveStatus } from "./RoteiroDriveStatus";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
-import { salvarRoteirosGeradosPeca, sincronizarTitulosRoteiroDoCiclo, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
@@ -1120,16 +1120,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       } catch (metadataError) {
         console.warn("A aprovação foi salva, mas os metadados da conversa precisam ser sincronizados.", safeErrorLog(metadataError, "Metadados pendentes."));
       }
-      try {
-        // A aprovacao interna apenas publica os PDFs para o cliente.
-        // Titulo, legenda e roteiro dos entregaveis sao sincronizados pelo
-        // backend SOMENTE apos o cliente aprovar no Portal.
-      } catch (syncError) {
-        console.warn("A aprovação e os PDFs estão salvos; sincronização auxiliar pendente.", safeErrorLog(syncError, "Entregáveis pendentes."));
-        toast.message("Roteiros aprovados e disponíveis no Portal.", {
-          description: "A sincronização complementar dos entregáveis poderá ser atualizada depois.",
-        });
-      }
+      // A aprovacao interna apenas disponibiliza os PDFs no Portal.
+      // A sincronizacao seletiva roda no backend apos o aceite do cliente.
       onRoteirosSalvos?.();
     } catch (approvalError) {
       toast.error(approvalError?.message || "Não foi possível confirmar a aprovação.", {
