@@ -649,35 +649,6 @@ export default function OSTarefas() {
     }
   };
 
-  // Recuperação manual para ciclos que já estavam em andamento antes desta regra.
-  // Reafirmar o mesmo status aciona o handoff idempotente do servidor, sem
-  // concluir a gravação, sem alterar status e sem recriar vídeos já editados.
-  const releaseExistingRecordingDeliverables = async (tarefa) => {
-    const taskId = String(tarefa?.id || "");
-    if (!taskId || pendingTaskIdsRef.current.has(taskId)) return;
-    pendingTaskIdsRef.current.add(taskId);
-    setPendingTaskIds(new Set(pendingTaskIdsRef.current));
-    try {
-      const confirmed = await authorizedDataService.command("Tarefa", "update", {
-        id: taskId,
-        data: { status: "em_andamento" },
-      });
-      const delivery = getAuthorizedDeliveryGeneration(confirmed);
-      for (const warning of delivery?.warnings || []) toast.warning(warning);
-      if (Number(delivery?.pieces_created || 0) > 0) {
-        toast.success(`${delivery.pieces_created} entregável(is) liberado(s) para produção.`);
-      } else if (Number(delivery?.pieces_skipped || 0) > 0) {
-        toast.success("Entregáveis já disponíveis. Nenhum vídeo foi duplicado.");
-      }
-      await load({ force: true });
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível liberar os entregáveis.");
-    } finally {
-      pendingTaskIdsRef.current.delete(taskId);
-      setPendingTaskIds(new Set(pendingTaskIdsRef.current));
-    }
-  };
-
   const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
   if (loadError && !hasLoadedRef.current) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
@@ -853,13 +824,6 @@ export default function OSTarefas() {
                       const showProductionScript = Boolean(productionScript?.url)
                         && ["gravacao", "edicao"].includes(String(tarefa.tipo || ""))
                         && !isSchedulingTask(tarefa);
-                      const canRecoverRecordingPieces = canPerform("update", "Tarefa")
-                        && tarefa.status === "em_andamento" && Boolean(tarefa.ciclo_mensal_id)
-                        && tarefa.tipo === "gravacao" && !tarefa.peca_conteudo_id
-                        && !isSchedulingTask(tarefa)
-                        && !loading && !partialLoadErrors.includes("Entregáveis")
-                        && !pecas.some((item) => item.ciclo_mensal_id === tarefa.ciclo_mensal_id
-                          && item.arquivado !== true && item.status_da_peca !== "cancelado");
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
@@ -957,17 +921,6 @@ export default function OSTarefas() {
                                   >
                                     <FileText className="h-3 w-3" /> Roteiro
                                   </a>
-                                ) : null}
-                                {canRecoverRecordingPieces ? (
-                                  <button
-                                    type="button"
-                                    disabled={taskBusy}
-                                    onClick={() => void releaseExistingRecordingDeliverables(tarefa)}
-                                    title="Liberar os entregáveis deste ciclo sem concluir a gravação"
-                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/25 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15 disabled:opacity-50"
-                                  >
-                                    {taskBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <FolderOpen className="h-3 w-3" />} Liberar entregáveis
-                                  </button>
                                 ) : null}
                                 <TaskStatusControl
                                   task={tarefa}
