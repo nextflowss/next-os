@@ -135,10 +135,12 @@ export async function syncSelectiveApprovedRoteiros(options: {
     const patch: Record<string, unknown> = {};
     if (isChanged) {
       const manualConflict = (!baseline && Boolean(currentTitle || currentCaption))
-        || (baseline && ((currentTitle && currentTitle !== clean(baseline.titulo))
-          || (currentCaption && currentCaption !== clean(baseline.legenda))));
+        || (baseline && (currentTitle !== clean(baseline.titulo)
+          || currentCaption !== clean(baseline.legenda)));
       const finished = hasFinishedWork(piece);
-      if (manualConflict || finished) {
+      const alreadyManuallyAligned = !finished
+        && currentTitle === next.title && currentCaption === next.caption;
+      if ((manualConflict && !alreadyManuallyAligned) || finished) {
         const reason = finished
           ? "O roteiro aprovado mudou, mas este vídeo já possui material gravado, enviado ou aprovado. Revise antes de substituir."
           : "O roteiro aprovado mudou, mas o título ou a legenda foi editado manualmente. Confira a nova versão antes de substituir.";
@@ -158,14 +160,15 @@ export async function syncSelectiveApprovedRoteiros(options: {
       }
     } else {
       // Sem mudanca no roteiro: somente dados ausentes e vinculo do PDF.
-      if (!baseline && !hasFinishedWork(piece) && !currentTitle && !currentCaption) {
-        patch.tema_titulo = next.title;
-        patch.legenda_pronta = next.caption;
+      if (!baseline && !hasFinishedWork(piece)
+        && (!currentTitle || currentTitle === next.title) && (!currentCaption || currentCaption === next.caption)) {
+        if (!currentTitle) patch.tema_titulo = next.title;
+        if (!currentCaption) patch.legenda_pronta = next.caption;
         patch.roteiros_ia = JSON.stringify({ status: "roteiros_gerados", ideias: [next.script] });
         patch.roteiro_conversa_id = approved.conversationId;
         patch.status_roteiro = "gerado";
       }
-      if (piece.roteiro_revisao_pendente === true
+      if (piece.roteiro_revisao_pendente === true && !hasFinishedWork(piece)
         && currentTitle === next.title && currentCaption === next.caption) {
         patch.roteiro_revisao_pendente = false;
         patch.roteiro_revisao_motivo = "";
