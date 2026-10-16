@@ -85,6 +85,34 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     });
   });
 
+  it("agrupa dados do mesmo ciclo sem misturar cache ou historico global", async () => {
+    mocks.fetch.mockImplementation(async (_fn, options) => {
+      const payload = JSON.parse(options.body);
+      const isScoped = Boolean(payload.filters);
+      return Response.json({ resources: Object.fromEntries(payload.resources.map((resource) =>
+        [resource, [{ id: isScoped ? "scope-1" : "global-1" }]])) });
+    });
+    const [tasks, pieces, scripts, allTasks] = await Promise.all([
+      authorizedDataService.listResourceForCycle("Tarefa", "cycle-1", "ordem"),
+      authorizedDataService.listResourceForCycle("PecaConteudo", "cycle-1"),
+      authorizedDataService.listResourceForCycle("RoteiroGeracao", "cycle-1"),
+      authorizedDataService.listResource("Tarefa", "ordem"),
+    ]);
+    expect(tasks[0].id).toBe("scope-1");
+    expect(pieces[0].id).toBe("scope-1");
+    expect(scripts[0].id).toBe("scope-1");
+    expect(allTasks[0].id).toBe("global-1");
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.invoke).toHaveBeenCalledWith("nextosAuthorizedData", expect.objectContaining({
+      resources: ["Tarefa", "PecaConteudo", "RoteiroGeracao"],
+      filters: {
+        Tarefa: { ciclo_mensal_id: "cycle-1" },
+        PecaConteudo: { ciclo_mensal_id: "cycle-1" },
+        RoteiroGeracao: { ciclo_mensal_id: "cycle-1" },
+      },
+    }));
+  });
+
   it("entrega list_resources ao dashboard pelo host registrado", async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({
       resources: { Cliente: [{ id: "cliente-1", nome: "Cliente Exato" }] },
