@@ -5,6 +5,7 @@ import {
   invokeNextOSBackendFunction,
   invokeNextOSCompatibilityFunction,
 } from "@/services/base44/function-gateway";
+import { clearPerformanceMetrics, getPerformanceMetrics, setPerformanceScope } from "@/services/diagnostics/performance-metrics.service";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -36,6 +37,23 @@ beforeEach(() => {
 });
 
 describe("gateway de Functions do Next OS", () => {
+  it("mede 429 e retentativas sem criar uma chamada adicional", async () => {
+    window.history.replaceState({}, "", "/os/tarefas");
+    setPerformanceScope("tenant-gateway", "user-gateway");
+    clearPerformanceMetrics();
+    vi.useFakeTimers();
+    mocks.invoke.mockRejectedValueOnce(Object.assign(new Error("limite temporario"), { status: 429 }))
+      .mockResolvedValueOnce({ data: { resources: { Tarefa: [] }, errors: {} } });
+    const pending = invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "list_resources", resources: ["Tarefa"], allow_partial: true });
+    await vi.runAllTimersAsync();
+    await expect(pending).resolves.toMatchObject({ resources: { Tarefa: [] } });
+    const metric = getPerformanceMetrics().rows.find((row) => row.operation === "nextosAuthorizedData.list_resources");
+    expect(metric).toMatchObject({ count: 1, retries: 1, rateLimits: 1, errors: 0 });
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    setPerformanceScope("");
+    vi.useRealTimers();
+  });
+
   it("recupera leitura transitória da ponte dentro do mesmo orçamento", async () => {
     vi.useFakeTimers();
     mocks.invoke.mockRejectedValue(missingFunction("nextosAuthorizedData"));
