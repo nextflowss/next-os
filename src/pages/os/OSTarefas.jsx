@@ -287,8 +287,14 @@ export default function OSTarefas() {
       const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
       // fetchQuery reaproveita leituras confirmadas (inclusive apos recarregar).
       // Uma alteracao do servidor ou um retry manual revalida explicitamente.
-      const results = await Promise.allSettled(resources.map((resource) =>
-        readOperationalResource(queryClient, resource, { force })));
+      const results = await Promise.allSettled(resources.map((resource) => {
+        // Aprovações podem ocorrer no Portal do Cliente em outro dispositivo.
+        // Atualizar só os recursos relevantes após 30s, sem recarregar sete módulos.
+        const approvalResource = resource === "Tarefa" || resource === "RoteiroGeracao";
+        const updatedAt = queryClient.getQueryState(operationalKey(resource))?.dataUpdatedAt || 0;
+        const approvalStale = approvalResource && updatedAt > 0 && Date.now() - updatedAt >= 30_000;
+        return readOperationalResource(queryClient, resource, { force: force || approvalStale });
+      }));
       if (version !== loadVersionRef.current) return;
       if (results[0].status === "rejected") throw results[0].reason;
       const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
@@ -331,23 +337,38 @@ export default function OSTarefas() {
   // Ao retornar do WhatsApp/da tela bloqueada, ler o estado real do servidor.
   // Nao repetir automaticamente uma mutacao cujo resultado ainda e incerto.
   useEffect(() => {
-    let lastRefresh = 0;
+    let lastApprovalRefresh = Date.now();
+    let wasBackgrounded = document.visibilityState === "hidden";
     const refreshWhenBack = () => {
-      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
-      if (Date.now() - lastRefresh < 10_000) return;
-      lastRefresh = Date.now();
-      // Retorno do WhatsApp nao solicita sete entidades de novo.
-      // Uma leitura realmente expirada podera ser revalidada sem limpar a tela.
+      if (document.visibilityState !== "visible") {
+        wasBackgrounded = true;
+        return;
+      }
+      if (navigator.onLine === false) return;
+      // Aprovação externa exige leitura real das tarefas e dos roteiros.
+      if (!wasBackgrounded && Date.now() - lastApprovalRefresh < 30_000) return;
+      wasBackgrounded = false;
+      lastApprovalRefresh = Date.now();
       const state = queryClient.getQueryState(nextOsKeys.tarefas());
       if (!state?.dataUpdatedAt || state.isInvalidated
-          || Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) void load();
+          || Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) {
+        void load();
+      } else {
+        void Promise.allSettled(["Tarefa", "RoteiroGeracao"].map((resource) =>
+          readOperationalResource(queryClient, resource, { force: true }))).then(([tasksResult, scriptsResult]) => {
+          setTarefas((current) => rowsAfterRead(current, tasksResult, pendingTaskIdsRef.current));
+          setRoteiroGeracoes((current) => rowsAfterRead(current, scriptsResult));
+        });
+      }
       void resumePendingProductionTaskSync();
     };
     window.addEventListener("online", refreshWhenBack);
+    window.addEventListener("focus", refreshWhenBack);
     document.addEventListener("visibilitychange", refreshWhenBack);
     window.addEventListener("pageshow", refreshWhenBack);
     return () => {
       window.removeEventListener("online", refreshWhenBack);
+      window.removeEventListener("focus", refreshWhenBack);
       document.removeEventListener("visibilitychange", refreshWhenBack);
       window.removeEventListener("pageshow", refreshWhenBack);
     };
