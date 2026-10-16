@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { queryClientInstance } from "@/lib/query-client";
 import { toast } from "sonner";
-import { CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, Plus, RefreshCw, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { normalizePecaStatus, normalizePecaStatusRecord, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
@@ -619,6 +619,12 @@ export default function OSPecas() {
                           <p className="mt-1 text-xs font-semibold leading-snug text-foreground/80">{peca.tema_titulo}</p>
                         ) : null}
                         <div className="mt-1 text-[11px] text-muted-foreground"><span className="mr-1">Referência:</span><ResponsibleStatus identity={responsible} compact /></div>
+                        {peca.roteiro_revisao_pendente ? (
+                          <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-2 text-xs leading-relaxed text-amber-200" title={peca.roteiro_revisao_motivo || "Nova versão do roteiro precisa ser conferida"}>
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>{peca.roteiro_revisao_motivo || "Revisão aprovada. Confira o roteiro antes de substituir este material."}</span>
+                          </p>
+                        ) : null}
                       </div>
                       <PieceStatusControl
                         status={pieceStatus}
