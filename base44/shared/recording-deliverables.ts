@@ -80,9 +80,15 @@ export async function ensureCycleDeliverablesOnServer(options: {
     throw new Error("Conjunto de tarefas do ciclo excede o limite seguro.");
   }
   const active = tasks.filter((row: any) => row?.arquivado !== true && row?.status !== "cancelada");
-  if (active.some((row: any) => text(row.id) !== text(task.id)
-    && isRecordingHandoffTask(row) && row.status !== "concluida")) {
-    return { created: [], skipped: 0, warning: "" };
+  // A gravacao pode acontecer em varias datas: basta comecar a captacao
+  // de materiais para liberar cada entregavel para a producao individual.
+  // Agendar a gravacao nao conta como inicio da captacao.
+  const recordingStarted = isRecordingHandoffTask(task)
+    ? ["em_andamento", "concluida"].includes(text(task.status))
+    : active.some((row: any) => isRecordingHandoffTask(row)
+      && ["em_andamento", "concluida"].includes(text(row.status)));
+  if (!recordingStarted) {
+    return { created: [], skipped: 0, warning: "Inicie a gravação para liberar os entregáveis." };
   }
   if (!text(cycle.produto_id)) {
     return { created: [], skipped: 0, warning: "Vincule um produto ao ciclo para gerar os entregáveis." };
