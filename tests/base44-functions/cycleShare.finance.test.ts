@@ -107,6 +107,10 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
 
   // Mes futuro so e liberado quando seu ciclo assume "em andamento".
   cycles[0].status_do_ciclo = "concluido";
+  const waitingFuture = await view();
+  equal(waitingFuture.finance.visibleThroughMonth, currentMonth);
+  equal(waitingFuture.finance.openTotal, 1625);
+
   cycles[2].status_do_ciclo = "em_andamento";
   const futureActive = await view();
   equal(futureActive.finance.visibleThroughMonth, futureMonth);
