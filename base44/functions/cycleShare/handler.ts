@@ -442,9 +442,13 @@ function portalFinanceCutoff(context: any) {
   const activeFuture = !activeNow ? active
     .filter((item: any) => item.mes_referencia > todayMonth)
     .sort((a: any, b: any) => String(a.mes_referencia).localeCompare(String(b.mes_referencia)))[0] : null;
-  const fallback = safeText(context?.currentCycle?.mes_referencia, 20);
+  const lastCompleted = cycles.filter((item: any) =>
+    item.status_do_ciclo === "concluido" && item.mes_referencia <= todayMonth)
+    .sort((a: any, b: any) => String(b.mes_referencia).localeCompare(String(a.mes_referencia)))[0];
+  // Na ausencia de ciclo ativo, preservar apenas o historico ja concluido:
+  // um ciclo "planejamento" nao libera nem parcelas com vencimento no mes de hoje.
   return safeText(activeNow?.mes_referencia || activeFuture?.mes_referencia
-    || (fallback && fallback <= todayMonth ? fallback : todayMonth), 20);
+    || lastCompleted?.mes_referencia, 20);
 }
 
 function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string, cycleMonths: Map<string, string>) {
