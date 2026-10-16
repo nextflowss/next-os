@@ -23,8 +23,8 @@ vi.mock("@/services/access/operational-reads", () => {
   return {
     OPERATIONAL_STALE_MS: 600_000,
     operationalKey: (resource) => keys[resource],
-    readOperationalResource: (client, resource) => client.fetchQuery({
-      queryKey: keys[resource], queryFn: () => mocks.read(resource), staleTime: 600_000, retry: false,
+    readOperationalResource: (client, resource, { force = false } = {}) => client.fetchQuery({
+      queryKey: keys[resource], queryFn: () => mocks.read(resource), staleTime: force ? 0 : 600_000, retry: false,
     }),
   };
 });
@@ -52,6 +52,7 @@ function data() {
 beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (name) => data()[name]);
   mocks.sync.mockClear();
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 });
 
 describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
@@ -67,6 +68,27 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0);
     await act(async () => { window.dispatchEvent(new Event("pageshow")); });
     await waitFor(() => expect(mocks.read).not.toHaveBeenCalled());
+  });
+
+  it("revalida apenas tarefas e roteiros ao retornar do portal", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const keys = { Tarefa: nextOsKeys.tarefas(), Cliente: nextOsKeys.clientes(), CicloMensal: nextOsKeys.ciclos(),
+      Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(), RoteiroGeracao: nextOsKeys.roteiroGeracoes(), Agenda: nextOsKeys.agenda() };
+    for (const [resource, key] of Object.entries(keys)) client.setQueryData(key, data()[resource]);
+    page(client);
+    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    mocks.read.mockImplementation(async (resource) => resource === "Tarefa"
+      ? [{ ...data().Tarefa[0], status: "concluida", concluida: true, updated_date: "2026-10-16T12:38:04Z" }]
+      : resource === "RoteiroGeracao"
+        ? [{ id: "script-1", ciclo_mensal_id: "cycle-1", cliente_id: "client-1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado" }]
+        : data()[resource]);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2));
+    expect(mocks.read.mock.calls.map(([resource]) => resource).sort()).toEqual(["RoteiroGeracao", "Tarefa"]);
+    expect(client.getQueryData(nextOsKeys.tarefas())[0].status).toBe("concluida");
   });
 
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
