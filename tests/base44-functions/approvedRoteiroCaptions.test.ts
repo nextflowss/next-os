@@ -146,6 +146,82 @@ Deno.test("não associa legenda de Reel a Story nem roteiro inválido a outro n�
   assertEquals(findApprovedRoteiroForDeliverable(approved, { name: "Story 03", type: "stories" }), null);
 });
 
+
+Deno.test("versão revisada e aprovada no Portal sem marcador sincroniza títulos e legendas", async () => {
+  const state = fixture({ noMarker: true });
+  const revisedText = state.videos.map((video) => [
+    `**Vídeo ${video.num}**`,
+    `**Título do vídeo:** ${video.titulo} revisado`,
+    "**Formato:** Reels",
+    "### Publicação",
+    "**Legenda para publicação:**",
+    `Legenda revisada ${video.num}`,
+    "**Versão resumida para o cliente:** Resumo",
+  ].join("\n")).join("\n\n---\n");
+  const approvedGeneration = {
+    id: "generation-1", empresa_id: state.empresaId, cliente_id: state.clientId,
+    ciclo_mensal_id: state.cycleId, conversa_id: "chat-1",
+    quantidade_roteiros: 4, aprovacao_cliente_status: "aprovado",
+    aprovacao_cliente_em: "2026-10-16T12:00:00.000Z",
+    drive_cliente_pdf_saved_at: "2026-10-15T19:40:00.000Z",
+    drive_producao_pdf_saved_at: "2026-10-15T19:41:00.000Z",
+    drive_cliente_pdf_content_hash: "hash-cliente",
+    drive_producao_pdf_content_hash: "hash-producao",
+    gerado_em: "2026-10-15T01:00:00.000Z",
+    mensagem_assistente_id: "mensagem-original",
+  };
+  state.entities.RoteiroGeracao.filter = async () => [approvedGeneration];
+  state.entities.MensagemIA.filter = async () => [
+    { id: "mensagem-original", role: "assistant", ordem: 2,
+      created_date: "2026-10-15T01:00:00.000Z", conteudo: "Primeiro rascunho" },
+    { id: "mensagem-revisada", role: "assistant", ordem: 10,
+      created_date: "2026-10-15T17:20:00.000Z", conteudo: revisedText },
+  ];
+  state.entities.PecaConteudo.update = async (id: string, data: Record<string, unknown>) => {
+    const piece = state.created.find((item: any) => item.id === id);
+    Object.assign(piece, data);
+    return piece;
+  };
+  const approved = await loadApprovedCycleRoteiroPackage({
+    entities: state.entities, empresaId: state.empresaId, cycleId: state.cycleId, clientId: state.clientId,
+  });
+  assertEquals(approved?.videos.size, 4);
+  assertEquals(approved?.videos.get(1)?.titulo, "Movimento também é cuidado revisado");
+  const first = await ensureCycleDeliverablesOnServer({
+    entities: state.entities, task: state.task, empresaId: state.empresaId,
+  });
+  assertEquals(first.created.length, 5);
+  assertEquals(state.created[0].tema_titulo, "Movimento também é cuidado revisado");
+  assertEquals(state.created[0].legenda_pronta, "Legenda revisada 1");
+
+  // O editor já ajustou o segundo; completar só o que está em branco.
+  state.created[0].tema_titulo = "";
+  state.created[0].legenda_pronta = "";
+  state.created[0].roteiro_conversa_id = "";
+  state.created[0].status_roteiro = "";
+  state.created[0].roteiros_ia = "";
+  state.created[1].tema_titulo = "Título personalizado";
+  const repaired = await ensureCycleDeliverablesOnServer({
+    entities: state.entities, task: state.task, empresaId: state.empresaId,
+  });
+  assertEquals(repaired.created.length, 0);
+  assertEquals(repaired.updated, 1);
+  assertEquals(state.created[0].legenda_pronta, "Legenda revisada 1");
+  assertEquals(state.created[0].roteiro_conversa_id, "chat-1");
+  assertEquals(state.created[1].tema_titulo, "Título personalizado");
+  assertEquals(state.created.length, 5);
+
+  // Um rascunho novo, posterior aos PDFs, nunca herda aprovação antiga.
+  state.entities.MensagemIA.filter = async () => [
+    { id: "mensagem-nova", role: "assistant", ordem: 11,
+      created_date: "2026-10-16T13:00:00.000Z", conteudo: revisedText },
+  ];
+  const stale = await loadApprovedCycleRoteiroPackage({
+    entities: state.entities, empresaId: state.empresaId, cycleId: state.cycleId, clientId: state.clientId,
+  });
+  assertEquals(stale, null);
+});
+
 Deno.test("somente pacote com marcador aprovado e sem revisão nova é carregado", async () => {
   const state = fixture({ noMarker: true });
   const approved = await loadApprovedCycleRoteiroPackage({
