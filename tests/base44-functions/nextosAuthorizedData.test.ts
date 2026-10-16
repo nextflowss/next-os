@@ -107,6 +107,49 @@ Deno.test("lote controla concorrencia das consultas reais inclusive historico pr
   assertEquals(active, 0);
 });
 
+Deno.test("filtro operacional recupera somente registros de um ciclo e da empresa autorizada", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Tarefa.push(
+    { id: "task-a", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1", status: "concluida" },
+    { id: "task-b", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-2", status: "pendente" },
+    { id: "task-other", empresa_id: "empresa-b", ciclo_mensal_id: "cycle-1", status: "pendente" },
+  );
+  state.stores.PecaConteudo.push(
+    { id: "piece-a", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1" },
+    { id: "piece-b", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-2" },
+  );
+  const read = await result(await handleRequest(request({
+    operation: "list_resources", resources: ["Tarefa", "PecaConteudo"], allow_partial: true,
+    filters: {
+      Tarefa: { ciclo_mensal_id: "cycle-1" },
+      PecaConteudo: { ciclo_mensal_id: "cycle-1" },
+    },
+  }), state.deps));
+  assertEquals(read.status, 200);
+  assertEquals(read.body.resources.Tarefa.map((item: any) => item.id), ["task-a"]);
+  assertEquals(read.body.resources.PecaConteudo.map((item: any) => item.id), ["piece-a"]);
+  const all = await result(await handleRequest(request({
+    operation: "list_resources", resources: ["Tarefa"],
+  }), state.deps));
+  assertEquals(all.body.resources.Tarefa.length, 2);
+});
+
+Deno.test("filtros do cliente nao podem alterar empresa nem usar operadores arbitrarios", async () => {
+  const state = setup({ role: "admin" });
+  for (const filters of [
+    { Tarefa: { empresa_id: "empresa-b" } },
+    { Tarefa: { ciclo_mensal_id: { $ne: "cycle-1" } } },
+    { Financeiro: { ciclo_mensal_id: "cycle-1" } },
+    { Tarefa: { ciclo_mensal_id: "cycle-1", status: "concluida" } },
+  ]) {
+    const response = await result(await handleRequest(request({
+      operation: "list_resources", resources: ["Tarefa"], allow_partial: true, filters,
+    }), state.deps));
+    assertEquals(response.status, 400);
+    assertEquals(response.body.code, "INVALID_OPERATIONAL_FILTER");
+  }
+});
+
 Deno.test("erro de rede no GET nao vira registro inexistente", async () => {
   const state = setup();
   state.deps.createClient().asServiceRole.entities.Tarefa.get = async () => { throw Object.assign(new Error("private-error"), { status: 503 }); };
