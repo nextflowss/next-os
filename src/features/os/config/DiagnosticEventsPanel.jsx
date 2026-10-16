@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { captureOperationalError, flushDiagnosticEvents } from "@/services/diagnostics/diagnostic-events.service";
+import { PerformanceMetricsPanel } from "@/features/os/config/PerformanceMetricsPanel";
 
 const STATUSES = [
   { value: "todos", label: "Todos os status" },
@@ -223,6 +224,15 @@ export function DiagnosticEventsPanel() {
           </button>
         </div>
       </div>
+
+      <details className="group" open={false}>
+        <summary className="mb-3 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground">
+          <span>Desempenho · tempos de carregamento, consultas e erro 429</span>
+          <span className="text-xs font-normal text-muted-foreground group-open:hidden">Mostrar</span>
+          <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">Ocultar</span>
+        </summary>
+        <div className="mb-4"><PerformanceMetricsPanel /></div>
+      </details>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
