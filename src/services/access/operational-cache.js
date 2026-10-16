@@ -166,7 +166,9 @@ function cycleIdsFromCache(client, resource, record, root) {
 async function invalidateScopedCycles(client, cycleIds) {
   const ids = [...new Set((cycleIds || []).filter(Boolean).map(String))];
   if (!ids.length) {
-    await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
+    const queryKey = [...nextOsKeys.all, "cycle-scope"];
+    await client.cancelQueries({ queryKey });
+    await client.invalidateQueries({ queryKey, refetchType: "none" });
     return;
   }
   await Promise.all(ids.map(async (id) => {
