@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
 import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
+import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
@@ -138,6 +139,7 @@ export default function OSCiclos() {
     // Safari pode disparar reconexão, visibilitychange e cliques quase juntos.
     // Reutilizar a leitura em curso evita rajadas e respostas fora de ordem.
     if (loadInFlightRef.current) return loadInFlightRef.current;
+    const started = performance.now();
     const version = ++loadVersionRef.current;
     if (!hasLoadedCyclesRef.current) setLoading(true);
     const request = (async () => {
@@ -147,6 +149,7 @@ export default function OSCiclos() {
         const confirmedCycles = await readOperationalResource(queryClient, "CicloMensal", { includeArchived: true });
         if (version !== loadVersionRef.current) return;
         if (!Array.isArray(confirmedCycles)) throw new Error("Não foi possível consultar os ciclos.");
+        recordPerformanceMetric({ kind: "screen", operation: "ciclos.primeiros_dados", elapsedMs: performance.now() - started });
         setCiclos(confirmedCycles);
         hasLoadedCyclesRef.current = true;
         setHasLoadedCycles(true);
@@ -195,6 +198,8 @@ export default function OSCiclos() {
           ...Object.keys(labels).filter((resource) => errors[resource]).map((resource) => labels[resource]),
           ...(conversaResult.error ? ["Conversas IA"] : []),
         ]);
+        recordPerformanceMetric({ kind: "screen", operation: "ciclos.referencias", elapsedMs: performance.now() - started,
+          failed: Object.keys(errors).length > 0 || Boolean(conversaResult.error) });
         setLoadError("");
       } catch (error) {
         if (version === loadVersionRef.current) {
@@ -213,6 +218,8 @@ export default function OSCiclos() {
             setHasLoadedCycles(false);
           }
           setLoadError(error?.message || "Não foi possível consultar os ciclos.");
+          recordPerformanceMetric({ kind: "screen", operation: "ciclos.primeiros_dados", elapsedMs: performance.now() - started,
+            status: Number(error?.status || 0), failed: true });
           // O gateway ja esgotou suas tentativas. Recuperar a leitura principal
           // com backoff sem disparar novos lotes a cada renderizacao.
           const status = Number(error?.status ?? error?.response?.status ?? 0);
