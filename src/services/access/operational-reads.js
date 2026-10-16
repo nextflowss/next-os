@@ -18,17 +18,25 @@ const definitions = {
   Catalogo: { key: nextOsKeys.catalogo(), sort: "-created_date" },
   ConversaIA: { key: nextOsKeys.conversas("todas"), sort: "-data_ultima_interacao" },
 };
-export const operationalKey = (resource, { includeArchived = false } = {}) =>
-  resource === "CicloMensal" && includeArchived
-    ? nextOsKeys.ciclosAll() : definitions[resource]?.key || null;
+const cycleScopedResources = new Set(["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"]);
 
-export function readOperationalResource(client, resource, { force = false, includeArchived = false } = {}) {
+export const operationalKey = (resource, { includeArchived = false, cycleId = "" } = {}) =>
+  cycleId && cycleScopedResources.has(resource)
+    ? [...nextOsKeys.all, "cycle-scope", String(cycleId), resource]
+    : resource === "CicloMensal" && includeArchived
+      ? nextOsKeys.ciclosAll() : definitions[resource]?.key || null;
+
+export function readOperationalResource(client, resource, { force = false, includeArchived = false, cycleId = "" } = {}) {
   const config = definitions[resource];
   if (!config) throw new Error("Recurso operacional desconhecido.");
   return client.fetchQuery({
-    queryKey: operationalKey(resource, { includeArchived }),
+    queryKey: operationalKey(resource, { includeArchived, cycleId }),
     queryFn: async () => {
-      const records = await authorizedDataService.listResource(resource, config.sort);
+      // Escopos de ciclo nunca substituem o cache global utilizado pelos
+      // outros modulos, nem persistem snapshots parciais como historico total.
+      const records = cycleId && cycleScopedResources.has(resource)
+        ? await authorizedDataService.listResourceForCycle(resource, cycleId, config.sort)
+        : await authorizedDataService.listResource(resource, config.sort);
       if (!Array.isArray(records)) throw new Error("A leitura nao retornou dados confirmados.");
       const rows = records.filter((record) => (includeArchived || record?.arquivado !== true)
         && (resource !== "Agenda" || record.status !== "cancelado"));
