@@ -82,13 +82,23 @@ describe("geracao duravel de entregaveis apos gravacao", () => {
     expect(state.entities.PecaConteudo.create).toHaveBeenCalledTimes(3);
   });
 
-  it("aguarda outras gravacoes e nao gera a partir da tarefa de agenda", async () => {
+  it("libera o lote na primeira gravação em andamento, mesmo com outra gravação pendente", async () => {
     const state = fixture({ otherTasks: [{
       id: "recording-2", ciclo_mensal_id: "cycle-1", tipo: "gravacao", titulo: "Gravar segunda equipe", status: "pendente",
     }] });
-    expect((await ensure(state)).created).toHaveLength(0);
+    const started = { ...state.recording, status: "em_andamento" };
+    expect((await ensure(state, started)).created).toHaveLength(4);
+    expect(state.pieces.every((piece) => piece.status_da_peca === "producao")).toBe(true);
+    const retry = await ensure(state, started);
+    expect(retry.created).toHaveLength(0);
+    expect(retry.skipped).toBe(4);
+  });
+
+  it("não libera a partir do agendamento ou gravação ainda pendente", async () => {
+    const state = fixture();
+    expect((await ensure(state, { ...state.recording, status: "pendente" })).created).toHaveLength(0);
+    expect((await ensure(state, { ...state.recording, titulo: "Agendar gravação", status: "em_andamento" })).created).toHaveLength(0);
     expect(state.entities.PecaConteudo.create).not.toHaveBeenCalled();
-    expect((await ensure(state, { ...state.recording, titulo: "Agendar gravação" })).created).toHaveLength(0);
   });
 
   it("retoma a criacao parcial sem duplicar entregaveis", async () => {
