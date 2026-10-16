@@ -13,6 +13,20 @@ let snapshotUnsubscribe = null;
 let snapshotHydrating = false;
 let activeSnapshotScope = "";
 const dirtySnapshotNames = new Set();
+const operationalChangeListeners = new Set();
+
+// Apenas alteracoes confirmadas pelo servidor publicam eventos locais.
+export function subscribeOperationalChanges(listener) {
+  if (typeof listener !== "function") return () => undefined;
+  operationalChangeListeners.add(listener);
+  return () => operationalChangeListeners.delete(listener);
+}
+function notifyOperationalChange(event) {
+  for (const listener of operationalChangeListeners) {
+    try { listener(event); } catch { /* notificacao nao reverte escrita concluida */ }
+  }
+}
+export function getOperationalAccessScope() { return activeSnapshotScope; }
 
 function sessionStore() {
   try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
@@ -106,7 +120,7 @@ function observeSnapshot(client) {
 const roots = {
   Cliente: "clientes", Contrato: "contratos", Catalogo: "catalogo",
   Trabalho: "trabalhos", Projeto: "projetos", CicloMensal: "ciclos",
-  Tarefa: "tarefas", Agenda: "agenda", PecaConteudo: "pecas",
+  Tarefa: "tarefas", Agenda: "agenda", PecaConteudo: "pecas", RoteiroGeracao: "roteiro-geracoes",
   Financeiro: "financeiro", ConversaIA: "conversas",
 };
 const related = {
@@ -133,8 +147,38 @@ export function mergeConfirmedRecord(previous, record, includeArchived = false) 
   return previous;
 }
 
-export async function reconcileOperationalCache(resource, record, client = queryClientInstance) {
+function cycleIdForRecord(resource, record) {
+  return String(resource === "CicloMensal" ? (record?.id || "") : (record?.ciclo_mensal_id || "")).trim();
+}
+function cycleIdsFromCache(client, resource, record, root) {
+  const ids = new Set();
+  const incoming = cycleIdForRecord(resource, record);
+  if (incoming) ids.add(incoming);
+  if (root && record?.id) {
+    for (const [, rows] of client.getQueriesData({ queryKey: [...nextOsKeys.all, root] })) {
+      if (!Array.isArray(rows)) continue;
+      const priorId = cycleIdForRecord(resource, rows.find((item) => item?.id === record.id));
+      if (priorId) ids.add(priorId);
+    }
+  }
+  return [...ids];
+}
+async function invalidateScopedCycles(client, cycleIds) {
+  const ids = [...new Set((cycleIds || []).filter(Boolean).map(String))];
+  if (!ids.length) {
+    await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
+    return;
+  }
+  await Promise.all(ids.map((id) => client.invalidateQueries({
+    queryKey: [...nextOsKeys.all, "cycle-scope", id], refetchType: "none",
+  })));
+}
+
+export async function reconcileOperationalCache(resource, record, client = queryClientInstance, expectedScope = undefined) {
+  // Uma resposta antiga nao pode repovoar cache apos a troca de tenant.
+  if (expectedScope !== undefined && expectedScope !== activeSnapshotScope) return;
   const root = roots[resource];
+  const cycleIds = cycleIdsFromCache(client, resource, record, root);
   if (root) {
     const queryKey = [...nextOsKeys.all, root];
     // Ignore reads started before this commit instead of letting them restore
@@ -155,17 +199,35 @@ export async function reconcileOperationalCache(resource, record, client = query
   // Uma gravacao confirmada pode alterar dependencias ou mover o registro;
   // invalidar estes snapshots para nao reapresentar status antigos.
   if (["Tarefa", "Agenda", "PecaConteudo", "RoteiroGeracao", "CicloMensal"].includes(resource)) {
-    await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
+    await invalidateScopedCycles(client, cycleIds);
   }
   // Somente apos write confirmado e conciliado, jamais no estado otimista.
-  if (client === queryClientInstance) persistSnapshot(client);
+  if (client === queryClientInstance) {
+    persistSnapshot(client);
+    notifyOperationalChange({ kind: "confirmed", resource, record, cycleIds });
+  }
 }
 
-export async function invalidateProductionCaches(client = queryClientInstance) {
-  await Promise.all(["tarefas", "pecas", "ciclos", "agenda"].map((name) => client.invalidateQueries({
-    queryKey: [...nextOsKeys.all, name], refetchType: "active",
+export async function invalidateProductionCaches(client = queryClientInstance, affected = {}) {
+  // Recalculo de producao altera status de ciclo/peca: invalidar sem
+  // disparar varios refetches simultaneos, mantendo os ultimos dados visiveis.
+  const cycleIds = new Set();
+  if (affected?.cycleId) cycleIds.add(String(affected.cycleId));
+  const root = affected?.taskId ? "tarefas" : affected?.pieceId ? "pecas" : "";
+  if (root) for (const [, rows] of client.getQueriesData({ queryKey: [...nextOsKeys.all, root] })) {
+    if (!Array.isArray(rows)) continue;
+    const id = affected.taskId || affected.pieceId;
+    const row = rows.find((item) => String(item?.id) === String(id));
+    if (row?.ciclo_mensal_id) cycleIds.add(String(row.ciclo_mensal_id));
+  }
+  await Promise.all(["tarefas", "pecas", "ciclos"].map((name) => client.invalidateQueries({
+    queryKey: [...nextOsKeys.all, name], refetchType: "none",
   })));
-  await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
+  await invalidateScopedCycles(client, [...cycleIds]);
+  if (client === queryClientInstance) {
+    persistSnapshot(client);
+    notifyOperationalChange({ kind: "production_sync", cycleIds: [...cycleIds], affected });
+  }
 }
 
 // Keys are shared by screens but must never survive a change of identity,
