@@ -22,9 +22,12 @@ vi.mock("@/services/access/operational-reads", () => {
   };
   return {
     OPERATIONAL_STALE_MS: 600_000,
-    operationalKey: (resource) => keys[resource],
-    readOperationalResource: (client, resource, { force = false } = {}) => client.fetchQuery({
-      queryKey: keys[resource], queryFn: () => mocks.read(resource), staleTime: force ? 0 : 600_000, retry: false,
+    operationalKey: (resource, { cycleId = "" } = {}) => cycleId && ["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
+      ? ["next-os", "cycle-scope", cycleId, resource] : keys[resource],
+    readOperationalResource: (client, resource, { force = false, cycleId = "" } = {}) => client.fetchQuery({
+      queryKey: cycleId && ["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
+        ? ["next-os", "cycle-scope", cycleId, resource] : keys[resource],
+      queryFn: () => mocks.read(resource, cycleId), staleTime: force ? 0 : 600_000, retry: false,
     }),
   };
 });
@@ -38,8 +41,8 @@ vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect:
 
 import OSTarefas from "./OSTarefas";
 
-function page(client) {
-  return render(<QueryClientProvider client={client}><MemoryRouter><OSTarefas /></MemoryRouter></QueryClientProvider>);
+function page(client, route = "/") {
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[route]}><OSTarefas /></MemoryRouter></QueryClientProvider>);
 }
 function data() {
   return {
@@ -124,6 +127,19 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0);
     expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
     expect(mocks.read.mock.calls.map(([resource]) => resource)).toEqual(["Tarefa"]);
+  });
+
+  it("consulta somente dados de um ciclo escolhido sem invalidar historico geral", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const original = [{ ...data().Tarefa[0], id: "task-outro", ciclo_mensal_id: "cycle-other" }];
+    client.setQueryData(nextOsKeys.tarefas(), original);
+    mocks.read.mockImplementation(async (resource, cycleId) =>
+      resource === "Tarefa" && cycleId === "cycle-1" ? data().Tarefa : data()[resource]);
+    page(client, "/?ciclo=cycle-1");
+    await waitFor(() => expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])).toHaveLength(1));
+    await waitFor(() => expect(mocks.read.mock.calls.some(([resource, cycleId]) => resource === "RoteiroGeracao" && cycleId === "cycle-1")).toBe(true));
+    expect(client.getQueryData(nextOsKeys.tarefas())).toEqual(original);
+    expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])[0].id).toBe("task-1");
   });
 
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
