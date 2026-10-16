@@ -165,7 +165,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     await act(async () => { fireEvent.change(select, { target: { value: "cycle-1" } }); });
     await waitFor(() => expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])).toHaveLength(1));
     await act(async () => { fireEvent.change(select, { target: { value: "todos" } }); });
-    await waitFor(() => expect(screen.getByText("Outro ciclo")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Total").parentElement.textContent).toContain("2"));
     expect(client.getQueryData(nextOsKeys.tarefas())).toEqual(globalTasks);
   });
 
