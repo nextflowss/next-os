@@ -615,6 +615,9 @@ export default function OSPecas() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-bold text-foreground">{peca.nome_peca}</h3>
+                        {String(peca.tema_titulo || "").trim() ? (
+                          <p className="mt-1 text-xs font-semibold leading-snug text-foreground/80">{peca.tema_titulo}</p>
+                        ) : null}
                         <div className="mt-1 text-[11px] text-muted-foreground"><span className="mr-1">Referência:</span><ResponsibleStatus identity={responsible} compact /></div>
                       </div>
                       <PieceStatusControl
