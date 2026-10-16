@@ -72,6 +72,29 @@ Deno.test("aprovacao do cliente atualiza somente o ultimo Reel modificado", asyn
   equal(replay.updated, 0);
 });
 
+Deno.test("altera apenas a cena do ultimo Reel mesmo sem trocar titulo e legenda", async () => {
+  const state = scenario();
+  const original = JSON.parse(state.pieces[7].roteiros_ia).ideias[0];
+  original.takes = [{ imagem: "Balcão da loja", fala: "Texto antigo", tempo: "5s" }];
+  state.pieces[7].roteiros_ia = JSON.stringify({ status: "roteiros_gerados", ideias: [original] });
+  const latest = JSON.parse(state.entities.MensagemIA.filter ? "{}" : "{}");
+  const next = state.old.map((video) => ({ ...video }));
+  next[7].takes = [{ imagem: "Balcão da loja", fala: "Texto novo", tempo: "5s" }];
+  state.entities.MensagemIA.filter = async () => [
+    { id: "assistant-1", ordem: 1, role: "assistant" },
+    { id: "marker", ordem: 2, role: "system",
+      conteudo: "__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:" + JSON.stringify({
+        sourceMessageId: "assistant-1", videos: next,
+      }) },
+  ];
+  const result = await syncSelectiveApprovedRoteiros(state);
+  eqPlaceholder:
+  equal(result.pending, 0);
+  equal(JSON.parse(state.pieces[7].roteiros_ia).ideias[0].takes[0].fala, "Texto novo");
+  equal(state.pieces[7].tema_titulo, state.old[7].titulo);
+  equal(state.pieces[7].legenda_pronta, state.old[7].legenda);
+});
+
 Deno.test("novo PDF aguardando aprovacao no Portal nao altera entregaveis", async () => {
   const state = scenario();
   state.generation.aprovacao_cliente_status = "aguardando_cliente";
