@@ -832,12 +832,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
     const transitionedStatus = String(body?.data?.status || "");
-    const completedRecording = resource === "Tarefa" && action === "update"
-      && transitionedStatus === "concluida" && isRecordingHandoffTask(record);
+    const startedRecording = resource === "Tarefa" && action === "update"
+      && ["em_andamento", "concluida"].includes(transitionedStatus) && isRecordingHandoffTask(record);
     const editingStarted = resource === "Tarefa" && action === "update"
       && ["em_andamento", "concluida"].includes(transitionedStatus)
       && isCycleEditingHandoffTask(record);
-    if (completedRecording || editingStarted) {
+    if (startedRecording || editingStarted) {
       try {
         deliveryGeneration = await ensureCycleDeliverablesOnServer({
           entities,
