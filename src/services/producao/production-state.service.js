@@ -101,7 +101,7 @@ async function invoke(operation, payload = {}) {
     if (operation !== "preview_recalculation" && writeAccessScope === getOperationalAccessScope()) {
       // Usar os IDs efetivamente afetados retornados pela Function;
       // sem nova consulta automatica das quatro colecoes globais.
-      void invalidateProductionCaches(queryClientInstance, data?.affected || {}).catch(() => undefined);
+      void invalidateProductionCaches(queryClientInstance, data?.affected || {}, writeAccessScope).catch(() => undefined);
     }
     return data;
   } catch (caught) {
