@@ -33,7 +33,7 @@ function comparable(video: any) {
     edicao: sourceField(video, "edicao", "Orientação de edição"),
   };
 }
-function comparableTakes(video: any) {
+function comparableTakes(video: any): Array<Record<string, string>> {
   if (Array.isArray(video?.takes) && video.takes.length) {
     return video.takes.map((take: any) => ({
       imagem: clean(take?.imagem),
@@ -63,8 +63,8 @@ function comparableTakes(video: any) {
   });
 }
 function scriptChanged(previous: any, next: any) {
-  const before = comparable(previous);
-  const after = comparable(next);
+  const before: Record<string, string> = comparable(previous);
+  const after: Record<string, string> = comparable(next);
   const fieldsChanged = ["titulo", "legenda"].some((key) => before[key] !== after[key])
     || ["formato", "gancho", "ideia", "objetivo", "duracao", "edicao"]
       .some((key) => before[key] && after[key] && before[key] !== after[key]);
