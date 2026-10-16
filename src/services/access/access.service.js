@@ -33,12 +33,12 @@ function scheduleListResourceFlush() {
     const groups = [];
     for (const request of pending) {
       let group = groups.find((candidate) => (
-        candidate.resources.has(request.resource)
+        candidate.scopeKey === request.scopeKey && (candidate.resources.has(request.resource)
           ? candidate.requests.find((item) => item.resource === request.resource)?.sort === request.sort
-          : candidate.resources.size < 10
+          : candidate.resources.size < 10)
       ));
       if (!group) {
-        group = { resources: new Set(), requests: [] };
+        group = { resources: new Set(), requests: [], scopeKey: request.scopeKey };
         groups.push(group);
       }
       group.resources.add(request.resource);
@@ -48,8 +48,11 @@ function scheduleListResourceFlush() {
     await Promise.all(groups.map(async (group) => {
       const resources = [...group.resources];
       const sort = Object.fromEntries(group.requests.map((request) => [request.resource, request.sort]));
+      const filters = Object.fromEntries(group.requests.filter((request) => request.cycleId)
+        .map((request) => [request.resource, { ciclo_mensal_id: request.cycleId }]));
       try {
-        const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort, allow_partial: true });
+        const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort, allow_partial: true,
+          ...(Object.keys(filters).length ? { filters } : {}) });
         const rowsByResource = result?.resources || {};
         for (const request of group.requests) {
           const failure = result?.errors?.[request.resource];
@@ -66,9 +69,10 @@ function scheduleListResourceFlush() {
   });
 }
 
-function batchedListResource(resource, sort) {
+function batchedListResource(resource, sort, cycleId = "") {
   return new Promise((resolve, reject) => {
-    pendingListResourceReads.push({ resource, sort, resolve, reject });
+    const scopeKey = cycleId ? `cycle:${cycleId}` : "all";
+    pendingListResourceReads.push({ resource, sort, cycleId, scopeKey, resolve, reject });
     scheduleListResourceFlush();
   });
 }
@@ -147,6 +151,13 @@ export const authorizedDataService = {
   },
   async listResource(resource, sort = "-created_date") {
     return batchedListResource(resource, sort);
+  },
+  async listResourceForCycle(resource, cycleId, sort = "-created_date") {
+    if (!["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
+      || !/^[a-zA-Z0-9_-]{1,100}$/.test(String(cycleId || ""))) {
+      throw new Base44FunctionError("Filtro operacional inválido.", { status: 400, code: "INVALID_OPERATIONAL_FILTER" });
+    }
+    return batchedListResource(resource, sort, String(cycleId));
   },
   async listRelatedRecords(resource, field, value, sort = "-created_date") {
     const result = await invoke("nextosAuthorizedData", {
