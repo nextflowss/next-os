@@ -151,6 +151,12 @@ export async function reconcileOperationalCache(resource, record, client = query
   await Promise.all((related[resource] || []).map((name) => client.invalidateQueries({
     queryKey: [...nextOsKeys.all, name], refetchType: "none",
   })));
+  // A leitura filtrada por ciclo possui chave separada do cache global.
+  // Uma gravacao confirmada pode alterar dependencias ou mover o registro;
+  // invalidar estes snapshots para nao reapresentar status antigos.
+  if (["Tarefa", "Agenda", "PecaConteudo", "RoteiroGeracao", "CicloMensal"].includes(resource)) {
+    await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
+  }
   // Somente apos write confirmado e conciliado, jamais no estado otimista.
   if (client === queryClientInstance) persistSnapshot(client);
 }
@@ -159,6 +165,7 @@ export async function invalidateProductionCaches(client = queryClientInstance) {
   await Promise.all(["tarefas", "pecas", "ciclos", "agenda"].map((name) => client.invalidateQueries({
     queryKey: [...nextOsKeys.all, name], refetchType: "active",
   })));
+  await client.invalidateQueries({ queryKey: [...nextOsKeys.all, "cycle-scope"], refetchType: "none" });
 }
 
 // Keys are shared by screens but must never survive a change of identity,
