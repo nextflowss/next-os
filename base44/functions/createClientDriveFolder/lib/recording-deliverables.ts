@@ -108,6 +108,7 @@ export async function ensureCycleDeliverablesOnServer(options: {
   const editor = active.find((row: any) => row?.tipo === "edicao" && !text(row?.peca_conteudo_id));
   const owner = text(editor?.responsavel_id || cycle?.responsavel_id || task?.responsavel_id);
   const missing: Array<{ name: string; type: string; duration: number; order: number }> = [];
+  const matched: Array<{ row: any; blueprint: { name: string; type: string; duration: number }; exact: boolean }> = [];
   let skipped = 0;
   let nextOrder = unmatched.reduce((max: number, row: any) => Math.max(max, Number(row.ordem_da_peca || 0)), 0) + 1;
   // Primeira passada: reservar TODOS os titulos exatos antes de conciliar
@@ -119,7 +120,8 @@ export async function ensureCycleDeliverablesOnServer(options: {
       (!text(row.tipo_de_peca) || row.tipo_de_peca === blueprint.type)
       && text(row.nome_peca).toLocaleLowerCase("pt-BR") === normalized);
     if (at >= 0) {
-      unmatched.splice(at, 1);
+      const [row] = unmatched.splice(at, 1);
+      matched.push({ row, blueprint, exact: true });
       skipped += 1;
     } else withoutExactMatch.push(blueprint);
   }
@@ -128,12 +130,19 @@ export async function ensureCycleDeliverablesOnServer(options: {
   for (const blueprint of withoutExactMatch) {
     const at = unmatched.findIndex((row: any) => row.tipo_de_peca === blueprint.type);
     if (at >= 0) {
-      unmatched.splice(at, 1);
+      const [row] = unmatched.splice(at, 1);
+      // Peças com título renomeado são preservadas, sem associação de
+      // roteiro por posição/semelhança que poderia trocar as legendas.
+      matched.push({ row, blueprint, exact: false });
       skipped += 1;
     } else missing.push({ ...blueprint, order: nextOrder++ });
   }
-  if (!missing.length) return { created: [], skipped, warning: "" };
-  if (!owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
+  const needsBackfill = matched.some(({ row, exact }) => exact
+    && row.publicado !== true
+    && !["publicado", "cancelado"].includes(text(row.status_da_peca))
+    && (!text(row.tema_titulo) || !text(row.legenda_pronta) || !text(row.roteiro_conversa_id)));
+  if (!missing.length && !needsBackfill) return { created: [], skipped, updated: 0, warning: "" };
+  if (missing.length && !owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
 
   // O pacote de roteiros pode ter sido aprovado ANTES de a gravação gerar
   // os entregáveis. Buscar somente a versão aprovada deste mesmo tenant/ciclo.
@@ -146,6 +155,35 @@ export async function ensureCycleDeliverablesOnServer(options: {
     });
   } catch {
     captionWarning = "Os entregáveis foram gerados, mas a vinculação de suas legendas precisa ser retomada no Roteiros IA.";
+  }
+
+  // Roteiros aprovados podem ter chegado antes ou depois dos entregáveis.
+  // Completar somente campos vazios; nunca substituir legenda, titulo, arquivo
+  // ou revisão que a equipe já editou em um entregável existente.
+  let updated = 0;
+  let failedUpdates = 0;
+  if (approvedScripts && needsBackfill) {
+    const patches = matched.filter(({ exact, row }) => exact
+      && row.publicado !== true && !["publicado", "cancelado"].includes(text(row.status_da_peca)))
+      .map(({ row, blueprint }) => {
+        const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
+        if (!approved || (text(row.roteiro_conversa_id) && text(row.roteiro_conversa_id) !== approved.conversationId)) return null;
+        const data: Record<string, unknown> = {};
+        if (!text(row.tema_titulo)) data.tema_titulo = approved.title;
+        if (!text(row.legenda_pronta)) data.legenda_pronta = approved.caption;
+        if (!text(row.roteiro_conversa_id) && !text(row.status_roteiro) && !text(row.roteiros_ia)) {
+          data.roteiro_conversa_id = approved.conversationId;
+          data.status_roteiro = "gerado";
+          data.roteiros_ia = JSON.stringify({ status: "roteiros_gerados", ideias: [approved.script] });
+        }
+        return Object.keys(data).length ? { id: row.id, data } : null;
+      }).filter(Boolean) as Array<{ id: string; data: Record<string, unknown> }>;
+    for (let offset = 0; offset < patches.length; offset += BATCH_SIZE) {
+      const outcomes = await Promise.allSettled(patches.slice(offset, offset + BATCH_SIZE)
+        .map(({ id, data }) => entities.PecaConteudo.update(id, data)));
+      updated += outcomes.filter((outcome) => outcome.status === "fulfilled").length;
+      failedUpdates += outcomes.filter((outcome) => outcome.status === "rejected").length;
+    }
   }
 
   const created: any[] = [];
@@ -195,8 +233,10 @@ export async function ensureCycleDeliverablesOnServer(options: {
   return {
     created,
     skipped,
+    updated,
     warning: [
       failed ? `Foram criados ${created.length} entregáveis; ${failed} ficaram pendentes para retomada.` : "",
+      failedUpdates ? `A sincronização de ${failedUpdates} entregável(is) precisa ser retomada.` : "",
       captionWarning,
     ].filter(Boolean).join(" "),
   };
