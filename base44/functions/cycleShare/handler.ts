@@ -1347,9 +1347,7 @@ export async function handleRequest(
         safeText(item.data_vencimento, 30).slice(0, 10) < today
         || item.status_pagamento === "atrasado");
       const overdueTotal = overdueOpenItems.reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
-      const currentMonthTotal = openItems
-        .filter((item: any) => financialCompetency(item, financialById, monthRef, cycleMonths) === visibleThroughMonth)
-        .reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
+      const upcomingTotal = Math.max(0, openTotal - overdueTotal);
       const nextDueDate = safeText(openItems
         .filter((item: any) => safeText(item.data_vencimento, 30) >= today)
         .sort((left: any, right: any) => String(left.data_vencimento).localeCompare(String(right.data_vencimento)))[0]?.data_vencimento, 30);
@@ -1423,7 +1421,7 @@ export async function handleRequest(
           visibleThroughMonth,
           openTotal,
           overdueTotal,
-          currentMonthTotal,
+          upcomingTotal,
           paidTotal,
           nextDueDate,
           items: financialItems.map((item: any) => ({
