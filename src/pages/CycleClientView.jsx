@@ -561,6 +561,7 @@ export default function CycleClientView() {
   document.title = `Portal Cliente | ${company.name || "Next"}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
+  const previousMonthDebts = openFinanceItems.filter((item) => item.competency && cycle.month && item.competency < cycle.month);
   const portalToday = new Date().toISOString().slice(0, 10);
   const overdueItems = openFinanceItems.filter((item) => item.statusKey === "atrasado" || (item.statusKey === "parcial" && item.dueDate && item.dueDate < portalToday));
   const oldestOverdueItem = overdueItems
@@ -1085,7 +1086,7 @@ export default function CycleClientView() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-black sm:text-lg">Financeiro</h2>
-                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{financeVisible ? "Valores e vencimentos deste ciclo" : "Valores ocultos"}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{financeVisible ? `${openFinanceItems.length} pendência(s) no total${previousMonthDebts.length ? ` · ${previousMonthDebts.length} de meses anteriores` : ""}` : "Valores ocultos"}</p>
                 </div>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background/50 text-muted-foreground transition hover:border-next-cyan/30 hover:text-next-cyan" title={financeVisible ? "Ocultar valores" : "Mostrar valores"}>
@@ -1097,7 +1098,7 @@ export default function CycleClientView() {
               <div id="cycle-client-finance" className="border-t border-border px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Em aberto</div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground"><WalletCards className="h-4 w-4 text-amber-300" /> Total em aberto</div>
                     <p className="mt-2 text-xl font-black">{formatCurrency(finance.openTotal)}</p>
                   </div>
                   <div className="rounded-2xl border border-border bg-background/40 p-4">
@@ -1121,6 +1122,7 @@ export default function CycleClientView() {
                 </div>
 
                 <div className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+                  <div className="bg-background/50 px-4 py-3 text-xs font-bold text-muted-foreground">Pendências de todos os meses e pagamentos deste ciclo</div>
                   {finance.items.map((item) => (
                     <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 bg-background/30 px-4 py-3 text-sm">
                       <div>
@@ -1131,6 +1133,7 @@ export default function CycleClientView() {
                           </p>
                         ) : null}
                         <p className="mt-0.5 text-xs font-semibold text-foreground/80">Competência: {competencyLabel(item.competency || cycle.month)}</p>
+                        {item.statusKey !== "pago" && item.competency && item.competency < cycle.month ? <p className="mt-0.5 text-xs font-semibold text-amber-300">Pendência de mês anterior</p> : null}
                         <p className="mt-0.5 text-xs text-muted-foreground">{item.statusKey === "pago" && item.paidDate ? `Pago em ${formatDateBR(item.paidDate)} · vencimento ${formatDateBR(item.dueDate)}` : `Vencimento ${formatDateBR(item.dueDate)}`}</p>
                       </div>
                       <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold ${item.statusKey === "pago" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300" : item.statusKey === "parcial" ? "border-cyan-400/20 bg-cyan-400/10 text-cyan-300" : item.statusKey === "atrasado" ? "border-red-400/20 bg-red-400/10 text-red-300" : "border-amber-400/20 bg-amber-400/10 text-amber-300"}`}>
