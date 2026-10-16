@@ -45,6 +45,7 @@ import OSConfig from "./pages/os/OSConfig";
 import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
 import { redirectLegacyHostToCanonical } from "@/lib/public-origin";
 import { installDiagnosticCapture, setDiagnosticTenantScope } from "@/services/diagnostics/diagnostic-events.service";
+import { setPerformanceScope } from "@/services/diagnostics/performance-metrics.service";
 
 function PrivateRoute({ children }) {
   const { isLoadingAuth, authChecked, authError, isAuthenticated, accessProfile, accessResolutionStatus } = useAuth();
@@ -161,10 +162,11 @@ function CanonicalDomainRedirect() {
 }
 
 function DiagnosticMonitor() {
-  const { accessProfile } = useAuth();
+  const { accessProfile, user } = useAuth();
   useEffect(() => {
     setDiagnosticTenantScope(accessProfile?.empresa_id || "");
-  }, [accessProfile?.empresa_id]);
+    setPerformanceScope(accessProfile?.status === "ativo" ? accessProfile?.empresa_id : "", user?.id || accessProfile?.id || "");
+  }, [accessProfile?.empresa_id, accessProfile?.status, accessProfile?.id, user?.id]);
   useEffect(() => installDiagnosticCapture(), []);
   return null;
 }
