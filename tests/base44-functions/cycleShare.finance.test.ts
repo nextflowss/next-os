@@ -34,7 +34,7 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
     record("current-pending", 1000, { contrato_id: "contract-new", ciclo_mensal_id: "cycle-current", data_vencimento: `${currentMonth}-25` }),
     record("old-pending", 400, { ciclo_mensal_id: "cycle-old" }),
     record("old-partial", 250, { status_pagamento: "parcial", total_baixado: 100, saldo_aberto: 150 }),
-    record("old-paid", 500, { status_pagamento: "pago" }),
+    record("old-paid", 500, { status_pagamento: "pago", ciclo_mensal_id: "cycle-old" }),
     record("current-paid", 200, { contrato_id: "contract-new", ciclo_mensal_id: "cycle-current", status_pagamento: "pago", data_vencimento: `${currentMonth}-05` }),
     record("legacy-current", 75, { contrato_id: "contract-new", cliente_id: "", ciclo_mensal_id: "cycle-current" }),
     record("cancelled", 300, { status_pagamento: "cancelado" }),
