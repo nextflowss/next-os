@@ -264,6 +264,10 @@ export default function OSTarefas() {
   const [loading, setLoading] = useState(() => !Array.isArray(cached("Tarefa")));
   const [loadError, setLoadError] = useState("");
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [referenceReady, setReferenceReady] = useState(false);
+  const retryTimerRef = useRef(null);
+  const retryAttemptsRef = useRef(0);
   const loadVersionRef = useRef(0);
   const hasLoadedRef = useRef(Array.isArray(cached("Tarefa")));
   const deepLinkHandledRef = useRef("");
@@ -281,47 +285,75 @@ export default function OSTarefas() {
   const agendaDeepLink = searchParams.get("agenda") || "";
   const requestedView = searchParams.get("view") || "";
 
-  const load = async ({ force = false } = {}) => {
+  // Duas fases: listar tarefas primeiro e buscar referencias depois.
+  // A segunda fase nunca e requisito para MOSTRAR dados confirmados.
+  const load = async ({ force = false, backgroundRetry = false } = {}) => {
     const version = ++loadVersionRef.current;
+    const current = () => version === loadVersionRef.current;
+    if (!backgroundRetry) retryAttemptsRef.current = 0;
+    if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
+    setReferenceReady(false);
+    setDetailsLoading(true);
     if (!hasLoadedRef.current) setLoading(true);
+    const essential = ["Tarefa", "Cliente", "CicloMensal"];
+    const secondary = ["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
+    const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
+    const fetchResource = (resource) => {
+      const approvalResource = resource === "Tarefa" || resource === "RoteiroGeracao";
+      const updatedAt = queryClient.getQueryState(operationalKey(resource))?.dataUpdatedAt || 0;
+      const approvalStale = approvalResource && updatedAt > 0 && Date.now() - updatedAt >= 30_000;
+      return readOperationalResource(queryClient, resource, { force: force || approvalStale });
+    };
     try {
-      const resources = ["Tarefa", "Cliente", "CicloMensal", "Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
-      // fetchQuery reaproveita leituras confirmadas (inclusive apos recarregar).
-      // Uma alteracao do servidor ou um retry manual revalida explicitamente.
-      const results = await Promise.allSettled(resources.map((resource) => {
-        // Aprovações podem ocorrer no Portal do Cliente em outro dispositivo.
-        // Atualizar só os recursos relevantes após 30s, sem recarregar sete módulos.
-        const approvalResource = resource === "Tarefa" || resource === "RoteiroGeracao";
-        const updatedAt = queryClient.getQueryState(operationalKey(resource))?.dataUpdatedAt || 0;
-        const approvalStale = approvalResource && updatedAt > 0 && Date.now() - updatedAt >= 30_000;
-        return readOperationalResource(queryClient, resource, { force: force || approvalStale });
-      }));
-      if (version !== loadVersionRef.current) return;
-      if (results[0].status === "rejected") throw results[0].reason;
-      const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
-      setPartialLoadErrors(resources.filter((_, index) => results[index].status === "rejected").map((resource) => labels[resource]));
-      setLoadError("");
+      const first = await Promise.allSettled(essential.map(fetchResource));
+      if (!current()) return;
+      const errors = essential.filter((_, index) => first[index].status === "rejected").map((item) => labels[item]).filter(Boolean);
+      setClientes((rows) => rowsAfterRead(rows, first[1]));
+      setCiclos((rows) => rowsAfterRead(rows, first[2]));
+      if (first[0].status !== "fulfilled") throw first[0].reason;
+      setTarefas((rows) => rowsAfterRead(rows, first[0], pendingTaskIdsRef.current));
       hasLoadedRef.current = true;
-      // Preserve successful data when an auxiliary read fails. Pending changes
-      // and newer confirmed rows take precedence over an older read response.
-      setTarefas((current) => rowsAfterRead(current, results[0], pendingTaskIdsRef.current));
-      setClientes((current) => rowsAfterRead(current, results[1]));
-      setCiclos((current) => rowsAfterRead(current, results[2]));
-      setProjetos((current) => rowsAfterRead(current, results[3]));
-      setPecas((current) => rowsAfterRead(current, results[4]));
-      setRoteiroGeracoes((current) => rowsAfterRead(current, results[5]));
-      setAgenda((current) => rowsAfterRead(current, results[6]));
+      setLoading(false);
+      setLoadError("");
+      setPartialLoadErrors(errors);
+      // No maximo dois lotes de leitura, nunca um request para cada tarefa.
+      const later = await Promise.allSettled(secondary.map(fetchResource));
+      if (!current()) return;
+      setProjetos((rows) => rowsAfterRead(rows, later[0]));
+      setPecas((rows) => rowsAfterRead(rows, later[1]));
+      setRoteiroGeracoes((rows) => rowsAfterRead(rows, later[2]));
+      setAgenda((rows) => rowsAfterRead(rows, later[3]));
+      const laterErrors = secondary.filter((_, index) => later[index].status === "rejected").map((item) => labels[item]);
+      setPartialLoadErrors([...errors, ...laterErrors]);
+      // Cache serve para leitura; conclusao automatica exige todas as
+      // referencias confirmadas, sem interpretar erro como lista vazia.
+      setReferenceReady(errors.length === 0 && laterErrors.length === 0);
     } catch (error) {
-      if (version === loadVersionRef.current) {
-        setLoadError(error?.message || "Não foi possível carregar as tarefas.");
-        if ([401, 403].includes(Number(error?.status))) {
-          hasLoadedRef.current = false;
-          setTarefas([]);
-          setAgenda([]);
-        }
+      if (!current()) return;
+      const status = Number(error?.status ?? error?.response?.status ?? 0);
+      const transient = status === 0 || status === 408 || status === 429 || status >= 500;
+      setLoadError(error?.message || "Não foi possível confirmar as tarefas agora.");
+      if ([401, 403].includes(status)) {
+        hasLoadedRef.current = false;
+        setTarefas([]);
+        setAgenda([]);
+      }
+      // Redundancia tardia contra 429; nunca criar rajadas de reconsultas.
+      if (!hasLoadedRef.current && transient && retryAttemptsRef.current < 1) {
+        retryAttemptsRef.current += 1;
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          if (document.visibilityState === "visible" && navigator.onLine !== false) {
+            void load({ backgroundRetry: true });
+          }
+        }, 15_000);
       }
     } finally {
-      if (version === loadVersionRef.current) setLoading(false);
+      if (current()) {
+        setLoading(false);
+        setDetailsLoading(false);
+      }
     }
   };
 
@@ -331,6 +363,7 @@ export default function OSTarefas() {
     const resumeTimer = window.setTimeout(() => { void resumePendingProductionTaskSync(); }, 2000);
     return () => {
       window.clearTimeout(resumeTimer);
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
       loadVersionRef.current += 1;
     };
   }, []);
@@ -394,7 +427,7 @@ export default function OSTarefas() {
   }, [loading, requestedView, taskDeepLink, agendaDeepLink, tarefas, agenda]);
 
   useEffect(() => {
-    if (loading || loadError || partialLoadErrors.length || autoCompletingTaskRef.current) return;
+    if (loading || !referenceReady || loadError || partialLoadErrors.length || autoCompletingTaskRef.current) return;
     const candidate = [...tarefas]
       .filter((task) => task?.arquivado !== true
         && !["concluida", "cancelada"].includes(String(task?.status || ""))
@@ -429,7 +462,7 @@ export default function OSTarefas() {
         pendingTaskIdsRef.current.delete(String(candidate.id));
         setPendingTaskIds(new Set(pendingTaskIdsRef.current));
       });
-  }, [loading, loadError, partialLoadErrors, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, referenceReady, loadError, partialLoadErrors, tarefas, agenda, pecas, ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
@@ -553,6 +586,10 @@ export default function OSTarefas() {
     const taskId = String(tarefa.id);
     const currentStatus = String(tarefa.status || "pendente");
     if (pendingTaskIdsRef.current.has(taskId) || currentStatus === nextStatus) return;
+    if (nextStatus === "concluida" && !referenceReady) {
+      toast.warning("Validando os dados antes de concluir a tarefa. Aguarde a sincronização.");
+      return;
+    }
 
     const blockers = getTaskBlockers(tarefa, tarefas);
     const cycle = getCiclo(tarefa.ciclo_mensal_id);
@@ -652,11 +689,13 @@ export default function OSTarefas() {
   const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
   if (loadError && !hasLoadedRef.current) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
+  if (loading && !hasLoadedRef.current) return <div className="os-page" role="status"><h1 className="text-2xl font-black">Tarefas</h1><p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando tarefas confirmadas...</p></div>;
 
   return (
     <div className="os-page">
       {loadError && <LoadingIssueNotice message={loadError + " Os últimos dados confirmados foram mantidos."} loading={loading} onRetry={() => void load()} />}
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
+      {detailsLoading && !loadError && <p role="status" className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Tarefas disponíveis. Sincronizando dados complementares em segundo plano...</p>}
       <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
@@ -789,6 +828,7 @@ export default function OSTarefas() {
                       const stageStateKey = `${group.key}:${stage.key}`;
                       const stageOpen = stageOpenState[stageStateKey] === true;
                       const stageValidCompleted = stage.tasks.filter((task) => {
+                        if (!referenceReady) return isTaskComplete(task);
                         const taskCycle = getCiclo(task.ciclo_mensal_id);
                         return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: taskCycle }).ready;
                       }).length;
