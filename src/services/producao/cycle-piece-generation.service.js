@@ -121,8 +121,9 @@ export async function ensureEditingPiecesForTask(task) {
   }
   if (task.ciclo_mensal_id) {
     const tasks = await authorizedDataService.listRelatedRecords("Tarefa", "ciclo_mensal_id", task.ciclo_mensal_id, "ordem");
-    if (tasks.some((item) => item.arquivado !== true && item.tipo === "gravacao" && !item.peca_conteudo_id && !isRecordingScheduleTask(item) && !["concluida", "cancelada"].includes(item.status))) {
-      return { created: [], skipped: 0, warning: "Conclua a gravação para gerar os entregáveis da edição." };
+    const recordingTasks = tasks.filter((item) => item.arquivado !== true && item.tipo === "gravacao" && !item.peca_conteudo_id && !isRecordingScheduleTask(item) && item.status !== "cancelada");
+    if (recordingTasks.length && !recordingTasks.some((item) => ["em_andamento", "concluida"].includes(item.status))) {
+      return { created: [], skipped: 0, warning: "Inicie a gravação para liberar os entregáveis da edição." };
     }
     const cycle = await authorizedDataService.getRecord("CicloMensal", task.ciclo_mensal_id);
     if (!cycle) throw new Error("Ciclo da tarefa de edição não encontrado.");
