@@ -14,10 +14,12 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
   const token = "portal-link-valido";
   const secret = "portal-finance-tests-key";
   const currentMonth = new Date().toISOString().slice(0, 7);
+  const futureMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
   Deno.env.set("NEXTOS_PORTAL_PIN_KEY", secret);
   const cycles = [
     { id: "cycle-current", empresa_id: empresaId, cliente_id: clienteId, contrato_id: "contract-new", mes_referencia: currentMonth, status_do_ciclo: "em_andamento", arquivado: false },
     { id: "cycle-old", empresa_id: empresaId, cliente_id: clienteId, contrato_id: "contract-old", mes_referencia: "2024-08", status_do_ciclo: "concluido", arquivado: false },
+    { id: "cycle-future", empresa_id: empresaId, cliente_id: clienteId, contrato_id: "contract-new", mes_referencia: futureMonth, status_do_ciclo: "planejamento", arquivado: false },
   ];
   const share = { id: "share-1", empresa_id: empresaId, client_id: clienteId, cycle_id: "cycle-current", token, enabled: true };
   const pinUpdatedAt = "2026-10-01T12:00:00.000Z";
@@ -43,6 +45,10 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
     record("another-tenant", 800, { empresa_id: "outra-empresa" }),
     record("cash-entry", 400, { natureza: "entrada_avulsa" }),
     record("payable", 600, { natureza: "conta_pagar", tipo_movimento: "saida" }),
+    record("future-cycle", 1500, { contrato_id: "contract-new", ciclo_mensal_id: "cycle-future", data_vencimento: `${futureMonth}-05` }),
+    record("future-no-cycle", 600, { contrato_id: "contract-new", ciclo_mensal_id: "", data_vencimento: `${futureMonth}-16` }),
+    record("future-cycle-early-due", 250, { contrato_id: "contract-new", ciclo_mensal_id: "cycle-future", data_vencimento: `${currentMonth}-25` }),
+    record("current-cycle-future-due", 150, { contrato_id: "contract-new", ciclo_mensal_id: "cycle-current", data_vencimento: `${futureMonth}-22` }),
   ];
   const financeQueries: Record<string, unknown>[] = [];
   const empty = { filter: async () => [], get: async () => null };
@@ -82,8 +88,10 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
   }
 
   const current = await view();
+  equal(current.finance.visibleThroughMonth, currentMonth);
   equal(current.finance.openTotal, 1625);
   equal(current.finance.paidTotal, 200);
+  equal(current.finance.items.some((item: any) => item.id.startsWith("future-") || item.id === "current-cycle-future-due"), false);
   equal(current.finance.items.map((item: any) => item.id), [
     "old-pending", "old-partial", "legacy-current", "current-pending", "current-paid",
   ]);
@@ -96,4 +104,12 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
   equal(oldCycle.finance.items.some((item: any) => item.id === "current-paid"), false);
   equal(oldCycle.finance.items.some((item: any) => item.id === "old-paid"), true);
   equal(oldCycle.finance.paidTotal, 500);
+
+  // Mes futuro so e liberado quando seu ciclo assume "em andamento".
+  cycles[0].status_do_ciclo = "concluido";
+  cycles[2].status_do_ciclo = "em_andamento";
+  const futureActive = await view();
+  equal(futureActive.finance.visibleThroughMonth, futureMonth);
+  equal(futureActive.finance.openTotal, 4125);
+  equal(futureActive.finance.items.some((item: any) => item.id === "future-cycle"), true);
 });
