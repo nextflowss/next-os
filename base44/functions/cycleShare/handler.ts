@@ -142,7 +142,8 @@ async function resolvePortalContext(entities: any, token: string) {
     || cycles[0]
     || anchorCycle;
   const visibleCycles = cycles.filter((item: any) => safeText(item.mes_referencia, 20) <= currentMonthRef || String(item.id || "") === String(currentCycle?.id || ""));
-  return { share, empresaId, clientId, anchorCycle, cycles: visibleCycles, currentCycle, currentMonthRef };
+  // Mantem ciclos futuros somente no contexto interno, para filtrar parcelas.
+  return { share, empresaId, clientId, anchorCycle, cycles: visibleCycles, allCycles: cycles, currentCycle, currentMonthRef };
 }
 
 function selectedPortalCycle(context: any, body: any) {
@@ -426,6 +427,24 @@ function referencedFinancialId(item: any) {
     if (directReceipt?.[1]) return directReceipt[1];
   }
   return "";
+}
+
+function portalFinanceCutoff(context: any) {
+  const todayMonth = new Date().toISOString().slice(0, 7);
+  const cycles = (Array.isArray(context?.allCycles) ? context.allCycles : [])
+    .filter((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado"
+      && /^\d{4}-\d{2}$/.test(safeText(item.mes_referencia, 20)));
+  const active = cycles.filter((item: any) => ["em_andamento", "revisao", "aprovacao"].includes(safeText(item.status_do_ciclo, 30)));
+  const activeNow = active.filter((item: any) => item.mes_referencia <= todayMonth)
+    .sort((a: any, b: any) => String(b.mes_referencia).localeCompare(String(a.mes_referencia)))[0];
+  // Planejamento futuro nao antecipa dividas. So um ciclo realmente ativo
+  // permite avancar, caso nao haja outro ciclo corrente em andamento.
+  const activeFuture = !activeNow ? active
+    .filter((item: any) => item.mes_referencia > todayMonth)
+    .sort((a: any, b: any) => String(a.mes_referencia).localeCompare(String(b.mes_referencia)))[0] : null;
+  const fallback = safeText(context?.currentCycle?.mes_referencia, 20);
+  return safeText(activeNow?.mes_referencia || activeFuture?.mes_referencia
+    || (fallback && fallback <= todayMonth ? fallback : todayMonth), 20);
 }
 
 function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string, cycleMonths: Map<string, string>) {
@@ -1244,7 +1263,8 @@ export async function handleRequest(
       // O link público é vinculado a um único cliente/tenant: nunca expor cobranças de outros clientes.
       // Inclui todos os contratos e meses do cliente, preservando registros legados sem cliente_id
       // vinculados ao contrato/ciclo selecionado.
-      const allowedCycleIds = new Set((Array.isArray(cycles) ? cycles : []).map((item: any) => String(item.id || "")));
+      const allClientCycles = Array.isArray(context.allCycles) ? context.allCycles : cycles;
+      const allowedCycleIds = new Set(allClientCycles.map((item: any) => String(item.id || "")));
       allowedCycleIds.add(String(cycle.id || ""));
       const financialRowsForClient = [...(Array.isArray(clientFinancialRows) ? clientFinancialRows : []), ...(Array.isArray(financialRows) ? financialRows : [])]
         .filter((item: any) => String(item.empresa_id || "") === empresaId && (
@@ -1265,7 +1285,8 @@ export async function handleRequest(
             ? (safeText(item.status_antes_cancelamento, 40) || "pendente")
             : effectiveFinancialStatus(item),
         }));
-      const cycleMonths = new Map((Array.isArray(cycles) ? cycles : []).map((item: any) => [String(item.id || ""), safeText(item.mes_referencia, 20)]));
+      const cycleMonths = new Map(allClientCycles.map((item: any) => [String(item.id || ""), safeText(item.mes_referencia, 20)]));
+      const visibleThroughMonth = portalFinanceCutoff(context);
       const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
         .filter((item: any) =>
@@ -1284,9 +1305,19 @@ export async function handleRequest(
       };
       const currentCycleFinancialItems = billingItems.filter(belongsToSelectedCycle);
       const isOpen = (item: any) => ["pendente", "parcial", "atrasado"].includes(String(item.status_pagamento || ""));
-      // Cobranças abertas de QUALQUER mês + pagamentos do ciclo selecionado para o histórico.
+      // Apenas meses do ciclo ativo ou anteriores no Portal do Cliente.
+      // A cobranca futura permanece registrada no Financeiro administrativo.
+      const isVisibleMonth = (item: any) => {
+        const competency = financialCompetency(item, financialById, monthRef, cycleMonths);
+        const linkedMonth = cycleMonths.get(String(item.ciclo_mensal_id || "")) || "";
+        const dueMonth = safeText(item.data_vencimento, 30).slice(0, 7);
+        return Boolean(visibleThroughMonth)
+          && /^\d{4}-\d{2}$/.test(competency) && competency <= visibleThroughMonth
+          && (!/^\d{4}-\d{2}$/.test(linkedMonth) || linkedMonth <= visibleThroughMonth)
+          && (!/^\d{4}-\d{2}$/.test(dueMonth) || dueMonth <= visibleThroughMonth);
+      };
       const financialItems = billingItems
-        .filter((item: any) => isOpen(item) || belongsToSelectedCycle(item))
+        .filter((item: any) => isVisibleMonth(item) && (isOpen(item) || belongsToSelectedCycle(item)))
         .sort((left: any, right: any) =>
           Number(isOpen(right)) - Number(isOpen(left))
           || String(left.data_vencimento || "").localeCompare(String(right.data_vencimento || ""))
@@ -1305,8 +1336,19 @@ export async function handleRequest(
         return Math.min(total, safeAmount(item.total_baixado));
       };
       const openTotal = openItems.reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
-      const paidTotal = currentCycleFinancialItems.reduce((sum: number, item: any) => sum + settledAmountFor(item), 0);
-      const nextDueDate = safeText(openItems[0]?.data_vencimento, 30);
+      const paidTotal = currentCycleFinancialItems.filter(isVisibleMonth)
+        .reduce((sum: number, item: any) => sum + settledAmountFor(item), 0);
+      const today = new Date().toISOString().slice(0, 10);
+      const overdueOpenItems = openItems.filter((item: any) =>
+        safeText(item.data_vencimento, 30).slice(0, 10) < today
+        || item.status_pagamento === "atrasado");
+      const overdueTotal = overdueOpenItems.reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
+      const currentMonthTotal = openItems
+        .filter((item: any) => financialCompetency(item, financialById, monthRef, cycleMonths) === visibleThroughMonth)
+        .reduce((sum: number, item: any) => sum + openAmountFor(item), 0);
+      const nextDueDate = safeText(openItems
+        .filter((item: any) => safeText(item.data_vencimento, 30) >= today)
+        .sort((left: any, right: any) => String(left.data_vencimento).localeCompare(String(right.data_vencimento)))[0]?.data_vencimento, 30);
 
       const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
       const scriptRows = (Array.isArray(roteiroRows) ? roteiroRows : [])
@@ -1374,7 +1416,10 @@ export async function handleRequest(
         schedule,
         contract: publicContractSummary(contractDocument, contractAcceptance),
         finance: {
+          visibleThroughMonth,
           openTotal,
+          overdueTotal,
+          currentMonthTotal,
           paidTotal,
           nextDueDate,
           items: financialItems.map((item: any) => ({
