@@ -39,7 +39,10 @@ function parseRoteirosFromApprovedMessage(content: unknown) {
     const format = clean((block.match(/(?:^|\n)\s*\*\*Formato:\*\*\s*([^\n]+)/i) || [])[1]);
     const caption = clean((block.match(/(?:^|\n)\s*\*\*Legenda para publica[cç][aã]o:\*\*\s*([\s\S]*?)(?=\n\s*(?:\*\*[^:\n]{1,80}:\*\*|#{1,6}\s|---)|$)/i) || [])[1]);
     if (!title || !caption || !format) return null;
-    videos.set(heading.number, { num: heading.number, titulo: title, legenda: caption, formato: format });
+    videos.set(heading.number, {
+      num: heading.number, titulo: title, legenda: caption, formato: format,
+      texto_original: block.trim(),
+    });
   }
   return videos;
 }
