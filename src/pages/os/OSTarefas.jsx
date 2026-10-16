@@ -298,12 +298,14 @@ export default function OSTarefas() {
     if (!hasLoadedRef.current) setLoading(true);
     const essential = ["Tarefa", "Cliente", "CicloMensal"];
     const secondary = ["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
+    // Escopo exato para Tarefas: outros modulos continuam com seu cache completo.
+    const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
     const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
     const fetchResource = (resource) => {
       const approvalResource = resource === "Tarefa" || resource === "RoteiroGeracao";
-      const updatedAt = queryClient.getQueryState(operationalKey(resource))?.dataUpdatedAt || 0;
+      const updatedAt = queryClient.getQueryState(operationalKey(resource, { cycleId }))?.dataUpdatedAt || 0;
       const approvalStale = approvalResource && updatedAt > 0 && Date.now() - updatedAt >= 30_000;
-      return readOperationalResource(queryClient, resource, { force: force || approvalStale });
+      return readOperationalResource(queryClient, resource, { force: force || approvalStale, cycleId });
     };
     try {
       const first = await Promise.allSettled(essential.map(fetchResource));
@@ -359,13 +361,16 @@ export default function OSTarefas() {
 
   useEffect(() => {
     void load();
-    // Deixar a tela carregar antes de retomar calculos interrompidos.
-    const resumeTimer = window.setTimeout(() => { void resumePendingProductionTaskSync(); }, 2000);
     return () => {
-      window.clearTimeout(resumeTimer);
       if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
       loadVersionRef.current += 1;
     };
+  }, [cycleFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    // Retomar writes confirmados apenas ao entrar, nao ao trocar filtros.
+    const resumeTimer = window.setTimeout(() => { void resumePendingProductionTaskSync(); }, 2000);
+    return () => window.clearTimeout(resumeTimer);
   }, []);
 
   // Ao retornar do WhatsApp/da tela bloqueada, ler o estado real do servidor.
@@ -383,13 +388,14 @@ export default function OSTarefas() {
       if (!wasBackgrounded && Date.now() - lastApprovalRefresh < 30_000) return;
       wasBackgrounded = false;
       lastApprovalRefresh = Date.now();
-      const state = queryClient.getQueryState(nextOsKeys.tarefas());
+      const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
+      const state = queryClient.getQueryState(operationalKey("Tarefa", { cycleId }));
       if (!state?.dataUpdatedAt || state.isInvalidated
           || Date.now() - state.dataUpdatedAt >= OPERATIONAL_STALE_MS) {
         void load();
       } else {
         void Promise.allSettled(["Tarefa", "RoteiroGeracao"].map((resource) =>
-          readOperationalResource(queryClient, resource, { force: true }))).then(([tasksResult, scriptsResult]) => {
+          readOperationalResource(queryClient, resource, { force: true, cycleId }))).then(([tasksResult, scriptsResult]) => {
           setTarefas((current) => rowsAfterRead(current, tasksResult, pendingTaskIdsRef.current));
           setRoteiroGeracoes((current) => rowsAfterRead(current, scriptsResult));
         });
@@ -406,7 +412,7 @@ export default function OSTarefas() {
       document.removeEventListener("visibilitychange", refreshWhenBack);
       window.removeEventListener("pageshow", refreshWhenBack);
     };
-  }, []);
+  }, [cycleFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (loading) return;
