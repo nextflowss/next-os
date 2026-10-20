@@ -1,5 +1,8 @@
 # Next OS — desenvolvimento protegido contra regressões
 
+> **SDA — PRIORIDADE EM TODA PROGRAMAÇÃO:** antes de criar, corrigir, otimizar, refatorar ou publicar, ler a [Skill SDA — Desenvolvimento Seguro](.agents/skills/sda-desenvolvimento-seguro/SKILL.md) e o [AGENTS.md](AGENTS.md). Preservar os fluxos operantes; mapear impactos e permissões; aplicar a menor mudança reversível; testar a correção e regressões; relatar GO/NO-GO e o status real de publicação. Pedidos somente de auditoria ou planejamento não autorizam alterações. Regras mais restritivas continuam válidas.
+
+
 > **REGRA OBRIGATÓRIA PARA QUALQUER ALTERAÇÃO:** preservar todas as funcionalidades que já funcionam. Uma melhoria de velocidade, cache, requisições ou salvamento não autoriza remover automações, alterar regras de negócio ou confirmar sucesso antes de gravar no servidor.
 
 **Skills de leitura obrigatória antes de editar:**
