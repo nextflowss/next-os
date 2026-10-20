@@ -1,5 +1,10 @@
 # Next OS — Instruções para o Codex
 
+## Protocolo SDA — leitura prioritária
+
+Antes de **qualquer trabalho de programação ou mudança de código**, ler e aplicar a Skill [SDA — Desenvolvimento Seguro](.agents/skills/sda-desenvolvimento-seguro/SKILL.md), **em conjunto** com `nextos-alteracao-segura` e `nextos-protecao-regressoes`. Ordem operacional: preservar segurança e integridade de dados; preservar funcionalidades existentes; diagnosticar e corrigir a causa raiz; só então otimizar velocidade/custo e interface. Registrar impacto, baseline, testes e GO/NO-GO. A regra mais restritiva prevalece. Pedidos de auditoria sem implementação são somente leitura.
+
+
 ## Escopo
 
 Este repositório é exclusivo do Next OS da NEXT: CRM e clientes, propostas e contratos, financeiro, audiovisual, marketing e tráfego pago, design e produção gráfica terceirizada, sites, sistemas, aplicativos, automações, cursos e treinamentos.
