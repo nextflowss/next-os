@@ -17,6 +17,7 @@ import {
 } from "@/commands/financeiro/financeiro.commands";
 import { formatCurrencyBRL, syncFinancialRecord } from "@/lib/nextos";
 import { financialRecordDisplay } from "@/lib/financial-display";
+import { matchesOpenReceivableClientSearch } from "@/features/os/financeiro/receivableClientSearch";
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
@@ -49,6 +50,7 @@ import {
   MessageCircle,
   Undo2,
   RotateCcw,
+  Search,
   WalletCards,
   X,
 } from "lucide-react";
@@ -265,6 +267,7 @@ export default function OSFinanceiro() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
+  const [clientSearch, setClientSearch] = useState("");
   const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const settlingId = "";
   const reversingId = "";
@@ -297,6 +300,7 @@ export default function OSFinanceiro() {
 
   useEffect(() => {
     if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
+    setClientSearch("");
     setSelectedIds([]);
     void load();
   }, [view]);
@@ -320,6 +324,10 @@ export default function OSFinanceiro() {
     return { entradas, saidas, saldo: entradas - saidas, receber, pagar, vencidoReceber, vencidoPagar };
   }, [items, hasCashAccess]);
 
+  const clientsById = useMemo(() => new Map(clientes.map((client) => [String(client.id), client])), [clientes]);
+  const contractsById = useMemo(() => new Map(contratos.map((contract) => [String(contract.id), contract])), [contratos]);
+  const clientQuery = view === "receber" ? clientSearch.trim() : "";
+
   const filtered = useMemo(() => items.filter((item) => {
     if (view === "caixa") {
       if (item.status_pagamento !== "pago" || !isCashLedgerItem(item)) return false;
@@ -329,12 +337,14 @@ export default function OSFinanceiro() {
     if (view === "relatorios") return false;
     if (view === "receber" && item.natureza !== "conta_receber") return false;
     if (view === "pagar" && item.natureza !== "conta_pagar") return false;
+    if (view === "receber" && clientQuery
+      && !matchesOpenReceivableClientSearch(item, clientQuery, clientsById, contractsById)) return false;
 
     if (statusFilter === "abertos") return !["pago", "cancelado"].includes(item.status_pagamento);
     if (statusFilter === "vencidos") return !["pago", "cancelado"].includes(item.status_pagamento) && daysUntilDue(item.data_vencimento) < 0;
     if (statusFilter !== "todos") return item.status_pagamento === statusFilter;
     return true;
-  }), [items, view, statusFilter, cashMovementFilter]);
+  }), [items, view, statusFilter, cashMovementFilter, clientQuery, clientsById, contractsById]);
 
   const handleMarkPaid = (event, item) => {
     event.stopPropagation();
@@ -532,7 +542,38 @@ export default function OSFinanceiro() {
         </>
       ) : (
         <>
-          <div className="os-finance-toolbar mb-4 flex items-center gap-2">
+          <div className="os-finance-toolbar mb-4 flex flex-wrap items-end gap-2">
+            {view === "receber" ? (
+              <div className="w-full min-w-0 sm:w-auto sm:flex-[2]">
+                <label htmlFor="receivable-client-search" className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  Buscar débitos do cliente
+                </label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    id="receivable-client-search"
+                    type="search"
+                    autoComplete="off"
+                    placeholder="Nome, CPF ou CNPJ"
+                    value={clientSearch}
+                    onChange={(event) => {
+                      setClientSearch(event.target.value);
+                      if (!clientSearch.trim() && event.target.value.trim()) setStatusFilter("abertos");
+                      setSelectedIds([]);
+                    }}
+                    className="min-h-10 w-full rounded-xl border border-border bg-card py-2 pl-9 pr-10 text-sm text-foreground outline-none focus:border-next-pink/60"
+                  />
+                  {clientSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => { setClientSearch(""); setSelectedIds([]); }}
+                      aria-label="Limpar busca de cliente"
+                      className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                    ><X className="h-4 w-4" /></button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
             <FilterDisclosure className="min-w-0 flex-1 sm:max-w-xs" label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => {
               setStatusFilter("abertos");
               setSelectedIds([]);
@@ -545,8 +586,8 @@ export default function OSFinanceiro() {
                 <option value="vencidos">Vencidos</option>
                 <option value="pendente">Pendentes</option>
                 <option value="parcial">Parciais</option>
-                <option value="pago">Baixados</option>
-                <option value="cancelado">Cancelados</option>
+                <option value="pago" disabled={Boolean(clientQuery)}>Baixados</option>
+                <option value="cancelado" disabled={Boolean(clientQuery)}>Cancelados</option>
               </select>
             </FilterDisclosure>
             <button
@@ -567,6 +608,12 @@ export default function OSFinanceiro() {
               <span className="sm:hidden">Baixar</span>
             </button>
           </div>
+          {view === "receber" && clientQuery && !loading ? (
+            <p role="status" className="mb-4 text-xs text-muted-foreground">
+              {filtered.length} {filtered.length === 1 ? "débito" : "débitos"} em aberto encontrado{filtered.length === 1 ? "" : "s"} ·
+              {" "}Saldo exibido: <strong className="text-foreground">{formatCurrencyBRL(filtered.reduce((sum, item) => sum + openBalance(item), 0))}</strong>
+            </p>
+          ) : null}
 
           {selectedIds.length > 0 && ["receber", "pagar"].includes(view) ? (
             <div className="fixed bottom-4 left-4 right-4 z-40 rounded-2xl border border-next-pink/25 bg-card/95 p-3 shadow-2xl backdrop-blur md:static md:mb-4 md:shadow-xl">
@@ -590,7 +637,7 @@ export default function OSFinanceiro() {
           ) : null}
 
           {loading ? <Loading /> : filtered.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum lançamento encontrado.</div>
+            <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">{view === "receber" && clientQuery ? "Nenhum débito em aberto encontrado para este cliente." : "Nenhum lançamento encontrado."}</div>
           ) : (
             <FinancialTable
               items={filtered}
