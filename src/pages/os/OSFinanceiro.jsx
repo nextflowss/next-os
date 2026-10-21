@@ -1187,7 +1187,11 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
       ));
       if (isReceivable && createdSettlement) {
         toast.success("Recibo gerado para este recebimento.");
-        await previewPaymentReceipt(receiptContext(createdSettlement));
+        const previewOpened = await previewPaymentReceipt(receiptContext(createdSettlement), { onClose });
+        if (!previewOpened) onClose();
+      } else if (isReceivable) {
+        // Baixa confirmada sem comprovante disponivel: nao manter formulario preenchido.
+        onClose();
       }
     } catch (error) {
       toast.error(error?.message || "Não foi possível registrar a baixa.");
