@@ -792,7 +792,10 @@ export async function previewPdfHtml(options = {}) {
         : undefined,
       onDownload: () => downloadActivePdf(fileName || title, options.onDownload),
       onPrint: () => printActivePdf(options.onPrint),
-      onClose: closePdfPreview,
+      onClose: () => {
+        closePdfPreview();
+        notifyPdfAction(options.onClose);
+      },
     });
     return true;
   } catch {
