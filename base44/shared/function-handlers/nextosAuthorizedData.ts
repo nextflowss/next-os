@@ -1077,7 +1077,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
               categoria: "Equipe / " + line.cargo,
               favorecido: String(line.profissional).trim(),
               descricao: `Remuneração ${line.cargo} — ${simulation.titulo}`,
-              observacoes: `Simulação ${id}. ${line.percentual}% dos ${100 - Number(simulation.reserva_percentual)}% de base operacional. Impostos e ferramentas são reservas, não pagamentos.`,
+              observacoes: `Simulação ${id}. ${line.percentual}% do valor bruto do contrato. Reserva e impostos são estimativas, não pagamentos.`,
               total_previsto: line.valor, saldo_aberto: line.valor, total_baixado: 0,
               tipo_agendamento: "unica", data_vencimento: simulation.data_vencimento,
               dre_classificacao: "custo_direto", status_pagamento: "pendente", saude_financeira: "em_dia",
