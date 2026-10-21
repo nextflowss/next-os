@@ -89,7 +89,7 @@ export async function buildPaymentReceiptPdfBlob(context) {
 
   pdf.setDrawColor(32, 32, 38);
   pdf.setLineWidth(1.2);
-  pdf.roundedRect(margin, 44, contentWidth, 470, 14, 14, "S");
+  pdf.roundedRect(margin, 44, contentWidth, 540, 14, 14, "S");
 
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(11);
@@ -111,7 +111,8 @@ export async function buildPaymentReceiptPdfBlob(context) {
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(24);
   pdf.setTextColor(18, 18, 22);
-  pdf.text("RECIBO", margin + 24, 112);
+  // Cabecalho em duas faixas: nunca sobrepor endereco do emitente e titulo.
+  pdf.text("RECIBO", margin + 24, 146);
 
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(9);
@@ -120,19 +121,19 @@ export async function buildPaymentReceiptPdfBlob(context) {
   pdf.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, pageWidth - margin - 24, 94, { align: "right" });
 
   pdf.setDrawColor(225, 225, 232);
-  pdf.line(margin + 24, 132, pageWidth - margin - 24, 132);
+  pdf.line(margin + 24, 165, pageWidth - margin - 24, 165);
 
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(11);
   pdf.setTextColor(70, 70, 78);
-  pdf.text("Recebemos de", margin + 24, 164);
+  pdf.text("Recebemos de", margin + 24, 193);
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(15);
   pdf.setTextColor(20, 20, 24);
   const payerLines = wrap(pdf, data.payer, contentWidth - 48);
-  pdf.text(payerLines, margin + 24, 187);
+  pdf.text(payerLines, margin + 24, 216);
 
-  let y = 187 + payerLines.length * 17;
+  let y = 216 + payerLines.length * 17;
   if (data.payerDocument) {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(10);
@@ -203,13 +204,15 @@ export async function buildPaymentReceiptPdfBlob(context) {
     pdf.setTextColor(75, 75, 82);
     const noteLines = wrap(pdf, data.note, contentWidth - 48).slice(0, 3);
     pdf.text(noteLines, margin + 24, y + 15);
+    y += 15 + noteLines.length * 12;
   }
 
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.setTextColor(145, 145, 155);
-  pdf.text("Recibo emitido a partir do recebimento registrado no Next OS.", margin, 550);
-  pdf.text("Documento referente exclusivamente ao pagamento identificado acima.", margin, 564);
+  const footerY = Math.max(605, y + 18);
+  pdf.text("Recibo emitido a partir do recebimento registrado no Next OS.", margin, footerY);
+  pdf.text("Documento referente exclusivamente ao pagamento identificado acima.", margin, footerY + 14);
 
   return pdf.output("blob");
 }
