@@ -21,6 +21,7 @@ import { matchesOpenReceivableClientSearch } from "@/features/os/financeiro/rece
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
+import { presentConfirmedReceipt } from "@/features/os/financeiro/receiptFlow";
 import { CashDashboard } from "@/features/os/financeiro/CashDashboard";
 import { ProfitabilityReport } from "@/features/os/financeiro/ProfitabilityReport";
 import { BalanceSheetReport } from "@/features/os/financeiro/BalanceSheetReport";
@@ -747,7 +748,9 @@ export default function OSFinanceiro() {
           onChanged={async () => {
             void load();
             const refreshed = await authorizedDataService.getRecord("Financeiro", settlementModal.id).catch(() => null);
-            if (refreshed?.id) setSettlementModal(normalizeFinancial(refreshed));
+            if (refreshed?.id) setSettlementModal((current) => (
+              current?.id === refreshed.id ? normalizeFinancial(refreshed) : current
+            ));
           }}
         />
       ) : null}
@@ -1232,15 +1235,21 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
         : (isReceivable ? "Recebimento parcial registrado." : "Pagamento parcial registrado."));
       setNote("");
       setProofUrl("");
-      await onChanged();
-      const updatedHistory = await loadHistory();
-      const createdSettlement = updatedHistory.find((entry) => (
-        entry.baixa_id === baixaId
-        && ["parcial", "total"].includes(String(entry.baixa_tipo || ""))
-      ));
-      if (isReceivable && createdSettlement) {
-        toast.success("Recibo gerado para este recebimento.");
-        await previewPaymentReceipt(receiptContext(createdSettlement));
+      if (isReceivable) {
+        // A baixa ja foi confirmada. Nao aguardar a consulta completa da tela
+        // para localizar o movimento persistido e apresentar o recibo.
+        const result = await presentConfirmedReceipt({
+          baixaId,
+          loadHistory,
+          previewReceipt: (entry) => previewPaymentReceipt(receiptContext(entry)),
+          refreshFinancials: onChanged,
+          onRefreshError: () => toast.error("Recebimento registrado, mas a listagem nao foi atualizada. Atualize a pagina para conferir os saldos."),
+        });
+        if (result.opened) toast.success("Recibo gerado para este recebimento.");
+        else if (!result.entry) toast.info("Recebimento registrado. O recibo pode ser emitido pelo historico de baixas.");
+      } else {
+        await onChanged();
+        await loadHistory();
       }
       // Manter esta janela aberta para consultar historico, mesmo apos fechar o recibo.
     } catch (error) {
