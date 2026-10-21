@@ -217,9 +217,10 @@ export async function buildPaymentReceiptPdfBlob(context) {
   return pdf.output("blob");
 }
 
-export async function previewPaymentReceipt(context) {
+export async function previewPaymentReceipt(context, { onClose } = {}) {
   const data = paymentReceiptData(context);
   return previewPdfHtml({
+    onClose,
     title: `Recibo · ${data.payer}`,
     fileName: data.fileName,
     buildPdfBlob: () => buildPaymentReceiptPdfBlob(context),
