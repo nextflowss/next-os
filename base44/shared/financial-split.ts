@@ -13,7 +13,7 @@ export const SPLIT_ROLES = [
 
 export const SPLIT_PRESETS = {
   audiovisual: { label: "Audiovisual", lines: [
-    ["Videomaker", 25], ["Editor de vídeo", 25], ["Estratégia e operação", 15],
+    ["Videomaker", 25], ["Editor de vídeo", 30], ["Estratégia e operação", 15],
   ] },
   audiovisual_drone: { label: "Audiovisual com drone", lines: [
     ["Videomaker", 25], ["Editor de vídeo", 25], ["Estratégia e operação", 15], ["Piloto de drone", 15],
@@ -80,10 +80,12 @@ export function calculateFinancialSplit(input: any) {
   const reservePct = percent(input?.reserva_percentual ?? 30);
   const taxPct = percent(input?.aliquota_imposto ?? 15.5);
   const reserve = Math.round(gross * reservePct / 100);
-  const operating = gross - reserve;
+  // Cada participacao incide sobre o contrato bruto, sem abatimentos anteriores.
+  const operating = gross;
   const tax = Math.round(gross * taxPct / 100);
-  const tools = moneyCents(input?.custo_ferramentas);
-  const others = moneyCents(input?.outras_despesas);
+  // Ferramentas e despesas gerais pertencem ao caixa da empresa, fora do contrato.
+  const tools = 0;
+  const others = 0;
   const lines = (Array.isArray(input?.linhas) ? input.linhas : []).map((line: any) => ({
     ...line,
     percentual: percent(line.percentual),
@@ -94,9 +96,9 @@ export function calculateFinancialSplit(input: any) {
   return {
     bruto: gross / 100, reserva: reserve / 100, base_operacional: operating / 100,
     imposto: tax / 100, ferramentas: tools / 100, outras: others / 100,
-    equipe: paid / 100, caixa_operacional: (operating - paid) / 100,
-    caixa_reserva: (reserve - tax - tools - others) / 100,
-    caixa_total: (gross - tax - tools - others - paid) / 100,
+    equipe: paid / 100, caixa_operacional: (gross - reserve - tax - paid) / 100,
+    caixa_reserva: reserve / 100,
+    caixa_total: (gross - tax - paid) / 100,
     percentual_equipes: pctSum, linhas: lines.map(({ centavos, ...rest }: any) => ({ ...rest, valor: centavos / 100 })),
   };
 }
@@ -110,11 +112,8 @@ export function validateFinancialSplit(input: any, { forLaunch = false }: { forL
     const n = Number(value);
     if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error(field + ": informe um percentual entre 0 e 100.");
   }
-  for (const [field, value] of [
-    ["Ferramentas", input?.custo_ferramentas], ["Outras despesas", input?.outras_despesas],
-  ]) {
-    const n = Number(value || 0);
-    if (!Number.isFinite(n) || n < 0 || n > gross) throw new Error(field + ": informe um valor válido.");
+  if (Number(input?.reserva_percentual) + Number(input?.aliquota_imposto) > 100.000001) {
+    throw new Error("Reserva e impostos juntos nao podem ultrapassar 100% do contrato.");
   }
   if (input?.ciclo_mensal_id && input?.projeto_id) throw new Error("Selecione um ciclo ou um projeto, não ambos.");
   const lines = input?.linhas;
@@ -129,8 +128,11 @@ export function validateFinancialSplit(input: any, { forLaunch = false }: { forL
     if (forLaunch && value > 0 && (!String(line.profissional || "").trim() || String(line.profissional).length > 180)) throw new Error("Informe o favorecido de cada função remunerada.");
   }
   const output = calculateFinancialSplit(input);
-  if (output.percentual_equipes > 100.000001) throw new Error("A soma das participações não pode passar de 100% da base operacional.");
-  if (output.caixa_total < 0) throw new Error("Os custos e participações ultrapassam o valor contratado.");
+  if (output.percentual_equipes > 100.000001) throw new Error("A soma das participações não pode passar de 100% do contrato.");
+  if (Number(input.reserva_percentual) + Number(input.aliquota_imposto) + output.percentual_equipes > 100.000001) {
+    throw new Error("Reserva, impostos e profissionais ultrapassam 100% do contrato.");
+  }
+  if (output.caixa_total < 0) throw new Error("As participações e impostos ultrapassam o valor contratado.");
   if (forLaunch && !/^\d{4}-\d{2}-\d{2}$/.test(String(input?.data_vencimento || ""))) throw new Error("Informe a data de vencimento das despesas.");
   return output;
 }
