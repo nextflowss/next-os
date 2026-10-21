@@ -25,7 +25,7 @@ function initialForm() {
   return {
     titulo: "Nova simulação",
     valor_bruto: 1000,
-    reserva_percentual: 30,
+    reserva_percentual: 14.5,
     aliquota_imposto: 15.5,
     custo_ferramentas: 0,
     outras_despesas: 0,
@@ -161,7 +161,7 @@ export default function OSSimuladorDivisao() {
     setForm({
       titulo: item.titulo || "",
       valor_bruto: item.valor_bruto ?? 0,
-      reserva_percentual: item.reserva_percentual ?? 30,
+      reserva_percentual: item.reserva_percentual ?? 14.5,
       aliquota_imposto: item.aliquota_imposto ?? 15.5,
       custo_ferramentas: item.custo_ferramentas ?? 0,
       outras_despesas: item.outras_despesas ?? 0,
@@ -285,27 +285,24 @@ export default function OSSimuladorDivisao() {
 
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="font-bold">Base de cálculo</h2><p className="mt-1 text-xs text-muted-foreground">Percentuais dos profissionais são calculados sobre o valor operacional, depois de separar a reserva.</p></div>
+        <div><h2 className="font-bold">Base de cálculo</h2><p className="mt-1 text-xs text-muted-foreground">Todos os percentuais são calculados diretamente sobre o valor bruto do contrato.</p></div>
         <div className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CircleHelp className="h-4 w-4" /> Imposto calculado sobre o bruto</div>
       </div>
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-3">
         {[
           ["Valor bruto (R$)", "valor_bruto", "0.01"],
           ["Reserva (%)", "reserva_percentual", "0.1"],
           ["Imposto (%)", "aliquota_imposto", "0.1"],
-          ["Ferramentas (R$)", "custo_ferramentas", "0.01"],
-          ["Outros custos (R$)", "outras_despesas", "0.01"],
         ].map(([label, key, step]) => <Field key={key} label={label}>
           <input type="number" inputMode="decimal" min="0" step={step} className={control}
             value={form[key]} disabled={!editingAllowed} onChange={e => set(key, e.target.value === "" ? 0 : Number(e.target.value))} />
         </Field>)}
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <CurrencyMetric title="Bruto" value={total.bruto} />
         <CurrencyMetric title="Reserva financeira" value={total.reserva} hint={`${form.reserva_percentual}% do bruto`} />
         <CurrencyMetric title="Impostos" value={total.imposto} />
-        <CurrencyMetric title="Ferramentas + custos" value={total.ferramentas + total.outras} />
-        <CurrencyMetric title="Base da equipe" value={total.base_operacional} tone="accent" />
+        <CurrencyMetric title="Base da equipe (bruto)" value={total.base_operacional} tone="accent" />
         <CurrencyMetric title="Equipe" value={total.equipe} />
       </div>
     </section>
@@ -332,7 +329,7 @@ export default function OSSimuladorDivisao() {
               <span className={head}>Profissional / favorecido</span>
               <input className={control} value={line.profissional || ""} maxLength={180} disabled={!editingAllowed} placeholder="Nome de quem receberá" onChange={e => updateLine(line.id, { profissional: e.target.value })} />
             </div>
-            <div className="min-w-0"><span className={head}>% da base</span>
+            <div className="min-w-0"><span className={head}>% do bruto</span>
               <input type="number" min="0" max="100" step="0.5" className={control} value={line.percentual} disabled={!editingAllowed} onChange={e => updateLine(line.id, { percentual: e.target.value === "" ? 0 : Number(e.target.value) })} />
             </div>
             <div className="order-4 col-span-3 text-sm font-bold tabular-nums text-next-cyan md:order-none md:col-span-1 md:text-right"><span className="mr-2 text-[10px] font-normal text-muted-foreground md:block">Recebe</span>{formatCurrencyBRL(value)}</div>
@@ -344,14 +341,14 @@ export default function OSSimuladorDivisao() {
         <datalist id="nextos-split-roles">{SPLIT_ROLES.map(role => <option key={role} value={role} />)}</datalist>
       </div>
       <div className="mt-3 flex flex-wrap justify-between gap-3 rounded-xl border border-border bg-secondary/30 px-4 py-3 text-sm">
-        <span>Participação dos profissionais: <strong>{Number(total.percentual_equipes || 0).toLocaleString("pt-BR", {maximumFractionDigits:2})}% de 100%</strong></span>
-        <span>Restante operacional: <strong>{(100 - Number(total.percentual_equipes || 0)).toLocaleString("pt-BR", {maximumFractionDigits:2})}%</strong></span>
+        <span>Profissionais: <strong>{Number(total.percentual_equipes || 0).toLocaleString("pt-BR", {maximumFractionDigits:2})}%</strong></span>
+        <span>Saldo não destinado: <strong>{(100 - Number(total.percentual_equipes || 0) - Number(form.reserva_percentual || 0) - Number(form.aliquota_imposto || 0)).toLocaleString("pt-BR", {maximumFractionDigits:2})}%</strong></span>
       </div>
     </section>
 
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <h2 className="font-bold">Resultado da simulação</h2>
-      <p className="mt-1 text-xs text-muted-foreground">Caixa estimado após imposto, ferramentas, demais despesas e pagamento dos profissionais. Não representa necessariamente lucro líquido.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Distribuição do bruto entre impostos, reserva e profissionais. Custos gerais da empresa são controlados separadamente; o saldo não representa lucro líquido.</p>
       <div className="mt-4 grid gap-3 grid-cols-2 lg:grid-cols-4">
         <CurrencyMetric title="Saldo operacional Next" value={total.caixa_operacional} />
         <CurrencyMetric title="Saldo da reserva" value={total.caixa_reserva} tone={total.caixa_reserva < 0 ? "negative" : "normal"} />
@@ -359,7 +356,7 @@ export default function OSSimuladorDivisao() {
         <CurrencyMetric title="Caixa final estimado" value={total.caixa_total} tone={total.caixa_total < 0 ? "negative" : "positive"} />
       </div>
       {total.error ? <p role="alert" className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-sm text-amber-400">{total.error}</p> : null}
-      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Os valores de imposto, ferramentas e caixa são apenas estimativas neste simulador. Eles não criam contas a pagar automaticamente; somente as funções da equipe com valor positivo serão lançadas quando você confirmar.</p>
+      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Imposto e reserva são estimativas e não criam contas automaticamente. Somente as funções remuneradas geram contas a pagar quando confirmadas. Ferramentas e despesas gerais ficam fora desta divisão.</p>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void saveAndMaybeLaunch(false)} disabled={!editingAllowed || Boolean(total.error)}
           className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-bold disabled:opacity-40 sm:flex-none">
