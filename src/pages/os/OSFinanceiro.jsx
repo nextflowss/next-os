@@ -740,7 +740,10 @@ export default function OSFinanceiro() {
           contratos={contratos}
           catalogo={catalogo}
           company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
-          onClose={() => setSettlementModal(null)}
+          onClose={(hadConfirmedAction = false) => {
+            setSettlementModal(null);
+            if (hadConfirmedAction) setModal(null);
+          }}
           onChanged={async () => {
             void load();
             const refreshed = await authorizedDataService.getRecord("Financeiro", settlementModal.id).catch(() => null);
@@ -1157,6 +1160,8 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const [saving, setSaving] = useState(false);
   const [reversingId, setReversingId] = useState("");
   const [receiptBusyId, setReceiptBusyId] = useState("");
+  const [hasConfirmedAction, setHasConfirmedAction] = useState(false);
+  const closeSettlement = () => onClose(hasConfirmedAction);
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
   const contract = contratos.find((record) => record.id === item.contrato_id) || null;
   const product = catalogo.find((record) => record.id === contract?.produto_catalogo_id) || null;
@@ -1221,6 +1226,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
         comprovanteUrl: proofUrl,
         baixaId,
       });
+      setHasConfirmedAction(true);
       toast.success(isTotalSettlement
         ? (isReceivable ? "Recebimento total registrado." : "Pagamento total registrado.")
         : (isReceivable ? "Recebimento parcial registrado." : "Pagamento parcial registrado."));
@@ -1234,12 +1240,9 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
       ));
       if (isReceivable && createdSettlement) {
         toast.success("Recibo gerado para este recebimento.");
-        const previewOpened = await previewPaymentReceipt(receiptContext(createdSettlement), { onClose });
-        if (!previewOpened) onClose();
-      } else if (isReceivable) {
-        // Baixa confirmada sem comprovante disponivel: nao manter formulario preenchido.
-        onClose();
+        await previewPaymentReceipt(receiptContext(createdSettlement));
       }
+      // Manter esta janela aberta para consultar historico, mesmo apos fechar o recibo.
     } catch (error) {
       toast.error(error?.message || "Não foi possível registrar a baixa.");
     } finally {
@@ -1276,6 +1279,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     setReversingId(entry.id);
     try {
       await estornarBaixaFinanceira(item.id, entry.id, new Date().toISOString().slice(0, 10));
+      setHasConfirmedAction(true);
       toast.success("Baixa estornada e saldo recalculado.");
       await onChanged();
       await loadHistory();
@@ -1292,6 +1296,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     setReversingId("legacy");
     try {
       await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10));
+      setHasConfirmedAction(true);
       toast.success("Baixa estornada e conta reaberta.");
       await onChanged();
       await loadHistory();
@@ -1303,7 +1308,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   };
 
   return (
-    <div className="os-modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-5" onClick={onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-5" onClick={closeSettlement}>
       <div className="os-modal-panel max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border bg-card p-5 shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -1313,7 +1318,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
             {settlementDisplay.detail ? <p className="mt-0.5 text-xs text-muted-foreground">{settlementDisplay.detail}</p> : null}
             {settlementDisplay.contractCode ? <p className="mt-0.5 text-[11px] text-muted-foreground">Contrato {settlementDisplay.contractCode}</p> : null}
           </div>
-          <button type="button" onClick={onClose} className="rounded-xl border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar">
+          <button type="button" onClick={closeSettlement} className="rounded-xl border border-border p-2 text-muted-foreground hover:text-foreground" aria-label="Fechar">
             <X className="h-5 w-5" />
           </button>
         </div>
