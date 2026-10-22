@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import { useAuth } from "@/lib/AuthContext";
+import { getCurrentAccessProfile } from "@/security/access-session";
 import { beginTrackedUpload, failTrackedUpload, finishTrackedUpload, getUploadSnapshot, getTrackedUpload, isActiveUpload, makeUploadKey, makeUploadScope, progressTrackedUpload, subscribeUploadRegistry } from "@/services/drive/upload-registry";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -29,6 +30,9 @@ export function DriveUploadButton({
   const allJobs = useSyncExternalStore(subscribeUploadRegistry, getUploadSnapshot, getUploadSnapshot);
   const trackedJob = allJobs.find((job) => job.key === uploadKey && job.scope === scope) || null;
   const trackedUploading = isActiveUpload(trackedJob);
+  // O upload pertence ao tenant que o iniciou. Sua confirmacao no backend
+  // nao pode atualizar o cache da empresa que o usuario abriu depois.
+  const mayRefreshOriginView = () => !scope || getCurrentAccessProfile()?.empresa_id === empresaId;
   const inputRef = useRef(null);
   const checkedUrlRef = useRef("");
   const orphanRecoveryKeyRef = useRef("");
@@ -80,7 +84,7 @@ export function DriveUploadButton({
     void driveService.recoverPieceFinal({ clienteId, cicloId, projetoId, pecaId, tarefaId, target })
       .then(async (result) => {
         if (!result?.webViewLink) return;
-        await onUploaded?.(result);
+        if (mayRefreshOriginView()) await onUploaded?.(result);
         if (getTrackedUpload(uploadKey)?.phase === "interrupted") finishTrackedUpload(uploadKey, result);
         setUploadedFile({
           name: result?.fileName || existingLabel || "Arquivo final",
@@ -190,7 +194,7 @@ export function DriveUploadButton({
     if (inputRef.current) inputRef.current.value = "";
 
     try {
-      await onUploaded?.(result);
+      if (mayRefreshOriginView()) await onUploaded?.(result);
     } catch (error) {
       captureOperationalError(error, {
         modulo: "entregaveis", operacao: "vincular_arquivo", etapa: "confirmar_vinculo",
@@ -223,7 +227,7 @@ export function DriveUploadButton({
         tarefaId, target: pending.target, uploadId: pending.uploadId,
       });
       if (!result?.webViewLink) throw new Error("O Google Drive ainda não confirmou o arquivo.");
-      await onUploaded?.(result);
+      if (mayRefreshOriginView()) await onUploaded?.(result);
       setUploadedFile({
         name: result?.fileName || pending.name, url: result.webViewLink,
         replaced: Boolean(result.previousFileTrashed), fileCount: 1, itemKind: "file",
