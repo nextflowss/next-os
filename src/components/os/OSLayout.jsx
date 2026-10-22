@@ -77,6 +77,7 @@ function pageTitleForPath(pathname) {
 const quickNavItems = [
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
   { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
+  { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
 ];
 
 // A reorganizacao afeta apenas a navegacao: rotas e permissoes nao mudam.
@@ -92,6 +93,7 @@ const navGroups = [
     { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
     { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
     { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+    { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
     { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
     { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
   ] },
@@ -101,10 +103,6 @@ const navGroups = [
     { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
     { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
     { icon: Calculator, label: "Simulador de divisão", to: "/os/financeiro/simulador", module: "financeiro" },
-  ] },
-  { label: "Inteligência", icon: Sparkles, items: [
-    { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
-    { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
   ] },
   { label: "Sistema", icon: Settings, items: [
     { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
@@ -137,7 +135,9 @@ export default function OSLayout() {
       window.clearInterval(intervalId);
     };
   }, [refreshAccess]);
-  const visibleQuickItems = quickNavItems.filter((item) => canAccessModule(item.module));
+  const visibleQuickItems = quickNavItems.filter((item) => item.module
+    ? canAccessModule(item.module)
+    : item.anyModule?.some((module) => canAccessModule(module));
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
