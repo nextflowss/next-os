@@ -179,68 +179,61 @@ export default function OSLayout() {
         </button>
       </div>
 
-      <nav aria-label={navigationLabel} className="flex-1 space-y-0.5 overflow-y-auto p-2">
+      <nav aria-label={navigationLabel} className="flex-1 space-y-1 overflow-y-auto p-2">
+        {visibleQuickItems.length > 0 ? (
+          <div className="mb-2 space-y-0.5 border-b border-border/70 pb-2">
+            {visibleQuickItems.map(({ icon: Icon, label, to }) => {
+              const active = isNavItemActive(to);
+              return (
+                <Link key={to} to={to}
+                  onClick={() => { setMobileOpen(false); if (mobileNotifications) setOpenGroup(null); }}
+                  aria-current={active ? "page" : undefined}
+                  title={isCollapsed ? label : undefined}
+                  className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${isCollapsed ? "justify-center" : ""} ${active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"}`}>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {!isCollapsed && <span className="truncate">{label}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
         {visibleGroups.map((group) => {
-          if (group.single) {
-            const Icon = group.icon;
-            const active = isNavItemActive(group.to);
-            return (
-              <Link key={group.to} to={group.to} onClick={() => setMobileOpen(false)}
-                title={isCollapsed ? group.label : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
-                  active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
-                }`}>
-                <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
-                {!isCollapsed && <span className="truncate">{group.label}</span>}
-              </Link>
-            );
-          }
-
+          const GroupIcon = group.icon;
           const groupActive = isGroupActive(group);
           const expanded = !isCollapsed && isExpanded(group);
-
           return (
             <div key={group.label}>
-              {!isCollapsed ? (
-                <button type="button" onClick={() => toggleGroup(group.label)}
-                  aria-expanded={expanded}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold tracking-wide transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
-                    groupActive ? "text-next-pink" : "text-foreground/40 hover:text-foreground/70"
-                  }`}>
-                  <span>{group.label}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${
-                    expanded ? "rotate-180" : ""
-                  }`} />
-                </button>
-              ) : null}
-              {(expanded || isCollapsed) && (
-                <div className={isCollapsed ? "" : "mt-0.5 space-y-0.5"}>
-                  {group.items.map(({ icon: Icon, label, to, section }, index) => {
+              <button type="button"
+                onClick={() => {
+                  if (isCollapsed) { setCollapsed(false); setOpenGroup(group.label); }
+                  else toggleGroup(group.label);
+                }}
+                title={isCollapsed ? group.label : undefined}
+                aria-label={isCollapsed ? group.label : undefined}
+                aria-expanded={expanded}
+                className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${isCollapsed ? "justify-center" : ""} ${groupActive ? "bg-next-pink/[0.08] text-next-pink" : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground"}`}>
+                <span className="flex min-w-0 items-center gap-3">
+                  <GroupIcon className="h-4 w-4 shrink-0" />
+                  {!isCollapsed && <span className="truncate">{group.label}</span>}
+                </span>
+                {!isCollapsed && <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />}
+              </button>
+              {expanded ? (
+                <div className="mt-0.5 space-y-0.5 pb-1">
+                  {group.items.map(({ icon: Icon, label, to }) => {
                     const active = isNavItemActive(to);
-                    const showSection = !isCollapsed && section && section !== group.items[index - 1]?.section;
                     return (
-                      <div key={to}>
-                        {showSection ? (
-                          <p className="px-4 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-foreground/30">
-                            {section}
-                          </p>
-                        ) : null}
-                        <Link to={to} onClick={() => setMobileOpen(false)}
-                          title={isCollapsed ? label : undefined}
-                          aria-current={active ? "page" : undefined}
-                          className={`flex min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${
-                            isCollapsed ? "justify-center" : "pl-4"
-                          } ${
-                            active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"
-                          }`}>
-                          <Icon className={`h-4 w-4 flex-shrink-0 ${active ? "text-next-pink" : ""}`} />
-                          {!isCollapsed && <span className="min-w-0 truncate">{label}</span>}
-                        </Link>
-                      </div>
+                      <Link key={to} to={to}
+                        onClick={() => { setMobileOpen(false); if (mobileNotifications) setOpenGroup(null); }}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex min-h-10 min-w-0 items-center gap-3 rounded-xl py-2 pl-8 pr-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"}`}>
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 truncate">{label}</span>
+                      </Link>
                     );
                   })}
                 </div>
-              )}
+              ) : null}
             </div>
           );
         })}
