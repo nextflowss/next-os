@@ -74,69 +74,43 @@ function pageTitleForPath(pathname) {
   return OS_PAGE_TITLES.find(([path]) => path === "/os" ? pathname === path : pathname.startsWith(path))?.[1] || "Next OS";
 }
 
+const quickNavItems = [
+  { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
+  { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
+];
+
+// A reorganizacao afeta apenas a navegacao: rotas e permissoes nao mudam.
 const navGroups = [
-  {
-    label: "Dashboard",
-    defaultOpen: true,
-    items: [
-      { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
-      { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
-    ],
-  },
-  {
-    label: "Comercial",
-    defaultOpen: true,
-    items: [
-      { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
-      { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
-      { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
-    ],
-  },
-  {
-    label: "Financeiro",
-    defaultOpen: true,
-    items: [
-      { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
-      { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
-      { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
-      { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
-      { icon: Calculator, label: "Simulador de divisão", to: "/os/financeiro/simulador", module: "financeiro" },
-    ],
-  },
-  {
-    label: "Produção",
-    defaultOpen: true,
-    items: [
-      { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
-      { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
-      { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
-      { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
-      { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
-    ],
-  },
-  {
-    label: "Inteligência",
-    defaultOpen: true,
-    items: [
-      { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
-      { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
-    ],
-  },
-  {
-    label: "Produtos e Portfólio",
-    items: [
-      { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
-      { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos" },
-    ],
-  },
-  {
-    label: "Sistema",
-    items: [
-      { icon: BookMarked, label: "Manual do Next OS", to: "/os/docs", module: "documentacao" },
-      { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
-      { icon: Users, label: "Usuários e acessos", to: "/os/config/usuarios", module: "usuarios" },
-    ],
-  },
+  { label: "Comercial", icon: Users, items: [
+    { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
+    { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
+    { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
+    { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
+    { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos" },
+  ] },
+  { label: "Operação", icon: CheckSquare, items: [
+    { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
+    { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+    { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+    { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
+    { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
+  ] },
+  { label: "Financeiro", icon: WalletCards, items: [
+    { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
+    { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
+    { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
+    { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
+    { icon: Calculator, label: "Simulador de divisão", to: "/os/financeiro/simulador", module: "financeiro" },
+  ] },
+  { label: "Inteligência", icon: Sparkles, items: [
+    { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
+    { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
+  ] },
+  { label: "Sistema", icon: Settings, items: [
+    { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
+    { icon: Users, label: "Usuários e acessos", to: "/os/config/usuarios", module: "usuarios" },
+    { icon: BookMarked, label: "Manual do Next OS", to: "/os/docs", module: "documentacao" },
+  ] },
 ];
 
 export default function OSLayout() {
