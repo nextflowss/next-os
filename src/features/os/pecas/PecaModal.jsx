@@ -598,6 +598,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   tarefaId=""
                   target={currentUploadTarget}
                   label={multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
+                  displayName={watch("nome_peca") || peca?.nome_peca || "Entregável"}
                   multiple={multiFileDelivery}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
                   existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
