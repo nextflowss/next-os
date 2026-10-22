@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   recoverResumable: vi.fn(),
   toastWarning: vi.fn(),
   toastError: vi.fn(),
+  activeEmpresaId: "test-empresa",
 }));
 
 vi.mock("sonner", () => ({
@@ -19,6 +20,7 @@ vi.mock("sonner", () => ({
   },
 }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "test-user" }, empresaId: "test-empresa" }) }));
+vi.mock("@/security/access-session", () => ({ getCurrentAccessProfile: () => ({ empresa_id: mocks.activeEmpresaId }) }));
 vi.mock("@/services/drive/drive.service", () => ({
   driveService: {
     recoverPieceFinal: mocks.recover,
@@ -32,6 +34,7 @@ vi.mock("@/services/drive/drive.service", () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.activeEmpresaId = "test-empresa";
   for (const job of getUploadSnapshot()) dismissTrackedUpload(job.key);
 });
 afterEach(() => cleanup());
@@ -68,6 +71,24 @@ describe("recuperação passiva de arquivo do Drive", () => {
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(getUploadSnapshot().some((job) => job.pecaId === "peca-modal-fechado" && job.phase === "done")).toBe(true));
     reopened.unmount();
+  });
+
+  it("não altera a tela de outra empresa quando o upload antigo termina", async () => {
+    mocks.recover.mockRejectedValue(new Error("Sem upload anterior"));
+    let confirmUpload;
+    mocks.upload.mockImplementation(() => new Promise((resolve) => { confirmUpload = resolve; }));
+    const saved = vi.fn();
+    const modal = render(<DriveUploadButton clienteId="cliente-1" cicloId="ciclo-1" pecaId="peca-outra-empresa" target="deliverables" onUploaded={saved} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar arquivo para o Drive" }).disabled).toBe(false));
+    fireEvent.change(modal.container.querySelector('input[type="file"]'), {
+      target: { files: [new File(["video"], "reel.mp4", { type: "video/mp4" })] },
+    });
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    mocks.activeEmpresaId = "empresa-diferente";
+    await act(async () => confirmUpload({ fileName: "reel.mp4", webViewLink: "https://drive.google.com/file/d/ok/view" }));
+    await waitFor(() => expect(getUploadSnapshot().some((job) => job.pecaId === "peca-outra-empresa" && job.phase === "done")).toBe(true));
+    expect(saved).not.toHaveBeenCalled();
+    modal.unmount();
   });
 
   it("na segunda tentativa recupera o arquivo confirmado sem duplicar upload", async () => {
