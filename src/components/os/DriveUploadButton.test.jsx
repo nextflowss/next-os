@@ -17,6 +17,7 @@ vi.mock("sonner", () => ({
     info: vi.fn(), success: vi.fn(),
   },
 }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "test-user" }, empresaId: "test-empresa" }) }));
 vi.mock("@/services/drive/drive.service", () => ({
   driveService: {
     recoverPieceFinal: mocks.recover,
