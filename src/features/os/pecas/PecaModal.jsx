@@ -90,6 +90,8 @@ function taskResponsibleNames(task, directory = []) {
 
 export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [], tarefas = [] }) {
     const { canPerform } = useAuth();
+    const activePieceRef = useRef(peca?.id);
+    activePieceRef.current = peca?.id;
     const queryClient = useQueryClient();
     const canSave = canPerform(peca?.id ? "update" : "create", "PecaConteudo");
     const canArchive = canPerform("archive", "PecaConteudo");
@@ -612,9 +614,12 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     // escrita que compete com a automação e cria override manual.
                     const statusAdvanced = result?.statusAdvanced === true;
 
-                    if (finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
-                    if (rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
-                    if (statusAdvanced) {
+                    // Um upload iniciado no modal antigo nao pode escrever nos campos
+                    // de outro entregavel aberto durante a transferencia.
+                    const sameOpenPiece = activePieceRef.current === peca.id;
+                    if (sameOpenPiece && finalTarget) setValue("link_do_arquivo", webViewLink, { shouldDirty: false });
+                    if (sameOpenPiece && rawTarget) setValue("link_brutos", webViewLink, { shouldDirty: false });
+                    if (statusAdvanced && sameOpenPiece) {
                       setValue("status_da_peca", "aguardando_aprovacao", { shouldDirty: false });
                       toast.success("Arquivo final confirmado. O entregável avançou para Aguardando cliente.");
                     }
@@ -636,9 +641,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                   onRemoved={(result) => {
-                    setValue("link_do_arquivo", "", { shouldDirty: false });
+                    if (activePieceRef.current === peca.id) setValue("link_do_arquivo", "", { shouldDirty: false });
                     if (result?.statusReverted) {
-                      setValue("status_da_peca", "producao", { shouldDirty: false });
+                      if (activePieceRef.current === peca.id) setValue("status_da_peca", "producao", { shouldDirty: false });
                       toast.info("Arquivo final removido. O entregável voltou para Produção.");
                     }
                     queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current)
