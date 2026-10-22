@@ -137,7 +137,7 @@ export default function OSLayout() {
   }, [refreshAccess]);
   const visibleQuickItems = quickNavItems.filter((item) => item.module
     ? canAccessModule(item.module)
-    : item.anyModule?.some((module) => canAccessModule(module));
+    : item.anyModule?.some((module) => canAccessModule(module)));
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
