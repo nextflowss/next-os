@@ -20,6 +20,8 @@ import {
   WorkloadByOwner,
 } from "@/features/os/dashboard/ProductionDashboardComponents";
 import { buildProductionOverview, localDateKey } from "@/features/os/dashboard/production-dashboard";
+import { buildManagementCharts } from "@/features/os/dashboard/management-charts.data";
+import { CycleHealthChart, DeadlineTrendChart, PipelineChart, TeamWorkloadChart } from "@/features/os/dashboard/ManagementCharts";
 import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
 
 function useCurrentDateKey() {
@@ -48,6 +50,7 @@ export default function OSDashboard() {
     refetchAll,
   } = useDashboardPageData();
   const overview = useMemo(() => buildProductionOverview({ clientes, ciclos, tarefas, pecas, responsibleDirectory, today }), [clientes, ciclos, tarefas, pecas, responsibleDirectory, today]);
+  const charts = useMemo(() => buildManagementCharts({ overview, pecas, today }), [overview, pecas, today]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
@@ -68,7 +71,7 @@ export default function OSDashboard() {
       <header className="os-page-header flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-foreground sm:text-3xl">Visão Geral</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Como está a operação da empresa · saúde, capacidade e gargalos</p>
+          <p className="mt-1 text-sm text-muted-foreground">Painel gerencial com indicadores e gráficos dos dados reais da operação</p>
         </div>
         <button type="button" onClick={() => void refetchAll()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition hover:opacity-80 disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Atualizar
@@ -81,6 +84,28 @@ export default function OSDashboard() {
         <>
           <ProductionKpiGrid items={kpis} partialByEntity={partialByEntity} />
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
+
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            <div className="xl:col-span-2">
+              <DashboardSection title="Prazos de entrega · 6 semanas" description="Volume previsto e status atual dos entregáveis agrupados pelo prazo."
+                action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Entregáveis →</Link>}>
+                <DeadlineTrendChart items={charts.deadlines} hasData={charts.hasDeadlines} />
+              </DashboardSection>
+            </div>
+            <DashboardSection title="Saúde dos ciclos" description="Distribuição real dos ciclos ativos por nível de atenção.">
+              <CycleHealthChart items={charts.health} />
+            </DashboardSection>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <DashboardSection title="Etapas dos entregáveis" description="Quantidade atual em cada etapa do fluxo; não é um gráfico de evolução histórica.">
+              <PipelineChart items={charts.pipeline} />
+            </DashboardSection>
+            <DashboardSection title="Carga por responsável" description="Tarefas abertas e atrasadas de até seis responsáveis."
+              action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Tarefas →</Link>}>
+              <TeamWorkloadChart items={charts.workload} />
+            </DashboardSection>
+          </div>
 
           <DashboardSection
             title="Saúde da operação"
