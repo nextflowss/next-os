@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DriveUploadButton } from "./DriveUploadButton";
 import { dismissTrackedUpload, getUploadSnapshot } from "@/services/drive/upload-registry";
@@ -37,6 +37,39 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("recuperação passiva de arquivo do Drive", () => {
+  it("segue concluindo upload após desmontar o modal e impede envio duplicado", async () => {
+    mocks.recover.mockRejectedValue(new Error("Nenhum arquivo anterior"));
+    let confirmUpload;
+    mocks.upload.mockImplementation(({ onProgress }) => {
+      onProgress({ phase: "uploading", percent: 43 });
+      return new Promise((resolve) => { confirmUpload = resolve; });
+    });
+    const saved = vi.fn();
+    const props = {
+      clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "peca-modal-fechado",
+      target: "deliverables", onUploaded: saved,
+    };
+    const modal = render(<DriveUploadButton {...props} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enviar arquivo para o Drive" }).disabled).toBe(false));
+    fireEvent.change(modal.container.querySelector('input[type="file"]'), {
+      target: { files: [new File(["video"], "reel-final.mp4", { type: "video/mp4" })] },
+    });
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getUploadSnapshot().some((job) => job.pecaId === "peca-modal-fechado" && job.percent === 43)).toBe(true));
+
+    // Simula fechamento do modal: o XHR/promise deve continuar independente da UI.
+    modal.unmount();
+    const reopened = render(<DriveUploadButton {...props} />);
+    await waitFor(() => expect(screen.getByText("Enviando arquivo")).toBeTruthy());
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      confirmUpload({ fileName: "reel-final.mp4", webViewLink: "https://drive.google.com/file/d/test/view" });
+    });
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getUploadSnapshot().some((job) => job.pecaId === "peca-modal-fechado" && job.phase === "done")).toBe(true));
+    reopened.unmount();
+  });
+
   it("na segunda tentativa recupera o arquivo confirmado sem duplicar upload", async () => {
     mocks.recover.mockRejectedValue(new Error("Nenhum arquivo gerenciado encontrado"));
     mocks.upload.mockRejectedValueOnce(Object.assign(new Error("Network Error"), {
