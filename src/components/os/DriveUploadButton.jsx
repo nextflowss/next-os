@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
+import { useAuth } from "@/lib/AuthContext";
+import { beginTrackedUpload, failTrackedUpload, finishTrackedUpload, getUploadSnapshot, getTrackedUpload, isActiveUpload, makeUploadKey, makeUploadScope, progressTrackedUpload, subscribeUploadRegistry } from "@/services/drive/upload-registry";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export function DriveUploadButton({
@@ -13,6 +15,7 @@ export function DriveUploadButton({
   tarefaId,
   target,
   label = "Enviar arquivo para o Drive",
+  displayName = "",
   disabled = false,
   multiple = false,
   existingUrl = "",
@@ -20,6 +23,12 @@ export function DriveUploadButton({
   onUploaded,
   onRemoved,
 }) {
+  const { user, empresaId } = useAuth();
+  const scope = makeUploadScope(user?.id, empresaId);
+  const uploadKey = makeUploadKey({ scope, clienteId, cicloId, projetoId, pecaId, tarefaId, target });
+  const allJobs = useSyncExternalStore(subscribeUploadRegistry, getUploadSnapshot, getUploadSnapshot);
+  const trackedJob = allJobs.find((job) => job.key === uploadKey && job.scope === scope) || null;
+  const trackedUploading = isActiveUpload(trackedJob);
   const inputRef = useRef(null);
   const checkedUrlRef = useRef("");
   const orphanRecoveryKeyRef = useRef("");
@@ -63,7 +72,7 @@ export function DriveUploadButton({
 
   useEffect(() => {
     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(String(target || ""));
-    if (!pecaId || !clienteId || (!cicloId && !projetoId) || existingUrl || uploading || checking || !finalTarget) return;
+    if (!pecaId || !clienteId || (!cicloId && !projetoId) || existingUrl || uploading || trackedUploading || checking || !finalTarget) return;
     const key = [pecaId, target, cicloId || projetoId].join(":");
     if (orphanRecoveryKeyRef.current === key) return;
     orphanRecoveryKeyRef.current = key;
@@ -72,6 +81,7 @@ export function DriveUploadButton({
       .then(async (result) => {
         if (!result?.webViewLink) return;
         await onUploaded?.(result);
+        if (getTrackedUpload(uploadKey)?.phase === "interrupted") finishTrackedUpload(uploadKey, result);
         setUploadedFile({
           name: result?.fileName || existingLabel || "Arquivo final",
           url: result.webViewLink,
@@ -87,11 +97,11 @@ export function DriveUploadButton({
         // Uma tentativa explícita de upload continuará exibindo o erro.
       })
       .finally(() => setChecking(false));
-  }, [clienteId, cicloId, projetoId, pecaId, tarefaId, target, existingUrl, uploading, checking, onUploaded, existingLabel]);
+  }, [clienteId, cicloId, projetoId, pecaId, tarefaId, target, existingUrl, uploading, trackedUploading, checking, onUploaded, existingLabel, uploadKey]);
 
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []).filter((file) => file instanceof File && file.size > 0);
-    if (!files.length || uploading || disabled) return;
+    if (!files.length || uploading || trackedUploading || disabled) return;
     if (!multiple && files.length > 1) {
       toast.error("Selecione apenas um arquivo para este entregável.");
       return;
@@ -104,11 +114,13 @@ export function DriveUploadButton({
       toast.error("O arquivo deve ter no máximo 5 TB.");
       return;
     }
+    if (scope && !beginTrackedUpload({ key: uploadKey, scope, label: displayName || label, fileName: files[0].name, pecaId, tarefaId })) return;
     uploadAttemptRef.current += 1;
     uploadPhaseRef.current = "preparing";
     const onUploadProgress = (next) => {
       uploadPhaseRef.current = next?.phase || "uploading";
       setProgress(next);
+      if (scope) progressTrackedUpload(uploadKey, next);
     };
     setUploading(true);
     setLinkCleared(false);
@@ -161,6 +173,7 @@ export function DriveUploadButton({
       // o mesmo identificador do backend. Aqui mostramos apenas a referencia.
       const correlation = error?.correlation_id || error?.nextosUploadId || "";
       setProgress({ phase: "error", percent: 0 });
+      if (scope) failTrackedUpload(uploadKey, error?.message || "Falha no envio ao Drive");
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
       toast.error(error?.message || "O arquivo pode ter sido enviado ao Drive, mas o Next não conseguiu confirmar o vínculo com o entregável.", {
@@ -185,12 +198,14 @@ export function DriveUploadButton({
         referencia_id: pecaId || tarefaId || "-",
         contexto: { attempt: uploadAttemptRef.current, fileCount: files.length },
       });
+      if (scope) finishTrackedUpload(uploadKey, result, "Arquivo no Drive; confira a sincronização do entregável.");
       toast.warning(error?.message
         ? `Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização: ${error.message}`
         : "Arquivo enviado ao Drive, mas a tela não conseguiu concluir a atualização. Reabra o entregável para sincronizar.");
       return;
     }
 
+    if (scope) finishTrackedUpload(uploadKey, result, result?.replacementWarning || "");
     if (result?.replacementWarning) toast.warning(result.replacementWarning);
     else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
   };
@@ -216,6 +231,7 @@ export function DriveUploadButton({
       pendingRecoveryRef.current = null;
       setRecoveryAvailable(false);
       setProgress({ phase: "done", percent: 100 });
+      if (scope) finishTrackedUpload(uploadKey, result);
       toast.success("Arquivo anterior confirmado e vinculado ao entregável.");
     } catch (error) {
       setProgress({ phase: "error", percent: 0 });
@@ -244,18 +260,22 @@ export function DriveUploadButton({
     }
   };
 
-  const unavailable = disabled || uploading || checking || !clienteId || (!cicloId && !projetoId) || !target;
+  const effectiveUploading = uploading || trackedUploading;
+  const shownProgress = trackedUploading ? trackedJob : progress;
+  const unavailable = disabled || effectiveUploading || checking || !clienteId || (!cicloId && !projetoId) || !target;
   const persistedFile = existingUrl && !linkCleared ? { name: existingLabel, url: existingUrl, persisted: true } : null;
-  const visibleFile = uploadedFile || persistedFile;
+  const confirmedTrackedFile = trackedJob?.phase === "done" && trackedJob?.url
+    ? { name: trackedJob.fileName, url: trackedJob.url } : null;
+  const visibleFile = uploadedFile || persistedFile || confirmedTrackedFile;
 
-  const statusLabel = progress.phase === "preparing"
+  const statusLabel = shownProgress.phase === "preparing"
     ? "Preparando arquivo..."
-    : progress.phase === "recovering"
+    : shownProgress.phase === "recovering"
       ? "Confirmando arquivo já enviado..."
-      : progress.phase === "processing"
+      : shownProgress.phase === "processing"
         ? "Finalizando no Google Drive..."
         : "Enviando arquivo";
-  const showPercent = progress.phase === "uploading";
+  const showPercent = shownProgress.phase === "uploading";
 
   return (
     <div className="w-full min-w-0">
@@ -273,7 +293,7 @@ export function DriveUploadButton({
         </div>
       ) : null}
 
-      {!uploading && !visibleFile && recoveryAvailable ? (
+      {!effectiveUploading && !visibleFile && recoveryAvailable ? (
         <div className="mb-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3">
           <p className="mb-2 text-xs leading-5 text-amber-200">O envio anterior pode ter chegado ao Drive. Verifique antes de enviar novamente para evitar arquivos duplicados.</p>
           <button type="button" onClick={() => void handleVerifyPreviousUpload()} disabled={checking || disabled}
@@ -282,7 +302,7 @@ export function DriveUploadButton({
           </button>
         </div>
       ) : null}
-      {!checking && !uploading && !visibleFile ? (
+      {!checking && !effectiveUploading && !visibleFile ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -294,27 +314,27 @@ export function DriveUploadButton({
         </button>
       ) : null}
 
-      {uploading ? (
+      {effectiveUploading ? (
         <div className="space-y-2 rounded-xl border border-next-cyan/20 bg-next-cyan/[0.05] p-3" aria-live="polite">
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="flex min-w-0 items-center gap-2 font-medium text-next-cyan">
               <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               <span className="truncate">{statusLabel}</span>
             </span>
-            {showPercent ? <span className="shrink-0 tabular-nums text-muted-foreground">{progress.percent || 0}%</span> : null}
+            {showPercent ? <span className="shrink-0 tabular-nums text-muted-foreground">{shownProgress.percent || 0}%</span> : null}
           </div>
           {showPercent ? (
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-next-cyan transition-[width] duration-200 ease-out"
-                style={{ width: `${Math.max(0, Math.min(100, progress.percent || 0))}%` }}
+                style={{ width: `${Math.max(0, Math.min(100, shownProgress.percent || 0))}%` }}
               />
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {!uploading && visibleFile ? (
+      {!effectiveUploading && visibleFile ? (
         <div className="space-y-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] p-3" aria-live="polite">
           <div className="flex min-w-0 items-start gap-2 text-emerald-400">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
