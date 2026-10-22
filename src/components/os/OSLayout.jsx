@@ -116,7 +116,8 @@ const navGroups = [
 export default function OSLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState({});
+  // Apenas um grupo fica aberto, e todos iniciam recolhidos.
+  const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
   const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
   useEffect(() => {
@@ -136,6 +137,7 @@ export default function OSLayout() {
       window.clearInterval(intervalId);
     };
   }, [refreshAccess]);
+  const visibleQuickItems = quickNavItems.filter((item) => canAccessModule(item.module));
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
@@ -145,8 +147,7 @@ export default function OSLayout() {
     }))
     .filter((group) => group.items.length > 0);
 
-  const activeNavTarget = visibleGroups
-    .flatMap((group) => group.items || [])
+  const activeNavTarget = [...visibleQuickItems, ...visibleGroups.flatMap((group) => group.items || [])]
     .map((item) => item.to)
     .filter((to) => to === "/os" ? pathname === "/os" : pathname === to || pathname.startsWith(`${to}/`))
     .sort((left, right) => right.length - left.length)[0] || "";
@@ -157,12 +158,9 @@ export default function OSLayout() {
     group.items?.some((item) => isNavItemActive(item.to));
 
   const toggleGroup = (label) =>
-    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+    setOpenGroup((previous) => previous === label ? null : label);
 
-  const isExpanded = (group) =>
-    openGroups[group.label] !== undefined
-      ? openGroups[group.label]
-      : group.defaultOpen || isGroupActive(group);
+  const isExpanded = (group) => openGroup === group.label;
 
   // Renderiza o conteúdo diretamente para preservar o mesmo <nav> entre mudanças
   // de rota. Um componente declarado dentro de OSLayout ganha uma nova identidade
