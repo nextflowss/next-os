@@ -166,7 +166,7 @@ export default function OSLayout() {
   // de rota. Um componente declarado dentro de OSLayout ganha uma nova identidade
   // a cada render e fazia o navegador recriar o menu, zerando o scroll lateral.
   const renderSidebarContent = ({ navigationLabel, isCollapsed, mobileNotifications = false }) => (
-    <div className={mobileNotifications ? "flex max-h-full min-h-0 flex-col" : "flex h-full min-h-0 flex-col"}>
+    <div className={mobileNotifications ? "flex max-h-[100dvh] min-h-0 flex-col" : "flex h-full min-h-0 flex-col"}>
       <div className="flex items-center justify-between border-b border-border p-4">
         {!isCollapsed ? <NextLogo size="sm" /> : null}
         <button
