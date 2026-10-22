@@ -50,7 +50,9 @@ export function makeUploadScope(userId, empresaId) {
 }
 
 export function makeUploadKey({ scope, clienteId, cicloId, projetoId, pecaId, tarefaId, target }) {
-  return [scope, clienteId, cicloId || projetoId, pecaId || tarefaId, target].map((part) => String(part || "")).join(":");
+  const context = cicloId ? `ciclo:${cicloId}` : `projeto:${projetoId || ""}`;
+  const record = pecaId ? `peca:${pecaId}` : `tarefa:${tarefaId || ""}`;
+  return [scope, clienteId, context, record, target].map((part) => String(part || "")).join(":");
 }
 
 export function subscribeUploadRegistry(listener) {
