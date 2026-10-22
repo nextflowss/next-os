@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DriveUploadButton } from "./DriveUploadButton";
+import { dismissTrackedUpload, getUploadSnapshot } from "@/services/drive/upload-registry";
 
 const mocks = vi.hoisted(() => ({
   recover: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/services/drive/drive.service", () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  for (const job of getUploadSnapshot()) dismissTrackedUpload(job.key);
 });
 afterEach(() => cleanup());
 
