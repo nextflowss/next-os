@@ -28,7 +28,7 @@ export default function UploadStatusPanel() {
   const canSeePieces = canAccessModule?.("pecas") === true;
 
   return (
-    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] right-3 z-40 w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-next-cyan/25 bg-card/95 text-foreground shadow-2xl backdrop-blur-xl" aria-label="Transferências do Google Drive">
+    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-next-cyan/25 bg-card/95 text-foreground shadow-2xl backdrop-blur-xl sm:left-auto sm:right-3 sm:translate-x-0" aria-label="Transferências do Google Drive">
       <button type="button" onClick={() => setExpanded((value) => !value)}
         className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left"
         aria-expanded={expanded} aria-controls="nextos-upload-list">
