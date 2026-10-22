@@ -5,6 +5,12 @@ import { MemoryRouter } from "react-router-dom";
 const mocks = vi.hoisted(() => ({ state: {} }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({ useDashboardPageData: () => mocks.state }));
 
+vi.mock("@/features/os/dashboard/ManagementCharts", () => ({
+  DeadlineTrendChart: () => <div data-testid="deadline-chart" />,
+  CycleHealthChart: () => <div data-testid="health-chart" />,
+  PipelineChart: () => <div data-testid="pipeline-chart" />,
+  TeamWorkloadChart: () => <div data-testid="workload-chart" />,
+}));
 import OSDashboard from "./OSDashboard";
 
 const currentDate = new Date();
@@ -47,6 +53,10 @@ describe("OSDashboard", () => {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getByText("Saúde da operação")).toBeTruthy();
+    expect(screen.getByTestId("deadline-chart")).toBeTruthy();
+    expect(screen.getByTestId("health-chart")).toBeTruthy();
+    expect(screen.getByTestId("pipeline-chart")).toBeTruthy();
+    expect(screen.getByTestId("workload-chart")).toBeTruthy();
     expect(screen.getByText("Capacidade da equipe")).toBeTruthy();
     expect(screen.getByText("Fluxo dos entregáveis")).toBeTruthy();
     expect(screen.getByText("Entregas da semana")).toBeTruthy();
