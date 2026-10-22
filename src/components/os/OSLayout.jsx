@@ -30,6 +30,7 @@ import {
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "./NotificationBell";
+import UploadStatusPanel from "./UploadStatusPanel";
 
 export const PRIMARY_FLOW_NAV_ITEMS = [
   { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
@@ -332,6 +333,7 @@ export default function OSLayout() {
         <main className={`os-main-content flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${isAIWorkspace ? "os-main-content--chat" : ""}`}>
           <Outlet />
         </main>
+        <UploadStatusPanel />
       </div>
     </div>
   );
