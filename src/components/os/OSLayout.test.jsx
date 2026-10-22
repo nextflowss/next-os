@@ -63,7 +63,7 @@ describe("menu de navegacao compacto", () => {
     expect(drawer.className).toContain("items-start");
     expect(mobileSidebar.className).toContain("max-h-[100dvh]");
     expect(mobileSidebar.className).toContain("overflow-hidden");
-    expect(mobileNav.parentElement.className).toContain("max-h-full");
+    expect(mobileNav.parentElement.className).toContain("max-h-[100dvh]");
     expect(mobileNav.className).toContain("overflow-y-auto");
     expect(mobileNav.nextElementSibling.className).toContain("shrink-0");
 
