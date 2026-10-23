@@ -109,8 +109,8 @@ describe("Next OS: contraste apenas no tema claro", () => {
 
   it("nao aplica texto branco em fundo branco nos dialogos de arquivamento", () => {
     const modal = readFileSync(path.join(process.cwd(), "src/features/os/catalogo/CatalogoModal.jsx"), "utf8");
-    expect(modal).toContain('AlertDialogContent className="border-border bg-card text-foreground"');
-    expect(modal).toContain('AlertDialogDescription className="text-muted-foreground"');
-    expect(modal).toContain('AlertDialogCancel className="border-border bg-secondary text-foreground"');
+    expect(modal).toContain('AlertDialogContent className="border-border bg-card text-foreground dark:text-white"');
+    expect(modal).toContain('AlertDialogDescription className="text-muted-foreground dark:text-white/40"');
+    expect(modal).toContain('AlertDialogCancel className="border-border bg-secondary text-foreground dark:text-white"');
   });
 });
