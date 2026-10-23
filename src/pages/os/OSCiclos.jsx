@@ -449,7 +449,7 @@ export default function OSCiclos() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por ciclo ou cliente..."
+            placeholder="Buscar..."
             className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
           />
         </div>
@@ -459,15 +459,15 @@ export default function OSCiclos() {
         >
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
-              <option value="todos">Todos os clientes</option>
+              <option value="todos">Clientes</option>
               {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectClass}>
-              <option value="todos">Todos os status</option>
+              <option value="todos">Status</option>
               {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <select value={saudeFilter} onChange={(e) => setSaudeFilter(e.target.value)} className={selectClass}>
-              <option value="todos">Toda saúde</option>
+              <option value="todos">Saúde</option>
               <option value="saudavel">Saudável</option>
               <option value="atencao">Atenção</option>
               <option value="atrasado">Atrasado</option>
@@ -475,8 +475,8 @@ export default function OSCiclos() {
               <option value="concluido">Concluído</option>
             </select>
             <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className={selectClass}>
-              <option value="todos">Todos os responsáveis</option>
-              <option value="">Sem responsável</option>
+              <option value="todos">Equipe</option>
+              <option value="">Sem dono</option>
               {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
             <div className="col-span-2 grid grid-cols-3 rounded-xl border border-border bg-secondary p-1 lg:col-span-1" aria-label="Visualização dos ciclos">
