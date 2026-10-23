@@ -66,6 +66,14 @@ async function loaded(view) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // JSDOM nao oferece esta API do navegador usada pelo Recharts.
+  // Mantemos o componente CashDashboard real; somente a medicao e simulada.
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.callback([{ target, contentRect: { width: 640, height: 240 } }]); }
+    unobserve() {}
+    disconnect() {}
+  });
   mocks.allowCreate = true;
   mocks.hasCash = true;
   mocks.plan = "business";
@@ -73,7 +81,7 @@ beforeEach(() => {
   mocks.getCompanyBranding.mockResolvedValue({});
   mocks.exportPDF.mockResolvedValue(undefined);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Financeiro - renderizacao real das rotas", () => {
   it.each(ROUTES)("abre %s sem tela branca, mesmo sem registros", async (view, title) => {
@@ -95,17 +103,19 @@ describe("Financeiro - renderizacao real das rotas", () => {
   it("preserva saldo parcial e exclui quitadas/canceladas da lista aberta", async () => {
     mocks.listResources.mockResolvedValue(resourcesWithAccounts());
     await loaded("receber");
-    expect(screen.getAllByText("Cliente Alfa").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Cliente Beta").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Fornecedor Gama")).toBeNull();
+    expect(screen.getAllByText("Parcela Alfa").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Parcela Beta").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Conta Gama")).toBeNull();
     expect(screen.getByRole("button", { name: /A receber/ }).textContent).toMatch(/1\.000,00/);
     expect(screen.getAllByText("Parcial").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Parcela Liquidada")).toBeNull();
+    expect(screen.queryByText("Parcela Cancelada")).toBeNull();
   });
 
   it.each([
-    ["Cliente Alfa", "Cliente Alfa", "Cliente Beta"],
-    ["11122233344", "Cliente Alfa", "Cliente Beta"],
-    ["11.222.333/0001-44", "Cliente Beta", "Cliente Alfa"],
+    ["Cliente Alfa", "Parcela Alfa", "Parcela Beta"],
+    ["11122233344", "Parcela Alfa", "Parcela Beta"],
+    ["11.222.333/0001-44", "Parcela Beta", "Parcela Alfa"],
   ])("pesquisa por nome/documento (%s) sem perder a renderizacao", async (query, found, excluded) => {
     mocks.listResources.mockResolvedValue(resourcesWithAccounts());
     await loaded("receber");
@@ -125,8 +135,8 @@ describe("Financeiro - renderizacao real das rotas", () => {
     const panel = screen.getByRole("dialog", { name: "Status" });
     fireEvent.change(within(panel).getByRole("combobox"), { target: { value: "parcial" } });
     fireEvent.click(within(panel).getByRole("button", { name: "OK" }));
-    expect(screen.getAllByText("Cliente Alfa").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Cliente Beta")).toBeNull();
+    expect(screen.getAllByText("Parcela Alfa").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Parcela Beta")).toBeNull();
     expect(screen.getByRole("button", { name: /^Status/ }).getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -135,12 +145,12 @@ describe("Financeiro - renderizacao real das rotas", () => {
     await loaded("receber");
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" }), { target: { value: "Cliente Alfa" } });
     fireEvent.click(screen.getByRole("button", { name: "Ir para Contas a pagar" }));
-    await waitFor(() => expect(screen.getAllByText("Fornecedor Gama").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("Conta Gama").length).toBeGreaterThan(0));
     expect(screen.queryByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ir para Caixa" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Caixa", level: 1 })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Ir para Contas a receber" }));
-    await waitFor(() => expect(screen.getAllByText("Cliente Beta").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("Parcela Beta").length).toBeGreaterThan(0));
     const search = screen.getByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" });
     expect(/** @type {HTMLInputElement} */ (search).value).toBe("");
   });
