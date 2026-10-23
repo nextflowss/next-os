@@ -70,7 +70,7 @@ describe("Central IA sem recarregar historico a cada navegacao", () => {
     mountCentral();
     expect(screen.getByText("Resposta anterior")).toBeTruthy();
     expect(screen.queryByText("Carregando histórico...")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Central IA" }).disabled).toBe(false));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Central IA" }).hasAttribute("disabled")).toBe(false));
     expect(mocks.getOrCreateConversa).toHaveBeenCalledTimes(1);
     expect(mocks.loadMessages).toHaveBeenCalledTimes(1);
   });
