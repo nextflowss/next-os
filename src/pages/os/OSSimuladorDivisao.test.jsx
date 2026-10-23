@@ -47,6 +47,10 @@ describe("Simulador de Divisão — tela financeira", () => {
     await waitFor(() => expect(screen.getByDisplayValue("Skyline Capture")).toBeTruthy());
     expect(screen.getByDisplayValue("Piloto de drone")).toBeTruthy();
 
+    // O preset de drone soma 80%. Com a reserva e imposto originais,
+    // ultrapassaria 100%; os lançamentos devem rejeitar essa configuração.
+    fireEvent.change(screen.getByLabelText("Reserva (%)"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Imposto (%)"), { target: { value: "10" } });
     const payees = screen.getAllByPlaceholderText("Nome de quem receberá");
     expect(payees).toHaveLength(4);
     payees.forEach((input, index) => fireEvent.change(input, { target: { value: `Pessoa ${index + 1}` } }));
