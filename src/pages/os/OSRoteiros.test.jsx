@@ -98,7 +98,8 @@ describe("OSRoteiros", () => {
 
   it("não monta o histórico desktop oculto no iPhone", () => {
     const previous = window.matchMedia;
-    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) /** @type {typeof window.matchMedia} */;
+    Object.defineProperty(window, "matchMedia", { configurable: true, writable: true,
+      value: vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) });
     try {
       render(<OSRoteiros />);
       expect(screen.queryByRole("button", { name: "Novo chat lateral" })).toBeNull();
