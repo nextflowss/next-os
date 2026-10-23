@@ -2125,19 +2125,12 @@ html.light body:has(.os-app-shell) :is(
   [class~="text-next-purple"]
 ) { color: #6d28d9; }
 
-html.light body:has(.os-app-shell) :is(
-  [class~="text-pink-300"], [class~="text-pink-400"],
-  [class~="text-fuchsia-300"], [class~="text-fuchsia-400"],
-  [class~="text-next-pink"]
-) { color: #b11682; }
-
 /* Contraste em estados hover, sem alterar cores do modo escuro. */
 html.light body:has(.os-app-shell) :is(
   [class~="hover:text-red-300"]:hover, [class~="hover:text-red-400"]:hover
 ) { color: #991b1b; }
 html.light body:has(.os-app-shell) [class~="hover:text-amber-300"]:hover { color: #78350f; }
 html.light body:has(.os-app-shell) [class~="hover:text-next-cyan/80"]:hover { color: #155e75; }
-html.light body:has(.os-app-shell) [class~="hover:text-next-pink/80"]:hover { color: #9d174d; }
 
 /* Acoes de contorno quase transparente: bordas reconheciveis no branco. */
 html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
@@ -2172,26 +2165,16 @@ html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
   [class~="border-next-cyan/25"], [class~="border-next-cyan/30"]
 ) { border-color: rgb(14 116 144 / 0.72); }
 
-html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
-  [class~="border-next-pink/20"], [class~="border-next-pink/25"],
-  [class~="border-next-pink/30"], [class~="border-next-pink/35"]
-) { border-color: rgb(177 22 130 / 0.72); }
-
 /* Icones clicaveis que estavam com 20% a 30% de contraste. */
 html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
   [class~="text-foreground/20"], [class~="text-foreground/30"]
 ) { color: #52525b; }
 
 /*
- * Botoes preenchidos com texto branco: usar um tom mais fechado somente
- * no tema claro. Botoes ciano com texto preto nao entram nesta regra.
+ * Botoes preenchidos com texto branco: tons mais fechados somente no
+ * tema claro, exceto o rosa da marca (identico nos dois temas).
+ * Botoes ciano com texto preto nao entram nesta regra.
  */
-html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-next-pink"] {
-  background-color: #b11682;
-}
-html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-next-pink"]:hover:not(:disabled) {
-  background-color: #931069;
-}
 html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"]:is(
   [class~="bg-next-cyan"], [class~="bg-next-cyan/80"]
 ) { background-color: #0e7490; }
