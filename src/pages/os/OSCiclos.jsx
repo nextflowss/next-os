@@ -1,3 +1,4 @@
+import { ListToolbar } from "@/components/os/ListToolbar";
 // @ts-nocheck
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -417,47 +418,20 @@ export default function OSCiclos() {
   return (
     <div className="os-page">
       {/* Header */}
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Ciclos</h1>
-          
-        </div>
-        {canPerform("create", "CicloMensal") && papel === "admin" ? <button
+      <ListToolbar title="Ciclos" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar ciclos ou clientes"
+        actions={<>{canPerform("create", "CicloMensal") && papel === "admin" ? <button
           aria-label="Novo ciclo"
           title="Novo ciclo"
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
           className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
         >
           <Plus className="h-4 w-4" /> Novo
-        </button> : null}
-      </div>
-
-      {/* Stats */}
-      {loadError && <LoadingIssueNotice message={loadError + (hasLoadedCycles ? " Os últimos ciclos confirmados foram preservados." : " Os ciclos não foram apagados.")} loading={loading} onRetry={() => void load()} />}
-      {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`Ciclos carregados; dados auxiliares indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
-      <MetricGrid className="sm:grid-cols-4" items={[
-          { label: "Ativos", value: hasLoadedCycles ? stats.ativos : "—", color: "text-foreground" },
-          { label: "Em atenção / risco", value: hasLoadedCycles ? stats.risco : "—", color: "text-yellow-400" },
-          { label: "Com prazo vencido", value: hasLoadedCycles ? stats.atrasados : "—", color: "text-red-400" },
-          { label: "Concluídos", value: hasLoadedCycles ? stats.concluidos : "—", color: "text-green-400" },
-        ]} />
-
-      {/* Busca principal + filtros avançados recolhíveis */}
-      <div className="mb-5 space-y-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar..." aria-label="Buscar ciclos ou clientes"
-            className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
-          />
-        </div>
-        <FilterDisclosure
+        </button> : null}</>}
+        controls={true ? (<FilterDisclosure
           activeCount={(clienteFilter !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0) + (saudeFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleView !== "active" ? 1 : 0)}
           onClear={() => { setClienteFilter("todos"); setStatusFilter("todos"); setSaudeFilter("todos"); setResponsavelFilter("todos"); setCycleView("active"); }}
         >
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2">
             <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
               <option value="todos">Clientes</option>
               {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -479,14 +453,27 @@ export default function OSCiclos() {
               <option value="">Sem dono</option>
               {cycleOwners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
-            <div className="col-span-2 grid grid-cols-3 rounded-xl border border-border bg-secondary p-1 lg:col-span-1" aria-label="Visualização dos ciclos">
+            <div className="col-span-2 grid grid-cols-3 rounded-xl border border-border bg-secondary p-1 " aria-label="Visualização dos ciclos">
               <button type="button" onClick={() => setCycleView("active")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
               <button type="button" onClick={() => setCycleView("completed")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "completed" ? "bg-green-500/15 text-green-400" : "text-muted-foreground"}`}>Concluídos ({stats.concluidos})</button>
               <button type="button" onClick={() => setCycleView("archived")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({ciclos.filter((item) => item.arquivado === true).length})</button>
             </div>
           </div>
-        </FilterDisclosure>
-      </div>
+        </FilterDisclosure>) : null}
+      />
+
+      {/* Stats */}
+      {loadError && <LoadingIssueNotice message={loadError + (hasLoadedCycles ? " Os últimos ciclos confirmados foram preservados." : " Os ciclos não foram apagados.")} loading={loading} onRetry={() => void load()} />}
+      {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`Ciclos carregados; dados auxiliares indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
+      <MetricGrid className="sm:grid-cols-4" items={[
+          { label: "Ativos", value: hasLoadedCycles ? stats.ativos : "—", color: "text-foreground" },
+          { label: "Em atenção / risco", value: hasLoadedCycles ? stats.risco : "—", color: "text-yellow-400" },
+          { label: "Com prazo vencido", value: hasLoadedCycles ? stats.atrasados : "—", color: "text-red-400" },
+          { label: "Concluídos", value: hasLoadedCycles ? stats.concluidos : "—", color: "text-green-400" },
+        ]} />
+
+      {/* Busca principal + filtros avançados recolhíveis */}
+      
 
       {loading && !hasLoadedCycles ? (
         <div className="flex h-48 items-center justify-center">

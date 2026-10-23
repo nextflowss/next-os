@@ -1,3 +1,4 @@
+import { ListToolbar } from "@/components/os/ListToolbar";
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -7,7 +8,7 @@ import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Search, Sparkles, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -792,35 +793,11 @@ export default function OSTarefas() {
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       {detailsLoading && !loadError && <p role="status" className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Tarefas disponíveis. Sincronizando dados complementares em segundo plano...</p>}
       {!detailsLoading && !referenceReady && !loadError && partialLoadErrors.length === 0 && <p role="status" className="mb-3 text-xs text-muted-foreground">Validando as dependências do ciclo. As tarefas continuam visíveis; conclusões aguardam confirmação.</p>}
-      <div className="os-page-header flex items-center justify-between mb-6 gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black">Tarefas</h1>
-          
-        </div>
-        {canPerform("create", "Tarefa") ? <button aria-label="Nova tarefa" title="Nova tarefa" onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="os-mobile-compact-action flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
+      <ListToolbar title="Tarefas" search={search} onSearchChange={viewMode === "tarefas" ? setSearch : undefined} searchLabel="Buscar tarefas por titulo, produto ou responsavel"
+        actions={<>{canPerform("create", "Tarefa") ? <button aria-label="Nova tarefa" title="Nova tarefa" onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="os-mobile-compact-action flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Nova
-        </button> : null}
-      </div>
-
-      <div className="mb-4 flex w-fit rounded-lg border border-border bg-card p-1">
-        <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Lista</button>
-        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
-      </div>
-
-      {viewMode === "tarefas" ? <>
-      <MetricGrid className="sm:grid-cols-4" items={[
-          { label: "Total", value: stats.total },
-          { label: "Concluídas", value: stats.concluidas },
-          { label: "Atrasadas", value: stats.atrasadas },
-          { label: "Pendentes", value: stats.pendentes },
-        ]} />
-
-      <div className="mb-5 space-y-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." aria-label="Buscar tarefas por título, produto ou responsável" className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
-        </div>
-        <FilterDisclosure
+        </button> : null}</>}
+        controls={viewMode === "tarefas" ? (<FilterDisclosure
           activeCount={(cycleFilter !== "todos" ? 1 : 0) + (projectFilter !== "todos" ? 1 : 0) + (statusFilter !== "abertas" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (pieceFilter ? 1 : 0)}
           onClear={() => {
             setCycleFilter("todos");
@@ -834,7 +811,7 @@ export default function OSTarefas() {
             }
           }}
         >
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2">
             <select value={cycleFilter} onChange={(event) => {
               const value = event.target.value;
               setCycleFilter(value);
@@ -873,8 +850,23 @@ export default function OSTarefas() {
             </select>
           </div>
           {pieceFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">Filtro de entregável ativo.</p> : null}
-        </FilterDisclosure>
+        </FilterDisclosure>) : null}
+      />
+
+      <div className="mb-4 flex w-fit rounded-lg border border-border bg-card p-1">
+        <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Lista</button>
+        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
       </div>
+
+      {viewMode === "tarefas" ? <>
+      <MetricGrid className="sm:grid-cols-4" items={[
+          { label: "Total", value: stats.total },
+          { label: "Concluídas", value: stats.concluidas },
+          { label: "Atrasadas", value: stats.atrasadas },
+          { label: "Pendentes", value: stats.pendentes },
+        ]} />
+
+      
 
       {loading && tarefas.length === 0 ? (
         <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" /></div>

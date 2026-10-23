@@ -1,3 +1,4 @@
+import { ListToolbar } from "@/components/os/ListToolbar";
 // @ts-nocheck
 import { useEffect, useMemo, useState } from "react";
 import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, Layers3, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
@@ -144,32 +145,25 @@ export default function OSProjetos() {
   };
 
   return <div className="os-page">
-    <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1></div>
-      <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-        <CompactActionsMenu items={[
+    <ListToolbar title="Projetos" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar projetos ou clientes"
+        actions={<><CompactActionsMenu items={[
           { key: "refresh", label: "Atualizar lista", icon: RefreshCw, onSelect: () => void load() },
         ]} />
-        {isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}
-      </div>
-    </div>
-
-    <div className="mb-5 space-y-2">
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar..." aria-label="Buscar projetos ou clientes" className={inputClass} />
-      <FilterDisclosure
+        {isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}</>}
+        controls={true ? (<FilterDisclosure
         activeCount={(statusFilter !== "todos" ? 1 : 0) + (healthFilter !== "todos" ? 1 : 0) + (projectView !== "active" ? 1 : 0)}
         onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
       >
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2">
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
           <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
-          <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 lg:col-span-1">
+          <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 ">
             <button type="button" onClick={() => setProjectView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
             <button type="button" onClick={() => setProjectView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({projetos.filter((item) => item.arquivado === true).length})</button>
           </div>
         </div>
-      </FilterDisclosure>
-    </div>
+      </FilterDisclosure>) : null}
+      />
 
     {loading && projetos.length === 0 ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
       const cliente = clientes.find((c) => c.id === projeto.cliente_id);

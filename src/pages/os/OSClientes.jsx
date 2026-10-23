@@ -1,6 +1,7 @@
+import { ListToolbar, CompactFilterSelect } from "@/components/os/ListToolbar";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Plus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Plus, RefreshCw } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { ClienteModal } from "@/features/os/clientes/ClienteModal";
 import { useClientesPageData } from "@/hooks/next-os/useNextOS";
@@ -20,13 +21,13 @@ const VIEW_PRESETS = [
     { id: "ativo", label: "Ativos" },
     { id: "pausado", label: "Pausados" },
     { id: "encerrado", label: "Encerrados" },
-    { id: "quiz_site_next", label: "Quiz / site" },
-    { id: "cadastro_manual", label: "Cadastro manual" },
+    { id: "quiz_site_next", label: "Site" },
+    { id: "cadastro_manual", label: "Manual" },
 ];
 export default function OSClientes() {
     const { canPerform } = useAuth();
     const [search, setSearch] = useState("");
-    const [view, setView] = useState("todos");
+    const [view, setView] = useState("ativo");
     const [selectedCliente, setSelectedCliente] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
     const { clientes, stats, isLoading, isFetching, error, refetchAll, getContractCount } = useClientesPageData();
@@ -65,23 +66,13 @@ export default function OSClientes() {
             setSelectedCliente(null);
     };
     return (<div className="os-page">
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">CRM</h1>
-          
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => void refetchAll()} className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80" disabled={isFetching}>
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}/>
-            Atualizar
-          </button>
-
-          {canPerform("create", "Cliente") ? <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-next-pink/90">
-            <Plus className="h-4 w-4"/> Novo
-          </button> : null}
-        </div>
-      </div>
+      <ListToolbar title="CRM" search={search} onSearchChange={setSearch} searchLabel="Buscar clientes por nome, e-mail, telefone ou cidade"
+        actions={<>
+          <button type="button" aria-label="Atualizar clientes" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="os-toolbar-icon"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
+          {canPerform("create", "Cliente") ? <button type="button" aria-label="Novo cliente" onClick={handleCreate} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Novo</button> : null}
+        </>}
+        controls={<CompactFilterSelect label="Filtrar clientes" value={view} onChange={setView} options={VIEW_PRESETS} />}
+      />
 
       <MetricGrid className="sm:grid-cols-3" items={[
             { label: "Total", value: stats.total },
@@ -91,25 +82,6 @@ export default function OSClientes() {
             { label: "Encerrados", value: stats.encerrados },
             { label: "Com contratos", value: stats.comContratos },
         ]} />
-
-      <div className="os-filter-bar">
-        <div className="os-filter-search relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
-          <input type="text" placeholder="Buscar..." aria-label="Buscar clientes por nome, e-mail, telefone ou cidade" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
-        </div>
-
-        <select value={view} onChange={(event) => setView(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-          {VIEW_PRESETS.map((preset) => (<option key={preset.id} value={preset.id}>
-              {preset.label}
-            </option>))}
-        </select>
-      </div>
-
-      <div className="os-segment-strip mb-4 flex gap-1.5 overflow-x-auto pb-1">
-        {VIEW_PRESETS.map((preset) => (<button key={preset.id} type="button" onClick={() => setView(preset.id)} className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-all ${view === preset.id ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border text-foreground hover:border-foreground/30"}`}>
-            {preset.label}
-          </button>))}
-      </div>
 
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar os clientes." onRetry={() => void refetchAll()}/>) : filtered.length === 0 ? (<EmptyBlock message="Nenhum resultado encontrado."/>) : (<div className="os-crm-table overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">

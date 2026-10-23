@@ -1,6 +1,8 @@
+import { ListToolbar, CompactFilterSelect } from "@/components/os/ListToolbar";
+import { ContractLegalNotice } from "@/features/os/contratos/ContractLegalNotice";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Search, Settings2 } from "lucide-react";
+import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
@@ -61,7 +63,7 @@ const VIEW_OPTIONS = [
 ];
 
 export default function OSContratos() {
-  const { canAccessModule, canPerform } = useAuth();
+  const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const contractDeepLink = searchParams.get("contrato") || "";
   const canCreateContract = canPerform("create", "Contrato");
@@ -180,31 +182,15 @@ export default function OSContratos() {
 
   return (
     <div className="os-page">
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Contratos</h1>
-          
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
-          {canAccessModule("configuracoes") ? <Link to="/os/config"
-            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
-            <Settings2 className="h-4 w-4" /> Dados jurídicos e foro
-          </Link> : null}
-          <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
-            className="flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-            Atualizar
-          </button>
-          {canCreateContract && selectedContracts.length >= 2 ? <button type="button" onClick={() => setConsolidateOpen(true)}
-            className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan hover:bg-next-cyan/15">
-            <FileStack className="h-4 w-4" /> Consolidar {selectedContracts.length}
-          </button> : null}
-          {canCreateContract ? <button type="button" onClick={handleCreateContract}
-            className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4" /> Novo Contrato
-          </button> : null}
-        </div>
-      </div>
+      <ListToolbar title="Contratos" search={search} onSearchChange={setSearch} searchLabel="Buscar contratos, clientes ou produtos"
+        actions={<>
+          <button type="button" aria-label="Atualizar contratos" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="os-toolbar-icon"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
+          {canCreateContract && selectedContracts.length >= 2 ? <button type="button" aria-label="Consolidar contratos" onClick={() => setConsolidateOpen(true)} className="os-toolbar-icon"><FileStack className="h-4 w-4" /></button> : null}
+          {canCreateContract ? <button type="button" aria-label="Novo Contrato" onClick={handleCreateContract} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Novo</button> : null}
+        </>}
+        controls={<CompactFilterSelect label="Filtrar contratos por status" value={view} onChange={setView} options={VIEW_OPTIONS} />}
+      />
+      <ContractLegalNotice />
 
       <MetricGrid className="sm:grid-cols-3" items={[
           { label: "Contratos ativos", value: hasConfirmedContracts ? stats.ativos : "—" },
@@ -220,27 +206,6 @@ export default function OSContratos() {
           Contratos preservados. Dados complementares indisponíveis: {auxiliaryReadFailures.join(", ")}. Use Atualizar para consultar novamente.
         </p>
       ) : null}
-
-      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_14rem]">
-        <div className="relative min-w-0">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" />
-          <input
-            type="text"
-            placeholder="Buscar..." aria-label="Buscar contratos, clientes ou produtos"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"
-          />
-        </div>
-        <select
-          value={view}
-          onChange={(event) => setView(event.target.value)}
-          aria-label="Filtrar contratos por status"
-          className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground focus:border-next-pink/50 focus:outline-none"
-        >
-          {VIEW_OPTIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-      </div>
 
       {isLoading ? <LoadingBlock /> : error ? (
         <ErrorBlock message="Não foi possível carregar os contratos." onRetry={() => void refetchAll()} />

@@ -1,5 +1,6 @@
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { useMemo, useState } from "react";
-import { Eye, EyeOff, Plus, RefreshCw, Search, Wand2 } from "lucide-react";
+import { Eye, EyeOff, Plus, RefreshCw, Wand2 } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { CatalogoModal } from "@/features/os/catalogo/CatalogoModal";
 import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibilityMutation } from "@/hooks/next-os/useNextOS";
@@ -50,23 +51,21 @@ export default function OSCatalogo() {
             setSelectedItem(null);
     };
     return (<div className="os-page">
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Catálogo</h1>
-          
-        </div>
-
-        <div className="flex items-center gap-2">
-          <CompactActionsMenu items={[
+      <ListToolbar title="Catálogo" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar produtos por nome ou resumo"
+        actions={<><CompactActionsMenu items={[
             { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar catálogo", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
             { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
             { key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo", icon: Wand2, disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true) },
           ]} />
-          <button type="button" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4"/> Novo Produto
-          </button>
-        </div>
-      </div>
+          <button type="button" aria-label="Novo Produto" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
+            <Plus className="h-4 w-4"/> Novo
+          </button></>}
+        controls={true ? (<FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
+          <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
+            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Linhas" : line}</option>)}
+          </select>
+        </FilterDisclosure>) : null}
+      />
 
       <MetricGrid className="sm:grid-cols-4" items={[
             { label: "Produtos", value: stats.total },
@@ -75,17 +74,7 @@ export default function OSCatalogo() {
             { label: "Em uso em contratos", value: stats.emUso },
         ]} />
 
-      <div className="mb-5 space-y-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." aria-label="Buscar produtos por nome ou resumo" className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
-        </div>
-        <FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
-          <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
-            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Linhas" : line}</option>)}
-          </select>
-        </FilterDisclosure>
-      </div>
+      
 
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sortedItems.map((item) => {
