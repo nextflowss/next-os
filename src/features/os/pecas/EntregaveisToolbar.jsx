@@ -36,21 +36,19 @@ export function EntregaveisToolbar({
               placeholder="Buscar..." type="search"
               className="h-9 w-full rounded-lg border border-border bg-secondary pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
           </div>
+          <label className="sr-only" htmlFor="entregaveis-mes">Mês dos entregáveis</label>
+          <select id="entregaveis-mes" value={month} disabled={monthLocked} onChange={(event) => onMonthChange?.(event.target.value)}
+            className="h-9 max-w-[7.5rem] shrink-0 rounded-lg border border-border bg-secondary px-1.5 text-xs font-semibold text-foreground disabled:opacity-60">
+            {monthLocked ? <option value="todos">Contexto</option> : null}
+            <option value="todos">Histórico</option>
+            {monthOptions.map((key) => <option key={key} value={key}>{new Date(`${key}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(".", "")}</option>)}
+            <option value="sem_ciclo">Sem ciclo</option>
+          </select>
           <FilterDisclosure activeCount={activeFilters} onClear={onClearFilters}
             className="os-deliverables-filter-popover relative shrink-0">
             {children}
           </FilterDisclosure>
         </div>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Período dos entregáveis">
-        <label className="sr-only" htmlFor="entregaveis-mes">Mês dos entregáveis</label>
-        <select id="entregaveis-mes" value={month} disabled={monthLocked} onChange={(event) => onMonthChange?.(event.target.value)}
-          className="h-9 max-w-full rounded-lg border border-border bg-secondary px-2.5 text-xs font-semibold text-foreground disabled:opacity-60">
-          {monthLocked ? <option value="todos">Contexto</option> : null}
-          <option value="todos">Histórico</option>
-          {monthOptions.map((key) => <option key={key} value={key}>{new Date(`${key}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(".", "")}</option>)}
-          <option value="sem_ciclo">Sem ciclo</option>
-        </select>
       </div>
     </header>
   );
