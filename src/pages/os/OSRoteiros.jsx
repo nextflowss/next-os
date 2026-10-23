@@ -309,7 +309,7 @@ export default function OSRoteiros() {
     try {
       // Recarrega mesmo quando a conversa já está ativa. Isso permite recuperar
       // o histórico após uma falha transitória sem exigir troca de conversa.
-      const conversa = await getConversaById(id);
+      const conversa = await fetchAICached("conversation", id, () => getConversaById(id));
       const nextContext = contextFromConversation(conversa);
       setActiveContext(nextContext);
       setActiveConversaId(id);
