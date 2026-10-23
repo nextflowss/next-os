@@ -102,12 +102,12 @@ const navGroups = [
     { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
     { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
     { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
-    { icon: Calculator, label: "Simulador de divisão", to: "/os/financeiro/simulador", module: "financeiro" },
+    { icon: Calculator, label: "Simulador", to: "/os/financeiro/simulador", module: "financeiro" },
   ] },
   { label: "Sistema", icon: Settings, items: [
+    { icon: Users, label: "Usuários", to: "/os/config/usuarios", module: "usuarios" },
+    { icon: BookMarked, label: "Manual", to: "/os/docs", module: "documentacao" },
     { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
-    { icon: Users, label: "Usuários e acessos", to: "/os/config/usuarios", module: "usuarios" },
-    { icon: BookMarked, label: "Manual do Next OS", to: "/os/docs", module: "documentacao" },
   ] },
 ];
 
@@ -270,14 +270,14 @@ export default function OSLayout() {
 
   return (
     <div className="os-app-shell flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
-      <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-60"}`}>
+      <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-56"}`}>
         {renderSidebarContent({ navigationLabel: "Navegação principal", isCollapsed: collapsed })}
       </aside>
 
       {mobileOpen ? (
         <div className="os-mobile-drawer fixed inset-0 z-50 flex xl:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex w-[calc(100vw-3.5rem)] max-w-[32rem] flex-col border-r border-sidebar-border bg-sidebar">
+          <aside className="relative flex w-56 max-w-[calc(100vw-2rem)] flex-col border-r border-sidebar-border bg-sidebar">
             {renderSidebarContent({ navigationLabel: "Navegação mobile", isCollapsed: false, mobileNotifications: true })}
           </aside>
         </div>
