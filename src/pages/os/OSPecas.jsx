@@ -22,6 +22,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { currentLocalMonth, monthOptionsForPieces, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -139,6 +140,7 @@ export default function OSPecas() {
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("ativos");
+  const [monthFilter, setMonthFilter] = useState(() => currentLocalMonth());
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
@@ -150,7 +152,7 @@ export default function OSPecas() {
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
-    pecas, ciclos, projetos, clientes, tarefas, stats, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
+    pecas, ciclos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
     getClienteById, getCicloById, getProjetoById,
   } = usePecasPageData();
 
@@ -166,20 +168,15 @@ export default function OSPecas() {
     return [pieceResponsibleKey(piece), { value: pieceResponsibleKey(piece), label: identity.name }];
   }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [pecas, responsibleDirectory]);
 
-  const filteredPecas = useMemo(() => pecas.filter((p) => {
-    const ciclo = getCicloById(p.ciclo_mensal_id);
-    const projeto = getProjetoById(p.projeto_id);
-    const clienteId = p.cliente_id || ciclo?.cliente_id || projeto?.cliente_id;
-    const matchSearch = !search || p.nome_peca?.toLowerCase().includes(search.toLowerCase()) || p.tema_titulo?.toLowerCase().includes(search.toLowerCase());
-    const matchCliente = clienteFilter === "todos" || clienteId === clienteFilter;
-    const matchResponsavel = responsavelFilter === "todos" || pieceResponsibleKey(p) === responsavelFilter;
-    const matchStatus = statusFilter === "cancelado"
-      ? boardStatusForPiece(p) === "cancelado"
-      : boardStatusForPiece(p) !== "cancelado";
-    const matchCycle = !cycleFilter || p.ciclo_mensal_id === cycleFilter;
-    const matchProject = !projectFilter || p.projeto_id === projectFilter;
-    return matchSearch && matchCliente && matchResponsavel && matchStatus && matchCycle && matchProject;
-  }), [pecas, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
+  // Links diretos sempre mostram o ciclo/projeto solicitado, mesmo de meses antigos.
+  const activeMonth = cycleFilter || projectFilter ? "todos" : monthFilter;
+  const availableMonths = useMemo(() => monthOptionsForPieces(pecas, getCicloById), [pecas, getCicloById]);
+  const filteredPecas = useMemo(() => selectVisiblePieces(pecas, {
+    month: activeMonth, status: statusFilter, cycleId: cycleFilter, projectId: projectFilter,
+    clientId: clienteFilter, ownerId: responsavelFilter, search,
+    getCycle: getCicloById, getProject: getProjetoById, responsibleKey: pieceResponsibleKey,
+  }), [pecas, activeMonth, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
+  const visibleStats = useMemo(() => countVisiblePieces(filteredPecas), [filteredPecas]);
 
   const bundles = useMemo(() => {
     const map = new Map();
@@ -209,11 +206,14 @@ export default function OSPecas() {
     return map;
   }, [bundles]);
 
-  const visibleColumns = useMemo(() => (
-    statusFilter === "cancelado"
-      ? COLUMNS.filter((column) => column.key === "cancelado")
-      : COLUMNS.filter((column) => column.key !== "cancelado")
-  ), [statusFilter]);
+  const visibleColumns = useMemo(() => COLUMNS.filter((column) => {
+    if (statusFilter === "cancelado") return column.key === "cancelado";
+    if (statusFilter === "publicado") return column.key === "publicado";
+    if (statusFilter === "andamento") return !["cancelado", "publicado"].includes(column.key);
+    if (statusFilter === "aguardando") return column.key === "aguardando_aprovacao";
+    if (statusFilter === "aprovado") return column.key === "aprovado";
+    return column.key !== "cancelado";
+  }), [statusFilter]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
   const selectedBundleRoteirosUrl = useMemo(() => driveFolderHref(selectedBundle?.ciclo?.driveRoteirosFolderId), [selectedBundle]);
@@ -386,6 +386,10 @@ export default function OSPecas() {
       <EntregaveisToolbar
         search={search}
         onSearchChange={setSearch}
+        month={activeMonth}
+        monthOptions={availableMonths}
+        onMonthChange={(value) => setMonthFilter(value)}
+        monthLocked={Boolean(cycleFilter || projectFilter)}
         onRefresh={() => void refetchAll()}
         isFetching={isFetching}
         canCreate={canPerform("create", "PecaConteudo")}
@@ -405,27 +409,31 @@ export default function OSPecas() {
       >
           <div className="grid grid-cols-2 gap-2">
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="ativos">Todos, exceto cancelados</option>
-              <option value="cancelado">Somente cancelados</option>
+              <option value="ativos">Todos</option>
+              <option value="andamento">Andamento</option>
+              <option value="aguardando">Aguardando</option>
+              <option value="aprovado">Aprovados</option>
+              <option value="publicado">Publicados</option>
+              <option value="cancelado">Cancelados</option>
             </select>
             <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="todos">Todos os clientes</option>
+              <option value="todos">Clientes</option>
               {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
             <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="todos">Todos os responsáveis de referência</option>
-              <option value="">Sem responsável</option>
+              <option value="todos">Equipe</option>
+              <option value="">Sem dono</option>
               {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
           </div>
-          {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Filtro do ciclo ativo." : "Filtro do projeto ativo."}</p> : null}
+          {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Ciclo selecionado" : "Projeto selecionado"} — histórico preservado</p> : null}
       </EntregaveisToolbar>
 
-      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
-          { label: "Total de entregáveis", value: stats.total },
-          { label: "Publicadas", value: stats.publicadas },
-          { label: "Aguardando cliente", value: stats.aprovacao },
-          { label: "Em produção", value: stats.producao },
+      <MetricGrid className="sm:grid-cols-4" items={[
+          { label: "Total", value: visibleStats.total },
+          { label: "Produção", value: visibleStats.producao },
+          { label: "Aguardando", value: visibleStats.aprovacao },
+          { label: "Publicados", value: visibleStats.publicadas },
         ]} />
 
       {!error && (partialErrors.length > 0 || usingCachedPecas) && (
@@ -469,7 +477,7 @@ export default function OSPecas() {
           onRescheduleBatch={canPerform("update", "PecaConteudo") ? handleRescheduleBatch : undefined}
           canCreate={canPerform("create", "PecaConteudo")}
         />
-      ) : pecas.length === 0 ? <EmptyBlock message="Nenhum entregável cadastrado ainda." /> : (
+      ) : filteredPecas.length === 0 ? <EmptyBlock message="Nenhum entregável neste filtro." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {visibleColumns.map((column) => (
             <div key={column.key} className="os-delivery-column rounded-2xl border border-border bg-card p-4">
