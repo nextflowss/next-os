@@ -533,9 +533,9 @@ export default function OSFinanceiro() {
           <div className="mb-4">
             <FilterDisclosure activeCount={cashMovementFilter !== "todos" ? 1 : 0} onClear={() => setCashMovementFilter("todos")}>
               <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm sm:max-w-xs">
-                <option value="todos">Entradas e saídas</option>
-                <option value="entrada">Somente entradas</option>
-                <option value="saida">Somente saídas</option>
+                <option value="todos">Todos</option>
+                <option value="entrada">Entradas</option>
+                <option value="saida">Saídas</option>
               </select>
             </FilterDisclosure>
           </div>
@@ -555,7 +555,7 @@ export default function OSFinanceiro() {
                     id="receivable-client-search"
                     type="search"
                     autoComplete="off"
-                    placeholder="Nome, CPF ou CNPJ"
+                    aria-label="Buscar cliente por nome CPF ou CNPJ" placeholder="Buscar..."
                     value={clientSearch}
                     onChange={(event) => {
                       setClientSearch(event.target.value);
@@ -583,7 +583,7 @@ export default function OSFinanceiro() {
                 setStatusFilter(event.target.value);
                 setSelectedIds([]);
               }} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
-                <option value="abertos">Em aberto</option>
+                <option value="abertos">Abertos</option>
                 <option value="vencidos">Vencidos</option>
                 <option value="pendente">Pendentes</option>
                 <option value="parcial">Parciais</option>
