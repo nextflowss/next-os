@@ -47,13 +47,17 @@ function forgetPendingTaskSync(taskId) {
 }
 
 /** Retoma recálculos que foram interrompidos ao sair do Safari/PWA. */
+function backgroundTaskSyncPaused() {
+  return document.visibilityState !== "visible" || navigator.onLine === false;
+}
+
 export async function resumePendingProductionTaskSync() {
   if (resumingPendingTasks || typeof document === "undefined"
     || document.visibilityState !== "visible" || navigator.onLine === false) return;
   resumingPendingTasks = true;
   try {
     for (const { taskId } of pendingTaskSyncs()) {
-      if (document.visibilityState !== "visible" || navigator.onLine === false) break;
+      if (backgroundTaskSyncPaused()) break;
       try {
         await productionStateService.recalculateFromTask(taskId, { reason: "resume_mobile_background" });
       } catch (error) {
