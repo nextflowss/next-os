@@ -172,6 +172,28 @@ Deno.test("duplicidade falha fechada", async () => {
   assertEquals(result.allowed, false);
 });
 
+Deno.test("perfil historico arquivado nao duplica identidade e login reutiliza acesso principal", async () => {
+  const principal = { id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false };
+  const historical = { ...principal, id: "historico", status: "revogado", arquivado: true };
+  const store = entities([principal, historical]);
+  const result = await resolveAccessProfile(user, store);
+  assertEquals(result.allowed, true);
+  assertEquals(result.rawProfile?.id, "a");
+  assertEquals(store.creates, 0);
+});
+
+Deno.test("selecao de tenant so autoriza identidade da empresa solicitada", async () => {
+  const main = { id: "main", empresa_id: "empresa-teste", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false };
+  const another = { ...main, id: "another", empresa_id: "empresa-externa" };
+  const store = entities([main, another]);
+  const withoutTenant = await resolveAccessProfile(user, store);
+  assertEquals(withoutTenant.reason, "duplicate_profile");
+  assertEquals(withoutTenant.allowed, false);
+  const requested = await resolveAccessProfile(user, store, { empresaId: "empresa-teste" });
+  assertEquals(requested.allowed, true);
+  assertEquals(requested.rawProfile?.id, "main");
+});
+
 Deno.test("divergencia entre e-mail e user_id falha fechada", async () => {
   const result = await resolveAccessProfile(user, entities([{
     id: "a", user_id: "admin-1", email_normalizado: "outra@next.test", status: "ativo",
