@@ -8,7 +8,7 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({ useDashboardPageData: () => mocks.
 vi.mock("@/features/os/dashboard/ManagementCharts", () => ({
   DeadlineTrendChart: () => <div data-testid="deadline-chart" />,
   CycleHealthChart: () => <div data-testid="health-chart" />,
-  PipelineChart: () => <div data-testid="pipeline-chart" />,
+  PipelineChart: ({ items }) => <div data-testid="pipeline-chart" data-total={items.reduce((sum, item) => sum + item.quantidade, 0)} />,
   TeamWorkloadChart: () => <div data-testid="workload-chart" />,
 }));
 import OSDashboard from "./OSDashboard";
@@ -95,6 +95,33 @@ describe("OSDashboard", () => {
     });
     renderPage();
     expect(screen.getByRole("link", { name: /Atrasos: 4/ })).toBeTruthy();
+  });
+
+  it("altera graficos e indicadores juntos ao selecionar outro mes", () => {
+    const month = today.slice(0, 7);
+    const previousDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 15);
+    const previous = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`;
+    mocks.state = baseState({
+      ciclos: [
+        { id: "current", mes_referencia: month, status_do_ciclo: "em_andamento", prazo_do_mes: today },
+        { id: "previous", mes_referencia: previous, status_do_ciclo: "em_andamento", prazo_do_mes: `${previous}-28` },
+      ],
+      tarefas: [],
+      pecas: [
+        { id: "p1", ciclo_mensal_id: "current", status_da_peca: "publicado", prazo: today },
+        { id: "p2", ciclo_mensal_id: "current", status_da_peca: "producao", prazo: today },
+        ...Array.from({ length: 3 }, (_, index) => ({ id: `old-${index}`, ciclo_mensal_id: "previous", status_da_peca: "publicado", prazo: `${previous}-28` })),
+      ],
+    });
+    renderPage();
+    const selector = screen.getByRole("combobox", { name: "Mês da visão geral" });
+    expect(selector.value).toBe(month);
+    expect(screen.getByTestId("pipeline-chart").getAttribute("data-total")).toBe("2");
+    expect(screen.getByRole("link", { name: /Produção: 1/ })).toBeTruthy();
+    fireEvent.change(selector, { target: { value: previous } });
+    expect(screen.getByTestId("pipeline-chart").getAttribute("data-total")).toBe("3");
+    expect(screen.getByRole("link", { name: /Produção: 0/ }).getAttribute("href")).toBe(`/os/pecas?mes=${previous}`);
+    expect(screen.queryByText("Entregas da semana")).toBeNull();
   });
 
   it("sinaliza truncamento e não apresenta contagens como totais globais", () => {
