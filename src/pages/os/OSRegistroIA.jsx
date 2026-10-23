@@ -101,7 +101,7 @@ export default function OSRegistroIA() {
       <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Registro IA e Automações</h1>
-          <p className="text-sm text-muted-foreground">Histórico completo de ações executadas por IA ou automações</p>
+          
         </div>
         <button
           type="button"
