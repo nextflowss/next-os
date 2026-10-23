@@ -24,6 +24,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
+import { fetchAICached, getCachedAIMessages, getRememberedAIConversation, rememberAIConversation } from "@/features/os/roteiros/aiHistoryCache";
 
 const ACTION_QUERY_KEYS = {
   Cliente: [nextOsKeys.clientes()],
@@ -78,13 +79,23 @@ const WELCOME_MSG = {
 
 // ─── Chat component ───────────────────────────────────────────────────────────
 
+function formatCentralMessages(msgs) {
+  return msgs.map((m) => {
+    const content = m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo;
+    return { id: m.id, role: m.role, content, ts: m.created_date ? new Date(m.created_date) : null, isReport: detectReport(content) };
+  });
+}
+
 function CentralIAChat({ activeConversaId, onConversaChange, conversationPending = false }) {
-  const [messages, setMessages] = useState([WELCOME_MSG]);
+  const [messages, setMessages] = useState(() => {
+    const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
+    return cached?.length ? formatCentralMessages(cached) : [WELCOME_MSG];
+  });
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [conversaId, setConversaId] = useState(null);
   const [msgOrder, setMsgOrder] = useState(0);
-  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(() => !activeConversaId || !getCachedAIMessages(activeConversaId));
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
   const textareaRef = useAutoResizeChatTextarea(input);
@@ -92,10 +103,12 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
   const { papel } = useAuth();
 
   useEffect(() => {
+    let mounted = true;
     async function init() {
-      setLoadingHistory(true);
-      setMessages([WELCOME_MSG]);
-      setMsgOrder(0);
+      const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
+      setLoadingHistory(!cached);
+      setMessages(cached?.length ? formatCentralMessages(cached) : [WELCOME_MSG]);
+      setMsgOrder(cached?.length ? Math.max(cached.length, ...cached.map((m) => Number(m.ordem) || 0)) : 0);
       if (conversationPending && !activeConversaId) {
         setConversaId(null);
         setLoadingHistory(false);
@@ -104,31 +117,19 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
       try {
         if (activeConversaId) {
           setConversaId(activeConversaId);
-          const msgs = await loadMessages(activeConversaId);
+          const msgs = await fetchAICached("messages", activeConversaId, () => loadMessages(activeConversaId));
+          if (!mounted) return;
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => {
-              const content = m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo;
-              return {
-                id: m.id, role: m.role, content,
-                ts: m.created_date ? new Date(m.created_date) : null,
-                isReport: detectReport(content),
-              };
-            }));
+            setMessages(formatCentralMessages(msgs));
             setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
         } else {
           const conversa = await getOrCreateConversa(null, "central_ia");
           setConversaId(conversa.id);
-          const msgs = await loadMessages(conversa.id);
+          const msgs = await fetchAICached("messages", conversa.id, () => loadMessages(conversa.id));
+          if (!mounted) return;
           if (msgs.length > 0) {
-            setMessages(msgs.map((m) => {
-              const content = m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo;
-              return {
-                id: m.id, role: m.role, content,
-                ts: m.created_date ? new Date(m.created_date) : null,
-                isReport: detectReport(content),
-              };
-            }));
+            setMessages(formatCentralMessages(msgs));
             setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
           onConversaChange?.(conversa.id);
@@ -136,11 +137,14 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
       } catch (e) {
         console.error("Erro ao inicializar Central IA", safeErrorLog(e, "Inicializacao da Central IA indisponivel."));
       } finally {
-        setLoadingHistory(false);
-        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+        if (mounted) {
+          setLoadingHistory(false);
+          setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+        }
       }
     }
-    init();
+    void init();
+    return () => { mounted = false; };
   }, []);
 
   const sendMessage = async (text) => {
@@ -424,7 +428,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function OSCentralIA() {
-  const [activeConversaId, setActiveConversaId] = useState(null);
+  const [activeConversaId, setActiveConversaId] = useState(() => getRememberedAIConversation("central_ia"));
   const [chatKey, setChatKey] = useState(0);
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -433,6 +437,7 @@ export default function OSCentralIA() {
   const [newChatError, setNewChatError] = useState("");
 
   const handleConversaChange = (id) => {
+    if (id) rememberAIConversation("central_ia", id);
     setSidebarRefresh((r) => r + 1);
     if (id === null) {
       setActiveConversaId(null);
@@ -447,6 +452,7 @@ export default function OSCentralIA() {
       setMobileSidebarOpen(false);
       return;
     }
+    rememberAIConversation("central_ia", id);
     setActiveConversaId(id);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
@@ -463,6 +469,7 @@ export default function OSCentralIA() {
 
     void createNewConversa("central_ia")
       .then((nova) => {
+        rememberAIConversation("central_ia", nova.id);
         setActiveConversaId(nova.id);
         setSidebarRefresh((r) => r + 1);
         setChatKey((k) => k + 1);
