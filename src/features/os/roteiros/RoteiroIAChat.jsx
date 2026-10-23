@@ -18,6 +18,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { useCiclosMensais, useClientes, useEnsureDriveStructureMutation, usePecas } from "@/hooks/next-os/useNextOS";
 import { driveService } from "@/services/drive/drive.service";
 import { safeErrorLog } from "@/lib/safe-error";
+import { fetchAICached, getCachedAIMessages } from "./aiHistoryCache";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
@@ -134,17 +135,22 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   // Consultas auxiliares só começam depois da abertura da conversa.
   const [conversaId, setConversaId] = useState(null);
   const [conversa, setConversa] = useState(null);
-  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(() => !activeConversaId || !getCachedAIMessages(activeConversaId));
   const [historyLoadError, setHistoryLoadError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
   const historyRecoveryCountRef = useRef(0);
   const historyRecoveryTimerRef = useRef(null);
   const lastGenerationConversationRef = useRef("");
-  const startupReady = !conversationPending && !loadingHistory && !historyLoadError;
+  const startupReady = !conversationPending && Boolean(conversaId) && !loadingHistory && !historyLoadError;
   const { configured, healthError } = useRoteiroAIHealth(startupReady);
 
   const [msgOrder, setMsgOrder] = useState(0);
-  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
+  const [messages, setMessages] = useState(() => {
+    const cached = activeConversaId && getCachedAIMessages(activeConversaId);
+    return cached?.length
+      ? cached.filter((message) => message.role !== "system").map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo }))
+      : [WELCOME_MESSAGE];
+  });
   const [visibleMessageCount, setVisibleMessageCount] = useState(12);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -239,7 +245,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   // Carrega conversa ao montar (activeConversaId controlado pelo pai via key={chatKey})
   useEffect(() => {
     async function initConversa() {
-      setLoadingHistory(true);
+      const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
+      setLoadingHistory(!cached);
       setError("");
       setHistoryLoadError(false);
       if (conversationPending && !activeConversaId) {
@@ -254,7 +261,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           // Falha transitória de leitura não pode criar outra conversa e esconder
           // o pacote existente. Só reconstruímos o vínculo quando houver 404.
           try {
-            current = await getConversaById(activeConversaId);
+            current = await fetchAICached("conversation", activeConversaId, () => getConversaById(activeConversaId));
           } catch (readError) {
             const status = Number(readError?.status ?? readError?.response?.status ?? readError?.data?.status ?? 0);
             if (status !== 404) throw readError;
@@ -311,7 +318,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         setConversa(current);
         // Conferir o escopo antes de carregar mensagens: impede buscar dados
         // de outro cliente e evita uma chamada desperdiçada se a conversa falhar.
-        const msgs = await loadMessages(current.id);
+        const msgs = await fetchAICached("messages", current.id, () => loadMessages(current.id));
         if (msgs.length > 0) {
           const approvalEntry = latestPackageApproval(msgs);
           const visibleMessages = msgs.filter((message) => message.role !== "system");
