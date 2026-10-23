@@ -232,35 +232,9 @@ export async function resolveAccessProfile(
   if (requestedEmpresaId) matches = matches.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
 
   let profile = matches.find((item: any) => item?.status === "ativo") || matches[0] || null;
-  const nativeAdmin = String(user.role || "").toLowerCase() === "admin";
-  if (!profile && nativeAdmin && options.allowBootstrap !== false) {
-    matches = await matchingProfiles(entities, userId, email);
-    if (requestedEmpresaId) matches = matches.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
-    profile = matches.find((item: any) => item?.status === "ativo") || matches[0] || null;
-  }
-  if (!profile && nativeAdmin && options.allowBootstrap !== false) {
-    const timestamp = now().toISOString();
-    try {
-      const platformCompanies = await entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5);
-      const platformCompany = Array.isArray(platformCompanies) ? platformCompanies[0] : null;
-      if (!platformCompany?.id) throw new Error("Platform company missing");
-      profile = await entities.UsuarioAcesso.create({
-        empresa_id: String(platformCompany.id),
-        user_id: userId, email_normalizado: email, nome: String(user.full_name || email),
-        status: "ativo", papel: "admin", modulos_habilitados: [...NEXTOS_MODULES],
-        categorias_responsabilidade: [], criado_por: userId, criado_em: timestamp,
-        ativado_em: timestamp, ultimo_acesso_em: timestamp, observacoes: "Bootstrap seguro por admin nativo autenticado.",
-        arquivado: false,
-      });
-    } catch (createError) {
-      const recovered = await matchingProfiles(entities, userId, email);
-      if (recovered.length !== 1) throw createError;
-      profile = recovered[0];
-    }
-    let confirmed = await matchingProfiles(entities, userId, email);
-    if (requestedEmpresaId) confirmed = confirmed.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
-    if (confirmed.length >= 1) profile = confirmed.find((item: any) => item?.status === "ativo") || confirmed[0];
-  }
+  // Nao cria perfis durante o login. Cadastro de empresa e convites sao fluxos
+  // explicitos de provisionamento, nao efeitos de leituras de autenticacao.
+  // A consulta falha fechada caso nao exista uma autorizacao previamente criada.
   if (!profile) return { allowed: false, reason: "profile_missing", profile: null };
   const company: any = profile.empresa_id
     ? await retryAccessRead<any>(() => entities.Empresa.get(String(profile.empresa_id)))
