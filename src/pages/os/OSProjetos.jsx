@@ -145,7 +145,7 @@ export default function OSProjetos() {
 
   return <div className="os-page">
     <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1><p className="text-sm text-muted-foreground">Serviços One-Demand e trabalhos com início e fim · paralelos aos ciclos recorrentes</p></div>
+      <div><h1 className="text-2xl font-black sm:text-3xl">Projetos</h1></div>
       <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
         <CompactActionsMenu items={[
           { key: "refresh", label: "Atualizar lista", icon: RefreshCw, onSelect: () => void load() },
