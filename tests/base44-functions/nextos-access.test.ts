@@ -148,20 +148,21 @@ Deno.test("modulos efetivos respeitam papel, habilitacao e plano com Projetos ob
 
 });
 
-Deno.test("bootstrap cria um unico perfil e vincula identidade nativa", async () => {
+Deno.test("login nativo sem perfil nao cria autorizacao nem faz bootstrap", async () => {
   const store = entities();
   const result = await resolveAccessProfile(user, store, { now: () => new Date("2027-01-01T00:00:00Z") });
-  assertEquals(result.allowed, true);
-  assertEquals(store.creates, 1);
-  assertEquals(store.rows[0].email_normalizado, "admin@next.test");
-  assertEquals(store.rows[0].user_id, "admin-1");
+  assertEquals(result.allowed, false);
+  assertEquals(result.reason, "profile_missing");
+  assertEquals(store.creates, 0);
+  assertEquals(store.rows.length, 0);
 });
 
-Deno.test("bootstrap recupera corrida por unicidade sem criar segundo perfil", async () => {
+Deno.test("login simultaneo sem perfil permanece somente leitura", async () => {
   const store = entities([], { createMode: "recover" });
-  const result = await resolveAccessProfile(user, store);
-  assertEquals(result.allowed, true);
-  assertEquals(store.rows.length, 1);
+  const results = await Promise.all([resolveAccessProfile(user, store), resolveAccessProfile(user, store)]);
+  assert(results.every((result) => result.allowed === false && result.reason === "profile_missing"));
+  assertEquals(store.creates, 0);
+  assertEquals(store.rows.length, 0);
 });
 
 Deno.test("duplicidade falha fechada", async () => {
