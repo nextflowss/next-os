@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), reconcile: vi.fn() }));
 vi.mock("@/services/base44/function-gateway", () => ({ invokeNextOSBackendFunction: mocks.invoke }));
-vi.mock("./operational-cache", () => ({ reconcileOperationalCache: mocks.reconcile }));
+vi.mock("./operational-cache", () => ({ reconcileOperationalCache: mocks.reconcile, getOperationalAccessScope: () => "tenant-test:user-test" }));
 import { authorizedDataService } from "./access.service";
 import { createBase44ServiceError } from "@/services/core/service-error";
 
