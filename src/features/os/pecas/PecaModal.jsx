@@ -31,13 +31,13 @@ import { clientDisplayName } from "@/lib/client-display";
 
 /** @typedef {import("zod").input<typeof pecaFormSchema> & { comentario_cliente?: string, prompt_ia?: string }} PecaFormValues */
 
-const editableControlClassName = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+const editableControlClassName = `${formControlClassName} border-border bg-background hover:border-next-pink/30 dark:border-white/20 dark:bg-[#0a0a0a] dark:hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
 const SCRIPTABLE_PIECE_TYPES = new Set(["video_curto", "reels", "storytelling", "criativo_campanha", "video_institucional", "stories"]);
 
 function PrettyDateInput({ value, registration, ariaLabel }) {
     const displayValue = value ? formatDateBR(value) : "Selecionar";
     return (
-      <div className="relative flex h-11 w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-white/20 bg-[#0a0a0a] px-3 text-foreground transition-colors hover:border-white/30 focus-within:border-next-pink/50 focus-within:ring-1 focus-within:ring-next-pink/20">
+      <div className="relative flex h-11 w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl border border-border bg-background px-3 text-foreground transition-colors hover:border-next-pink/30 focus-within:border-next-pink/50 focus-within:ring-1 focus-within:ring-next-pink/20 dark:border-white/20 dark:bg-[#0a0a0a] dark:hover:border-white/30">
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className={`min-w-0 flex-1 truncate text-center text-[13px] font-medium sm:text-sm ${value ? "text-foreground" : "text-muted-foreground"}`}>{displayValue}</span>
         <input
