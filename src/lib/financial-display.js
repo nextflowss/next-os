@@ -39,6 +39,7 @@ export function financialInstallmentReference(item) {
   return "";
 }
 
+/** @param {{item?:any, client?:any, contract?:any, product?:any, project?:any}} [options] */
 export function financialRecordDisplay({ item, client, contract, product, project } = {}) {
   const raw = clean(item?.registro_financeiro);
   const divider = raw.indexOf(" | ");
