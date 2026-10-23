@@ -161,6 +161,9 @@ function activeSettlementSummary(movements = []) {
   };
 }
 
+/** @param {any} original
+ * @param {string} dataPagamento
+ * @param {{amount?:number, reversal?:boolean, baixaId?:string, metodoPagamento?:string, observacao?:string, comprovanteUrl?:string, reversalOf?:string, baixaTipo?:string}} [options] */
 function cashMovementPayload(original, dataPagamento, {
   amount,
   reversal = false,
@@ -219,6 +222,9 @@ export async function listarBaixasFinanceiras(id) {
   return financeiroService.listByOrigin(id);
 }
 
+/** @param {string} id
+ * @param {{valor?:number, dataPagamento?:string, metodoPagamento?:string, observacao?:string, comprovanteUrl?:string, baixaId?:string}} [payment]
+ * @param {any} [auditOptions] */
 export async function registrarBaixaFinanceira(id, {
   valor,
   dataPagamento,
