@@ -1,9 +1,9 @@
-import { SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 
 export function FilterDisclosure({ children, activeCount = 0, onClear, label = "Filtros", className = "" }) {
   return (
     <details className={`group rounded-xl border border-border bg-card ${className}`}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-sm font-semibold text-foreground/80 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-semibold text-foreground/80 [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 text-next-cyan" />
           {label}
@@ -13,8 +13,7 @@ export function FilterDisclosure({ children, activeCount = 0, onClear, label = "
             </span>
           ) : null}
         </span>
-        <span className="text-[11px] font-medium text-muted-foreground group-open:hidden">Mostrar</span>
-        <span className="hidden text-[11px] font-medium text-muted-foreground group-open:inline">Ocultar</span>
+        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
       <div className="border-t border-border p-3">
         {children}
