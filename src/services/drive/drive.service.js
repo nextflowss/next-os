@@ -3,7 +3,7 @@ import { appParams } from "@/lib/app-params";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, projetoId?: string, mesReferencia?: string }} DriveStructureVariables */
-/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao" }} SaveRoteiroPdfVariables */
+/** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao", replaceExisting?:boolean, contentHash?:string }} SaveRoteiroPdfVariables */
 /** @typedef {{ phase: "uploading" | "processing" | "done", percent: number, loaded?: number, total?: number }} DriveUploadProgress */
 /** @typedef {{ file?: File, files?: File[], bundle?: boolean, clienteId?: string, cicloId?: string, projetoId?: string, pecaId?: string, tarefaId?: string, target?: "scripts" | "raw_video" | "raw_photos" | "projects" | "deliverables" | "deliverables_flyer" | "deliverables_video" | "project_materials" | "project_deliverables" | "assets", onProgress?: (progress: DriveUploadProgress) => void }} UploadDriveFileVariables */
 /** @typedef {{ pecaId?: string }} ManageLinkedDriveFileVariables */
@@ -547,7 +547,7 @@ export const driveService = {
     return uploadDriveFileWithProgress({ files: selected, bundle, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress });
   },
 
-  async recoverResumableUpload({ clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId } = {}) {
+  async recoverResumableUpload(/** @type {{clienteId?:string, cicloId?:string, projetoId?:string, pecaId?:string, tarefaId?:string, target?:string, uploadId?:string}} */ { clienteId, cicloId, projetoId, pecaId, tarefaId, target, uploadId } = {}) {
     if (!uploadId || !pecaId || !clienteId || (!cicloId && !projetoId)) {
       throw new Error("Não há upload anterior identificável para recuperar.");
     }
