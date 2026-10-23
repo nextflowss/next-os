@@ -307,8 +307,8 @@ export default function OSRoteiros() {
     setNewChatError("");
     setMonthlyRequest(null);
     try {
-      // Recarrega mesmo quando a conversa já está ativa. Isso permite recuperar
-      // o histórico após uma falha transitória sem exigir troca de conversa.
+      // Reutiliza conversa recente; uma leitura invalida ou expirada consulta o servidor.
+      // O retry do proprio chat continua disponivel apos falha transitória.
       const conversa = await fetchAICached("conversation", id, () => getConversaById(id));
       const nextContext = contextFromConversation(conversa);
       setActiveContext(nextContext);
