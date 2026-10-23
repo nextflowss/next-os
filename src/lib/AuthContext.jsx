@@ -4,6 +4,7 @@ import { appParams } from "@/lib/app-params";
 import { accessService } from "@/services/access/access.service";
 import { canAccessModule as profileCanAccessModule, canPerform as profileCanPerform, getEffectiveModules, normalizeAccessProfile } from "@/security/access-control";
 import { setCurrentAccessProfile } from "@/security/access-session";
+import { clearAIHistorySession } from "@/features/os/roteiros/aiHistoryCache";
 
 const AuthContext = createContext(undefined);
 
@@ -145,6 +146,7 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth]);
 
   const logout = useCallback((shouldRedirect = true) => {
+    clearAIHistorySession();
     setUser(null);
     setAccessProfile(null);
     setCurrentAccessProfile(null);
