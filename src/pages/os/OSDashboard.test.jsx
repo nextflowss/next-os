@@ -115,7 +115,7 @@ describe("OSDashboard", () => {
     });
     renderPage();
     const selector = screen.getByRole("combobox", { name: "Mês da visão geral" });
-    expect(selector.value).toBe(month);
+    expect(/** @type {HTMLSelectElement} */ (selector).value).toBe(month);
     expect(screen.getByTestId("pipeline-chart").getAttribute("data-total")).toBe("2");
     expect(screen.getByRole("link", { name: /Produção: 1/ })).toBeTruthy();
     fireEvent.change(selector, { target: { value: previous } });
