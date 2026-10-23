@@ -307,6 +307,22 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         criado_por: String(user.id), criado_em: timestamp, ativado_em: "", suspenso_em: "",
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
       });
+      // Rechecagem apos gravar: em chamadas concorrentes o primeiro filtro pode
+      // nao encontrar o cadastro ainda em criacao. Um vencedor deterministico
+      // evita que duas solicitacoes legitimas permaneçam ativas.
+      const contenders = (await filter(entities.UsuarioAcesso, { email_normalizado: email }))
+        .filter((item: any) => item.arquivado !== true && item.status !== "revogado")
+        .sort((left: any, right: any) => String(left.criado_em || left.created_date || "").localeCompare(String(right.criado_em || right.created_date || ""))
+          || String(left.id).localeCompare(String(right.id)));
+      const conflictingTenant = contenders.some((item: any) => String(item.empresa_id || "") !== empresaId);
+      if (conflictingTenant || (contenders.length > 1 && String(contenders[0]?.id || "") !== String(created.id))) {
+        await entities.UsuarioAcesso.update(created.id, {
+          arquivado: true, status: "revogado", revogado_em: now().toISOString(),
+        });
+        throw new SafeAccessError(409,
+          conflictingTenant ? "Este e-mail já pertence a outra empresa no Next OS." : "Já existe uma autorização para este e-mail.",
+          conflictingTenant ? "EMAIL_ALREADY_IN_ANOTHER_COMPANY" : "EMAIL_ALREADY_AUTHORIZED");
+      }
       await appendAccessEvent(entities, { empresaId, action: "access_profile_created", targetId: created.id, actorId: String(user.id), command: operation, role, modules: created.modulos_habilitados }, now);
       return Response.json({ profile: publicProfileForCompany(created, company?.plano), nativeInvitePending: true });
     }
