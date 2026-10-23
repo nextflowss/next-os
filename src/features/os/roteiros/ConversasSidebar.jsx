@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
-import { exportConversaById, listConversas, deleteConversa } from "./conversaIAService";
+import { exportConversaById, listConversasCached, deleteConversa, refreshConversas } from "./conversaIAService";
+import { getCachedAIConversations, getAISessionScope } from "./aiHistoryCache";
 import { useClientes } from "@/hooks/next-os/useNextOS";
 import { clientDisplayName } from "@/lib/client-display";
 
@@ -17,24 +18,37 @@ function formatDate(iso) {
 }
 
 export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh, tipo = "roteiro" }) {
-  const [conversations, setConversations] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [conversations, setConversations] = useState(() => getCachedAIConversations(tipo) || []);
+  const [loading, setLoading] = useState(() => !getCachedAIConversations(tipo));
+  const scope = getAISessionScope();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState(null);
   const [exporting, setExporting] = useState(null);
   const clientes = useClientes().data || [];
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const convs = await listConversas(30, tipo);
-      // Filtra excluídas
-      setConversations(convs.filter((c) => c.status !== "excluida"));
-    } catch {}
-    finally { setLoading(false); }
-  };
+  // Preserve a lista ao navegar; so revalidar apos o prazo de frescor ou uma alteracao.
+  useEffect(() => {
+    let active = true;
+    const cached = getCachedAIConversations(tipo);
+    setConversations(cached || []);
+    setLoading(!cached);
+    void listConversasCached(30, tipo)
+      .then((rows) => { if (active) setConversations(rows.filter((c) => c.status !== "excluida")); })
+      .catch(() => { /* manter lista previamente confirmada */ })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [tipo, scope, refresh]);
 
-  useEffect(() => { load(); }, [refresh]);
+  // A volta do navegador/PWA sincroniza em segundo plano apenas se o cache venceu.
+  useEffect(() => {
+    const onResume = () => {
+      if (document.visibilityState === "hidden" || navigator.onLine === false) return;
+      void listConversasCached(30, tipo).then((rows) => setConversations(rows)).catch(() => {});
+    };
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
+    return () => { window.removeEventListener("focus", onResume); document.removeEventListener("visibilitychange", onResume); };
+  }, [tipo, scope]);
 
 
   const handleExport = async (e, conversa) => {
@@ -58,6 +72,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
     if (activeConversaId === id) onNewChat();
     try {
       await deleteConversa(id);
+      void refreshConversas(tipo);
     } catch {
       setConversations(previous);
     } finally {
