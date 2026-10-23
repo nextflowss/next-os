@@ -91,7 +91,7 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
       fireEvent.change(await selector(i), { target: { value: i % 2 ? "profile:team-1" : "profile:team-2" } });
     }
     expect(screen.queryAllByPlaceholderText("Nome de quem receberá")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Salvar e gerar contas a pagar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar conta a pagar" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     expect(mocks.save.mock.calls[0][0]).toMatchObject({
       ciclo_mensal_id: "ciclo-01", cliente_id: "cliente-01",
@@ -103,6 +103,52 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
       .toEqual([25, 25, 15, 15]);
     await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith("sim-01"));
     await waitFor(() => expect(screen.getByText(/Despesas já geradas/)).toBeTruthy());
+  });
+
+  it("mostra o botao Gerar conta a pagar sem quebra e preserva a confirmacao de geracao", async () => {
+    setup();
+    const button = screen.getByRole("button", { name: "Gerar conta a pagar" });
+    expect(button.className).toContain("whitespace-nowrap");
+    expect(button.className).toContain("text-xs");
+    expect(button.title).toContain("Salvar a simulação");
+    expect(screen.getByRole("button", { name: "Salvar simulação" })).toBeTruthy();
+  });
+
+  it("permite apagar 0 e editar porcentagens com virgula sem salvar rascunho incompleto", async () => {
+    setup();
+    const percentEditor = screen.getByRole("textbox", { name: "Percentual da função 2" });
+    expect(/** @type {HTMLInputElement} */ (percentEditor).value).toBe("28");
+
+    fireEvent.change(percentEditor, { target: { value: "" } });
+    expect(/** @type {HTMLInputElement} */ (percentEditor).value).toBe("");
+    expect(screen.getByRole("alert").textContent).toContain("função 2");
+    expect(/** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: "Salvar simulação" })).disabled).toBe(true);
+
+    fireEvent.change(percentEditor, { target: { value: "28," } });
+    expect(/** @type {HTMLInputElement} */ (percentEditor).value).toBe("28,");
+    fireEvent.change(percentEditor, { target: { value: "28,5" } });
+    expect(/** @type {HTMLInputElement} */ (percentEditor).value).toBe("28,5");
+
+    // Ajustar outra participacao preserva a soma de 100% com reserva e imposto.
+    fireEvent.change(screen.getByRole("textbox", { name: "Percentual da função 3" }),
+      { target: { value: "16,5" } });
+    expect(/** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: "Salvar simulação" })).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[0][0].linhas.map((line) => line.percentual)).toEqual([25, 28.5, 16.5]);
+    expect(mocks.save.mock.calls[0][0].reserva_percentual).toBe(14.5);
+    expect(mocks.save.mock.calls[0][0].aliquota_imposto).toBe(15.5);
+  });
+
+  it("permite editar a reserva com virgula e exige que o campo deixe de estar vazio", async () => {
+    setup();
+    const reserve = screen.getByRole("textbox", { name: "Reserva (%)" });
+    fireEvent.change(reserve, { target: { value: "" } });
+    expect(/** @type {HTMLInputElement} */ (reserve).value).toBe("");
+    expect(screen.getByRole("alert").textContent).toContain("reserva");
+    fireEvent.change(reserve, { target: { value: "14,5" } });
+    expect(/** @type {HTMLInputElement} */ (reserve).value).toBe("14,5");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("permite trocar um usuario por favorecido externo, sem conservar nome anterior indevidamente", async () => {
