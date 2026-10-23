@@ -231,6 +231,34 @@ Deno.test("criacao concorrente da mesma autorizacao preserva um unico perfil ati
   assertEquals(state.profiles.filter((row) => row.email_normalizado === body.email && row.arquivado !== true && row.status !== "revogado").length, 1);
 });
 
+Deno.test("cadastro nao duplica email de perfil revogado: exige reativacao", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "staff@next.test", { user_id: "user-2", status: "revogado", papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao }),
+  ] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: " STAFF@NEXT.TEST ", nome: "Funcionario", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+  }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "EMAIL_PREVIOUSLY_AUTHORIZED");
+  assertEquals(state.profiles.length, 2);
+  assertEquals(state.profiles.find((row) => row.id === "access-2")?.status, "revogado");
+});
+
+Deno.test("arquivo historico nao impede cadastro canonico de mesmo email", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "staff@next.test", { user_id: "user-2", status: "revogado", arquivado: true, papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao }),
+  ] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "STAFF@NEXT.TEST", nome: "Funcionario", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(state.profiles.filter((row) => row.email_normalizado === "staff@next.test" && row.arquivado !== true).length, 1);
+});
+
 Deno.test("reativar registro duplicado ou arquivado nao recupera acesso", async () => {
   const state = setup({ profiles: [
     profile("access-1", "admin@next.test", { user_id: "user-1" }),
