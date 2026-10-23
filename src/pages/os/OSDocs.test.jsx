@@ -40,7 +40,7 @@ describe("Manual de Operação do Next OS", () => {
 
   it("permite buscar um procedimento específico", () => {
     renderDocs();
-    fireEvent.change(screen.getByPlaceholderText("Buscar: calendário, contrato, Drive..."), { target: { value: "Drive" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no manual" }), { target: { value: "Drive" } });
     expect(screen.getByText("Usar a estrutura do Google Drive")).toBeTruthy();
     expect(screen.queryByText("Executar tarefas da produção")).toBeNull();
   });
