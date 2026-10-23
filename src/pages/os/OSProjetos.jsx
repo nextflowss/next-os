@@ -155,7 +155,7 @@ export default function OSProjetos() {
     </div>
 
     <div className="mb-5 space-y-2">
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar..." className={inputClass} />
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar..." aria-label="Buscar projetos ou clientes" className={inputClass} />
       <FilterDisclosure
         activeCount={(statusFilter !== "todos" ? 1 : 0) + (healthFilter !== "todos" ? 1 : 0) + (projectView !== "active" ? 1 : 0)}
         onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
