@@ -19,7 +19,7 @@ import { atualizarPeca, confirmarAprovacaoPeca, confirmarPublicacaoPeca } from "
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 import { driveService } from "@/services/drive/drive.service";
-import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
@@ -383,23 +383,43 @@ export default function OSPecas() {
 
   return (
     <div className="os-page">
-      <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Entregáveis</h1>
-          <p className="text-sm text-muted-foreground">Entregáveis do ciclo · produção, aprovação e publicação</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
-          <button type="button" onClick={() => void refetchAll()} disabled={isFetching}
-            className="os-mobile-compact-action flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition-colors hover:opacity-80">
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-            Atualizar
-          </button>
-          {canPerform("create", "PecaConteudo") ? <button type="button" aria-label="Novo entregável" title="Novo entregável" onClick={handleCreate}
-            className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4" /> Novo
-          </button> : null}
-        </div>
-      </div>
+      <EntregaveisToolbar
+        search={search}
+        onSearchChange={setSearch}
+        onRefresh={() => void refetchAll()}
+        isFetching={isFetching}
+        canCreate={canPerform("create", "PecaConteudo")}
+        onCreate={handleCreate}
+        activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
+        onClearFilters={() => {
+          setClienteFilter("todos");
+          setResponsavelFilter("todos");
+          setStatusFilter("ativos");
+          if (cycleFilter || projectFilter) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("ciclo");
+            next.delete("projeto");
+            setSearchParams(next, { replace: true });
+          }
+        }}
+      >
+          <div className="grid grid-cols-2 gap-2">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="ativos">Todos, exceto cancelados</option>
+              <option value="cancelado">Somente cancelados</option>
+            </select>
+            <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="todos">Todos os clientes</option>
+              {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="todos">Todos os responsáveis de referência</option>
+              <option value="">Sem responsável</option>
+              {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+            </select>
+          </div>
+          {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Filtro do ciclo ativo." : "Filtro do projeto ativo."}</p> : null}
+      </EntregaveisToolbar>
 
       <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
           { label: "Total de entregáveis", value: stats.total },
@@ -421,45 +441,6 @@ export default function OSPecas() {
           </button>
         </div>
       )}
-
-      {/* Busca principal + filtros avançados recolhíveis */}
-      <div className="mb-5 space-y-2">
-        <div className="relative">
-          <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar entregável ou tema..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
-        </div>
-        <FilterDisclosure
-          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
-          onClear={() => {
-            setClienteFilter("todos");
-            setResponsavelFilter("todos");
-            setStatusFilter("ativos");
-            if (cycleFilter || projectFilter) {
-              const next = new URLSearchParams(searchParams);
-              next.delete("ciclo");
-              next.delete("projeto");
-              setSearchParams(next, { replace: true });
-            }
-          }}
-        >
-          <div className="grid grid-cols-2 gap-2">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="ativos">Todos, exceto cancelados</option>
-              <option value="cancelado">Somente cancelados</option>
-            </select>
-            <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="todos">Todos os clientes</option>
-              {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
-            <select value={responsavelFilter} onChange={(e) => setResponsavelFilter(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="todos">Todos os responsáveis de referência</option>
-              <option value="">Sem responsável</option>
-              {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-            </select>
-          </div>
-          {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Filtro do ciclo ativo." : "Filtro do projeto ativo."}</p> : null}
-        </FilterDisclosure>
-      </div>
 
       <div className="mb-4 flex w-full rounded-lg border border-border bg-card p-1 sm:w-fit" aria-label="Visualização dos entregáveis">
         <button type="button" onClick={() => setViewMode("board")} aria-pressed={viewMode === "board"} className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold transition-colors sm:flex-none ${viewMode === "board" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}>
