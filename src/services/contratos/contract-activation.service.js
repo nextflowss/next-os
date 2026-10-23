@@ -75,6 +75,7 @@ async function ensureProjectFromContract({ contract, client, product, responsave
   return { project, existed: false };
 }
 
+/** @param {{contractId:string, monthRef?:string, dueDate?:string, responsavelId?:string, responsaveisIds?:string[]}} options */
 export async function activateContractFlow({
   contractId,
   monthRef = getCurrentMonthRef(),
