@@ -40,6 +40,7 @@ beforeEach(() => {
   clearAIHistorySession();
   queryClientInstance.clear();
   vi.clearAllMocks();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   mocks.profile = { id: "profile-a", user_id: "user-a", empresa_id: "company-a", status: "ativo" };
   mocks.listResources.mockResolvedValue({ Cliente: [], Catalogo: [] });
   mocks.getCompany.mockResolvedValue({ razao_social: "Empresa teste", cpf_cnpj: "documento-teste" });
