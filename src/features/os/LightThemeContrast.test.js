@@ -80,13 +80,16 @@ describe("Next OS: contraste apenas no tema claro", () => {
   });
 
   it("mantem o rosa original identico nos temas claro e escuro", () => {
-    const rootRule = root.nodes.find((node) => node.type === "rule" && node.selector === ":root");
-    const darkRule = root.nodes.find((node) => node.type === "rule" && node.selector === ".dark");
-    const originalPink = rootRule?.nodes.find((node) => node.prop === "--next-pink")?.value;
-    const darkPink = darkRule?.nodes.find((node) => node.prop === "--next-pink")?.value;
+    const brandPinkDeclarations = [];
+    root.walkDecls("--next-pink", (decl) => {
+      brandPinkDeclarations.push({ selector: decl.parent.selector, value: decl.value });
+    });
+    const originalPink = brandPinkDeclarations.find(({ selector }) => selector === ":root")?.value;
 
     expect(originalPink).toBeTruthy();
-    expect(darkPink ?? originalPink).toBe(originalPink);
+    for (const declaration of brandPinkDeclarations) {
+      expect(declaration.value).toBe(originalPink);
+    }
     for (const token of [
       "text-next-pink", "text-pink-300", "text-fuchsia-300",
       "bg-next-pink", "border-next-pink/30", "hover:text-next-pink/80",
