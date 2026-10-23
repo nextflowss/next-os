@@ -144,13 +144,18 @@ async function getProfile(entities: any, id: unknown, empresaId: string) {
   return profile;
 }
 
-async function ensureUniqueEmail(entities: any, email: string, empresaId: string, exceptId = "") {
+async function ensureUniqueEmail(entities: any, email: string, empresaId: string, exceptId = "", includeRevoked = false) {
   const matches = (await filter(entities.UsuarioAcesso, { email_normalizado: email }))
-    .filter((item: any) => item.id !== exceptId && item.arquivado !== true && item.status !== "revogado");
+    .filter((item: any) => item.id !== exceptId && item.arquivado !== true && (includeRevoked || item.status !== "revogado"));
   if (matches.some((item: any) => String(item.empresa_id || "") !== empresaId)) {
     throw new SafeAccessError(409, "Este e-mail já pertence a outra empresa no Next OS.", "EMAIL_ALREADY_IN_ANOTHER_COMPANY");
   }
-  if (matches.length > 0) throw new SafeAccessError(409, "Já existe uma autorização para este e-mail.", "EMAIL_ALREADY_AUTHORIZED");
+  if (matches.length > 0) {
+    const previouslyRevoked = includeRevoked && matches.every((item: any) => item.status === "revogado");
+    throw new SafeAccessError(409,
+      previouslyRevoked ? "Este e-mail já possui um perfil revogado. Reative o perfil existente em Usuários, em vez de criar outro." : "Já existe uma autorização para este e-mail.",
+      previouslyRevoked ? "EMAIL_PREVIOUSLY_AUTHORIZED" : "EMAIL_ALREADY_AUTHORIZED");
+  }
 }
 
 function normalizedModules(roleValue: unknown, values: unknown, companyPlanValue: unknown) {
@@ -285,7 +290,9 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
     if (operation === "create_access_profile") {
       const email = validateEmail(body?.email);
-      await ensureUniqueEmail(entities, email, empresaId);
+      // Perfil revogado continua reservando o e-mail ate ser reativado.
+      // Perfis arquivados sao historicos e nao devem bloquear o registro canonico.
+      await ensureUniqueEmail(entities, email, empresaId, "", true);
       const company = access.company;
       const companyProfiles = await filter(entities.UsuarioAcesso, { empresa_id: empresaId });
       const currentUsers = companyProfiles.filter((item: any) => item.arquivado !== true && item.status !== "revogado").length;
