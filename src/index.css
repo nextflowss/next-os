@@ -2207,4 +2207,3 @@ html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-
 html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"]:is(
   [class~="bg-amber-500"], [class~="bg-amber-600"]
 ) { background-color: #92400e; }
-
