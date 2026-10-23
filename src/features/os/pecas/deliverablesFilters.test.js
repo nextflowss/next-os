@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { currentLocalMonth, monthOptionsForPieces, pieceMonth, selectVisiblePieces, countVisiblePieces } from "./deliverablesFilters";
+
+const cycles = {
+  out: { id: "out", mes_referencia: "2026-10", cliente_id: "cliente1" },
+  set: { id: "set", mes_referencia: "2026-09", cliente_id: "cliente1" },
+};
+const getCycle = (id) => cycles[id] || null;
+const getProject = () => null;
+const base = { getCycle, getProject, responsibleKey: (p) => p.responsavel_id, search: "", clientId: "todos", ownerId: "todos" };
+const pieces = [
+  { id: "a", ciclo_mensal_id: "out", status_da_peca: "producao" },
+  { id: "b", ciclo_mensal_id: "out", status_da_peca: "aguardando_aprovacao" },
+  { id: "c", ciclo_mensal_id: "out", status_da_peca: "publicado", data_publicacao_real: "2026-11-02" },
+  { id: "d", ciclo_mensal_id: "set", status_da_peca: "publicado", data_publicacao_real: "2026-10-02" },
+  { id: "e", ciclo_mensal_id: "out", status_da_peca: "cancelado" },
+  { id: "f", projeto_id: "site", prazo: "2026-10-31", status_da_peca: "aprovado" },
+  { id: "g", projeto_id: "site", prazo: "2026-09-30", status_da_peca: "publicado" },
+  { id: "h", projeto_id: "site", status_da_peca: "producao" },
+];
+
+function filter(extra = {}) {
+  return selectVisiblePieces(pieces, { ...base, month: "2026-10", status: "ativos", ...extra });
+}
+describe("Entregáveis - isolamento mensal", () => {
+  it("usa o mes local e referencia contratada para ciclos", () => {
+    expect(currentLocalMonth(new Date(2026, 9, 23, 12))).toBe("2026-10");
+    expect(pieceMonth(pieces[2], cycles.out)).toBe("2026-10");
+    expect(pieceMonth(pieces[3], cycles.set)).toBe("2026-09");
+  });
+  it("mostra apenas o mes, nao meses anteriores publicados nem cancelados", () => {
+    expect(filter().map((p) => p.id)).toEqual(["a", "b", "c", "f"]);
+    expect(countVisiblePieces(filter())).toEqual({ total: 4, producao: 1, aprovacao: 1, publicadas: 1 });
+  });
+  it("publicados do mes selecionado seguem mes do ciclo, nao data real", () => {
+    expect(filter({ status: "publicado" }).map((p) => p.id)).toEqual(["c"]);
+    expect(filter({ month: "2026-09", status: "publicado" }).map((p) => p.id)).toEqual(["d", "g"]);
+  });
+  it("andamento inclui producao, aguardando e aprovados, nao publicados", () => {
+    expect(filter({ status: "andamento" }).map((p) => p.id)).toEqual(["a", "b", "f"]);
+  });
+  it("historico, cancelados e contexto do ciclo antigo continuam acessiveis", () => {
+    expect(filter({ month: "todos", status: "publicado" }).map((p) => p.id)).toEqual(["c", "d", "g"]);
+    expect(filter({ status: "cancelado" }).map((p) => p.id)).toEqual(["e"]);
+    expect(filter({ month: "todos", cycleId: "set" }).map((p) => p.id)).toEqual(["d"]);
+  });
+  it("inclui avulsos por data prevista/prazo e permite consultar sem ciclo", () => {
+    expect(filter({ month: "sem_ciclo" }).map((p) => p.id)).toEqual(["f", "g", "h"]);
+    expect(monthOptionsForPieces(pieces, getCycle, "2026-10")).toEqual(["2026-10", "2026-09"]);
+  });
+});
