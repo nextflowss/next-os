@@ -1,7 +1,7 @@
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 
 /** Layout compartilhado; filtros, consultas e permissoes continuam na pagina. */
-export function ListToolbar({ title, actions = null, search = "", onSearchChange, searchLabel = "Buscar", controls = null }) {
+export function ListToolbar({ title, actions = null, search = "", onSearchChange, searchLabel = "Buscar", controls = null, onClearSearch, clearSearchLabel = "Limpar busca" }) {
   return (
     <header className="os-list-toolbar mb-3 rounded-xl border border-border bg-card p-2.5 sm:p-3">
       <div className="os-list-toolbar-heading flex min-w-0 items-center justify-between gap-2">
@@ -15,6 +15,7 @@ export function ListToolbar({ title, actions = null, search = "", onSearchChange
             <input type="search" value={search} onChange={(event) => onSearchChange(event.target.value)}
               aria-label={searchLabel} placeholder="Buscar..."
               className="h-10 w-full min-w-0 rounded-lg border border-border bg-secondary pl-8 pr-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none" />
+            {onClearSearch ? <button type="button" onClick={onClearSearch} aria-label={clearSearchLabel} className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg bg-secondary text-muted-foreground"><X className="h-4 w-4" /></button> : null}
           </div> : null}
           {controls}
         </div>
