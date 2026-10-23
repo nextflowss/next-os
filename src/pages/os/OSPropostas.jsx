@@ -303,7 +303,7 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
 
 // ─── PropostasChat ────────────────────────────────────────────────────────────
 
-function proposalMessages(messages) {
+function mapSavedProposalMessages(messages) {
   return messages?.length ? messages.filter((item) => item.role !== "system").map((m) => ({
     id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
     ts: m.created_date ? new Date(m.created_date) : null,
@@ -311,7 +311,7 @@ function proposalMessages(messages) {
 }
 
 function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, conversationPending = false }) {
-  const [messages, setMessages] = useState(() => proposalMessages(getCachedAIMessages(activeConversaId)));
+  const [messages, setMessages] = useState(() => mapSavedProposalMessages(getCachedAIMessages(activeConversaId)));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(() => !getCachedAIMessages(activeConversaId));
@@ -351,7 +351,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         cacheAIValue("conversation", conversation.id, conversation);
         setConversaId(conversation.id);
         setProposalCode(conversation.codigo_proposta || "");
-        setMessages(proposalMessages(msgs));
+        setMessages(mapSavedProposalMessages(msgs));
         setMsgOrder(msgs.length ? Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)) : 0);
         searchCtxRef.current = getCachedAIValue("proposal-search", conversation.id) || { done: false, text: "" };
         rememberAIConversation("proposta", conversation.id);
