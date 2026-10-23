@@ -218,3 +218,29 @@ Deno.test("diretório de contratos exige módulo efetivo para o responsável", a
   assert(eligible.eligibleResources.includes("Contrato"));
   assert(!without.eligibleResources.includes("Contrato"));
 });
+
+Deno.test("criacao concorrente da mesma autorizacao preserva um unico perfil ativo", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
+  const body = { email: "staff@next.test", nome: "Funcionaria", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [] };
+  const responses = await Promise.all([
+    handleRequest(request("create_access_profile", body), state.deps),
+    handleRequest(request("create_access_profile", body), state.deps),
+  ]);
+  const status = responses.map((response) => response.status).sort();
+  assertEquals(status, [200, 409]);
+  assertEquals(state.profiles.filter((row) => row.email_normalizado === body.email && row.arquivado !== true && row.status !== "revogado").length, 1);
+});
+
+Deno.test("reativar registro duplicado ou arquivado nao recupera acesso", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "staff@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    profile("access-3", "staff@next.test", { user_id: "", status: "revogado", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+    profile("access-4", "removed@next.test", { user_id: "", status: "revogado", arquivado: true, papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] }),
+  ] });
+  const duplicate = await handleRequest(request("reactivate", { id: "access-3" }), state.deps);
+  const archived = await handleRequest(request("reactivate", { id: "access-4" }), state.deps);
+  assertEquals(duplicate.status, 409);
+  assertEquals(archived.status, 404);
+  assertEquals(state.profiles.filter((row) => row.email_normalizado === "staff@next.test" && row.status === "ativo").length, 1);
+});
