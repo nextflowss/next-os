@@ -3,6 +3,7 @@ import { Building2, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { formControlClassName, FormField } from "@/components/shared/FormField";
 import { contractDocumentService } from "@/services/contratos/contract-document.service";
+import { invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
 import { CompanyLogoUploader } from "./CompanyLogoUploader";
 
 const EMPTY = {
@@ -33,6 +34,12 @@ export function CompanyLegalSettingsPanel() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (window.location.hash !== "#company-legal-settings-title") return undefined;
+    const timer = window.setTimeout(() => document.getElementById("company-legal-settings-title")?.scrollIntoView({ block: "start" }), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
   const save = async () => {
@@ -41,6 +48,7 @@ export function CompanyLegalSettingsPanel() {
       const payload = Object.fromEntries(Object.keys(EMPTY).map((field) => [field, form[field]]));
       const result = await contractDocumentService.updateCompanySettings(payload);
       setForm({ ...EMPTY, ...(result?.settings || {}) });
+      void invalidateAICache("legal-notice", "settings");
       if (result?.warnings?.length) toast.warning(result.warnings[0]);
       else toast.success("Dados jurídicos atualizados.");
     } catch (error) {

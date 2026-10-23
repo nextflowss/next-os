@@ -348,6 +348,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         if (!valid()) return;
         const msgs = await fetchAICached("messages", conversation.id, () => loadMessages(conversation.id));
         if (!valid()) return;
+        cacheAIValue("conversation", conversation.id, conversation);
         setConversaId(conversation.id);
         setProposalCode(conversation.codigo_proposta || "");
         setMessages(proposalMessages(msgs));

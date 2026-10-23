@@ -51,7 +51,7 @@ export default function OSCatalogo() {
             setSelectedItem(null);
     };
     return (<div className="os-page">
-      <ListToolbar title="Catálogo" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar produtos por nome ou resumo"
+      <ListToolbar title="Catálogo" search={search} onSearchChange={setSearch} searchLabel="Buscar produtos por nome ou resumo"
         actions={<><CompactActionsMenu items={[
             { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar catálogo", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
             { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
@@ -60,11 +60,11 @@ export default function OSCatalogo() {
           <button type="button" aria-label="Novo Produto" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4"/> Novo
           </button></>}
-        controls={true ? (<FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
+        controls={(<FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
           <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
             {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Linhas" : line}</option>)}
           </select>
-        </FilterDisclosure>) : null}
+        </FilterDisclosure>)}
       />
 
       <MetricGrid className="sm:grid-cols-4" items={[

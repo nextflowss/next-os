@@ -1,5 +1,5 @@
-import { ListToolbar } from "@/components/os/ListToolbar";
 // @ts-nocheck
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useState } from "react";
 import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, Layers3, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -145,12 +145,12 @@ export default function OSProjetos() {
   };
 
   return <div className="os-page">
-    <ListToolbar title="Projetos" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar projetos ou clientes"
+    <ListToolbar title="Projetos" search={search} onSearchChange={setSearch} searchLabel="Buscar projetos ou clientes"
         actions={<><CompactActionsMenu items={[
           { key: "refresh", label: "Atualizar lista", icon: RefreshCw, onSelect: () => void load() },
         ]} />
         {isAdmin ? <button aria-label="Novo projeto" title="Novo projeto" onClick={() => setModal({ tipo_projeto: "servico_avulso", status: "planejamento", valor_venda: 0, custo_interno: 0 })} className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Novo</button> : null}</>}
-        controls={true ? (<FilterDisclosure
+        controls={(<FilterDisclosure
         activeCount={(statusFilter !== "todos" ? 1 : 0) + (healthFilter !== "todos" ? 1 : 0) + (projectView !== "active" ? 1 : 0)}
         onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
       >
@@ -162,7 +162,7 @@ export default function OSProjetos() {
             <button type="button" onClick={() => setProjectView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({projetos.filter((item) => item.arquivado === true).length})</button>
           </div>
         </div>
-      </FilterDisclosure>) : null}
+      </FilterDisclosure>)}
       />
 
     {loading && projetos.length === 0 ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {

@@ -169,7 +169,8 @@ export default function OSPecas() {
   }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [pecas, responsibleDirectory]);
 
   // Links diretos sempre mostram o ciclo/projeto solicitado, mesmo de meses antigos.
-  const activeMonth = cycleFilter || projectFilter ? "todos" : monthFilter;
+  const requestedMonth = searchParams.get("mes") || "";
+  const activeMonth = cycleFilter || projectFilter ? "todos" : /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : monthFilter;
   const availableMonths = useMemo(() => monthOptionsForPieces(pecas, getCicloById), [pecas, getCicloById]);
   const filteredPecas = useMemo(() => selectVisiblePieces(pecas, {
     month: activeMonth, status: statusFilter, cycleId: cycleFilter, projectId: projectFilter,
@@ -388,7 +389,12 @@ export default function OSPecas() {
         onSearchChange={setSearch}
         month={activeMonth}
         monthOptions={availableMonths}
-        onMonthChange={(value) => setMonthFilter(value)}
+        onMonthChange={(value) => {
+          setMonthFilter(value);
+          const next = new URLSearchParams(searchParams);
+          next.delete("mes");
+          setSearchParams(next, { replace: true });
+        }}
         monthLocked={Boolean(cycleFilter || projectFilter)}
         onRefresh={() => void refetchAll()}
         isFetching={isFetching}

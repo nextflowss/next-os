@@ -1,3 +1,5 @@
+import { CompactFilterSelect } from "@/components/os/ListToolbar";
+import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -9,7 +11,6 @@ import {
   CirclePlay,
   Clock3,
   ExternalLink,
-  ListFilter,
   LockKeyhole,
   Video,
 } from "lucide-react";
@@ -63,10 +64,10 @@ export function TodaySummary({ summary, partialTasks = false, partialPieces = fa
     { label: "Aprovações", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces, to: "/os/pecas" },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="os-today-kpis grid grid-cols-4 gap-1.5 sm:gap-3">
       {items.map(({ label, value, icon: Icon, color, partial, focus, to }) => {
-        const content = <><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{label}</p><Icon className={`h-4 w-4 ${color}`} /></div><p className={`mt-2 text-2xl font-black ${color}`}>{partial ? `≥${value}` : value}</p></>;
-        const className = `rounded-2xl border bg-card p-4 text-left transition hover:-translate-y-0.5 hover:border-white/20 ${activeFocus === focus ? "border-next-pink/40 ring-1 ring-next-pink/10" : "border-border"}`;
+        const content = <><div className="flex items-start justify-between gap-2"><p className="text-[10px] font-medium leading-tight text-muted-foreground">{label}</p><Icon className={`hidden h-4 w-4 sm:block ${color}`} /></div><p className={`mt-1 text-xl font-black ${color}`}>{partial ? `≥${value}` : value}</p></>;
+        const className = `min-w-0 rounded-xl border bg-card px-2 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-white/20 ${activeFocus === focus ? "border-next-pink/40 ring-1 ring-next-pink/10" : "border-border"}`;
         return to ? <Link key={label} to={to} className={className}>{content}</Link> : <button key={label} type="button" onClick={() => onFocus?.(activeFocus === focus ? "all" : focus)} className={className}>{content}</button>;
       })}
     </div>
@@ -74,22 +75,21 @@ export function TodaySummary({ summary, partialTasks = false, partialPieces = fa
 }
 
 export function TodayFilters({ filters, onChange, owners, clients, canFilterMine }) {
-  return (
-    <div className="grid grid-cols-2 items-center gap-1.5 rounded-xl border border-border bg-card p-2 sm:flex sm:flex-wrap">
-      <div className="col-span-2 mr-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground sm:col-auto"><ListFilter className="h-4 w-4" /> Exibir</div>
-      <button type="button" onClick={() => onChange({ ...filters, focus: "all" })} className={`min-h-9 w-full rounded-lg border px-2.5 py-1 text-[11px] font-medium transition sm:w-auto sm:rounded-full ${filters.focus === "all" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Todas</button>
-      {canFilterMine ? <button type="button" onClick={() => onChange({ ...filters, focus: "mine" })} className={`min-h-9 w-full rounded-lg border px-2.5 py-1 text-[11px] font-medium transition sm:w-auto sm:rounded-full ${filters.focus === "mine" ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-secondary text-muted-foreground hover:text-foreground"}`}>Minhas tarefas</button> : null}
-      <select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="w-full min-w-0 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-[11px] text-foreground sm:min-w-[150px] sm:flex-1 sm:max-w-[260px]">
-        <option value="all">Todos os clientes</option>
-        {clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
-      </select>
-      {filters.focus !== "mine" ? <select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="w-full min-w-0 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-[11px] text-foreground sm:min-w-[150px] sm:flex-1 sm:max-w-[260px]">
-        <option value="all">Todos os responsáveis</option>
-        <option value="">Sem responsável</option>
-        {owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
-      </select> : null}
-    </div>
-  );
+  const options = [{ id: "all", label: "Todas" }, ...(canFilterMine ? [{ id: "mine", label: "Minhas" }] : []), { id: "today", label: "Hoje" }, { id: "overdue", label: "Atrasos" }, { id: "blocked", label: "Bloqueadas" }];
+  return <div className="flex items-center gap-2">
+    <CompactFilterSelect label="Exibir tarefas" value={filters.focus} onChange={(focus) => onChange({ ...filters, focus })} options={options} />
+    <FilterDisclosure activeCount={Number(filters.client !== "all") + Number(filters.owner !== "all")}
+      onClear={() => onChange({ ...filters, client: "all", owner: "all" })}>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs">Cliente<select value={filters.client} onChange={(event) => onChange({ ...filters, client: event.target.value })} aria-label="Filtrar por cliente" className="mt-1 w-full rounded-lg border border-border bg-secondary p-2">
+          <option value="all">Todos</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
+        </select></label>
+        {filters.focus !== "mine" ? <label className="text-xs">Equipe<select value={filters.owner} onChange={(event) => onChange({ ...filters, owner: event.target.value })} aria-label="Filtrar por responsável" className="mt-1 w-full rounded-lg border border-border bg-secondary p-2">
+          <option value="all">Todos</option><option value="">Sem dono</option>{owners.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+        </select></label> : null}
+      </div>
+    </FilterDisclosure>
+  </div>;
 }
 
 export function TodayAgenda({ agenda = [], today, clientsById }) {

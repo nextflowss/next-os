@@ -329,7 +329,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         )}
         <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
-            aria-label="Mensagem para Central IA" placeholder="Digite um comando... (Enter para enviar)"
+            aria-label="Mensagem para Central IA" placeholder="Mensagem..."
             rows={1} disabled={loading || loadingHistory || !conversaId || conversationPending}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
           <AudioTranscriptionButton disabled={loading || loadingHistory || !conversaId || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
@@ -339,7 +339,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
           </button>
         </div>
         <p className="mt-2 text-[10px] text-muted-foreground">
-          Atualizações operacionais seguras podem ser aplicadas diretamente. Criações, arquivamentos e alterações sensíveis pedem confirmação.
+          Ações sensíveis exigem confirmação.
         </p>
       </div>
     </div>

@@ -1,5 +1,5 @@
-import { ListToolbar } from "@/components/os/ListToolbar";
 // @ts-nocheck
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -418,7 +418,7 @@ export default function OSCiclos() {
   return (
     <div className="os-page">
       {/* Header */}
-      <ListToolbar title="Ciclos" search={search} onSearchChange={true ? setSearch : undefined} searchLabel="Buscar ciclos ou clientes"
+      <ListToolbar title="Ciclos" search={search} onSearchChange={setSearch} searchLabel="Buscar ciclos ou clientes"
         actions={<>{canPerform("create", "CicloMensal") && papel === "admin" ? <button
           aria-label="Novo ciclo"
           title="Novo ciclo"
@@ -427,7 +427,7 @@ export default function OSCiclos() {
         >
           <Plus className="h-4 w-4" /> Novo
         </button> : null}</>}
-        controls={true ? (<FilterDisclosure
+        controls={(<FilterDisclosure
           activeCount={(clienteFilter !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0) + (saudeFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleView !== "active" ? 1 : 0)}
           onClear={() => { setClienteFilter("todos"); setStatusFilter("todos"); setSaudeFilter("todos"); setResponsavelFilter("todos"); setCycleView("active"); }}
         >
@@ -459,7 +459,7 @@ export default function OSCiclos() {
               <button type="button" onClick={() => setCycleView("archived")} className={`rounded-lg px-2 py-2 text-[11px] font-semibold ${cycleView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({ciclos.filter((item) => item.arquivado === true).length})</button>
             </div>
           </div>
-        </FilterDisclosure>) : null}
+        </FilterDisclosure>)}
       />
 
       {/* Stats */}

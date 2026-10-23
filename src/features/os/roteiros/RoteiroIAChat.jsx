@@ -1603,12 +1603,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               aria-label="Mensagem para Roteiros IA"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={conversationError ? "Não foi possível abrir a conversa. Tente novamente." :
-                historyLoadError ? "Recarregue a conversa para continuar" :
-                loadingHistory || conversationPending ? "Carregando conversa..." :
-                !conversaId ? "Inicie um novo chat" : hasApiKey
-                  ? (cycleDataAvailable ? "Peça um ajuste ou uma nova orientação para o ciclo..." : "Qual conteúdo você quer criar?")
-                  : "Configure a API Key primeiro"}
+              placeholder={conversationError || historyLoadError ? "Tente novamente" :
+                loadingHistory || conversationPending ? "Carregando..." :
+                !conversaId ? "Novo chat" : hasApiKey ? "Mensagem..." : "Configure IA"}
               disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
