@@ -34,6 +34,16 @@ export function getCachedAIConversations(tipo) {
   return key ? queryClientInstance.getQueryData(key) : undefined;
 }
 
+export function getCachedAIValue(kind, id) {
+  const key = aiHistoryKey(kind, id);
+  return key ? queryClientInstance.getQueryData(key) : undefined;
+}
+
+export function invalidateAICache(kind, id) {
+  const key = aiHistoryKey(kind, id);
+  return key ? queryClientInstance.invalidateQueries({ queryKey: key, exact: true }) : Promise.resolve();
+}
+
 export function rememberAIConversation(tipo, id) {
   const scope = getAISessionScope();
   if (!scope) return;
@@ -51,13 +61,20 @@ export function cacheAIConversation(record) {
   if (!record?.id) return;
   const key = aiHistoryKey("conversation", record.id);
   if (key) queryClientInstance.setQueryData(key, (current) => ({ ...current, ...record }));
-  const listKey = aiHistoryKey("list", record.tipo);
-  if (listKey) queryClientInstance.setQueryData(listKey, (current) => {
-    if (!Array.isArray(current)) return current;
-    const updated = current.filter((row) => row.id !== record.id);
-    if (record.status !== "excluida") updated.unshift(record);
-    return updated.sort((a, b) => String(b.data_ultima_interacao || "").localeCompare(String(a.data_ultima_interacao || ""))).slice(0, 30);
-  });
+  // Comandos podem devolver apenas os campos alterados, sem o tipo da conversa.
+  // Atualizar somente listas onde ela ja aparece, nunca inserir em outro tipo.
+  for (const tipo of ["roteiro", "central_ia"]) {
+    const listKey = aiHistoryKey("list", tipo);
+    if (!listKey) continue;
+    queryClientInstance.setQueryData(listKey, (current) => {
+      if (!Array.isArray(current)) return current;
+      const existing = current.find((row) => row.id === record.id);
+      if (!existing && record.tipo !== tipo) return current;
+      const next = current.filter((row) => row.id !== record.id);
+      if (record.status !== "excluida") next.unshift({ ...existing, ...record });
+      return next.sort((a, b) => String(b.data_ultima_interacao || "").localeCompare(String(a.data_ultima_interacao || ""))).slice(0, 30);
+    });
+  }
 }
 
 export function cacheAIMessages(id, messages) {
