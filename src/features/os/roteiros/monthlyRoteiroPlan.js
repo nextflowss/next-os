@@ -38,6 +38,7 @@ export function countMonthlyPautas(text = "") {
  *  2) tarefa de roteiros do ciclo - gerações já registradas no próprio ciclo.
  * Não assume volume se nenhuma das duas fontes existir.
  */
+/** @param {{cicloId?:string, pecas?:any[], tarefas?:any[], geracoes?:any[]}} [options] */
 export function getMonthlyRoteiroPlan({ cicloId, pecas = [], tarefas = [], geracoes = [] } = {}) {
   if (!cicloId) return { mode: "none", total: 0, generated: 0, pendingCount: 0, pendingPieces: [], canGenerate: false, unlinkedCount: 0 };
 
