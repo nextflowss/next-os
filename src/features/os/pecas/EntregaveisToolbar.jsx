@@ -41,7 +41,7 @@ export function EntregaveisToolbar({
             className="h-9 max-w-[7.5rem] shrink-0 rounded-lg border border-border bg-secondary px-1.5 text-xs font-semibold text-foreground disabled:opacity-60">
             {monthLocked ? <option value="todos">Contexto</option> : null}
             <option value="todos">Histórico</option>
-            {monthOptions.map((key) => <option key={key} value={key}>{new Date(`${key}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(".", "")}</option>)}
+            {monthOptions.map((key) => <option key={key} value={key}>{`${new Date(`${key}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")}/${key.slice(2, 4)}`}</option>)}
             <option value="sem_ciclo">Sem ciclo</option>
           </select>
           <FilterDisclosure activeCount={activeFilters} onClear={onClearFilters}
