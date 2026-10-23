@@ -183,7 +183,7 @@ export default function OSContratos() {
       <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Contratos</h1>
-          <p className="text-sm text-muted-foreground">Fluxo comercial → operacional do Next OS</p>
+          
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           {canAccessModule("configuracoes") ? <Link to="/os/config"
