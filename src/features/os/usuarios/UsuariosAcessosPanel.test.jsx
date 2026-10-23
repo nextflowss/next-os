@@ -126,6 +126,39 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     });
   });
 
+  it("impede criar e-mail ja cadastrado, incluindo caixa e espacos diferentes", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /nova autoriza/i }));
+    fireEvent.change(screen.getByPlaceholderText("Nome"), { target: { value: "Duplicado" } });
+    fireEvent.change(screen.getByPlaceholderText("E-mail"), { target: { value: " ALVO@NEXT.TEST " } });
+    fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+    expect(mocks.createProfile).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith("Este e-mail já possui uma autorização. Edite o usuário existente.");
+    expect(screen.getByPlaceholderText("Pesquisar nome ou e-mail").value).toBe("alvo@next.test");
+  });
+
+  it("perfil revogado deve ser reativado, nao duplicado", async () => {
+    await renderLoaded([profile({ status: "revogado" })]);
+    fireEvent.click(screen.getByRole("button", { name: /nova autoriza/i }));
+    fireEvent.change(screen.getByPlaceholderText("Nome"), { target: { value: "Duplicado" } });
+    fireEvent.change(screen.getByPlaceholderText("E-mail"), { target: { value: "ALVO@NEXT.TEST" } });
+    fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+    expect(mocks.createProfile).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith("Este e-mail já tem um perfil revogado. Reative o perfil existente em vez de criar outro.");
+    expect(screen.getByTitle("Reativar")).toBeTruthy();
+  });
+
+  it("nao exibe registros historicos arquivados mesmo se incluidos na resposta", async () => {
+    await renderLoaded([
+      profile(),
+      profile({ id: "archived-2", nome: "Cadastro legado", status: "revogado", arquivado: true }),
+    ]);
+    expect(screen.getAllByText("Pessoa Alvo")).toHaveLength(1);
+    expect(screen.queryByText("Cadastro legado")).toBeNull();
+    expect(screen.getByText("1 perfil(is)")).toBeTruthy();
+    expect(screen.getByText("1 ativo(s)")).toBeTruthy();
+  });
+
   it("envia convite pelo backend e só confirma sucesso real", async () => {
     await renderLoaded([profile({ status: "convidado", user_id: "", convite_nativo_enviado_em: "" })]);
     fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
@@ -157,7 +190,9 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
       nativeAccount: { id: "native-2", role: "user", email: "alvo@next.test" },
     })]);
     expect(screen.getByText("Conta vinculada")).toBeTruthy();
-    expect(screen.getByText("ativo")).toBeTruthy();
+    // A conta nativa existir nao converte automaticamente o status de permissao em ativo.
+    expect(screen.getByText("convidado")).toBeTruthy();
+    expect(screen.queryByText("ativo")).toBeNull();
     expect(screen.queryByRole("button", { name: "Convidar" })).toBeNull();
   });
 
