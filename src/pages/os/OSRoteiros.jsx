@@ -14,18 +14,24 @@ import { buildMonthlyRoteiroRequest, getMonthlyRoteiroPlan } from "@/features/os
 import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroContextPanel";
 import { clientDisplayName } from "@/lib/client-display";
 import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
+import { getAISessionScope, fetchAICached, getCachedAIValue, invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
 
 function getStoredActiveConversaId() {
-  try { return window.localStorage.getItem(ACTIVE_CONVERSA_STORAGE_KEY) || null; } catch { return null; }
+  const scope = getAISessionScope();
+  if (!scope) return null;
+  try { return window.localStorage.getItem(`${ACTIVE_CONVERSA_STORAGE_KEY}:${scope}`) || null; } catch { return null; }
 }
 
 function rememberActiveConversaId(id) {
+  const scope = getAISessionScope();
+  if (!scope) return;
+  const key = `${ACTIVE_CONVERSA_STORAGE_KEY}:${scope}`;
   try {
-    if (id) window.localStorage.setItem(ACTIVE_CONVERSA_STORAGE_KEY, id);
-    else window.localStorage.removeItem(ACTIVE_CONVERSA_STORAGE_KEY);
+    if (id) window.localStorage.setItem(key, id);
+    else window.localStorage.removeItem(key);
   } catch {}
 }
 
@@ -56,7 +62,11 @@ export default function OSRoteiros() {
   const [generationRefresh, setGenerationRefresh] = useState(0);
   const [routeRetry, setRouteRetry] = useState(0);
   const [contextRecoveryAttempt, setContextRecoveryAttempt] = useState(0);
-  const [cycleGenerations, setCycleGenerations] = useState({ cycleId: "", rows: [], loading: false, error: "", status: 0 });
+  const [cycleGenerations, setCycleGenerations] = useState(() => {
+    const cycleId = requestedCicloId || "";
+    const rows = cycleId ? getCachedAIValue("cycle-generations", cycleId) : null;
+    return { cycleId, rows: rows || [], loading: Boolean(cycleId && !rows), error: "", status: 0 };
+  });
   const [recoveredCycle, setRecoveredCycle] = useState({ cycleId: "", record: null, error: "" });
   // Abrindo um chat avulso, o planejamento não precisa disputar a primeira
   // resposta com 4 listagens operacionais. Carregar só ao confirmar contexto.
@@ -99,11 +109,12 @@ export default function OSRoteiros() {
       return undefined;
     }
     let cancelled = false;
+    const cached = getCachedAIValue("cycle-generations", cicloId);
     setCycleGenerations((previous) => ({
-      cycleId: cicloId, rows: previous.cycleId === cicloId ? previous.rows : [],
-      loading: true, error: "", status: 0,
+      cycleId: cicloId, rows: cached || (previous.cycleId === cicloId ? previous.rows : []),
+      loading: !cached, error: "", status: 0,
     }));
-    void roteiroGeracaoService.listByCycle(cicloId)
+    void fetchAICached("cycle-generations", cicloId, () => roteiroGeracaoService.listByCycle(cicloId))
       .then((rows) => {
         if (!cancelled) setCycleGenerations({
           cycleId: cicloId, rows: Array.isArray(rows) ? rows : [], loading: false, error: "", status: 0,
@@ -192,6 +203,7 @@ export default function OSRoteiros() {
 
   const refreshGenerations = () => {
     setMonthlyRequest(null);
+    if (activeContext.cicloId) void invalidateAICache("cycle-generations", activeContext.cicloId);
     setGenerationRefresh(value => value + 1);
     // O ciclo não mudou durante uma aprovação. Não refazer todas as leituras
     // do planejamento somente para atualizar links dos PDFs.
