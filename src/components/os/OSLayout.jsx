@@ -166,7 +166,7 @@ export default function OSLayout() {
   // de rota. Um componente declarado dentro de OSLayout ganha uma nova identidade
   // a cada render e fazia o navegador recriar o menu, zerando o scroll lateral.
   const renderSidebarContent = ({ navigationLabel, isCollapsed, mobileNotifications = false }) => (
-    <div className={mobileNotifications ? "flex max-h-[100dvh] min-h-0 flex-col" : "flex h-full min-h-0 flex-col"}>
+    <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border p-4">
         {!isCollapsed ? <NextLogo size="sm" /> : null}
         <button
@@ -179,7 +179,7 @@ export default function OSLayout() {
         </button>
       </div>
 
-      <nav aria-label={navigationLabel} className="min-h-0 flex-[0_1_auto] space-y-1 overflow-y-auto p-2">
+      <nav aria-label={navigationLabel} className="flex-1 space-y-1 overflow-y-auto p-2">
         {visibleQuickItems.length > 0 ? (
           <div className="mb-2 space-y-0.5 border-b border-border/70 pb-2">
             {visibleQuickItems.map(({ icon: Icon, label, to }) => {
@@ -239,7 +239,7 @@ export default function OSLayout() {
         })}
       </nav>
 
-      <div className="shrink-0 border-t border-border p-4">
+      <div className="border-t border-border p-4">
         <div className="mb-5 flex items-center justify-between gap-2">
           <ThemeToggle />
           {!isCollapsed ? <NotificationBell mobile={mobileNotifications} /> : null}
@@ -270,14 +270,14 @@ export default function OSLayout() {
 
   return (
     <div className="os-app-shell flex h-[100dvh] min-h-0 overflow-hidden bg-background text-foreground">
-      <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-64"}`}>
+      <aside className={`os-desktop-sidebar hidden flex-shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 xl:flex ${collapsed ? "w-16" : "w-60"}`}>
         {renderSidebarContent({ navigationLabel: "Navegação principal", isCollapsed: collapsed })}
       </aside>
 
       {mobileOpen ? (
-        <div className="os-mobile-drawer fixed inset-0 z-50 flex items-start xl:hidden">
+        <div className="os-mobile-drawer fixed inset-0 z-50 flex xl:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex max-h-[100dvh] min-h-0 w-72 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar">
+          <aside className="relative flex w-[calc(100vw-3.5rem)] max-w-[32rem] flex-col border-r border-sidebar-border bg-sidebar">
             {renderSidebarContent({ navigationLabel: "Navegação mobile", isCollapsed: false, mobileNotifications: true })}
           </aside>
         </div>
