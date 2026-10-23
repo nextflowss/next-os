@@ -231,6 +231,11 @@ export async function resolveAccessProfile(
   const requestedEmpresaId = String(options.empresaId || "").trim();
   if (requestedEmpresaId) matches = matches.filter((item: any) => String(item?.empresa_id || "") === requestedEmpresaId);
 
+  // Mais de um perfil utilizavel para a mesma identidade torna a autorizacao
+  // ambigua. Nunca escolher arbitrariamente um admin ou permissao de outro tenant.
+  if (matches.filter((item: any) => item?.status !== "revogado").length > 1) {
+    return { allowed: false, reason: "duplicate_profile", profile: null };
+  }
   let profile = matches.find((item: any) => item?.status === "ativo") || matches[0] || null;
   // Nao cria perfis durante o login. Cadastro de empresa e convites sao fluxos
   // explicitos de provisionamento, nao efeitos de leituras de autenticacao.
