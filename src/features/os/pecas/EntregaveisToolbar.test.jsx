@@ -1,0 +1,68 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EntregaveisToolbar } from "./EntregaveisToolbar";
+
+afterEach(cleanup);
+
+function mount(props = {}) {
+  const onSearchChange = vi.fn();
+  const onRefresh = vi.fn();
+  const onCreate = vi.fn();
+  const onClearFilters = vi.fn();
+  const defaultProps = {
+    search: "", onSearchChange, onRefresh,
+    onCreate, onClearFilters, canCreate: true,
+    activeFilters: 0, isFetching: false,
+  };
+  const all = { ...defaultProps, ...props };
+  const rendered = render(
+    <EntregaveisToolbar {...all}>
+      <label htmlFor="status-entregaveis">Status</label>
+      <select id="status-entregaveis" defaultValue="ativos">
+        <option value="ativos">Ativos</option>
+        <option value="cancelado">Cancelados</option>
+      </select>
+    </EntregaveisToolbar>
+  );
+  return { ...rendered, ...all };
+}
+
+describe("cabecalho piloto de Entregaveis", () => {
+  it("mostra titulo, busca, filtros recolhidos e acoes na mesma area", () => {
+    const { container } = mount();
+    const header = container.querySelector("header.os-deliverables-toolbar");
+    expect(header).toBeTruthy();
+    expect(within(header).getByRole("heading", { name: "Entregáveis" })).toBeTruthy();
+    expect(within(header).getByRole("searchbox", { name: "Buscar entregáveis" })).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Atualizar entregáveis" })).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Novo entregável" })).toBeTruthy();
+    const filters = header.querySelector("details.os-deliverables-filter-popover");
+    expect(filters).toBeTruthy();
+    expect(filters.open).toBe(false);
+    expect(within(header).queryByText("Entregáveis do ciclo · produção, aprovação e publicação")).toBeNull();
+    fireEvent.click(within(header).getByText("Filtros"));
+    expect(filters.open).toBe(true);
+    expect(within(filters).getByRole("combobox", { name: "Status" })).toBeTruthy();
+  });
+
+  it("preserva handlers de pesquisa, atualizacao, novo e limpar filtros", () => {
+    const ui = mount({ activeFilters: 2 });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar entregáveis" }), { target: { value: "reel" } });
+    expect(ui.onSearchChange).toHaveBeenCalledWith("reel");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar entregáveis" }));
+    expect(ui.onRefresh).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Novo entregável" }));
+    expect(ui.onCreate).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Filtros"));
+    fireEvent.click(screen.getByRole("button", { name: /Limpar filtros/i }));
+    expect(ui.onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it("respeita a permissao de criar e bloqueia atualizar enquanto sincroniza", () => {
+    mount({ canCreate: false, isFetching: true });
+    expect(screen.queryByRole("button", { name: "Novo entregável" })).toBeNull();
+    const refresh = screen.getByRole("button", { name: "Atualizar entregáveis" });
+    expect(refresh.disabled).toBe(true);
+    fireEvent.click(refresh);
+  });
+});
