@@ -10,7 +10,7 @@ function profile(id: string, email: string, overrides: Record<string, unknown> =
 
 function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; listError?: boolean; inviteErrorStatus?: number } = {}) {
   const currentUser = { id: "user-1", email: "admin@next.test", role: options.nativeRole || "admin", full_name: "Admin" };
-  const profiles = (options.profiles || [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] })]).map((item) => ({ ...item }));
+  const profiles = (options.profiles || [profile("access-1", "admin@next.test", { user_id: "user-1" }), profile("access-2", "target@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao] })]).map((item) => ({ empresa_id: "empresa-teste", ...item }));
   const users = (options.users || [{ id: "user-1", email: "admin@next.test", role: "admin" }, { id: "user-2", email: "target@next.test", role: "user" }]).map((item) => ({ ...item }));
   const events: any[] = [];
   const invitations: any[] = [];
@@ -28,6 +28,7 @@ function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; 
     update: async (id: string, patch: Record<string, unknown>) => { const row = profiles.find((item) => item.id === id); Object.assign(row, patch); return row; },
   };
   const entities = {
+    Empresa: { get: async (id: string) => id === "empresa-teste" ? { id, nome: "Empresa Teste", status: "ativa", plano: "interno", is_plataforma: true, arquivado: false } : null },
     UsuarioAcesso: usuarioEntity,
     User: {
       list: async () => users,
