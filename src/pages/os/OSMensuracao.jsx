@@ -358,7 +358,7 @@ export default function OSMensuracao() {
           {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:px-4 ${activeTab === tab.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>{tab.label}</button>)}
         </div>
         <select value={clienteFilter} onChange={(event) => setClienteFilter(event.target.value)} className="min-w-48 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/50">
-          <option value="">Todos os clientes</option>
+          <option value="">Clientes</option>
           {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>)}
         </select>
       </div>
