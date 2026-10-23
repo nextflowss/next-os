@@ -20,6 +20,15 @@ const makeSimulation = (percentages = [25,30,15]) => ({
 });
 
 describe("simulador de divisão financeira", () => {
+  it("usa o novo padrao audiovisual 25/28/17 somado a reserva e impostos de 30%", () => {
+    const presets = SPLIT_PRESETS.audiovisual.lines;
+    expect(presets.map((line) => line[1])).toEqual([25, 28, 17]);
+    const result = validateFinancialSplit(makeSimulation([25, 28, 17]));
+    expect(result.percentual_equipes).toBe(70);
+    expect(result.caixa_operacional).toBe(0);
+    expect(result.equipe).toBe(700);
+  });
+
   it("distribui 100% do contrato bruto sem descontar ferramentas gerais", () => {
     const summary = validateFinancialSplit({ ...makeSimulation(), valor_bruto: 1290 });
     expect(summary.bruto).toBe(1290);
@@ -79,7 +88,7 @@ describe("simulador de divisão financeira", () => {
     expect(SPLIT_ROLES).toContain("Desenvolvedor");
     expect(SPLIT_PRESETS.audiovisual_drone.lines).toHaveLength(4);
     expect(SPLIT_PRESETS.audiovisual.lines).toEqual([
-      ["Videomaker", 25], ["Editor de vídeo", 30], ["Estratégia e operação", 15],
+      ["Videomaker", 25], ["Editor de vídeo", 28], ["Estratégia e operação", 17],
     ]);
   });
 });
