@@ -68,7 +68,7 @@ export default function OSClientes() {
       <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">CRM</h1>
-          <p className="text-sm text-muted-foreground">Leads e clientes · primeira etapa do fluxo comercial</p>
+          
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
