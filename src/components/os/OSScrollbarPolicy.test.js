@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
+const css = readFileSync("src/index.css", "utf8");
 const start = css.indexOf("/* Next OS only, including portaled modals");
 const end = css.indexOf(".os-main-content { scroll-behavior: smooth; }", start);
 const policy = css.slice(start, end);
