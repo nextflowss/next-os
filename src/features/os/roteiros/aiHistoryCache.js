@@ -60,7 +60,7 @@ export function getRememberedAIConversation(tipo) {
 export function cacheAIConversation(record) {
   if (!record?.id) return;
   const key = aiHistoryKey("conversation", record.id);
-  if (key) queryClientInstance.setQueryData(key, (current) => ({ ...current, ...record }));
+  if (key) queryClientInstance.setQueryData(key, (current) => ({ ...(current && typeof current === "object" ? current : {}), ...record }));
   // Comandos podem devolver apenas os campos alterados, sem o tipo da conversa.
   // Atualizar somente listas onde ela ja aparece, nunca inserir em outro tipo.
   for (const tipo of ["roteiro", "central_ia"]) {
