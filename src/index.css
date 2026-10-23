@@ -349,6 +349,27 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   opacity: 0.8;
 }
 
+/* Legibilidade e toque: destaques graficos sao discretos, sem reduzir acesso por teclado. */
+.os-management-chart svg { -webkit-tap-highlight-color: transparent; }
+.os-management-chart :is(.recharts-sector, .recharts-bar-rectangle):focus:not(:focus-visible) {
+  outline: none;
+}
+.os-management-chart :is(.recharts-sector, .recharts-bar-rectangle):focus-visible {
+  outline: 2px solid rgba(32, 198, 213, 0.4);
+  outline-offset: 2px;
+}
+.os-management-chart .recharts-default-tooltip,
+.os-management-chart .recharts-tooltip-item {
+  color: #f8fafc;
+}
+.os-management-chart .recharts-tooltip-label { color: #cbd5e1; }
+
+/* O drawer tem largura propria; sidebar usa a area interna e nao invade a borda. */
+.os-mobile-chat-drawer .os-ai-sidebar {
+  width: 100%;
+  max-width: 100%;
+}
+
 .os-page-header h1 { letter-spacing: -0.035em; }
 .os-page-header p { max-width: 54rem; line-height: 1.55; }
 .os-surface, .os-metric-card { box-shadow: 0 14px 38px rgba(0, 0, 0, 0.035); }
