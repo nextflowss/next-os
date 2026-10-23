@@ -77,6 +77,13 @@ function ModuleRoute({ module, anyOf, children }) {
   return accessResolutionStatus === "allowed" && modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
 }
 
+// Uma troca de perfil/empresa remonta apenas as conversas IA.
+// Nunca reutilizar estado visual da empresa anterior enquanto o novo acesso resolve.
+function ScopedAIPage({ component: Component }) {
+  const { empresaId, user } = useAuth();
+  return <Component key={`${empresaId || ""}:${user?.id || ""}`} />;
+}
+
 function FinanceHomeRedirect() {
   const { canAccessModule } = useAuth();
   return <Navigate to={canAccessModule("financeiro_caixa") ? "/os/financeiro/caixa" : "/os/financeiro/receber"} replace />;
@@ -133,7 +140,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/ciclos" element={<ModuleRoute module="ciclos"><OSCiclos /></ModuleRoute>} />
         <Route path="/os/tarefas" element={<ModuleRoute module="tarefas"><OSTarefas /></ModuleRoute>} />
         <Route path="/os/pecas" element={<ModuleRoute module="pecas"><OSPecas /></ModuleRoute>} />
-        <Route path="/os/roteiros" element={<ModuleRoute module="roteiros_ia"><OSRoteiros /></ModuleRoute>} />
+        <Route path="/os/roteiros" element={<ModuleRoute module="roteiros_ia"><ScopedAIPage component={OSRoteiros} /></ModuleRoute>} />
         <Route path="/os/financeiro" element={<ModuleRoute module="financeiro"><FinanceHomeRedirect /></ModuleRoute>} />
         <Route path="/os/financeiro/caixa" element={<ModuleRoute module="financeiro_caixa"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/receber" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
@@ -142,7 +149,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/financeiro/simulador" element={<ModuleRoute module="financeiro"><OSSimuladorDivisao /></ModuleRoute>} />
         <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
         <Route path="/os/mensuracao" element={<ModuleRoute module="pecas"><OSMensuracao /></ModuleRoute>} />
-        <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><OSCentralIA /></ModuleRoute>} />
+        <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><ScopedAIPage component={OSCentralIA} /></ModuleRoute>} />
         <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><OSPropostas /></ModuleRoute>} />
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
