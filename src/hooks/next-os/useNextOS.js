@@ -622,7 +622,8 @@ export function useContratosPageData() {
     useEffect(() => {
         if (contractsConfirmed) { recoveryAttemptRef.current = 0; return undefined; }
         if (!contratosQuery.isError || contratosQuery.isFetching) return undefined;
-        const status = Number(contratosQuery.error?.status ?? contratosQuery.error?.response?.status ?? 0);
+        const operationalError = /** @type {Error & {status?:number,response?:{status?:number}}} */ (contratosQuery.error);
+        const status = Number(operationalError?.status ?? operationalError?.response?.status ?? 0);
         if (!(status === 0 || status === 408 || status === 429 || status >= 500)) return undefined;
         const delay = Math.min(5_000 * (2 ** Math.min(recoveryAttemptRef.current++, 3)), 40_000);
         const timer = setTimeout(() => {
@@ -698,17 +699,17 @@ export function useContratosPageData() {
         clientDataAvailable: Array.isArray(clientesQuery.data),
         catalogDataAvailable: Array.isArray(catalogoQuery.data),
         auxiliaryReadFailures: [
-            ["Clientes", clientesQuery], ["Catálogo", catalogoQuery], ["Ciclos", ciclosQuery],
-            ["Projetos", projetosQuery], ["Financeiro", financeiroQuery],
-        ].filter(([, query]) => query.isError && query.data === undefined).map(([name]) => name),
+            { name: "Clientes", query: clientesQuery }, { name: "Catálogo", query: catalogoQuery }, { name: "Ciclos", query: ciclosQuery },
+            { name: "Projetos", query: projetosQuery }, { name: "Financeiro", query: financeiroQuery },
+        ].filter(({ query }) => query.isError && query.data === undefined).map(({ name }) => name),
         refetchAll: async () => {
             const primary = await contratosQuery.refetch();
             if (primary.isError) return primary;
             const extras = [
-                ["Cliente", clientesQuery], ["Catalogo", catalogoQuery], ["CicloMensal", ciclosQuery],
-                ["Projeto", projetosQuery], ["Financeiro", financeiroQuery],
-            ].filter(([resource]) => canPerform("read", resource));
-            await Promise.allSettled(extras.map(([, query]) => query.refetch()));
+                { resource: "Cliente", query: clientesQuery }, { resource: "Catalogo", query: catalogoQuery }, { resource: "CicloMensal", query: ciclosQuery },
+                { resource: "Projeto", query: projetosQuery }, { resource: "Financeiro", query: financeiroQuery },
+            ].filter(({ resource }) => canPerform("read", resource));
+            await Promise.allSettled(extras.map(({ query }) => query.refetch()));
             return primary;
         },
         getClienteById,
