@@ -435,7 +435,7 @@ export default function OSCiclos() {
       {/* Stats */}
       {loadError && <LoadingIssueNotice message={loadError + (hasLoadedCycles ? " Os últimos ciclos confirmados foram preservados." : " Os ciclos não foram apagados.")} loading={loading} onRetry={() => void load()} />}
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`Ciclos carregados; dados auxiliares indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
-      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Ativos", value: hasLoadedCycles ? stats.ativos : "—", color: "text-foreground" },
           { label: "Em atenção / risco", value: hasLoadedCycles ? stats.risco : "—", color: "text-yellow-400" },
           { label: "Com prazo vencido", value: hasLoadedCycles ? stats.atrasados : "—", color: "text-red-400" },
