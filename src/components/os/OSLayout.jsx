@@ -211,12 +211,12 @@ export default function OSLayout() {
                 title={isCollapsed ? group.label : undefined}
                 aria-label={isCollapsed ? group.label : undefined}
                 aria-expanded={expanded}
-                className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${isCollapsed ? "justify-center" : ""} ${groupActive ? "bg-next-pink/[0.08] text-next-pink" : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground"}`}>
+                className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${isCollapsed ? "justify-center" : "justify-start"} ${groupActive ? "bg-next-pink/[0.08] text-next-pink" : "text-foreground/60 hover:bg-foreground/5 hover:text-foreground"}`}>
                 <span className="flex min-w-0 items-center gap-3">
-                  <GroupIcon className="h-4 w-4 shrink-0" />
+                  <GroupIcon className="h-[18px] w-[18px] shrink-0" />
                   {!isCollapsed && <span className="truncate">{group.label}</span>}
                 </span>
-                {!isCollapsed && <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />}
+                {!isCollapsed && <ChevronDown className={`ml-1 h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />}
               </button>
               {expanded ? (
                 <div className="mt-0.5 space-y-0.5 pb-1">
