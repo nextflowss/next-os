@@ -155,7 +155,7 @@ export default function OSProjetos() {
         onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
       >
         <div className="grid grid-cols-2 gap-2">
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Status</option>{STATUS.map((status) => <option key={status} value={status}>{({planejamento:"Planejamento",agendado:"Agendado",em_andamento:"Andamento",aprovacao:"Aprovação",concluido:"Concluído",cancelado:"Cancelado"})[status]}</option>)}</select>
           <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
           <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 ">
             <button type="button" onClick={() => setProjectView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>

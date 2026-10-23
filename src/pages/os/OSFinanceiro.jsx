@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
@@ -251,7 +252,6 @@ export default function OSFinanceiro() {
   const { pathname } = useLocation();
   const view = getView(pathname);
   const config = VIEW_CONFIG[view];
-  const Icon = config.icon;
   const { canPerform, canAccessModule, accessProfile, isAdmin } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
   const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
@@ -268,7 +268,7 @@ export default function OSFinanceiro() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
-  const [clientSearch, setClientSearch] = useState("");
+  const [clientsetClientSearch] = useState("");
   const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const settlingId = "";
   const reversingId = "";
@@ -482,25 +482,60 @@ export default function OSFinanceiro() {
 
   return (
     <div className="os-page">
-      <div className="os-page-header os-finance-page-header mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 rounded-xl border border-next-pink/20 bg-next-pink/10 p-1.5 text-next-pink"><Icon className="h-4 w-4 sm:h-5 sm:w-5" /></div>
-          <div className="min-w-0">
-            <h1 className="text-xl font-black sm:text-2xl">{config.title}</h1>
-            <p className="mt-0.5 text-xs leading-5 text-muted-foreground sm:text-sm">{config.description}</p>
-          </div>
-        </div>
-        {view === "pagar" && canPerform("create", "Financeiro") ? (
-          <Link to="/os/financeiro/simulador" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-next-pink/25 bg-card px-3 text-xs font-bold text-next-pink sm:text-sm">
-            <Calculator className="h-4 w-4" /> Simulador de divisão
-          </Link>
-        ) : null}
-        {view !== "relatorios" && canPerform("create", "Financeiro") ? (
-          <button onClick={() => setModal(initialForView(view))} className="os-mobile-compact-action inline-flex items-center gap-2 rounded-xl bg-next-pink px-3.5 py-2 text-sm font-semibold text-white sm:px-4 sm:py-2.5">
-            <Plus className="h-4 w-4" /> <span className="sm:hidden">{view === "caixa" ? "Novo lançamento" : "Nova conta"}</span><span className="hidden sm:inline">{view === "caixa" ? "Nova entrada/saída" : view === "pagar" ? "Nova conta a pagar" : "Nova conta a receber"}</span>
-          </button>
-        ) : null}
-      </div>
+      <ListToolbar title={config.title}
+        search={clientSearch}
+        onSearchChange={view === "receber" ? (value) => {
+          setClientSearch(value);
+          if (!clientSearch.trim() && value.trim()) setStatusFilter("abertos");
+          setSelectedIds([]);
+        } : undefined}
+        searchLabel="Buscar cliente por nome CPF ou CNPJ"
+        onClearSearch={view === "receber" && clientSearch ? () => { setClientSearch(""); setSelectedIds([]); } : undefined}
+        clearSearchLabel="Limpar busca de cliente"
+        actions={<>
+          {view === "pagar" && canPerform("create", "Financeiro") ? <Link to="/os/financeiro/simulador" className="os-toolbar-icon" aria-label="Simulador" title="Simulador"><Calculator className="h-4 w-4" /></Link> : null}
+          {["receber", "pagar"].includes(view) ? (<button
+              type="button"
+              onClick={() => void exportFinanceiroPDF({
+                view,
+                items: filtered,
+                clientes,
+                contratos,
+                projetos,
+                filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+              })}
+              className="os-toolbar-icon" aria-label="Baixar PDF"
+              title="Baixar PDF com os lançamentos do status selecionado"
+            >
+              <Download className="h-4 w-4" />
+              
+              
+            </button>) : null}
+          {view !== "relatorios" && canPerform("create", "Financeiro") ? <button type="button" aria-label={view === "caixa" ? "Novo lançamento" : "Nova conta"} onClick={() => setModal(initialForView(view))} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Nova</button> : null}
+        </>}
+        controls={view === "caixa" ? (<FilterDisclosure activeCount={cashMovementFilter !== "todos" ? 1 : 0} onClear={() => setCashMovementFilter("todos")}>
+              <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm sm:max-w-xs">
+                <option value="todos">Todos</option>
+                <option value="entrada">Entradas</option>
+                <option value="saida">Saídas</option>
+              </select>
+            </FilterDisclosure>) : view === "relatorios" ? null : (<FilterDisclosure  label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => {
+              setStatusFilter("abertos");
+              setSelectedIds([]);
+            }}>
+              <select value={statusFilter} onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setSelectedIds([]);
+              }} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
+                <option value="abertos">Abertos</option>
+                <option value="vencidos">Vencidos</option>
+                <option value="pendente">Pendentes</option>
+                <option value="parcial">Parciais</option>
+                <option value="pago" disabled={Boolean(clientQuery)}>Baixados</option>
+                <option value="cancelado" disabled={Boolean(clientQuery)}>Cancelados</option>
+              </select>
+            </FilterDisclosure>)}
+      />
 
       {view === "receber" ? (
         <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3">
@@ -530,85 +565,12 @@ export default function OSFinanceiro() {
         />
       ) : view === "caixa" ? (
         <>
-          <div className="mb-4">
-            <FilterDisclosure activeCount={cashMovementFilter !== "todos" ? 1 : 0} onClear={() => setCashMovementFilter("todos")}>
-              <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm sm:max-w-xs">
-                <option value="todos">Todos</option>
-                <option value="entrada">Entradas</option>
-                <option value="saida">Saídas</option>
-              </select>
-            </FilterDisclosure>
-          </div>
+          
           {loading ? <Loading /> : <CashDashboard items={items} onOpenSession={setSelectedCashSession} />}
         </>
       ) : (
         <>
-          <div className="os-finance-toolbar mb-4 flex flex-wrap items-end gap-2">
-            {view === "receber" ? (
-              <div className="w-full min-w-0 sm:w-auto sm:flex-[2]">
-                <label htmlFor="receivable-client-search" className="mb-1 block text-xs font-semibold text-muted-foreground">
-                  Buscar débitos do cliente
-                </label>
-                <div className="relative">
-                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="receivable-client-search"
-                    type="search"
-                    autoComplete="off"
-                    aria-label="Buscar cliente por nome CPF ou CNPJ" placeholder="Buscar..."
-                    value={clientSearch}
-                    onChange={(event) => {
-                      setClientSearch(event.target.value);
-                      if (!clientSearch.trim() && event.target.value.trim()) setStatusFilter("abertos");
-                      setSelectedIds([]);
-                    }}
-                    className="min-h-10 w-full rounded-xl border border-border bg-card py-2 pl-9 pr-10 text-sm text-foreground outline-none focus:border-next-pink/60"
-                  />
-                  {clientSearch ? (
-                    <button
-                      type="button"
-                      onClick={() => { setClientSearch(""); setSelectedIds([]); }}
-                      aria-label="Limpar busca de cliente"
-                      className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
-                    ><X className="h-4 w-4" /></button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-            <FilterDisclosure className="min-w-0 flex-1 sm:max-w-xs" label="Status" activeCount={statusFilter !== "abertos" ? 1 : 0} onClear={() => {
-              setStatusFilter("abertos");
-              setSelectedIds([]);
-            }}>
-              <select value={statusFilter} onChange={(event) => {
-                setStatusFilter(event.target.value);
-                setSelectedIds([]);
-              }} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm">
-                <option value="abertos">Abertos</option>
-                <option value="vencidos">Vencidos</option>
-                <option value="pendente">Pendentes</option>
-                <option value="parcial">Parciais</option>
-                <option value="pago" disabled={Boolean(clientQuery)}>Baixados</option>
-                <option value="cancelado" disabled={Boolean(clientQuery)}>Cancelados</option>
-              </select>
-            </FilterDisclosure>
-            <button
-              type="button"
-              onClick={() => void exportFinanceiroPDF({
-                view,
-                items: filtered,
-                clientes,
-                contratos,
-                projetos,
-                filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
-              })}
-              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-foreground/[0.04]"
-              title="Baixar PDF com os lançamentos do status selecionado"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Baixar PDF</span>
-              <span className="sm:hidden">Baixar</span>
-            </button>
-          </div>
+
           {view === "receber" && clientQuery && !loading ? (
             <p role="status" className="mb-4 text-xs text-muted-foreground">
               {filtered.length} {filtered.length === 1 ? "débito" : "débitos"} em aberto encontrado{filtered.length === 1 ? "" : "s"} ·
