@@ -23,7 +23,7 @@ function labelOfWeek(key) {
   return key.slice(8, 10) + "/" + key.slice(5, 7);
 }
 
-export function buildManagementCharts({ overview, pecas = [], today = localDateKey() }) {
+export function buildManagementCharts({ overview, pecas = [], today = localDateKey(), month = "" }) {
   const health = HEALTH_LABELS.map(([status, label]) => ({
     status, label, quantidade: overview.cycleHealth.filter((item) => item.health === status).length,
   })).filter((item) => item.quantidade > 0);
@@ -40,16 +40,29 @@ export function buildManagementCharts({ overview, pecas = [], today = localDateK
     fullName: item.owner,
   }));
 
-  const initialWeek = addDaysToDateKey(weekMonday(today), -14);
-  const weeks = Array.from({ length: 6 }, (_, index) => addDaysToDateKey(initialWeek, index * 7));
+  const monthly = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const initialWeek = monthly ? weekMonday(`${month}-01`) : addDaysToDateKey(weekMonday(today), -14);
+  const lastDay = monthly ? localDateKey(new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0, 12)) : "";
+  const weeks = Array.from({ length: 6 }, (_, index) => addDaysToDateKey(initialWeek, index * 7))
+    .filter((week) => !monthly || week <= lastDay);
   const rows = weeks.map((week) => ({
     key: week, semana: labelOfWeek(week), previstos: 0, publicados: 0,
   }));
   const byWeek = new Map(rows.map((row) => [row.key, row]));
   for (const piece of pecas) {
     if (piece.arquivado === true || piece.status_da_peca === "cancelado") continue;
-    const week = weekMonday(String(piece.prazo || "").slice(0, 10));
-    const row = byWeek.get(week);
+    const deadline = String(piece.data_publicacao_prevista || piece.prazo || "").slice(0, 10);
+    const week = weekMonday(deadline);
+    let row = byWeek.get(week);
+    if (monthly && (!week || deadline.slice(0, 7) !== month)) {
+      const key = week ? "outside" : "undated";
+      if (!byWeek.has(key)) {
+        const extra = { key, semana: week ? "Fora do mês" : "Sem prazo", previstos: 0, publicados: 0 };
+        rows.push(extra);
+        byWeek.set(key, extra);
+      }
+      row = byWeek.get(key);
+    }
     if (!row) continue;
     row.previstos += 1;
     if (piece.status_da_peca === "publicado") row.publicados += 1;
