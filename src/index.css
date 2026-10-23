@@ -2181,3 +2181,30 @@ html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
 html.light body:has(.os-app-shell) :is(button, a, [role="button"]):is(
   [class~="text-foreground/20"], [class~="text-foreground/30"]
 ) { color: #52525b; }
+
+/*
+ * Botoes preenchidos com texto branco: usar um tom mais fechado somente
+ * no tema claro. Botoes ciano com texto preto nao entram nesta regra.
+ */
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-next-pink"] {
+  background-color: #b11682;
+}
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-next-pink"]:hover:not(:disabled) {
+  background-color: #931069;
+}
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"]:is(
+  [class~="bg-next-cyan"], [class~="bg-next-cyan/80"]
+) { background-color: #0e7490; }
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-next-purple"] {
+  background-color: #6d28d9;
+}
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-green-500"] {
+  background-color: #166534;
+}
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"][class~="bg-red-500"] {
+  background-color: #b91c1c;
+}
+html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-white"]:is(
+  [class~="bg-amber-500"], [class~="bg-amber-600"]
+) { background-color: #92400e; }
+
