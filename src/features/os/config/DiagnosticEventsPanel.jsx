@@ -252,7 +252,7 @@ export function DiagnosticEventsPanel() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-3 lg:col-span-4">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar eventos" placeholder="Buscar erro, código, operação ou ID" className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar eventos" placeholder="Buscar..." className="w-full min-w-0 bg-transparent text-sm text-foreground outline-none" />
           </label>
           {[
             { label: "Status", value: status, onChange: setStatus, options: STATUSES },
