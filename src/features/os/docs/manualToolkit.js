@@ -38,6 +38,18 @@ export function normalizeManualText(value) {
 }
 
 export const GUIDE_CONTEXT = {
+  hoje: {
+    when: "No começo do expediente ou quando houver pendências urgentes.",
+    screen: "Tarefas, agenda, avisos operacionais e links para os registros.",
+    after: "Você prioriza as próximas ações sem alterar automaticamente o estado delas.",
+    example: "Abra a gravação atrasada e reagende somente após combinar um novo horário.",
+  },
+  "visao-geral": {
+    when: "Ao revisar o desempenho e o andamento do mês.",
+    screen: "Indicadores, gráficos e itens que precisam de atenção.",
+    after: "O gestor consegue abrir o módulo de origem para conferir os detalhes.",
+    example: "Selecione outubro e compare o total de entregáveis com os publicados do período.",
+  },
   "primeiros-passos": {
     when: "Ao entrar no Next OS pela primeira vez ou iniciar um novo atendimento.",
     screen: "Hoje, Visão Geral e os grupos Comercial, Operação, Financeiro e Sistema.",
