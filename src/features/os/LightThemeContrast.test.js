@@ -53,9 +53,9 @@ describe("Next OS: contraste apenas no tema claro", () => {
     const source = directories.flatMap(listSourceFiles)
       .map((filePath) => readFileSync(filePath, "utf8"))
       .join("\n");
-    const tonalities = [...source.matchAll(/(?<![:\w-])text-(?:amber|yellow|orange|green|emerald|lime|cyan|sky|blue|teal|red|rose|pink|purple|violet|indigo|fuchsia)-(?:100|200|300|400|500)(?:\/\d+)?/g)]
+    const tonalities = [...source.matchAll(/(?<![:\w-])text-(?:amber|yellow|orange|green|emerald|lime|cyan|sky|blue|teal|red|rose|purple|violet|indigo)-(?:100|200|300|400|500)(?:\/\d+)?/g)]
       .map(([value]) => value);
-    const brand = [...source.matchAll(/(?<![:\w-])text-next-(?:cyan|pink|purple)(?!\/)/g)]
+    const brand = [...source.matchAll(/(?<![:\w-])text-next-(?:cyan|purple)(?!\/)/g)]
       .map(([value]) => value);
     const classes = [...new Set([...tonalities, ...brand])];
 
@@ -77,12 +77,28 @@ describe("Next OS: contraste apenas no tema claro", () => {
     expect(valueFor("text-amber-100/70")).toBe("#92400e");
     expect(valueFor("text-next-cyan")).toBe("#0e7490");
     expect(valueFor("text-green-400")).toBe("#166534");
-    expect(valueFor("text-next-pink")).toBe("#b11682");
+  });
+
+  it("mantem o rosa original identico nos temas claro e escuro", () => {
+    const rootRule = root.nodes.find((node) => node.type === "rule" && node.selector === ":root");
+    const darkRule = root.nodes.find((node) => node.type === "rule" && node.selector === ".dark");
+    const originalPink = rootRule?.nodes.find((node) => node.prop === "--next-pink")?.value;
+    const darkPink = darkRule?.nodes.find((node) => node.prop === "--next-pink")?.value;
+
+    expect(originalPink).toBeTruthy();
+    expect(darkPink ?? originalPink).toBe(originalPink);
+    for (const token of [
+      "text-next-pink", "text-pink-300", "text-fuchsia-300",
+      "bg-next-pink", "border-next-pink/30", "hover:text-next-pink/80",
+    ]) {
+      expect(lightOnlyRules.some((rule) => rule.selector.includes(`[class~="${token}"]`)),
+        `O rosa ${token} nao deve ser escurecido no tema claro`).toBe(false);
+    }
   });
 
   it("usa fundos escuros para botoes preenchidos com texto branco", () => {
     for (const token of [
-      "bg-next-pink", "bg-next-purple", "bg-next-cyan",
+      "bg-next-purple", "bg-next-cyan",
       "bg-green-500", "bg-red-500", "bg-amber-500",
     ]) {
       const rule = ruleForClass(token, "background-color");
@@ -99,7 +115,7 @@ describe("Next OS: contraste apenas no tema claro", () => {
   it("reforca bordas de botoes com estados transparentes", () => {
     for (const token of [
       "border-amber-500/20", "border-green-500/20",
-      "border-red-500/20", "border-next-cyan/20", "border-next-pink/30",
+      "border-red-500/20", "border-next-cyan/20",
     ]) {
       const rule = ruleForClass(token, "border-color");
       expect(rule, `Borda de botao pouco visivel: ${token}`).toBeTruthy();
