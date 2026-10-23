@@ -175,7 +175,7 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     await act(async () => resolvePrevious([{ id: "team-A", user_id: "native-A", nome: "Pessoa da empresa A", status: "ativo", papel: "admin" }]));
     expect(screen.queryByRole("option", { name: /Pessoa da empresa A/ })).toBeNull();
     await act(async () => resolveNext([{ id: "team-B", user_id: "native-B", nome: "Pessoa da empresa B", status: "ativo", papel: "admin" }]));
-    expect(await screen.findByRole("option", { name: /Pessoa da empresa B/ })).toBeTruthy();
+    expect((await screen.findAllByRole("option", { name: /Pessoa da empresa B/ })).length).toBe(3);
     expect(screen.queryByRole("option", { name: /Pessoa da empresa A/ })).toBeNull();
   });
 
