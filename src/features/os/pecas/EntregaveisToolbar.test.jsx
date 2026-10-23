@@ -9,10 +9,12 @@ function mount(props = {}) {
   const onRefresh = vi.fn();
   const onCreate = vi.fn();
   const onClearFilters = vi.fn();
+  const onMonthChange = vi.fn();
   const defaultProps = {
     search: "", onSearchChange, onRefresh,
     onCreate, onClearFilters, canCreate: true,
     activeFilters: 0, isFetching: false,
+    month: "2026-10", monthOptions: ["2026-10", "2026-09"], onMonthChange,
   };
   const all = { ...defaultProps, ...props };
   const rendered = render(
@@ -34,6 +36,7 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(header).toBeTruthy();
     expect(within(header).getByRole("heading", { name: "Entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("searchbox", { name: "Buscar entregáveis" })).toBeTruthy();
+    expect(within(header).getByRole("combobox", { name: "Mês dos entregáveis" }).value).toBe("2026-10");
     expect(within(header).getByRole("button", { name: "Atualizar entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Novo entregável" })).toBeTruthy();
     const filters = header.querySelector("details.os-deliverables-filter-popover");
@@ -49,6 +52,8 @@ describe("cabecalho piloto de Entregaveis", () => {
     const ui = mount({ activeFilters: 2 });
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar entregáveis" }), { target: { value: "reel" } });
     expect(ui.onSearchChange).toHaveBeenCalledWith("reel");
+    fireEvent.change(screen.getByRole("combobox", { name: "Mês dos entregáveis" }), { target: { value: "2026-09" } });
+    expect(ui.onMonthChange).toHaveBeenCalledWith("2026-09");
     fireEvent.click(screen.getByRole("button", { name: "Atualizar entregáveis" }));
     expect(ui.onRefresh).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Novo entregável" }));
@@ -56,6 +61,11 @@ describe("cabecalho piloto de Entregaveis", () => {
     fireEvent.click(screen.getByText("Filtros"));
     fireEvent.click(screen.getByRole("button", { name: /Limpar filtros/i }));
     expect(ui.onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserva contexto de deep-link e bloqueia filtro mensal dentro dele", () => {
+    mount({ month: "todos", monthLocked: true });
+    expect(screen.getByRole("combobox", { name: "Mês dos entregáveis" }).disabled).toBe(true);
   });
 
   it("respeita a permissao de criar e bloqueia atualizar enquanto sincroniza", () => {
