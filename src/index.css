@@ -226,6 +226,107 @@
   height: 0;
 }
 
+/* Next OS only, including portaled modals, dropdowns, tables and chats.
+ * Native scrolling remains intact. Previously hidden tab/action strips stay hidden. */
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport]):not(.os-ai-action-strip):not(.os-ai-current-version):not(.os-segment-strip):not([class*="scrollbar-width:none"]) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, .10) transparent;
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport]):not(.os-ai-action-strip):not(.os-ai-current-version):not(.os-segment-strip):not([class*="scrollbar-width:none"]):hover {
+  scrollbar-color: rgba(148, 163, 184, .23) transparent;
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport])::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport])::-webkit-scrollbar-track {
+  background: transparent;
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport])::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, .10);
+  border-radius: 999px;
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport]):hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, .23);
+}
+body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport])::-webkit-scrollbar-button {
+  display: none;
+}
+/* Radix ScrollArea paints its own scrollbar outside native CSS. */
+body:has(.os-app-shell) [data-radix-scroll-area-scrollbar][data-orientation="vertical"] {
+  width: 3px;
+  background: transparent;
+}
+body:has(.os-app-shell) [data-radix-scroll-area-scrollbar][data-orientation="horizontal"] {
+  height: 3px;
+  background: transparent;
+}
+body:has(.os-app-shell) [data-radix-scroll-area-thumb] {
+  background: rgba(148, 163, 184, .10);
+}
+body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scroll-area-thumb] {
+  background: rgba(148, 163, 184, .23);
+}
+/* OS mobile/tablet breakpoint: hide tracks completely but preserve overflow. */
+@media (max-width: 1279px) {
+  body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport]) {
+    scrollbar-width: none !important;
+  }
+  body:has(.os-app-shell) :is(.os-modal-panel, .os-modal-overlay, .os-modal-overlay > :not(.absolute),
+    .os-modal-scroll, .os-roteiros-page,
+    [class*="overflow-y-auto"], [class*="overflow-x-auto"],
+    [class*="overflow-auto"], [class*="overflow-y-scroll"],
+    [class*="overflow-x-scroll"], [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport], [data-radix-select-viewport])::-webkit-scrollbar {
+    display: none !important;
+    width: 0;
+    height: 0;
+  }
+  body:has(.os-app-shell) [data-radix-scroll-area-scrollbar] {
+    display: none;
+  }
+}
+
 .os-main-content { scroll-behavior: smooth; }
 .os-page { position: relative; isolation: isolate; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
 
