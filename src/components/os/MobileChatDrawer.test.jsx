@@ -17,7 +17,6 @@ describe("gaveta mobile de conversas", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "Conversas" });
     const closeButtons = screen.getAllByRole("button", { name: "Fechar conversas" });
-    const topButton = closeButtons.find((node) => node.textContent === "");
     expect(closeButtons).toHaveLength(2);
     expect(dialog.querySelector(".os-mobile-chat-drawer").className).toContain("flex-col");
     expect(closeButtons[1].parentElement.className).toContain("shrink-0");
