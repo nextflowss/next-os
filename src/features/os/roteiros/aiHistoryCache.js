@@ -44,6 +44,11 @@ export function getCachedAIValue(kind, id) {
   return key ? queryClientInstance.getQueryData(key) : undefined;
 }
 
+export function cacheAIValue(kind, id, value) {
+  const key = aiHistoryKey(kind, id);
+  if (key) queryClientInstance.setQueryData(key, value);
+}
+
 export function invalidateAICache(kind, id) {
   const key = aiHistoryKey(kind, id);
   return key ? queryClientInstance.invalidateQueries({ queryKey: key, exact: true }) : Promise.resolve();
@@ -68,7 +73,7 @@ export function cacheAIConversation(record) {
   if (key) queryClientInstance.setQueryData(key, (current) => ({ ...(current && typeof current === "object" ? current : {}), ...record }));
   // Comandos podem devolver apenas os campos alterados, sem o tipo da conversa.
   // Atualizar somente listas onde ela ja aparece, nunca inserir em outro tipo.
-  for (const tipo of ["roteiro", "central_ia"]) {
+  for (const tipo of ["roteiro", "central_ia", "proposta"]) {
     const listKey = aiHistoryKey("list", tipo);
     if (!listKey) continue;
     queryClientInstance.setQueryData(listKey, (current) => {
@@ -101,6 +106,8 @@ export function appendConfirmedAIMessage(id, result, fallback) {
 export function removeCachedAIConversation(id, tipo) {
   const listKey = aiHistoryKey("list", tipo);
   if (listKey) queryClientInstance.setQueryData(listKey, (rows) => Array.isArray(rows) ? rows.filter((row) => row.id !== id) : rows);
+  const latestKey = aiHistoryKey("latest", tipo);
+  if (latestKey) queryClientInstance.removeQueries({ queryKey: latestKey, exact: true });
   const conversationKey = aiHistoryKey("conversation", id);
   const messagesKey = aiHistoryKey("messages", id);
   if (conversationKey) queryClientInstance.removeQueries({ queryKey: conversationKey, exact: true });

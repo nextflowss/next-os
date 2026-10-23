@@ -228,7 +228,7 @@ export async function deleteConversa(id, auditOptions = {}) {
   const scope = getAISessionScope();
   const deleted = unwrapCommandResult(await excluirConversaIALogicamente(id, auditOptions));
   if (scope && scope === getAISessionScope()) {
-    for (const tipo of ["roteiro", "central_ia"]) removeCachedAIConversation(id, tipo);
+    for (const tipo of ["roteiro", "central_ia", "proposta"]) removeCachedAIConversation(id, tipo);
   }
   return deleted;
 }

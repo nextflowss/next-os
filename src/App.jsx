@@ -150,7 +150,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
         <Route path="/os/mensuracao" element={<ModuleRoute module="pecas"><OSMensuracao /></ModuleRoute>} />
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><ScopedAIPage component={OSCentralIA} /></ModuleRoute>} />
-        <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><OSPropostas /></ModuleRoute>} />
+        <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><ScopedAIPage component={OSPropostas} /></ModuleRoute>} />
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
         <Route path="/os/config/eventos" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="eventos" /></ModuleRoute>} />

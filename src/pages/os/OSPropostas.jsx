@@ -25,12 +25,16 @@ import {
 } from "@/features/os/propostas/exportPropostaPDF";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
+import { aiHistoryKey, fetchAICached, getAISessionScope, getCachedAIMessages, getCachedAIConversation, getCachedAIValue, cacheAIValue, getRememberedAIConversation, rememberAIConversation } from "@/features/os/roteiros/aiHistoryCache";
+import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
 
 // ─── Data fetching ────────────────────────────────────────────────────────────
 
 function usePropostaContext() {
+  const scope = getAISessionScope();
   return useQuery({
-    queryKey: ["proposta-ia-context"],
+    queryKey: aiHistoryKey("context", "proposta", scope) || ["nextos-ai-history", "unauthorized"],
+    enabled: Boolean(scope),
     queryFn: async () => {
       const [data, companyIdentity] = await Promise.all([
         authorizedDataService.listResources(["Cliente", "Catalogo"]),
@@ -299,13 +303,21 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
 
 // ─── PropostasChat ────────────────────────────────────────────────────────────
 
+function proposalMessages(messages) {
+  return messages?.length ? messages.filter((item) => item.role !== "system").map((m) => ({
+    id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
+    ts: m.created_date ? new Date(m.created_date) : null,
+  })) : [WELCOME_MSG];
+}
+
 function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, conversationPending = false }) {
-  const [messages, setMessages] = useState([WELCOME_MSG]);
+  const [messages, setMessages] = useState(() => proposalMessages(getCachedAIMessages(activeConversaId)));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(() => !getCachedAIMessages(activeConversaId));
+  const [historyError, setHistoryError] = useState("");
   const [conversaId, setConversaId] = useState(null);
-  const [proposalCode, setProposalCode] = useState("");
+  const [proposalCode, setProposalCode] = useState(() => getCachedAIConversation(activeConversaId)?.codigo_proposta || "");
   const [msgOrder, setMsgOrder] = useState(0);
   const [copied, setCopied] = useState(null);
   const [proposalEditorOpen, setProposalEditorOpen] = useState(false);
@@ -313,65 +325,56 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
   const [proposalEditorError, setProposalEditorError] = useState("");
   const [savingRevision, setSavingRevision] = useState(false);
   // Persists the DB search result for the whole conversation session
-  const searchCtxRef = useRef({ done: false, text: "" });
+  const searchCtxRef = useRef(getCachedAIValue("proposal-search", activeConversaId) || { done: false, text: "" });
   const bottomRef = useRef(null);
   const textareaRef = useAutoResizeChatTextarea(input);
   const companyIdentityReady = hasCompleteProposalCompanyIdentity(ctx?.companyIdentity);
-  const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending;
+  const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending || loadingHistory || !conversaId || Boolean(historyError);
 
   useEffect(() => {
+    let active = true;
+    const scope = getAISessionScope();
+    const valid = () => active && scope === getAISessionScope();
     async function init() {
-      setLoadingHistory(true);
-      setMessages([WELCOME_MSG]);
-      setProposalCode("");
-      setMsgOrder(0);
-      searchCtxRef.current = { done: false, text: "" };
-      if (conversationPending && !activeConversaId) {
-        setConversaId(null);
-        setLoadingHistory(false);
-        return;
-      }
+      if (conversationPending && !activeConversaId) { setLoadingHistory(false); return; }
       try {
-        if (activeConversaId) {
-          const conversa = await ensureProposalCode(await getConversaById(activeConversaId));
-          setConversaId(activeConversaId);
-          setProposalCode(conversa?.codigo_proposta || "");
-          const msgs = await loadMessages(activeConversaId);
-          if (msgs.length) {
-            setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
-              ts: m.created_date ? new Date(m.created_date) : null,
-            })));
-            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
-          }
-        } else {
-          const conversa = await getOrCreateConversa(null, "proposta");
-          setConversaId(conversa.id);
-          setProposalCode(conversa.codigo_proposta || "");
-          const msgs = await loadMessages(conversa.id);
-          if (msgs.length) {
-            setMessages(msgs.map((m) => ({
-              id: m.id, role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.conteudo) : m.conteudo,
-              ts: m.created_date ? new Date(m.created_date) : null,
-            })));
-            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
-          }
-          onConversaChange?.(conversa.id);
-        }
-      } catch (err) {
-        console.error("Erro ao inicializar Propostas IA", safeErrorLog(err, "Inicializacao de Propostas IA indisponivel."));
+        const conversation = activeConversaId
+          ? await fetchAICached("conversation", activeConversaId, async () => {
+              const record = await getConversaById(activeConversaId);
+              if (!record || record.tipo !== "proposta" || record.status === "excluida") throw new Error("Proposta indisponível.");
+              return ensureProposalCode(record);
+            })
+          : await fetchAICached("latest", "proposta", () => getOrCreateConversa(null, "proposta"));
+        if (!valid()) return;
+        const msgs = await fetchAICached("messages", conversation.id, () => loadMessages(conversation.id));
+        if (!valid()) return;
+        setConversaId(conversation.id);
+        setProposalCode(conversation.codigo_proposta || "");
+        setMessages(proposalMessages(msgs));
+        setMsgOrder(msgs.length ? Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)) : 0);
+        searchCtxRef.current = getCachedAIValue("proposal-search", conversation.id) || { done: false, text: "" };
+        rememberAIConversation("proposta", conversation.id);
+        onConversaChange?.(conversation.id);
+      } catch (error) {
+        if (!valid()) return;
+        setConversaId(null);
+        setHistoryError(error?.message || "Não foi possível abrir a proposta.");
       } finally {
-        setLoadingHistory(false);
-        setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 120);
+        if (valid()) {
+          setLoadingHistory(false);
+          setTimeout(() => { if (active) bottomRef.current?.scrollIntoView({ behavior: "auto" }); }, 0);
+        }
       }
     }
-    init();
+    void init();
+    return () => { active = false; };
   }, []);
 
   const sendMessage = async (text) => {
     if (!companyIdentityReady) return;
+    const originScope = getAISessionScope();
     const userText = text || input.trim();
-    if (!userText || loading) return;
+    if (!userText || loading || interactionDisabled) return;
     setInput("");
 
     const userMsg = { id: Date.now(), role: "user", content: userText, ts: new Date() };
@@ -421,6 +424,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         }
       }
 
+      if (originScope === getAISessionScope()) cacheAIValue("proposal-search", conversaId, searchCtxRef.current);
       const history = newMessages
         .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.role === "assistant" ? normalizeAIContent(m.content) : m.content}`)
         .join("\n\n");
@@ -613,6 +617,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
 
       {/* Input */}
       <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+        {historyError ? <p role="alert" className="mb-2 text-xs text-red-400">{historyError} Selecione novamente a conversa para tentar de novo.</p> : null}
         {!ctxLoading && !companyIdentityReady && (
           <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
             Cadastre a identificação jurídica da empresa em AppConfig antes de gerar ou exportar propostas.
@@ -633,7 +638,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKey}
             aria-label="Mensagem para Propostas IA"
-            placeholder="Digite o nome do cliente ou sua mensagem... (Enter para enviar)"
+            placeholder="Mensagem..."
             rows={1}
             disabled={loading || interactionDisabled}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
@@ -687,7 +692,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function OSPropostas() {
-  const [activeConversaId, setActiveConversaId] = useState(null);
+  const [activeConversaId, setActiveConversaId] = useState(() => getRememberedAIConversation("proposta"));
   const [chatKey, setChatKey] = useState(0);
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -695,8 +700,10 @@ export default function OSPropostas() {
   const [creatingChat, setCreatingChat] = useState(false);
   const [newChatError, setNewChatError] = useState("");
   const { data: ctx, isLoading: ctxLoading } = usePropostaContext();
+  const isDesktop = useRoteiroDesktopViewport();
 
   const handleConversaChange = (id) => {
+    rememberAIConversation("proposta", id);
     setSidebarRefresh((r) => r + 1);
     if (id === null) {
       setActiveConversaId(null);
@@ -707,10 +714,7 @@ export default function OSPropostas() {
   };
 
   const handleSelectConversa = (id) => {
-    if (id === activeConversaId) {
-      setMobileSidebarOpen(false);
-      return;
-    }
+    rememberAIConversation("proposta", id);
     setActiveConversaId(id);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
@@ -727,6 +731,7 @@ export default function OSPropostas() {
 
     void createNewConversa("proposta")
       .then((nova) => {
+        rememberAIConversation("proposta", nova.id);
         setActiveConversaId(nova.id);
         setSidebarRefresh((r) => r + 1);
         setChatKey((k) => k + 1);
@@ -761,7 +766,7 @@ export default function OSPropostas() {
       </div>
 
       <div className="flex flex-1 gap-4 min-h-0 overflow-hidden">
-        {sidebarOpen && (
+        {sidebarOpen && isDesktop && (
           <div className="hidden xl:block">
           <ConversasSidebar
             activeConversaId={activeConversaId}
