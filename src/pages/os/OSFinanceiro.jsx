@@ -267,7 +267,7 @@ export default function OSFinanceiro() {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
-  const [clientsetClientSearch] = useState("");
+  const [clientSearch, setClientSearch] = useState("");
   const [cashMovementFilter, setCashMovementFilter] = useState("todos");
   const settlingId = "";
   const reversingId = "";
