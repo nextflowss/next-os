@@ -135,7 +135,8 @@ async function resolveConversa(context, tipo, auditOptions) {
   if (current) return tipo === "proposta" ? ensureProposalCode(current, auditOptions) : current;
 
   // Não existe — cria nova
-  return unwrapCommandResult(await criarConversaIA({
+  const scope = getAISessionScope();
+  const created = unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
@@ -143,6 +144,11 @@ async function resolveConversa(context, tipo, auditOptions) {
     ...contextPayload(normalizedContext),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
+  if (scope && scope === getAISessionScope()) {
+    cacheAIConversation(created);
+    void invalidateAIConversationList(tipo);
+  }
+  return created;
 }
 
 export function getConversaById(id) {
@@ -249,10 +255,11 @@ export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") 
 
 /** Sempre cria uma conversa nova — nunca reutiliza existente. */
 export async function createNewConversa(tipo = "roteiro", context = {}, auditOptions = {}) {
+  const scope = getAISessionScope();
   const labelMap = { roteiro: "Novo roteiro", central_ia: "Nova conversa", briefing: "Novo briefing", proposta: "Nova proposta" };
   const label = labelMap[tipo] || "Novo chat";
   const normalizedContext = normalizeConversationContext(context);
-  return unwrapCommandResult(await criarConversaIA({
+  const created = unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
@@ -260,6 +267,11 @@ export async function createNewConversa(tipo = "roteiro", context = {}, auditOpt
     ...creationContextPayload(normalizedContext, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }, auditOptions));
+  if (scope && scope === getAISessionScope()) {
+    cacheAIConversation(created);
+    void invalidateAIConversationList(tipo);
+  }
+  return created;
 }
 
 export async function listConversas(limit = 15, tipo = "roteiro") {
