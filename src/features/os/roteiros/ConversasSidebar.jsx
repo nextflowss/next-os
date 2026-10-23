@@ -128,7 +128,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar conversa..."
+            placeholder="Buscar..."
             className="w-full rounded-lg border border-border bg-secondary py-1.5 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50"
           />
         </div>
