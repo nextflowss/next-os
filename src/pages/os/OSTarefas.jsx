@@ -134,7 +134,7 @@ function roteiroWorkspaceHref(cliente, ciclo) {
 
 function TaskStatusControl({ task, effectiveStatus, disabled = false, editable = false, blockers = [], onChange }) {
   const label = TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
-  const statusClassName = STATUS_C[effectiveStatus] || "border-white/10 text-white/40";
+  const statusClassName = STATUS_C[effectiveStatus] || "border-border text-muted-foreground dark:border-white/10 dark:text-white/40";
 
   if (!editable) {
     return (
@@ -1598,4 +1598,4 @@ function Field({ label, children }) {
 }
 
 const editableInputClass = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
-const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-white/[0.06] bg-white/[0.035] px-4 py-2.5 text-sm text-white/40 outline-none";
+const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-border bg-secondary/40 px-4 py-2.5 text-sm text-muted-foreground outline-none dark:border-white/[0.06] dark:bg-white/[0.035] dark:text-white/40";
