@@ -246,7 +246,7 @@ export default function UsuariosAcessosPanel() {
       {creating && policy ? <ProfileForm initial={emptyDraft("producao", policy)} policy={policy} includeEmail onCancel={() => setCreating(false)} onSave={create} saving={saving} /> : null}
 
       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground" aria-label="Resumo de usuários"><span className="rounded-lg border border-border bg-card px-3 py-2">{validProfiles.length} perfil(is)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{activeCount} ativo(s)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{inviteCount} convite(s) pendente(s)</span></div>
-      <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
+      <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." type="search" aria-label="Buscar usuários por nome ou e-mail" className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
 
       {loading && profiles.length === 0 ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
         <div className="space-y-3">
