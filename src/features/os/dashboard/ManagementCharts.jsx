@@ -4,9 +4,12 @@ const TONES = ["#ed2ab6", "#20c6d5", "#8b5cf6", "#f59e0b", "#22c55e"];
 const GRID = "rgba(145,155,168,.16)";
 const AXIS = { fill: "#9299a4", fontSize: 11 };
 const TOOLTIP_STYLE = {
-  background: "#111318", border: "1px solid rgba(164,172,185,.22)",
-  borderRadius: 12, color: "#f8fafc", fontSize: 12,
+  background: "#111318", border: "1px solid rgba(164,172,185,.18)",
+  borderRadius: 10, color: "#f8fafc", fontSize: 12,
+  boxShadow: "0 6px 20px rgba(0,0,0,.18)",
 };
+const TOOLTIP_TEXT = { color: "#f8fafc" };
+const TOOLTIP_LABEL = { color: "#cbd5e1" };
 
 function NoData({ children }) {
   return <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">{children}</div>;
@@ -15,14 +18,14 @@ function NoData({ children }) {
 export function DeadlineTrendChart({ items = [], hasData = false }) {
   if (!hasData) return <NoData>Nenhum entregável com prazo registrado nessas seis semanas.</NoData>;
   return (
-    <div role="img" aria-label="Gráfico de entregáveis previstos e atualmente publicados, agrupados por semana de prazo">
+    <div className="os-management-chart" role="img" aria-label="Gráfico de entregáveis previstos e atualmente publicados, agrupados por semana de prazo">
       <div className="h-56 w-full sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={items} margin={{ top: 12, right: 13, left: -24, bottom: 0 }}>
             <CartesianGrid stroke={GRID} strokeDasharray="3 4" vertical={false} />
             <XAxis dataKey="semana" tick={AXIS} tickLine={false} axisLine={false} />
             <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Tooltip cursor={false} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_TEXT} labelStyle={TOOLTIP_LABEL} />
             <Line type="monotone" dataKey="previstos" name="Com prazo na semana" stroke={TONES[1]} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
             <Line type="monotone" dataKey="publicados" name="Atualmente publicados" stroke={TONES[0]} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
           </LineChart>
@@ -42,7 +45,7 @@ export function CycleHealthChart({ items = [] }) {
   const total = items.reduce((acc, item) => acc + item.quantidade, 0);
   return (
     <div>
-      <div className="relative h-52 w-full" role="img" aria-label="Distribuição dos ciclos ativos por classificação de saúde">
+      <div className="os-management-chart relative h-52 w-full" role="img" aria-label="Distribuição dos ciclos ativos por classificação de saúde">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie data={items} dataKey="quantidade" nameKey="label" innerRadius={58} outerRadius={81} stroke="none" paddingAngle={2}>
@@ -50,7 +53,7 @@ export function CycleHealthChart({ items = [] }) {
                 <Cell key={item.status} fill={item.status === "bloqueado" ? "#f59e0b" : item.status === "atrasado" ? "#ef4444" : item.status === "atencao" ? "#a78bfa" : item.status === "saudavel" ? "#20c6d5" : "#22c55e"} />
               ))}
             </Pie>
-            <Tooltip contentStyle={TOOLTIP_STYLE} />
+            <Tooltip cursor={false} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_TEXT} labelStyle={TOOLTIP_LABEL} />
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -72,13 +75,13 @@ export function CycleHealthChart({ items = [] }) {
 export function PipelineChart({ items = [] }) {
   if (!items.some((item) => item.quantidade)) return <NoData>Nenhum entregável registrado no conjunto carregado.</NoData>;
   return (
-    <div className="h-60 w-full" role="img" aria-label="Quantidade de entregáveis por etapa do fluxo">
+    <div className="os-management-chart h-60 w-full" role="img" aria-label="Quantidade de entregáveis por etapa do fluxo">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={items} layout="vertical" margin={{ top: 0, right: 22, left: 22, bottom: 0 }}>
           <CartesianGrid stroke={GRID} horizontal={false} strokeDasharray="3 4" />
           <XAxis type="number" allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
           <YAxis type="category" dataKey="status" width={108} tick={AXIS} tickLine={false} axisLine={false} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} />
+          <Tooltip cursor={false} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_TEXT} labelStyle={TOOLTIP_LABEL} />
           <Bar dataKey="quantidade" name="Entregáveis" barSize={21} radius={[0, 6, 6, 0]}>
             {items.map((item, index) => <Cell key={item.status} fill={TONES[index % TONES.length]} />)}
           </Bar>
@@ -92,13 +95,13 @@ export function TeamWorkloadChart({ items = [] }) {
   if (!items.some((item) => item.openTasks)) return <NoData>Não há tarefas abertas com carga identificada.</NoData>;
   return (
     <div>
-      <div className="h-64 w-full" role="img" aria-label="Tarefas abertas e atrasadas por responsável">
+      <div className="os-management-chart h-64 w-full" role="img" aria-label="Tarefas abertas e atrasadas por responsável">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={items} layout="vertical" margin={{ top: 0, right: 14, left: 4, bottom: 0 }}>
             <CartesianGrid stroke={GRID} horizontal={false} strokeDasharray="3 4" />
             <XAxis type="number" allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} />
             <YAxis type="category" dataKey="name" width={92} tick={AXIS} tickLine={false} axisLine={false} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ""} />
+            <Tooltip cursor={false} contentStyle={TOOLTIP_STYLE} itemStyle={TOOLTIP_TEXT} labelStyle={TOOLTIP_LABEL} labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ""} />
             <Bar dataKey="openTasks" name="Abertas" fill={TONES[1]} barSize={12} radius={[0, 4, 4, 0]} />
             <Bar dataKey="overdue" name="Atrasadas (incluídas nas abertas)" fill="#f97373" barSize={12} radius={[0, 4, 4, 0]} />
           </BarChart>
