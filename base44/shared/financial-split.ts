@@ -13,7 +13,7 @@ export const SPLIT_ROLES = [
 
 export const SPLIT_PRESETS = {
   audiovisual: { label: "Audiovisual", lines: [
-    ["Videomaker", 25], ["Editor de vídeo", 30], ["Estratégia e operação", 15],
+    ["Videomaker", 25], ["Editor de vídeo", 28], ["Estratégia e operação", 17],
   ] },
   audiovisual_drone: { label: "Audiovisual com drone", lines: [
     ["Videomaker", 25], ["Editor de vídeo", 25], ["Estratégia e operação", 15], ["Piloto de drone", 15],
