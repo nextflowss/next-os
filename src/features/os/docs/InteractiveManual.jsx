@@ -137,10 +137,12 @@ export function InteractiveManual({ guides, quickStart, shortcuts }) {
   const selectedId = selectedGuide?.id || "";
   const completed = checkedSteps[selectedId] || [];
 
-  function selectGuide(id) {
+  function selectGuide(id, resetFilters = false) {
     if (!guides.some((guide) => guide.id === id)) return;
-    setSearch("");
-    setCategory("Todos");
+    if (resetFilters) {
+      setSearch("");
+      setCategory("Todos");
+    }
     const next = new URLSearchParams(params);
     next.set("guia", id);
     setParams(next);
@@ -183,7 +185,7 @@ export function InteractiveManual({ guides, quickStart, shortcuts }) {
           ["Novo cliente", "clientes"], ["Criar proposta", "propostas"],
           ["Ativar contrato", "contratos"], ["Receber", "cobrancas"],
           ["Produzir", "tarefas"], ["Portal", "portal"], ["Resolver erro", "problemas"],
-        ].map(([label, id]) => <button type="button" key={id} onClick={() => selectGuide(id)}
+        ].map(([label, id]) => <button type="button" key={id} onClick={() => selectGuide(id, true)}
           className="min-h-9 rounded-lg border border-border bg-secondary/40 px-3 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-next-pink/40 hover:text-next-pink">
           {label}
         </button>)}
@@ -277,7 +279,7 @@ export function InteractiveManual({ guides, quickStart, shortcuts }) {
           </summary>
           <div className="pb-3 text-sm leading-6 text-muted-foreground">
             <p>{item.answer}</p>
-            <button type="button" onClick={() => selectGuide(item.guideId)}
+            <button type="button" onClick={() => selectGuide(item.guideId, true)}
               className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-xs font-bold text-next-cyan hover:underline">
               Ver tutorial <ArrowRight className="h-3.5 w-3.5" />
             </button>
