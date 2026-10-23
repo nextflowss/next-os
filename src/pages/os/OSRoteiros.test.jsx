@@ -98,7 +98,7 @@ describe("OSRoteiros", () => {
 
   it("não monta o histórico desktop oculto no iPhone", () => {
     const previous = window.matchMedia;
-    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) /** @type {typeof window.matchMedia} */;
     try {
       render(<OSRoteiros />);
       expect(screen.queryByRole("button", { name: "Novo chat lateral" })).toBeNull();
@@ -121,7 +121,7 @@ describe("OSRoteiros", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ver briefing e pautas" }));
     expect(await screen.findByText(/Campanha de aniversário da loja preservada/)).toBeTruthy();
     expect(screen.queryByText("Sem briefing")).toBeNull();
-    expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
+    expect(/** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: "Gerar 8 roteiros do mês" })).disabled).toBe(false);
   });
 
   it("Novo chat cria e abre imediatamente uma conversa sem seletor", async () => {
@@ -242,7 +242,7 @@ describe("OSRoteiros", () => {
 
     render(<OSRoteiros />);
     const button = await screen.findByRole("button", { name: "Gerar 2 roteiros do mês" });
-    expect(button.disabled).toBe(false);
+    expect(/** @type {HTMLButtonElement} */ (button).disabled).toBe(false);
     expect(screen.getByText(/2 gerados · 2 pendentes/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Ver briefing e pautas" }));
