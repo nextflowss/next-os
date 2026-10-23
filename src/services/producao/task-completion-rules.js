@@ -1,4 +1,6 @@
 import { getCycleScriptApproval } from "@/services/producao/cycle-script-approval";
+/** @typedef {{id?:string, tipo?:string, titulo?:string, ciclo_mensal_id?:string, peca_conteudo_id?:string, ordem?:number, descricao?:string, checklist?:string, cliente_id?:string, empresa_id?:string, status?:string, arquivado?:boolean}} OperationalTask */
+/** @typedef {{task?: OperationalTask, tasks?: OperationalTask[], agenda?: any[], pieces?: any[], cycle?: any, generations?: any[]}} CompletionInputs */
 const PUBLISHABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"]);
 
 function text(value) {
@@ -36,6 +38,7 @@ export function hasPieceScript(piece = {}) {
     || Boolean(text(piece?.roteiro_drive_url));
 }
 
+/** @param {CompletionInputs} [options] */
 export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = [], pieces = [], cycle = null, generations = [] } = {}) {
   const missing = [];
   const cycleId = text(task?.ciclo_mensal_id);
