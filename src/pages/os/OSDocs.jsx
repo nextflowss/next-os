@@ -151,7 +151,7 @@ const BASE_GUIDES = [
     title: "Acompanhar financeiro",
     summary: "Consulte vencimentos, pagamento e saúde financeira sem misturar operação com contrato.",
     steps: [
-      "Abra Financeiro para consultar os registros vinculados a contratos/ciclos.",
+      "No menu Financeiro, abra Contas a receber, Contas a pagar ou Caixa (quando autorizado).",
       "Revise vencimento, valor previsto, método e status de pagamento.",
       "Registre pagamento e comprovante somente com informação confirmada.",
       "Use observações para exceções operacionais, não para substituir os campos estruturados.",
@@ -183,8 +183,8 @@ const BASE_GUIDES = [
     title: "Gerenciar usuários e permissões",
     summary: "Libere somente os módulos necessários e mantenha acesso separado por papel.",
     steps: [
-      "Abra Usuários e acessos e crie o perfil com nome, e-mail e papel correto.",
-      "Revise os módulos habilitados: eles nunca podem ampliar o limite máximo do papel.",
+      "Abra Sistema → Usuários e crie o perfil com nome, e-mail e papel correto.",
+      "Revise os módulos habilitados: o papel e o plano limitam o acesso. Start permite até 5 usuários, Business até 20 e Pro não define limite de usuários nessa regra.",
       "Envie o convite Base44 e aguarde o primeiro acesso para ativação do perfil quando aplicável.",
       "Use suspensão para bloquear temporariamente e revogação quando o acesso não deve continuar.",
       "Nunca compartilhe uma única conta entre operadores para contornar a gestão de acesso.",
