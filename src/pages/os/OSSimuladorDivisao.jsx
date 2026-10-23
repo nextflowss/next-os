@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Calculator, Check, ChevronDown, CircleHelp, ClipboardList, Plus, Save, Trash2, Wallet } from "lucide-react";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { findUniqueSplitPayee, selectableSplitPayees } from "@/features/os/financeiro/splitPayeeUsers";
+import { percentAsText, normalizePercentDraft, isPercentDraft, onPercentBlur, numericFinancialSplit, percentageDraftError } from "@/features/os/financeiro/splitPercentEditor";
 import { lancarDivisaoFinanceira, salvarDivisaoFinanceira } from "@/commands/financeiro/divisao.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
@@ -45,6 +46,19 @@ const head = "mb-1.5 block text-xs font-semibold text-muted-foreground";
 
 function Field({ label, children, hint }) {
   return <label className="min-w-0 block"><span className={head}>{label}</span>{children}{hint ? <span className="mt-1 block text-[11px] text-muted-foreground">{hint}</span> : null}</label>;
+}
+
+// Permite apagar o zero e digitar porcentagens como 28,5 no teclado do celular.
+function PercentInput({ value, onChange, disabled, label }) {
+  return <input type="text" inputMode="decimal" autoComplete="off" maxLength={8}
+    aria-label={label} className={control} value={percentAsText(value)}
+    disabled={disabled} onFocus={(event) => event.currentTarget.select()}
+    onChange={(event) => {
+      const draft = normalizePercentDraft(event.target.value);
+      if (isPercentDraft(draft)) onChange(draft);
+    }}
+    onBlur={() => onChange(onPercentBlur(value))}
+  />;
 }
 
 function CurrencyMetric({ title, value, tone = "normal", hint }) {
@@ -112,14 +126,18 @@ export default function OSSimuladorDivisao() {
   const editingAllowed = recordStatus === "rascunho" && canWrite && !busy;
   const set = (name, value) => setForm(current => ({ ...current, [name]: value }));
 
+  const numericForm = useMemo(() => numericFinancialSplit(form), [form]);
   const total = useMemo(() => {
     try {
-      const value = validateFinancialSplit(form);
+      const draftError = percentageDraftError(form);
+      if (draftError) throw new Error(draftError);
+      const value = validateFinancialSplit(numericForm);
       return { ...value, error: "" };
     } catch (error) {
-      return { ...calculateFinancialSplit(form), error: error?.message || "Confira os valores informados." };
+      // Enquanto o campo esta vazio, a previa usa 0 sem liberar o salvamento.
+      return { ...calculateFinancialSplit(numericForm), error: error?.message || "Confira os valores informados." };
     }
-  }, [form]);
+  }, [form, numericForm]);
 
   const selectedContext = form.ciclo_mensal_id
     ? `ciclo:${form.ciclo_mensal_id}` : form.projeto_id ? `projeto:${form.projeto_id}` : "";
@@ -221,14 +239,17 @@ export default function OSSimuladorDivisao() {
       finally { setBusy(""); }
       return;
     }
-    try { validateFinancialSplit(form, { forLaunch: launch }); }
-    catch (error) { toast.error(error.message); return; }
+    try {
+      const draftError = percentageDraftError(form);
+      if (draftError) throw new Error(draftError);
+      validateFinancialSplit(numericForm, { forLaunch: launch });
+    } catch (error) { toast.error(error.message); return; }
     if (launch && !window.confirm(`Criar ${total.linhas.filter(x => x.valor >= 0.01).length} conta(s) a pagar, totalizando ${formatCurrencyBRL(total.equipe)}, vinculadas à simulação? As contas ficarão pendentes, sem dar baixa no Caixa.`)) return;
 
     setBusy(launch ? "lancar" : "salvar");
     let savedId = selectedId;
     try {
-      const saved = unwrapCommandResult(await salvarDivisaoFinanceira(form, selectedId));
+      const saved = unwrapCommandResult(await salvarDivisaoFinanceira(numericForm, selectedId));
       savedId = saved.id;
       setSelectedId(saved.id);
       setRecordStatus(saved.status || "rascunho");
@@ -322,8 +343,14 @@ export default function OSSimuladorDivisao() {
           ["Reserva (%)", "reserva_percentual", "0.1"],
           ["Imposto (%)", "aliquota_imposto", "0.1"],
         ].map(([label, key, step]) => <Field key={key} label={label}>
-          <input type="number" inputMode="decimal" min="0" step={step} className={control}
-            value={form[key]} disabled={!editingAllowed} onChange={e => set(key, e.target.value === "" ? 0 : Number(e.target.value))} />
+          {key === "valor_bruto" ? (
+            <input type="number" inputMode="decimal" min="0" step={step} className={control}
+              value={form[key]} disabled={!editingAllowed} onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => set(key, event.target.value === "" ? "" : Number(event.target.value))} />
+          ) : (
+            <PercentInput label={label} value={form[key]} disabled={!editingAllowed}
+              onChange={(value) => set(key, value)} />
+          )}
         </Field>)}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -414,7 +441,8 @@ export default function OSSimuladorDivisao() {
               ) : null}
             </div>
             <div className="min-w-0"><span className={head}>% do bruto</span>
-              <input type="number" min="0" max="100" step="0.5" className={control} value={line.percentual} disabled={!editingAllowed} onChange={e => updateLine(line.id, { percentual: e.target.value === "" ? 0 : Number(e.target.value) })} />
+              <PercentInput label={`Percentual da função ${index + 1}`} value={line.percentual}
+                disabled={!editingAllowed} onChange={(value) => updateLine(line.id, { percentual: value })} />
             </div>
             <div className="order-4 col-span-3 text-sm font-bold tabular-nums text-next-cyan md:order-none md:col-span-1 md:text-right"><span className="mr-2 text-[10px] font-normal text-muted-foreground md:block">Recebe</span>{formatCurrencyBRL(value)}</div>
             <button type="button" title="Remover função" aria-label={`Remover ${line.cargo}`} disabled={!editingAllowed || form.linhas.length === 1}
@@ -441,15 +469,20 @@ export default function OSSimuladorDivisao() {
       </div>
       {total.error ? <p role="alert" className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-sm text-amber-400">{total.error}</p> : null}
       <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Imposto e reserva são estimativas e não criam contas automaticamente. Somente as funções remuneradas geram contas a pagar quando confirmadas. Ferramentas e despesas gerais ficam fora desta divisão.</p>
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void saveAndMaybeLaunch(false)} disabled={!editingAllowed || Boolean(total.error)}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-bold disabled:opacity-40 sm:flex-none">
-          <Save className="h-4 w-4" /> {busy === "salvar" ? "Salvando..." : "Salvar simulação"}
+      <div className="mt-5 grid grid-cols-1 gap-2 min-[340px]:grid-cols-[minmax(0,0.36fr)_minmax(0,0.64fr)] sm:flex sm:flex-wrap sm:items-center">
+        <button type="button" aria-label="Salvar simulação" onClick={() => void saveAndMaybeLaunch(false)}
+          disabled={!editingAllowed || Boolean(total.error)}
+          className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border px-2 text-xs font-bold disabled:opacity-40 sm:px-4 sm:text-sm">
+          <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="sm:hidden">{busy === "salvar" ? "Salvando..." : "Salvar"}</span>
+          <span className="hidden sm:inline">{busy === "salvar" ? "Salvando..." : "Salvar simulação"}</span>
         </button>
         <button type="button" onClick={() => void saveAndMaybeLaunch(true)}
           disabled={!canWrite || Boolean(busy) || Boolean(total.error) || recordStatus === "lancada"}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-next-pink px-4 text-sm font-bold text-white disabled:opacity-40 sm:flex-none">
-          <Wallet className="h-4 w-4" /> {busy === "lancar" ? "Gerando..." : recordStatus === "parcial" ? "Retomar lançamentos" : "Salvar e gerar contas a pagar"}
+          className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-next-pink px-2 text-xs font-bold text-white disabled:opacity-40 sm:px-4 sm:text-sm"
+          title={recordStatus === "parcial" ? "Continuar contas pendentes" : "Salvar a simulação e gerar contas a pagar pendentes"}>
+          <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {busy === "lancar" ? "Gerando..." : recordStatus === "parcial" ? "Retomar contas" : "Gerar conta a pagar"}
         </button>
         {recordStatus === "lancada" ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-400"><Check className="h-4 w-4" /> Despesas já geradas. Consulte Contas a pagar.</span> : null}
       </div>
