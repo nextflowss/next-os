@@ -111,7 +111,7 @@ describe("OSTrabalhos colaboração", () => {
   it("abre o formulário ao clicar em Adicionar colaboração", async () => {
     render(<OSTrabalhos />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Mais ações" }));
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Mais ações" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
     const button = await screen.findByRole("menuitem", { name: "Adicionar colaboração" });
     fireEvent.click(button);
 
@@ -124,7 +124,7 @@ describe("OSTrabalhos colaboração", () => {
 
   it("aceita Instagram opcional, valida o Drive e salva as métricas manualmente", async () => {
     render(<OSTrabalhos />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mais ações" }));
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Mais ações" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Adicionar colaboração" }));
 
     fireEvent.change(screen.getByLabelText("Link público do vídeo no Google Drive *"), {
