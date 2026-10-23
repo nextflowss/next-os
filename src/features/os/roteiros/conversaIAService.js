@@ -234,16 +234,20 @@ export async function deleteConversa(id, auditOptions = {}) {
 }
 
 export async function renameConversa(id, titulo, auditOptions = {}) {
-  return unwrapCommandResult(await atualizarConversaIA(id, { titulo }, auditOptions));
+  const scope = getAISessionScope();
+  const updated = unwrapCommandResult(await atualizarConversaIA(id, { titulo }, auditOptions));
+  if (scope && scope === getAISessionScope()) cacheAIConversation(updated);
+  return updated;
 }
 
 export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") {
+  const scope = getAISessionScope();
   const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
     await arquivarConversaIA(conversaId).then(unwrapCommandResult).catch(() => {});
   }
-  return unwrapCommandResult(await criarConversaIA({
+  const created = unwrapCommandResult(await criarConversaIA({
     titulo: `${label} — ${new Date().toLocaleDateString("pt-BR")}`,
     tipo,
     status: "ativa",
@@ -251,6 +255,11 @@ export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") 
     ...creationContextPayload(context, tipo),
     data_ultima_interacao: new Date().toISOString(),
   }));
+  if (scope && scope === getAISessionScope()) {
+    cacheAIConversation(created);
+    void invalidateAIConversationList(tipo);
+  }
+  return created;
 }
 
 /** Sempre cria uma conversa nova — nunca reutiliza existente. */
