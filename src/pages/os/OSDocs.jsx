@@ -296,7 +296,7 @@ export default function OSDocs() {
           </div>
           <div className="os-filter-fields relative w-full xl:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar: calendário, contrato, Drive..." className="w-full rounded-xl border border-border bg-secondary py-3 pl-10 pr-4 text-sm text-foreground outline-none focus:border-next-pink/50" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." className="w-full rounded-xl border border-border bg-secondary py-3 pl-10 pr-4 text-sm text-foreground outline-none focus:border-next-pink/50" />
           </div>
         </div>
       </header>
