@@ -101,7 +101,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
       profile(),
       profile({ id: "access-3", nome: "Outra Pessoa", email_normalizado: "outra@next.test" }),
     ]);
-    fireEvent.change(screen.getByPlaceholderText("Pesquisar nome ou e-mail"), { target: { value: "outra@" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar usuários por nome ou e-mail" }), { target: { value: "outra@" } });
     expect(screen.getByText("Outra Pessoa")).toBeTruthy();
     expect(screen.queryByText("Pessoa Alvo")).toBeNull();
   });
@@ -134,7 +134,7 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
     expect(mocks.createProfile).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith("Este e-mail já possui uma autorização. Edite o usuário existente.");
-    expect(screen.getByPlaceholderText("Pesquisar nome ou e-mail").value).toBe("alvo@next.test");
+    expect(screen.getByRole("searchbox", { name: "Buscar usuários por nome ou e-mail" }).value).toBe("alvo@next.test");
   });
 
   it("perfil revogado deve ser reativado, nao duplicado", async () => {
@@ -309,6 +309,6 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     await renderLoaded();
     expect(screen.getByRole("heading", { name: "Usuários e acessos" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /nova autoriza/i })).toBeTruthy();
-    expect(screen.getByPlaceholderText("Pesquisar nome ou e-mail")).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "Buscar usuários por nome ou e-mail" })).toBeTruthy();
   });
 });
