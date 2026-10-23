@@ -94,7 +94,10 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [conversaId, setConversaId] = useState(null);
-  const [msgOrder, setMsgOrder] = useState(0);
+  const [msgOrder, setMsgOrder] = useState(() => {
+    const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
+    return cached?.length ? Math.max(cached.length, ...cached.map((message) => Number(message.ordem) || 0)) : 0;
+  });
   const [loadingHistory, setLoadingHistory] = useState(() => !activeConversaId || !getCachedAIMessages(activeConversaId));
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
