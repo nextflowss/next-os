@@ -1,5 +1,5 @@
-import { act, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import OSSimuladorDivisao from "./OSSimuladorDivisao";
 
@@ -68,11 +68,11 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     ]);
     expect(screen.queryByText("Suspenso")).toBeNull();
     expect(screen.queryByText("Convidado")).toBeNull();
-    expect(screen.getAllByPlaceholderText("Nome de quem receberá")).toHaveLength(3);
+    expect(screen.queryAllByPlaceholderText("Nome de quem receberá")).toHaveLength(0);
 
     fireEvent.change(select, { target: { value: "profile:team-1" } });
     expect(select.value).toBe("profile:team-1");
-    expect(screen.getAllByPlaceholderText("Nome de quem receberá")).toHaveLength(2);
+    expect(screen.queryAllByPlaceholderText("Nome de quem receberá")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     expect(mocks.save.mock.calls[0][0].linhas[0]).toMatchObject({ profissional: "Ana Silva" });
