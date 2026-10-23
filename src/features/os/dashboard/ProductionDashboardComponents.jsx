@@ -92,21 +92,22 @@ export function DashboardSection({ title, description = "", action = null, child
 
 export function ProductionKpiGrid({ items, partialByEntity = {} }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="os-dashboard-kpis grid grid-cols-4 gap-1.5 sm:gap-3">
       {items.map(({ icon: Icon, label, value, tone = "pink", to, entity, help }) => (
         <Link
           key={label}
           to={to}
           aria-label={`${label}: ${partialByEntity[entity] ? `pelo menos ${value}` : value}. Abrir módulo relacionado`}
-          className={`os-kpi-card group rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${KPI_TONES[tone] || KPI_TONES.pink}`}
+          title={help || label}
+          className={`os-kpi-card group min-w-0 rounded-xl border px-2 py-2.5 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 sm:p-3 ${KPI_TONES[tone] || KPI_TONES.pink}`}
         >
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-1 hidden items-center justify-between sm:flex">
             <Icon className="h-4 w-4" />
             <ArrowRight className="h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5" />
           </div>
-          <p className="text-2xl font-black"><Count value={value} partial={partialByEntity[entity]} /></p>
-          <p className="mt-1 text-xs text-muted-foreground">{label}</p>
-          {help ? <p className="mt-1 text-[10px] text-muted-foreground/70">{help}</p> : null}
+          <p className="break-words text-xl font-black"><Count value={value} partial={partialByEntity[entity]} /></p>
+          <p className="mt-0.5 break-words text-[10px] leading-tight text-muted-foreground sm:text-xs">{label}</p>
+          {help ? <span className="sr-only">{help}</span> : null}
         </Link>
       ))}
     </div>
