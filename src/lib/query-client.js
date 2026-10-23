@@ -13,8 +13,9 @@ export const queryClientInstance = new QueryClient({
 			// A reconexao nao gera rajadas; ao ficar obsoleto, a proxima consulta revalida.
 			refetchOnReconnect: false,
 			retry: (failureCount, error) => {
-				if (error?.retryHandled) return false;
-				const status = Number(error?.status ?? error?.response?.status ?? 0);
+				const operationalError = /** @type {Error & {retryHandled?:boolean, status?:number, response?:{status?:number}}} */ (error);
+				if (operationalError?.retryHandled) return false;
+				const status = Number(operationalError?.status ?? operationalError?.response?.status ?? 0);
 				return failureCount < 2 && (status === 0 || status >= 500);
 			},
 			retryDelay: (attempt) => Math.min(500 * (2 ** attempt) + Math.random() * 750, 4_000),
