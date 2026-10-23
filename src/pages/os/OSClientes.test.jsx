@@ -20,7 +20,7 @@ afterEach(cleanup);
 describe("CRM compacto com ativos por padrao", () => {
   it("inicia em ativos sem duplicar filtros em botoes", () => {
     const { container } = render(<OSClientes />);
-    expect(screen.getByRole("combobox", { name: "Filtrar clientes" }).value).toBe("ativo");
+    expect(/** @type {HTMLSelectElement} */ (screen.getByRole("combobox", { name: "Filtrar clientes" })).value).toBe("ativo");
     expect(screen.getByText("Cliente ativo")).toBeTruthy();
     expect(screen.queryByText("Contato lead")).toBeNull();
     expect(screen.queryByText("Cliente pausado")).toBeNull();

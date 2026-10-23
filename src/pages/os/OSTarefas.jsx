@@ -866,7 +866,7 @@ export default function OSTarefas() {
           { label: "Pendentes", value: stats.pendentes },
         ]} />
 
-      
+
 
       {loading && tarefas.length === 0 ? (
         <div className="flex items-center justify-center h-48"><div className="w-8 h-8 border-4 border-border border-t-next-pink rounded-full animate-spin" /></div>

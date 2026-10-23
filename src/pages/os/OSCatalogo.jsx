@@ -74,7 +74,7 @@ export default function OSCatalogo() {
             { label: "Em uso em contratos", value: stats.emUso },
         ]} />
 
-      
+
 
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sortedItems.map((item) => {

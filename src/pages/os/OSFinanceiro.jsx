@@ -507,8 +507,8 @@ export default function OSFinanceiro() {
               title="Baixar PDF com os lançamentos do status selecionado"
             >
               <Download className="h-4 w-4" />
-              
-              
+
+
             </button>) : null}
           {view !== "relatorios" && canPerform("create", "Financeiro") ? <button type="button" aria-label={view === "caixa" ? "Novo lançamento" : "Nova conta"} onClick={() => setModal(initialForView(view))} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Nova</button> : null}
         </>}
@@ -564,7 +564,7 @@ export default function OSFinanceiro() {
         />
       ) : view === "caixa" ? (
         <>
-          
+
           {loading ? <Loading /> : <CashDashboard items={items} onOpenSession={setSelectedCashSession} />}
         </>
       ) : (

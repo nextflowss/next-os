@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { toast } from "sonner";
 import { queryClientInstance } from "@/lib/query-client";
 
@@ -67,7 +68,6 @@ export default function OSHoje() {
     const value = String(task.responsavel_id || task.responsavel || "").trim();
     return [value.toLocaleLowerCase("pt-BR"), { value, label: identity.name }];
   }).filter(([value]) => value)).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
-  const firstName = String(user?.full_name || "").trim().split(/\s+/)[0];
   const partialTasks = scope.truncated.includes("tarefas");
   const partialPieces = scope.truncated.includes("pecas");
   const hasTodayAgenda = agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true);
@@ -112,18 +112,14 @@ export default function OSHoje() {
   };
 
   return (
-    <div className="os-page space-y-6">
-      <header className="os-page-header flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-foreground sm:text-3xl">{firstName ? `Olá, ${firstName}` : "Hoje"}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            O que precisa ser feito agora · {new Date(`${today}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
-          </p>
-        </div>
-        <button type="button" onClick={() => void refetchAll()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition hover:opacity-80 disabled:opacity-50">
-          <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Atualizar
-        </button>
-      </header>
+    <div className="os-page space-y-3">
+      <ListToolbar title="Hoje"
+        actions={<>
+          <time dateTime={today} className="text-xs text-muted-foreground">{new Date(`${today}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</time>
+          <button type="button" aria-label="Atualizar hoje" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="os-toolbar-icon"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
+        </>}
+        controls={<TodayFilters filters={filters} onChange={setFilters} owners={owners} clients={clientes} canFilterMine={identityValues.length > 0} />}
+      />
 
       {isLoading ? <LoadingBlock heightClassName="h-64" /> : error ? (
         <ErrorBlock message="Não foi possível carregar a fila operacional." onRetry={() => void refetchAll()} />
@@ -138,7 +134,6 @@ export default function OSHoje() {
           />
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
           <TodayAgenda agenda={agenda} today={today} clientsById={clientsById} />
-          <TodayFilters filters={filters} onChange={setFilters} owners={owners} clients={clientes} canFilterMine={identityValues.length > 0} />
           {allClear ? (
             <div className="rounded-2xl border border-green-500/20 bg-green-500/5 px-4 py-4 text-sm text-green-400">
               <p className="font-semibold">Tudo em dia</p>

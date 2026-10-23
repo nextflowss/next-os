@@ -473,7 +473,7 @@ export default function OSCiclos() {
         ]} />
 
       {/* Busca principal + filtros avançados recolhíveis */}
-      
+
 
       {loading && !hasLoadedCycles ? (
         <div className="flex h-48 items-center justify-center">
