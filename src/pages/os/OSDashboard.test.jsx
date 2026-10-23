@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -49,7 +49,7 @@ function renderPage() {
 describe("OSDashboard", () => {
   it("mostra resumo executivo, saúde, capacidade, entregas e pontos de atenção", () => {
     const { container } = renderPage();
-    for (const label of ["Ciclos ativos", "Prazos vencidos", "Em produção", "Aprovações"]) {
+    for (const label of ["Ciclos", "Atrasos", "Produção", "Aprovações"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getByText("Saúde da operação")).toBeTruthy();
@@ -57,6 +57,10 @@ describe("OSDashboard", () => {
     expect(screen.getByTestId("health-chart")).toBeTruthy();
     expect(screen.getByTestId("pipeline-chart")).toBeTruthy();
     expect(screen.getByTestId("workload-chart")).toBeTruthy();
+    const details = screen.getByText("Detalhes").closest("details");
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByText("Detalhes"));
+    expect(details.open).toBe(true);
     expect(screen.getByText("Capacidade da equipe")).toBeTruthy();
     expect(screen.getByText("Fluxo dos entregáveis")).toBeTruthy();
     expect(screen.getByText("Entregas da semana")).toBeTruthy();
@@ -64,8 +68,8 @@ describe("OSDashboard", () => {
     expect(screen.getAllByText("Sem responsável").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Financeiro/i)).toBeNull();
     expect(screen.queryByText(/R\$/)).toBeNull();
-    expect(container.querySelector(".grid-cols-2.lg\\:grid-cols-4")).toBeTruthy();
-    expect(screen.getByText("Produção").closest("div").className).toContain("grid-cols-2");
+    expect(container.querySelector(".os-dashboard-kpis.grid-cols-4")).toBeTruthy();
+    expect(screen.getAllByText("Produção").length).toBeGreaterThan(0);
   });
 
   it("mantém status canônico separado da saúde derivada e expõe navegação existente", () => {
@@ -73,24 +77,24 @@ describe("OSDashboard", () => {
     expect(screen.getByText(/Ciclo atual/)).toBeTruthy();
     expect(screen.getByText(/Ciclo atual.*Em andamento/)).toBeTruthy();
     expect(screen.getByText("Bloqueado")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Prazos vencidos/ }).getAttribute("href")).toBe("/os/hoje");
+    expect(screen.getByRole("link", { name: /Atrasos/ }).getAttribute("href")).toBe("/os/hoje");
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/ciclos")).toBe(true);
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/tarefas")).toBe(true);
-    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/pecas")).toBe(true);
+    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === `/os/pecas?mes=${today.slice(0, 7)}`)).toBe(true);
   });
 
   it("mostra quatro entregáveis vencidos sem somar novamente os dois ciclos-pai", () => {
     const lateDate = "2000-01-01";
     mocks.state = baseState({
       ciclos: [
-        { id: "cycle-1", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: lateDate },
-        { id: "cycle-2", cliente_id: "client-1", status_do_ciclo: "em_andamento", prazo_do_mes: lateDate },
+        { id: "cycle-1", cliente_id: "client-1", status_do_ciclo: "em_andamento", mes_referencia: today.slice(0, 7), prazo_do_mes: lateDate },
+        { id: "cycle-2", cliente_id: "client-1", status_do_ciclo: "em_andamento", mes_referencia: today.slice(0, 7), prazo_do_mes: lateDate },
       ],
       tarefas: [],
       pecas: Array.from({ length: 4 }, (_, index) => ({ id: `piece-${index}`, nome_peca: `Vídeo ${index}`, status_da_peca: "producao", prazo: lateDate, ciclo_mensal_id: index < 2 ? "cycle-1" : "cycle-2" })),
     });
     renderPage();
-    expect(screen.getByRole("link", { name: /Prazos vencidos: 4/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Atrasos: 4/ })).toBeTruthy();
   });
 
   it("sinaliza truncamento e não apresenta contagens como totais globais", () => {

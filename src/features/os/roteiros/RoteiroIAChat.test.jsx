@@ -121,7 +121,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
   it("não consulta health enquanto o pai ainda está abrindo o chat do ciclo", async () => {
     render(<RoteiroIAChat conversationPending clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
-    await waitFor(() => expect(screen.getByPlaceholderText("Carregando conversa...")).toBeTruthy());
+    await waitFor(() => expect(screen.getByPlaceholderText("Carregando...")).toBeTruthy());
     expect(mocks.getHealth).not.toHaveBeenCalled();
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
   });
@@ -138,8 +138,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
   it("mostra falha de abertura em vez de carregamento infinito sem iniciar outra conversa", async () => {
     render(<RoteiroIAChat conversationPending conversationError="Falha ao abrir conversa" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
-    expect(await screen.findByPlaceholderText("Não foi possível abrir a conversa. Tente novamente.")).toBeTruthy();
-    expect(screen.queryByPlaceholderText("Carregando conversa...")).toBeNull();
+    expect(await screen.findByPlaceholderText("Tente novamente")).toBeTruthy();
+    expect(screen.queryByPlaceholderText("Carregando...")).toBeNull();
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
     expect(mocks.sendMessageToAgent).not.toHaveBeenCalled();
   });
@@ -147,7 +147,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
   it("mantém o campo de mensagem habilitado em conversa avulsa", async () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     expect(input.disabled).toBe(false);
     expect(screen.getByText(/Conversa avulsa · vincule cliente e ciclo apenas ao salvar no Drive/i)).toBeTruthy();
   });
@@ -156,7 +156,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getHealth.mockRejectedValue(new Error("Network Error"));
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     expect(await screen.findByText(/Isso não significa que a chave esteja ausente/)).toBeTruthy();
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     expect(input.disabled).toBe(false);
     expect(screen.queryByText("A chave OpenAI não está configurada.")).toBeNull();
   });
@@ -174,7 +174,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1" showHeader={false} />);
 
     const retry = await screen.findByRole("button", { name: "Recarregar conversa" });
-    expect(screen.getByPlaceholderText("Recarregue a conversa para continuar").disabled).toBe(true);
+    expect(screen.getByPlaceholderText("Tente novamente").disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Enviar mensagem" }).disabled).toBe(true);
     expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
     fireEvent.click(retry);
@@ -242,7 +242,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat showHeader={false} onConversaChange={mocks.onConversaChange} />);
 
     await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({}));
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     expect(input.disabled).toBe(false);
     expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-avulsa", expect.objectContaining({ id: "conversa-avulsa" }));
   });
@@ -320,7 +320,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "refaz o roteiro, ficou ruim e muito longo" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -339,7 +339,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "gere 1 roteiro de reels" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -362,7 +362,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
 
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "gere 2 roteiros de reels" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -392,7 +392,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
-    const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = screen.getByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "gere mais 3 roteiros de reels" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -418,7 +418,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
     expect((await screen.findAllByText("2 roteiros")).length).toBeGreaterThan(0);
 
-    const input = screen.getByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = screen.getByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "refaz os dois roteiros, ficaram muito longos" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -482,7 +482,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       />,
     );
 
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "gere 1 roteiro restante" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
@@ -819,7 +819,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       .mockRejectedValueOnce(Object.assign(new Error("Não foi possível concluir a operação."), { status: 500 }))
       .mockResolvedValue({ id: "mensagem-assistente" });
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: prompt } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     const resume = await screen.findByRole("button", { name: "Retomar geração" });
@@ -836,7 +836,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       .mockRejectedValueOnce(Object.assign(new Error("Falha ao atualizar título"), { status: 500 }))
       .mockResolvedValue({ id: "conversa-avulsa" });
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "Gere roteiro para vídeo de produto." } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
@@ -850,7 +850,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
       new Error("A conta da API OpenAI está sem saldo."), { status: 429, code: "OPENAI_INSUFFICIENT_QUOTA" },
     ));
     render(<RoteiroIAChat activeConversaId="conversa-avulsa" showHeader={false} />);
-    const input = await screen.findByPlaceholderText("Qual conteúdo você quer criar?");
+    const input = await screen.findByPlaceholderText("Mensagem...");
     fireEvent.change(input, { target: { value: "Gere 1 roteiro de vídeo." } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     expect(await screen.findByText(/OpenAI está sem saldo ou limite de faturamento/)).toBeTruthy();

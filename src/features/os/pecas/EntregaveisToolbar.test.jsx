@@ -39,12 +39,14 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(within(header).getByRole("combobox", { name: "Mês dos entregáveis" }).value).toBe("2026-10");
     expect(within(header).getByRole("button", { name: "Atualizar entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Novo entregável" })).toBeTruthy();
-    const filters = header.querySelector("details.os-deliverables-filter-popover");
-    expect(filters).toBeTruthy();
-    expect(filters.open).toBe(false);
+    const trigger = within(header).getByRole("button", { name: "Filtros" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("dialog", { name: "Filtros" })).toBeNull();
     expect(within(header).queryByText("Entregáveis do ciclo · produção, aprovação e publicação")).toBeNull();
-    fireEvent.click(within(header).getByText("Filtros"));
-    expect(filters.open).toBe(true);
+    fireEvent.click(trigger);
+    const filters = screen.getByRole("dialog", { name: "Filtros" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(header.contains(filters)).toBe(false);
     expect(within(filters).getByRole("combobox", { name: "Status" })).toBeTruthy();
   });
 

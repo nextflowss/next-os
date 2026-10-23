@@ -73,15 +73,16 @@ describe("OSHoje", () => {
 
   it("filtra minhas tarefas, cliente e usa os KPIs como atalhos de foco", () => {
     const { container } = renderPage();
-    expect(screen.getByText("Exibir")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Exibir tarefas" })).toBeTruthy();
     expect(container.querySelector("article .flex-col").className).toContain("lg:flex-row");
-    fireEvent.click(screen.getByRole("button", { name: "Minhas tarefas" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Exibir tarefas" }), { target: { value: "mine" } });
     expect(screen.getAllByText("Gravação principal").length).toBeGreaterThan(0);
     expect(screen.queryByRole("heading", { name: "Tarefa atrasada" })).toBeNull();
     expect(screen.queryByLabelText("Filtrar por responsável")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Bloqueadas/ }));
     expect(screen.getByRole("heading", { name: "Tarefa bloqueada" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
     fireEvent.change(screen.getByLabelText("Filtrar por cliente"), { target: { value: "client-1" } });
     expect(screen.getByText("Nenhuma tarefa corresponde aos filtros atuais.")).toBeTruthy();
   });

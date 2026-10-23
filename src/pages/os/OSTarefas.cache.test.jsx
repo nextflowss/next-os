@@ -168,6 +168,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     mocks.read.mockImplementation(async (resource, cycleId) => resource === "Tarefa" && cycleId === "cycle-1"
       ? data().Tarefa : data()[resource]);
     page(client);
+    fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
     const select = screen.getByText("Ciclos").closest("select");
     await act(async () => { fireEvent.change(select, { target: { value: "cycle-1" } }); });
     await waitFor(() => expect(client.getQueryData(["next-os", "cycle-scope", "cycle-1", "Tarefa"])).toHaveLength(1));
