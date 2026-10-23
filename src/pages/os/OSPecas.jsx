@@ -382,7 +382,7 @@ export default function OSPecas() {
   };
 
   return (
-    <div className="os-page">
+    <div className="os-page os-deliverables-page">
       <EntregaveisToolbar
         search={search}
         onSearchChange={setSearch}
