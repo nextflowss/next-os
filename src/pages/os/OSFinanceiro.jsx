@@ -52,7 +52,6 @@ import {
   MessageCircle,
   Undo2,
   RotateCcw,
-  Search,
   WalletCards,
   X,
 } from "lucide-react";
