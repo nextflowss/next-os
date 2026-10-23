@@ -140,7 +140,7 @@ async function getProfile(entities: any, id: unknown, empresaId: string) {
   const targetId = String(id || "").trim();
   if (!targetId) throw new SafeAccessError(400, "Perfil de acesso não informado.", "PROFILE_ID_REQUIRED");
   const profile = await entities.UsuarioAcesso.get(targetId).catch(() => null);
-  if (!profile || String(profile.empresa_id || "") !== empresaId) throw new SafeAccessError(404, "Perfil de acesso não encontrado.", "PROFILE_NOT_FOUND");
+  if (!profile || String(profile.empresa_id || "") !== empresaId || profile.arquivado === true) throw new SafeAccessError(404, "Perfil de acesso não encontrado.", "PROFILE_NOT_FOUND");
   return profile;
 }
 
@@ -425,6 +425,8 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       patch = { status: "suspenso", suspenso_em: now().toISOString() };
       eventAction = "user_access_suspended";
     } else if (operation === "reactivate") {
+      // Revogados so retornam se nao houver outra autorizacao ativa com o mesmo e-mail.
+      await ensureUniqueEmail(entities, normalizeEmail(target.email_normalizado), empresaId, target.id);
       const users = await nativeUsers(entities);
       const nativeUser = linkedNativeUser(target, users);
       if (nativeUser) {
