@@ -51,6 +51,7 @@ function wrap(pdf, text, width) {
   return pdf.splitTextToSize(clean(text), width);
 }
 
+/** @param {{account?: any, entry?: any, client?: any, contract?: any, product?: any, company?: {nome_fantasia?:string, razao_social?:string, cpf_cnpj?:string, endereco?:string, numero?:string, bairro?:string, cidade?:string, uf?:string}, companyName?:string}} context */
 export function paymentReceiptData({ account, entry, client, contract, product, company = {}, companyName = "Empresa" }) {
   const display = financialRecordDisplay({ item: account, client, contract, product });
   const reference = [display.planName, display.installmentReference].filter(Boolean).join(" · ") || clean(account?.descricao || account?.registro_financeiro || entry?.descricao || "serviço contratado");
@@ -217,6 +218,8 @@ export async function buildPaymentReceiptPdfBlob(context) {
   return pdf.output("blob");
 }
 
+/** @param {Parameters<typeof paymentReceiptData>[0]} context
+ * @param {{onClose?: () => void}} [options] */
 export async function previewPaymentReceipt(context, { onClose } = {}) {
   const data = paymentReceiptData(context);
   return previewPdfHtml({
