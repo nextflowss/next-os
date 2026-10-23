@@ -6,7 +6,8 @@ export function percentAsText(value) {
 }
 
 export function normalizePercentDraft(input) {
-  return String(input ?? "").trim().replaceAll(".", ",");
+  const normalized = String(input ?? "").trim().replaceAll(".", ",");
+  return normalized.startsWith(",") ? `0${normalized}` : normalized;
 }
 
 export function isPercentDraft(input) {
