@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Calculator, Check, ChevronDown, CircleHelp, ClipboardList, Plus, Save, Trash2, Wallet } from "lucide-react";
-import { authorizedDataService } from "@/services/access/access.service";
+import { accessService, authorizedDataService } from "@/services/access/access.service";
+import { findUniqueSplitPayee, selectableSplitPayees } from "@/features/os/financeiro/splitPayeeUsers";
 import { lancarDivisaoFinanceira, salvarDivisaoFinanceira } from "@/commands/financeiro/divisao.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
@@ -56,7 +57,7 @@ function CurrencyMetric({ title, value, tone = "normal", hint }) {
 }
 
 export default function OSSimuladorDivisao() {
-  const { canPerform } = useAuth();
+  const { canPerform, empresaId } = useAuth();
   const canWrite = canPerform("create", "SimulacaoDivisao") && canPerform("create", "Financeiro");
   const [rows, setRows] = useState({ SimulacaoDivisao: [], Catalogo: [], Cliente: [], Contrato: [], Projeto: [], CicloMensal: [] });
   const [loading, setLoading] = useState(true);
@@ -66,6 +67,28 @@ export default function OSSimuladorDivisao() {
   const [recordStatus, setRecordStatus] = useState("rascunho");
   const [preset, setPreset] = useState("audiovisual");
   const [showHistory, setShowHistory] = useState(false);
+  // A identidade e usada apenas para preencher o nome existente no payload.
+  const [payeeModeByLine, setPayeeModeByLine] = useState({});
+  const [staffDirectory, setStaffDirectory] = useState({ empresaId: "", status: "loading", users: [] });
+  const staffReady = Boolean(empresaId) && staffDirectory.empresaId === empresaId && staffDirectory.status === "ready";
+  const teamPayees = staffReady ? staffDirectory.users : [];
+  const staffUnavailable = Boolean(empresaId) && staffDirectory.empresaId === empresaId && staffDirectory.status === "error";
+
+  useEffect(() => {
+    let active = true;
+    if (!empresaId) {
+      setStaffDirectory({ empresaId: "", status: "loading", users: [] });
+      return () => { active = false; };
+    }
+    setStaffDirectory({ empresaId, status: "loading", users: [] });
+    // O backend filtra pela empresa e restringe essa consulta ao perfil autorizado.
+    accessService.listResponsibleDirectory("Cliente").then((profiles) => {
+      if (active) setStaffDirectory({ empresaId, status: "ready", users: selectableSplitPayees(profiles) });
+    }).catch(() => {
+      if (active) setStaffDirectory({ empresaId, status: "error", users: [] });
+    });
+    return () => { active = false; };
+  }, [empresaId]);
 
   const load = useCallback(async () => {
     try {
@@ -115,6 +138,7 @@ export default function OSSimuladorDivisao() {
     const product = rows.Catalogo.find(x => x.id === productId);
     const recommended = product ? presetForProduct(product) : preset;
     setPreset(recommended);
+    setPayeeModeByLine({});
     setForm(c => ({
       ...c,
       ciclo_mensal_id: kind === "ciclo" ? id : "",
@@ -132,6 +156,7 @@ export default function OSSimuladorDivisao() {
     const product = rows.Catalogo.find(x => x.id === id);
     const recommended = product ? presetForProduct(product) : "audiovisual";
     setPreset(recommended);
+    setPayeeModeByLine({});
     setForm(c => ({
       ...c, produto_catalogo_id: id, linhas: linesForPreset(recommended),
       titulo: product?.nome_produto || "Nova simulação",
@@ -144,11 +169,13 @@ export default function OSSimuladorDivisao() {
   }
 
   function chooseTemplate(key) {
+    setPayeeModeByLine({});
     setPreset(key);
     setForm(c => ({ ...c, linhas: linesForPreset(key) }));
   }
 
   function newSimulation() {
+    setPayeeModeByLine({});
     setForm(initialForm());
     setSelectedId("");
     setRecordStatus("rascunho");
@@ -156,6 +183,7 @@ export default function OSSimuladorDivisao() {
   }
 
   function openSimulation(item) {
+    setPayeeModeByLine({});
     setSelectedId(item.id);
     setRecordStatus(item.status || "rascunho");
     setForm({
@@ -318,16 +346,72 @@ export default function OSSimuladorDivisao() {
           {Object.entries(SPLIT_PRESETS).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
         </select>
       </Field>
+      {staffUnavailable ? <p role="status" className="mt-3 text-xs text-amber-400">Equipe indisponível para seleção. Digite o favorecido manualmente.</p> : null}
+      {staffReady && teamPayees.length === 0 ? <p role="status" className="mt-3 text-xs text-muted-foreground">Sem usuários ativos disponíveis. Você ainda pode digitar o favorecido.</p> : null}
       <div className="mt-4 space-y-2">
         {form.linhas.map((line, index) => {
           const value = total.linhas.find(x => x.id === line.id)?.valor ?? 0;
+          const explicitMode = payeeModeByLine[line.id];
+          const savedProfile = findUniqueSplitPayee(line.profissional, teamPayees);
+          const explicitProfile = explicitMode?.startsWith("profile:")
+            ? teamPayees.find((person) => `profile:${person.id}` === explicitMode)
+            : null;
+          const selectValue = staffReady && teamPayees.length > 0
+            ? explicitMode === "manual" ? "manual"
+              : explicitProfile ? explicitMode
+                : savedProfile ? `profile:${savedProfile.id}`
+                  : line.profissional ? "manual" : ""
+            : "manual";
+          const showManualInput = selectValue === "manual";
           return <div key={line.id} className="grid grid-cols-[minmax(0,1fr)_90px_32px] items-end gap-2 rounded-xl border border-border bg-secondary/15 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_90px_110px_32px]">
             <div className="min-w-0"><span className={head}>Função {index + 1}</span>
               <input list="nextos-split-roles" className={control} value={line.cargo} maxLength={100} disabled={!editingAllowed} placeholder="Cargo / especialidade" onChange={e => updateLine(line.id, { cargo: e.target.value })} />
             </div>
             <div className="order-3 col-span-3 min-w-0 md:order-none md:col-span-1">
               <span className={head}>Profissional / favorecido</span>
-              <input className={control} value={line.profissional || ""} maxLength={180} disabled={!editingAllowed} placeholder="Nome de quem receberá" onChange={e => updateLine(line.id, { profissional: e.target.value })} />
+              {staffReady && teamPayees.length > 0 ? (
+                <select
+                  className={control}
+                  aria-label={`Selecionar favorecido da função ${index + 1}`}
+                  value={selectValue}
+                  disabled={!editingAllowed}
+                  onChange={(event) => {
+                    const choice = event.target.value;
+                    if (choice === "manual") {
+                      setPayeeModeByLine((current) => ({ ...current, [line.id]: "manual" }));
+                      if (selectValue.startsWith("profile:")) updateLine(line.id, { profissional: "" });
+                    } else if (choice.startsWith("profile:")) {
+                      const profile = teamPayees.find((person) => `profile:${person.id}` === choice);
+                      if (!profile) return;
+                      setPayeeModeByLine((current) => ({ ...current, [line.id]: choice }));
+                      updateLine(line.id, { profissional: profile.nome });
+                    } else {
+                      setPayeeModeByLine((current) => ({ ...current, [line.id]: "" }));
+                      updateLine(line.id, { profissional: "" });
+                    }
+                  }}
+                >
+                  <option value="">Selecionar usuário</option>
+                  {teamPayees.map((person) => (
+                    <option key={person.id} value={`profile:${person.id}`}>{person.nome} · {person.label}</option>
+                  ))}
+                  <option value="manual">Digitar nome</option>
+                </select>
+              ) : null}
+              {showManualInput ? (
+                <input
+                  className={control + (staffReady && teamPayees.length > 0 ? " mt-2" : "")}
+                  aria-label={`Nome de quem receberá na função ${index + 1}`}
+                  value={line.profissional || ""}
+                  maxLength={180}
+                  disabled={!editingAllowed}
+                  placeholder="Nome de quem receberá"
+                  onChange={(event) => {
+                    setPayeeModeByLine((current) => ({ ...current, [line.id]: "manual" }));
+                    updateLine(line.id, { profissional: event.target.value });
+                  }}
+                />
+              ) : null}
             </div>
             <div className="min-w-0"><span className={head}>% do bruto</span>
               <input type="number" min="0" max="100" step="0.5" className={control} value={line.percentual} disabled={!editingAllowed} onChange={e => updateLine(line.id, { percentual: e.target.value === "" ? 0 : Number(e.target.value) })} />
