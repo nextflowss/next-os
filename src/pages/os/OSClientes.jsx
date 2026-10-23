@@ -95,7 +95,7 @@ export default function OSClientes() {
       <div className="os-filter-bar">
         <div className="os-filter-search relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
-          <input type="text" placeholder="Buscar..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
+          <input type="text" placeholder="Buscar..." aria-label="Buscar clientes por nome, e-mail, telefone ou cidade" value={search} onChange={(event) => setSearch(event.target.value)} className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
         </div>
 
         <select value={view} onChange={(event) => setView(event.target.value)} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
