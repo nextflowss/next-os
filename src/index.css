@@ -370,6 +370,8 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   max-width: 100%;
 }
 
+/* A pagina nao deve recortar verticalmente o popover de filtros. */
+.os-deliverables-page { overflow-x: clip; }
 /* Piloto Entregaveis: filtros avancados sob demanda sem empurrar o board. */
 .os-deliverables-filter-popover > summary {
   min-height: 2.25rem;
@@ -386,6 +388,8 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   right: 0;
   top: calc(100% + 0.5rem);
   width: min(23rem, calc(100vw - 2.5rem));
+  max-height: min(65dvh, 26rem);
+  overflow-y: auto;
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   background: hsl(var(--card));
