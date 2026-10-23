@@ -191,7 +191,7 @@ export default function UsuariosAcessosPanel() {
       if (result?.profile?.status === "convidado") {
         toast.success("Perfil voltou para convidado porque ainda não há conta Base44 vinculada.");
       } else {
-        toast.success("Acesso reativado.");
+        toast.success(profile.status === "convidado" ? "Acesso ativado." : "Acesso reativado.");
       }
       void load();
       void refreshAccess();
@@ -264,6 +264,7 @@ export default function UsuariosAcessosPanel() {
                   {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em && nativeCapabilities.resend ? <button type="button" disabled={saving} onClick={() => invite(profile, true)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink hover:bg-next-pink/5 disabled:opacity-50" title="Solicitar novamente o envio do convite pela Base44"><RotateCcw className="h-4 w-4" /> Reenviar convite</button> : null}
                   {profile.nativeAccount ? <span className="flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2 text-xs font-medium text-green-400"><Check className="h-4 w-4" /> Conta vinculada</span> : null}
                   {profile.status === "ativo" && !profile.nativeAccount ? <span className="rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-amber-300">Vínculo nativo pendente</span> : null}
+                  {profile.status === "convidado" && profile.nativeAccount ? <button type="button" disabled={saving} onClick={() => reactivate(profile)} className="rounded-lg border border-green-500/30 px-3 py-2 text-xs text-green-400 disabled:opacity-50" title="Ativar acesso">Ativar acesso</button> : null}
                   {profile.status === "ativo" ? <button type="button" onClick={() => requestAction("suspend", profile)} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
                   {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => reactivate(profile)} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
                   {profile.status !== "revogado" ? <button type="button" onClick={() => requestAction("revoke", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
