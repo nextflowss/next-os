@@ -39,6 +39,25 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(within(nav).getByRole("button",{name:"Operação"}));
     expect(within(nav).queryByRole("link",{name:"Tarefas"})).toBeNull();
   });
+  it("aproxima as setas dos nomes com fonte maior nas categorias mobile e desktop", () => {
+    const {container} = setup();
+    const desktop = within(container.querySelector("aside")).getByRole("navigation");
+    for (const name of ["Comercial", "Operação", "Financeiro", "Sistema"]) {
+      const button = within(desktop).getByRole("button", {name});
+      expect(button.className).toContain("text-base");
+      expect(button.className).toContain("justify-start");
+      expect(button.className).not.toContain("justify-between");
+      expect(button.lastElementChild.getAttribute("class")).toContain("ml-1");
+    }
+    fireEvent.click(screen.getByRole("button", {name:"Abrir menu"}));
+    const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
+    const finance = within(mobile).getByRole("button", {name:"Financeiro"});
+    expect(finance.className).toContain("text-base");
+    expect(finance.lastElementChild.getAttribute("class")).toContain("ml-1");
+    fireEvent.click(finance);
+    expect(within(mobile).getByRole("link",{name:"Simulador"})).toBeTruthy();
+  });
+
   it("exibe Sistema na ordem Usuarios, Manual e Configuracoes sem mudar as rotas", () => {
     const {container} = setup("/os/config/usuarios");
     const nav = within(container.querySelector("aside")).getByRole("navigation");
