@@ -305,7 +305,7 @@ export default function OSPecas() {
     const previous = queryClient.getQueryData(queryKey);
     const ids = new Set(pieces.map((piece) => piece.id));
 
-    queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+    queryClient.setQueryData(queryKey, (/** @type {any[]} */ current = []) => current.map((item) => (
       ids.has(item.id) ? { ...item, data_publicacao_prevista: newDate } : item
     )));
 
@@ -338,7 +338,7 @@ export default function OSPecas() {
     const previous = queryClient.getQueryData(queryKey);
     statusSyncingRef.current.add(peca.id);
 
-    queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+    queryClient.setQueryData(queryKey, (/** @type {any[]} */ current = []) => current.map((item) => (
       item.id === peca.id
         ? normalizePecaStatusRecord({
             ...item,
@@ -356,7 +356,7 @@ export default function OSPecas() {
           ? await confirmarPublicacaoPeca(peca.id)
           : await atualizarPeca(peca.id, { status_da_peca: nextStatus });
       const updated = unwrapCommandResult(result);
-      queryClient.setQueryData(queryKey, (current = []) => current.map((item) => (
+      queryClient.setQueryData(queryKey, (/** @type {any[]} */ current = []) => current.map((item) => (
         item.id === peca.id ? normalizePecaStatusRecord({ ...item, ...updated }) : item
       )));
       for (const warning of result.meta?.warnings || []) toast.warning(warning);
