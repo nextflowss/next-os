@@ -78,11 +78,11 @@ export default function OSCatalogo() {
       <div className="mb-5 space-y-2">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/30"/>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome, slug ou resumo..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none"/>
         </div>
         <FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
           <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
-            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Todas as linhas" : line}</option>)}
+            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Linhas" : line}</option>)}
           </select>
         </FilterDisclosure>
       </div>
