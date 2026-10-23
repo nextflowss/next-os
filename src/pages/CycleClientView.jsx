@@ -609,7 +609,7 @@ export default function CycleClientView() {
     }
 
     if (!item?.read) {
-      queryClient.setQueryData(notificationsQueryKey, (current) => {
+      queryClient.setQueryData(notificationsQueryKey, (/** @type {{unreadCount?:number, items?:Array<{key:string,read?:boolean}>}} */ current) => {
         if (!current) return current;
         return {
           ...current,
@@ -648,7 +648,7 @@ export default function CycleClientView() {
     const keys = notificationItems.filter((item) => !item.read).map((item) => item.key);
     if (!keys.length) return;
     const keySet = new Set(keys);
-    queryClient.setQueryData(notificationsQueryKey, (current) => {
+    queryClient.setQueryData(notificationsQueryKey, (/** @type {{unreadCount?:number, items?:Array<{key:string,read?:boolean}>}} */ current) => {
       if (!current) return current;
       return {
         ...current,
