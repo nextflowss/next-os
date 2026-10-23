@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
 import { exportConversaById, listConversasCached, deleteConversa, refreshConversas } from "./conversaIAService";
-import { getCachedAIConversations, getAISessionScope } from "./aiHistoryCache";
+import { aiHistoryKey, getCachedAIConversations, getAISessionScope } from "./aiHistoryCache";
+import { queryClientInstance } from "@/lib/query-client";
 import { useClientes } from "@/hooks/next-os/useNextOS";
 import { clientDisplayName } from "@/lib/client-display";
 
@@ -38,6 +39,18 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [tipo, scope, refresh]);
+
+  // Atualizacoes confirmadas de titulo, status e novos chats aparecem sem nova leitura.
+  useEffect(() => {
+    const key = aiHistoryKey("list", tipo);
+    if (!key) return undefined;
+    const signature = JSON.stringify(key);
+    return queryClientInstance.getQueryCache().subscribe((event) => {
+      if (JSON.stringify(event?.query?.queryKey) !== signature) return;
+      const rows = queryClientInstance.getQueryData(key);
+      if (Array.isArray(rows)) setConversations(rows);
+    });
+  }, [tipo, scope]);
 
   // A volta do navegador/PWA sincroniza em segundo plano apenas se o cache venceu.
   useEffect(() => {
