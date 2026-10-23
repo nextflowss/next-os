@@ -57,4 +57,12 @@ export default [
       "react-hooks/rules-of-hooks": "error",
     },
   },
+  {
+    // A pagina financeira legada ainda usa @ts-nocheck. Referencias inexistentes
+    // devem falhar no lint mesmo quando o bundler consegue gerar o JavaScript.
+    files: ["src/pages/os/OSFinanceiro.jsx"],
+    rules: {
+      "no-undef": "error",
+    },
+  },
 ];
