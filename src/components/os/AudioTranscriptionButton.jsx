@@ -17,7 +17,7 @@ function isIOS() {
 
 function isStandalone() {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
-  return navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches === true;
+  return /** @type {Navigator & { standalone?: boolean }} */ (navigator).standalone === true || window.matchMedia?.("(display-mode: standalone)")?.matches === true;
 }
 
 function rememberedMicrophoneGrant() {
