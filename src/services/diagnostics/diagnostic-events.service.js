@@ -86,13 +86,17 @@ function writePending(rows) {
   }
 }
 
+function diagnosticDeliveryPaused() {
+  return navigator.onLine === false || document.visibilityState === "hidden";
+}
+
 export async function flushDiagnosticEvents() {
   if (flushing || !activeTenantId || typeof window === "undefined"
     || navigator.onLine === false || document.visibilityState === "hidden") return;
   flushing = true;
   try {
     for (const row of readPending()) {
-      if (row.tenantId !== activeTenantId || navigator.onLine === false || document.visibilityState === "hidden") break;
+      if (row.tenantId !== activeTenantId || diagnosticDeliveryPaused()) break;
       try {
         const result = await base44.functions.invoke("manageDiagnosticEvents", {
           operation: "report", event: row.event,
