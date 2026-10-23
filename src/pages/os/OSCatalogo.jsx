@@ -54,8 +54,8 @@ export default function OSCatalogo() {
       <ListToolbar title="Catálogo" search={search} onSearchChange={setSearch} searchLabel="Buscar produtos por nome ou resumo"
         actions={<><CompactActionsMenu items={[
             { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar catálogo", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
-            { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
             { key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo", icon: Wand2, disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true) },
+            { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
           ]} />
           <button type="button" aria-label="Novo Produto" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4"/> Novo
