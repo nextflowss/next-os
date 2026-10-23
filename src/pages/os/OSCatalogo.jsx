@@ -53,7 +53,7 @@ export default function OSCatalogo() {
       <div className="os-page-header mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-foreground">Catálogo</h1>
-          <p className="text-sm text-muted-foreground">Produtos, planos e ofertas do Next OS</p>
+          
         </div>
 
         <div className="flex items-center gap-2">
