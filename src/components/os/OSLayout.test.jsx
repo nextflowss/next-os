@@ -39,6 +39,31 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(within(nav).getByRole("button",{name:"Operação"}));
     expect(within(nav).queryByRole("link",{name:"Tarefas"})).toBeNull();
   });
+  it("exibe Sistema na ordem Usuarios, Manual e Configuracoes sem mudar as rotas", () => {
+    const {container} = setup("/os/config/usuarios");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    fireEvent.click(within(nav).getByRole("button",{name:"Sistema"}));
+    const urls = within(nav).getAllByRole("link")
+      .filter((link) => ["/os/config/usuarios","/os/docs","/os/config"].includes(link.getAttribute("href")))
+      .map((link) => ({name:link.textContent.trim(),url:link.getAttribute("href")}));
+    expect(urls).toEqual([
+      {name:"Usuários",url:"/os/config/usuarios"},
+      {name:"Manual",url:"/os/docs"},
+      {name:"Configurações",url:"/os/config"},
+    ]);
+    expect(within(nav).getByRole("link",{name:"Usuários"}).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).queryByRole("link",{name:"Usuários e acessos"})).toBeNull();
+  });
+
+  it("abre Financeiro com Simulador abreviado preservando a URL", () => {
+    const {container} = setup("/os/financeiro/simulador");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    fireEvent.click(within(nav).getByRole("button",{name:"Financeiro"}));
+    expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("href")).toBe("/os/financeiro/simulador");
+    expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).queryByRole("link",{name:"Simulador de divisão"})).toBeNull();
+  });
+
   it("abre modulo no mobile com rota preservada", () => {
     const {container} = setup("/os/ciclos");
     fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
@@ -51,7 +76,7 @@ describe("menu de navegacao compacto", () => {
     const { container } = setup();
     const desktopSidebar = container.querySelector("aside");
     const desktopNav = within(desktopSidebar).getByRole("navigation");
-    expect(desktopSidebar.className).toContain("w-60");
+    expect(desktopSidebar.className).toContain("w-56");
     expect(desktopNav.className).toContain("flex-1");
     expect(desktopNav.className).toContain("overflow-y-auto");
     expect(desktopNav.parentElement.className).toContain("h-full");
@@ -60,8 +85,8 @@ describe("menu de navegacao compacto", () => {
     const drawer = container.querySelector(".os-mobile-drawer");
     const mobileSidebar = drawer.querySelector("aside");
     const mobileNav = within(mobileSidebar).getByRole("navigation");
-    expect(mobileSidebar.className).toContain("w-[calc(100vw-3.5rem)]");
-    expect(mobileSidebar.className).toContain("max-w-[32rem]");
+    expect(mobileSidebar.className).toContain("w-56");
+    expect(mobileSidebar.className).toContain("max-w-[calc(100vw-2rem)]");
     expect(mobileNav.parentElement.className).toContain("h-full");
     expect(mobileNav.className).toContain("flex-1");
     expect(mobileNav.className).toContain("overflow-y-auto");
@@ -76,7 +101,7 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(within(sidebar).getByRole("button",{name:"Recolher menu lateral"}));
     expect(sidebar.className).toContain("w-16");
     fireEvent.click(within(sidebar).getByRole("button",{name:"Operação"}));
-    expect(sidebar.className).toContain("w-60");
+    expect(sidebar.className).toContain("w-56");
     expect(within(sidebar).getByRole("link",{name:"Tarefas"})).toBeTruthy();
   });
 });
