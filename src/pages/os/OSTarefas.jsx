@@ -1597,5 +1597,5 @@ function Field({ label, children }) {
   );
 }
 
-const editableInputClass = `${formControlClassName} border-white/20 bg-[#0a0a0a] hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
+const editableInputClass = `${formControlClassName} border-border bg-background hover:border-next-pink/30 dark:border-white/20 dark:bg-[#0a0a0a] dark:hover:border-white/30 focus:ring-1 focus:ring-next-pink/20`;
 const lockedInputClass = "w-full cursor-not-allowed rounded-xl border border-border bg-secondary/40 px-4 py-2.5 text-sm text-muted-foreground outline-none dark:border-white/[0.06] dark:bg-white/[0.035] dark:text-white/40";
