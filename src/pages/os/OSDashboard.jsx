@@ -23,6 +23,8 @@ import { buildProductionOverview, localDateKey } from "@/features/os/dashboard/p
 import { buildManagementCharts } from "@/features/os/dashboard/management-charts.data";
 import { CycleHealthChart, DeadlineTrendChart, PipelineChart, TeamWorkloadChart } from "@/features/os/dashboard/ManagementCharts";
 import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
+import { ListToolbar } from "@/components/os/ListToolbar";
+import { selectDashboardMonth, compactMonthLabel } from "@/features/os/dashboard/monthly-dashboard";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -35,6 +37,7 @@ function useCurrentDateKey() {
 
 export default function OSDashboard() {
   const today = useCurrentDateKey();
+  const [month, setMonth] = useState(() => today.slice(0, 7));
   const {
     clientes,
     ciclos,
@@ -49,8 +52,9 @@ export default function OSDashboard() {
     partialLoading,
     refetchAll,
   } = useDashboardPageData();
-  const overview = useMemo(() => buildProductionOverview({ clientes, ciclos, tarefas, pecas, responsibleDirectory, today }), [clientes, ciclos, tarefas, pecas, responsibleDirectory, today]);
-  const charts = useMemo(() => buildManagementCharts({ overview, pecas, today }), [overview, pecas, today]);
+  const monthData = useMemo(() => selectDashboardMonth({ ciclos, tarefas, pecas, month }), [ciclos, tarefas, pecas, month]);
+  const overview = useMemo(() => buildProductionOverview({ clientes, ciclos: monthData.ciclos, tarefas: monthData.tarefas, pecas: monthData.pecas, responsibleDirectory, today }), [clientes, monthData, responsibleDirectory, today]);
+  const charts = useMemo(() => buildManagementCharts({ overview, pecas: monthData.pecas, today, month }), [overview, monthData.pecas, today, month]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
@@ -59,24 +63,21 @@ export default function OSDashboard() {
     atrasos: scope.truncated.includes("tarefas") || scope.truncated.includes("pecas"),
   };
   const kpis = [
-    { icon: RefreshCw, label: "Ciclos ativos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Operação mensal em curso" },
-    { icon: AlertTriangle, label: "Prazos vencidos", value: overview.kpis.overdueDeadlines, tone: "red", to: "/os/hoje", entity: "atrasos", help: "Tarefas e entregáveis pendentes com prazo vencido" },
-    { icon: Film, label: "Em produção", value: overview.kpis.piecesInProduction, tone: "purple", to: "/os/pecas", entity: "pecas", help: "Entregáveis em edição e revisão" },
-    { icon: CheckCircle2, label: "Aprovações", value: overview.kpis.pendingApprovals, tone: "green", to: "/os/pecas", entity: "pecas", help: "Aguardando retorno do cliente" },
+    { icon: RefreshCw, label: "Ciclos", value: overview.kpis.activeCycles, tone: "pink", to: "/os/ciclos", entity: "ciclos", help: "Operação mensal em curso" },
+    { icon: AlertTriangle, label: "Atrasos", value: overview.kpis.overdueDeadlines, tone: "red", to: "/os/hoje", entity: "atrasos", help: "Tarefas e entregáveis pendentes com prazo vencido" },
+    { icon: Film, label: "Produção", value: overview.kpis.piecesInProduction, tone: "purple", to: `/os/pecas?mes=${month}`, entity: "pecas", help: "Entregáveis em edição e revisão" },
+    { icon: CheckCircle2, label: "Aprovações", value: overview.kpis.pendingApprovals, tone: "green", to: `/os/pecas?mes=${month}`, entity: "pecas", help: "Aguardando retorno do cliente" },
   ];
   const cycleItems = overview.cycleHealth.slice(0, 8);
 
   return (
-    <div className="os-page space-y-6">
-      <header className="os-page-header flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-foreground sm:text-3xl">Visão Geral</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Painel gerencial com indicadores e gráficos dos dados reais da operação</p>
-        </div>
-        <button type="button" onClick={() => void refetchAll()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground transition hover:opacity-80 disabled:opacity-50">
-          <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Atualizar
-        </button>
-      </header>
+    <div className="os-page os-month-dashboard space-y-3">
+      <ListToolbar title="Visão Geral" actions={<>
+        <select value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Mês da visão geral" className="h-10 rounded-lg border border-border bg-secondary px-2 text-xs font-semibold">
+          {monthData.months.map((key) => <option key={key} value={key}>{compactMonthLabel(key)}</option>)}
+        </select>
+        <button type="button" aria-label="Atualizar visão geral" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
+      </>} />
 
       {isLoading ? <LoadingBlock heightClassName="h-64" /> : error ? (
         <ErrorBlock message="Não foi possível carregar o painel de gestão." onRetry={() => void refetchAll()} />
@@ -84,24 +85,25 @@ export default function OSDashboard() {
         <>
           <ProductionKpiGrid items={kpis} partialByEntity={partialByEntity} />
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
+          <p className="text-[11px] text-muted-foreground">Competência {compactMonthLabel(month)} · status atual{monthData.undated ? ` · ${monthData.undated} registro(s) sem período fora do painel` : ""}</p>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
             <div className="xl:col-span-2">
-              <DashboardSection title="Prazos de entrega · 6 semanas" description="Volume previsto e status atual dos entregáveis agrupados pelo prazo."
-                action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Entregáveis →</Link>}>
+              <DashboardSection title="Prazos do mês"
+                action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Entregáveis →</Link>}>
                 <DeadlineTrendChart items={charts.deadlines} hasData={charts.hasDeadlines} />
               </DashboardSection>
             </div>
-            <DashboardSection title="Saúde dos ciclos" description="Distribuição real dos ciclos ativos por nível de atenção.">
+            <DashboardSection title="Saúde dos ciclos">
               <CycleHealthChart items={charts.health} />
             </DashboardSection>
           </div>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-            <DashboardSection title="Etapas dos entregáveis" description="Quantidade atual em cada etapa do fluxo; não é um gráfico de evolução histórica.">
+            <DashboardSection title="Entregáveis">
               <PipelineChart items={charts.pipeline} />
             </DashboardSection>
-            <DashboardSection title="Carga por responsável" description="Tarefas abertas e atrasadas de até seis responsáveis."
+            <DashboardSection title="Equipe"
               action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Tarefas →</Link>}>
               <TeamWorkloadChart items={charts.workload} />
             </DashboardSection>
@@ -116,7 +118,10 @@ export default function OSDashboard() {
             {overview.cycleHealth.length > 8 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.cycleHealth.length - 8} ciclo(s) ativos.</p> : null}
           </DashboardSection>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <details className="rounded-xl border border-border bg-card p-3">
+            <summary className="cursor-pointer text-sm font-semibold">Detalhes</summary>
+            <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <DashboardSection
               title="Capacidade da equipe"
               description="Carga aberta por responsável para redistribuir trabalho quando necessário."
@@ -126,13 +131,13 @@ export default function OSDashboard() {
               {overview.workload.length > 6 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.workload.length - 6} responsável(is).</p> : null}
             </DashboardSection>
 
-            <DashboardSection
+            {month === today.slice(0, 7) ? <DashboardSection
               title="Entregas da semana"
               description="O que estava previsto, o que foi concluído e o que precisa de atenção."
-              action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir entregáveis →</Link>}
+              action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir entregáveis →</Link>}
             >
               <WeeklyDeliveries data={overview.weeklyDeliveries} />
-            </DashboardSection>
+            </DashboardSection> : null}
           </div>
 
           <DashboardSection
@@ -145,10 +150,12 @@ export default function OSDashboard() {
           <DashboardSection
             title="Fluxo dos entregáveis"
             description="Visão secundária de onde os entregáveis estão no processo."
-            action={<Link to="/os/pecas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir board →</Link>}
+            action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir board →</Link>}
           >
             <PiecePipeline stages={overview.pipeline} cancelled={overview.cancelledPieces} />
           </DashboardSection>
+            </div>
+          </details>
         </>
       )}
     </div>
