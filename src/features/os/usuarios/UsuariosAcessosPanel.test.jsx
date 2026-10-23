@@ -196,6 +196,16 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     expect(screen.queryByRole("button", { name: "Convidar" })).toBeNull();
   });
 
+  it("permite ativar perfil convidado cuja conta Base44 ja existe", async () => {
+    mocks.changeStatus.mockResolvedValueOnce({ profile: { status: "ativo" } });
+    await renderLoaded([profile({
+      status: "convidado", nativeAccount: { id: "native-2", email: "alvo@next.test", role: "user" },
+    })]);
+    fireEvent.click(screen.getByRole("button", { name: "Ativar acesso" }));
+    await waitFor(() => expect(mocks.changeStatus).toHaveBeenCalledWith("reactivate", "access-2"));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Acesso ativado.");
+  });
+
   it("não renderiza sugestões de cadastro hardcoded", async () => {
     await renderLoaded();
     expect(screen.queryByText(/Sugestões de cadastro/i)).toBeNull();
