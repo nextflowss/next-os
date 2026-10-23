@@ -5,6 +5,11 @@ import { queryClientInstance } from "@/lib/query-client";
 import { getCurrentAccessProfile } from "@/security/access-session";
 
 export const AI_HISTORY_FRESH_MS = 2 * 60_000;
+
+export function clearAIHistorySession() {
+  previousActiveConversation.clear();
+  queryClientInstance.removeQueries({ queryKey: ["nextos-ai-history"] });
+}
 const previousActiveConversation = new Map();
 
 export function getAISessionScope() {
@@ -116,7 +121,7 @@ export async function fetchAICached(kind, id, fetcher, { freshMs = AI_HISTORY_FR
     queryKey: key,
     queryFn: fetcher,
     staleTime: freshMs,
-    gcTime: 15 * 60_000,
+    gcTime: 2 * 60 * 60_000,
     retry: false,
   });
 }
