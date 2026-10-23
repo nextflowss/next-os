@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClientInstance } from "@/lib/query-client";
 import {
-  aiHistoryKey, appendConfirmedAIMessage, cacheAIConversation, fetchAICached,
+  aiHistoryKey, appendConfirmedAIMessage, cacheAIConversation, clearAIHistorySession, fetchAICached,
   getAISessionScope, getCachedAIMessages, getCachedAIConversations,
   getRememberedAIConversation, rememberAIConversation, removeCachedAIConversation,
   invalidateAICache,
@@ -49,6 +49,15 @@ describe("cache IA com isolamento e reconciliacao", () => {
     expect(getCachedAIConversations("roteiro").some((r) => r.id === "r2")).toBe(true);
     removeCachedAIConversation("r1", "roteiro");
     expect(getCachedAIConversations("roteiro").some((r) => r.id === "r1")).toBe(false);
+  });
+
+  it("logout limpa o cache de IA e a ultima conversa lembrada", async () => {
+    await fetchAICached("messages", "chat-a", async () => [{ id: "m1" }]);
+    rememberAIConversation("central_ia", "chat-a");
+    expect(getCachedAIMessages("chat-a")).toHaveLength(1);
+    clearAIHistorySession();
+    expect(getCachedAIMessages("chat-a")).toBeUndefined();
+    expect(getRememberedAIConversation("central_ia")).toBeNull();
   });
 
   it("empresa e usuario nunca compartilham cache nem conversa ativa", async () => {
