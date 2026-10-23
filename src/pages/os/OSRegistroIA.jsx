@@ -143,11 +143,11 @@ export default function OSRegistroIA() {
               <option value="">Todas</option>
               <option value="ia">IA</option>
               <option value="automacao">Automação</option>
-              <option value="manual_assistido">Manual Assistido</option>
+              <option value="manual_assistido">Assistido</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">Tipo de Ação</label>
+            <label className="mb-1 block text-[10px] uppercase tracking-wider text-muted-foreground">Ação</label>
             <select value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)} className={inputClass}>
               <option value="">Todos</option>
               {Object.entries(TIPO_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
