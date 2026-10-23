@@ -819,7 +819,7 @@ export default function OSTarefas() {
       <div className="mb-5 space-y-2">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/30" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." aria-label="Buscar tarefas por título, produto ou responsável" className="w-full bg-card border border-border rounded-xl pl-10 pr-4 py-2.5 text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-next-pink/50" />
         </div>
         <FilterDisclosure
           activeCount={(cycleFilter !== "todos" ? 1 : 0) + (projectFilter !== "todos" ? 1 : 0) + (statusFilter !== "abertas" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (pieceFilter ? 1 : 0)}
