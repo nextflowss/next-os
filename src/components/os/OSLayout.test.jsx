@@ -47,29 +47,27 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(within(mobile).getByRole("link",{name:"Entregáveis"}));
     expect(screen.getByTestId("pathname").textContent).toBe("/os/pecas");
   });
-  it("encosta o perfil no menu, evita esticamento e preserva rolagem em telas curtas", () => {
+  it("reduz a faixa lateral direita sem mover o rodapé e preserva a rolagem do menu", () => {
     const { container } = setup();
     const desktopSidebar = container.querySelector("aside");
     const desktopNav = within(desktopSidebar).getByRole("navigation");
-    expect(desktopNav.className).toContain("flex-[0_1_auto]");
+    expect(desktopSidebar.className).toContain("w-60");
+    expect(desktopNav.className).toContain("flex-1");
     expect(desktopNav.className).toContain("overflow-y-auto");
-    expect(desktopNav.className).not.toContain("flex-1");
-    expect(desktopNav.nextElementSibling.className).toContain("shrink-0");
+    expect(desktopNav.parentElement.className).toContain("h-full");
 
     fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
     const drawer = container.querySelector(".os-mobile-drawer");
     const mobileSidebar = drawer.querySelector("aside");
     const mobileNav = within(mobileSidebar).getByRole("navigation");
-    expect(drawer.className).toContain("items-start");
-    expect(mobileSidebar.className).toContain("max-h-[100dvh]");
-    expect(mobileSidebar.className).toContain("overflow-hidden");
-    expect(mobileNav.parentElement.className).toContain("max-h-[100dvh]");
+    expect(mobileSidebar.className).toContain("w-[calc(100vw-3.5rem)]");
+    expect(mobileSidebar.className).toContain("max-w-[32rem]");
+    expect(mobileNav.parentElement.className).toContain("h-full");
+    expect(mobileNav.className).toContain("flex-1");
     expect(mobileNav.className).toContain("overflow-y-auto");
-    expect(mobileNav.nextElementSibling.className).toContain("shrink-0");
-
+    expect(mobileNav.nextElementSibling.textContent).toContain("Sair");
     fireEvent.click(within(mobileNav).getByRole("button",{name:"Operação"}));
     expect(within(mobileNav).getByRole("link",{name:"Roteiros IA"})).toBeTruthy();
-    expect(mobileNav.nextElementSibling.textContent).toContain("Sair");
   });
 
   it("desktop estreito conserva acesso as categorias", () => {
@@ -78,7 +76,7 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(within(sidebar).getByRole("button",{name:"Recolher menu lateral"}));
     expect(sidebar.className).toContain("w-16");
     fireEvent.click(within(sidebar).getByRole("button",{name:"Operação"}));
-    expect(sidebar.className).toContain("w-64");
+    expect(sidebar.className).toContain("w-60");
     expect(within(sidebar).getByRole("link",{name:"Tarefas"})).toBeTruthy();
   });
 });
