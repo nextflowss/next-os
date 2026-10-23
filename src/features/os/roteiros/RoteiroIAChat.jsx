@@ -144,7 +144,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const startupReady = !conversationPending && Boolean(conversaId) && !loadingHistory && !historyLoadError;
   const { configured, healthError } = useRoteiroAIHealth(startupReady);
 
-  const [msgOrder, setMsgOrder] = useState(0);
+  const [msgOrder, setMsgOrder] = useState(() => {
+    const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
+    return cached?.length ? Math.max(cached.length, ...cached.map((message) => Number(message.ordem) || 0)) : 0;
+  });
   const [messages, setMessages] = useState(() => {
     const cached = activeConversaId && getCachedAIMessages(activeConversaId);
     return cached?.length
