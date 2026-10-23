@@ -11,6 +11,7 @@ import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { mensagemIAService } from "@/services/ia/mensagem-ia.service";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import roteiroInflight from "@/services/ia/roteiro-inflight";
+import { appendConfirmedAIMessage, cacheAIConversation, cacheAIMessages, fetchAICached, getAISessionScope, invalidateAIConversationList, removeCachedAIConversation } from "./aiHistoryCache";
 
 function padProposalCodePart(value, size) {
   return String(value).padStart(size, "0");
@@ -148,6 +149,11 @@ export function getConversaById(id) {
   return conversaIAService.getById(id);
 }
 
+// Cache usado apenas na abertura de uma conversa, nunca em validacoes de escrita.
+export function getConversaByIdCached(id) {
+  return fetchAICached("conversation", id, () => getConversaById(id));
+}
+
 export async function associateConversaContext(id, context = {}, auditOptions = {}) {
   if (!id) throw new Error("Conversa inválida.");
   const current = await getConversaById(id);
@@ -171,19 +177,25 @@ export async function associateConversaContext(id, context = {}, auditOptions = 
 }
 
 export async function loadMessages(conversaId) {
+  const scope = getAISessionScope();
   const messages = await mensagemIAService.listByConversa(conversaId, 300);
-  return messages.map(normalizeStoredAIMessage);
+  const normalized = messages.map(normalizeStoredAIMessage);
+  if (scope && scope === getAISessionScope()) cacheAIMessages(conversaId, normalized);
+  return normalized;
+}
+
+// Retorno de navegacao: nao usar para reconciliar retries nem aprovar roteiros.
+export function loadMessagesCached(conversaId) {
+  return fetchAICached("messages", conversaId, () => loadMessages(conversaId));
 }
 
 export async function saveMessage(conversaId, role, conteudo, ordem, auditOptions = {}) {
   const safeContent = role === "assistant" ? contentAsText(conteudo) : String(conteudo ?? "");
-  return unwrapCommandResult(await criarMensagemIA({
-    conversa_id: conversaId,
-    role,
-    conteudo: safeContent,
-    tipo_conteudo: "texto",
-    ordem,
-  }, auditOptions));
+  const scope = getAISessionScope();
+  const data = { conversa_id: conversaId, role, conteudo: safeContent, tipo_conteudo: "texto", ordem };
+  const saved = unwrapCommandResult(await criarMensagemIA(data, auditOptions));
+  if (scope && scope === getAISessionScope()) appendConfirmedAIMessage(conversaId, saved, data);
+  return saved;
 }
 
 export function makeConversationTitle(text = "", fallback = "Nova conversa") {
@@ -196,15 +208,23 @@ export function makeConversationTitle(text = "", fallback = "Nova conversa") {
 }
 
 export async function updateConversa(conversaId, ultimaMensagem, extra = {}, auditOptions = {}) {
-  return unwrapCommandResult(await atualizarConversaIA(conversaId, {
+  const scope = getAISessionScope();
+  const updated = unwrapCommandResult(await atualizarConversaIA(conversaId, {
     ultima_mensagem: String(ultimaMensagem || "").slice(0, 300),
     data_ultima_interacao: new Date().toISOString(),
     ...extra,
   }, auditOptions));
+  if (scope && scope === getAISessionScope()) cacheAIConversation(updated);
+  return updated;
 }
 
 export async function deleteConversa(id, auditOptions = {}) {
-  return unwrapCommandResult(await excluirConversaIALogicamente(id, auditOptions));
+  const scope = getAISessionScope();
+  const deleted = unwrapCommandResult(await excluirConversaIALogicamente(id, auditOptions));
+  if (scope && scope === getAISessionScope()) {
+    for (const tipo of ["roteiro", "central_ia"]) removeCachedAIConversation(id, tipo);
+  }
+  return deleted;
 }
 
 export async function renameConversa(id, titulo, auditOptions = {}) {
@@ -245,6 +265,14 @@ export async function createNewConversa(tipo = "roteiro", context = {}, auditOpt
 export async function listConversas(limit = 15, tipo = "roteiro") {
   const conversas = await conversaIAService.filter({ tipo }, "-data_ultima_interacao", limit);
   return conversas.filter((conversa) => conversa.status !== "excluida");
+}
+
+export function listConversasCached(limit = 30, tipo = "roteiro") {
+  return fetchAICached("list", tipo, () => listConversas(limit, tipo));
+}
+
+export function refreshConversas(tipo) {
+  return invalidateAIConversationList(tipo);
 }
 
 export async function listRoteiroConversasOrganizadas(limit = 100) {
