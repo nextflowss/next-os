@@ -36,7 +36,7 @@ describe("contrato de leitura e confirmacao de gravacao", () => {
     });
     expect(record.id).toBe("agenda");
     expect(mocks.invoke).toHaveBeenCalledWith("nextosAuthorizedData", expect.objectContaining({ commandId: "agenda:stable-key" }));
-    expect(mocks.reconcile).toHaveBeenCalledWith("Agenda", record);
+    expect(mocks.reconcile).toHaveBeenCalledWith("Agenda", record, undefined, "tenant-test:user-test");
   });
   it("falha de cache nao transforma gravacao confirmada em falha", async () => {
     mocks.invoke.mockResolvedValue({ record: { id: "agenda" } });
