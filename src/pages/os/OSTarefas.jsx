@@ -809,7 +809,7 @@ export default function OSTarefas() {
       </div>
 
       {viewMode === "tarefas" ? <>
-      <MetricGrid className="sm:grid-cols-2 lg:grid-cols-4" items={[
+      <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total", value: stats.total },
           { label: "Concluídas", value: stats.concluidas },
           { label: "Atrasadas", value: stats.atrasadas },
