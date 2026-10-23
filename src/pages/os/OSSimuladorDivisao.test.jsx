@@ -71,7 +71,7 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     expect(screen.queryAllByPlaceholderText("Nome de quem receberá")).toHaveLength(0);
 
     fireEvent.change(select, { target: { value: "profile:team-1" } });
-    expect(select.value).toBe("profile:team-1");
+    expect(/** @type {HTMLSelectElement} */ (select).value).toBe("profile:team-1");
     expect(screen.queryAllByPlaceholderText("Nome de quem receberá")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
@@ -111,7 +111,7 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     fireEvent.change(select, { target: { value: "profile:team-1" } });
     fireEvent.change(select, { target: { value: "manual" } });
     const manual = screen.getByRole("textbox", { name: "Nome de quem receberá na função 1" });
-    expect(manual.value).toBe("");
+    expect(/** @type {HTMLInputElement} */ (manual).value).toBe("");
     fireEvent.change(manual, { target: { value: "Prestador Externo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
@@ -132,8 +132,8 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Simulações salvas/ }));
     fireEvent.click(screen.getByRole("button", { name: /Simulação antiga/ }));
     const selected = await selector();
-    expect(selected.value).toBe("profile:team-1");
-    expect(screen.getByRole("textbox", { name: "Nome de quem receberá na função 2" }).value)
+    expect(/** @type {HTMLSelectElement} */ (selected).value).toBe("profile:team-1");
+    expect(/** @type {HTMLInputElement} */ (screen.getByRole("textbox", { name: "Nome de quem receberá na função 2" })).value)
       .toBe("Prestador antigo");
     fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
@@ -186,7 +186,7 @@ describe("Simulador de Divisão — favorecidos da equipe", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Nome de quem receberá na função 1" }), {
       target: { value: "Ana Silva" },
     });
-    expect(select.value).toBe("manual");
+    expect(/** @type {HTMLSelectElement} */ (select).value).toBe("manual");
     fireEvent.click(screen.getByRole("button", { name: "Salvar simulação" }));
     await waitFor(() => expect(mocks.save.mock.calls[0][0].linhas[0].profissional).toBe("Ana Silva"));
   });
