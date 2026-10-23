@@ -155,14 +155,14 @@ export default function OSProjetos() {
     </div>
 
     <div className="mb-5 space-y-2">
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar projeto ou cliente..." className={inputClass} />
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar..." className={inputClass} />
       <FilterDisclosure
         activeCount={(statusFilter !== "todos" ? 1 : 0) + (healthFilter !== "todos" ? 1 : 0) + (projectView !== "active" ? 1 : 0)}
         onClear={() => { setStatusFilter("todos"); setHealthFilter("todos"); setProjectView("active"); }}
       >
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Todos os status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
-          <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Toda saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}><option value="todos">Status</option>{STATUS.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select>
+          <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className={inputClass}><option value="todos">Saúde</option>{Object.entries(PROJECT_HEALTH).map(([key, state]) => <option key={key} value={key}>{state.label}</option>)}</select>
           <div className="col-span-2 flex rounded-xl border border-border bg-secondary p-1 lg:col-span-1">
             <button type="button" onClick={() => setProjectView("active")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "active" ? "bg-next-pink text-white" : "text-muted-foreground"}`}>Ativos</button>
             <button type="button" onClick={() => setProjectView("archived")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${projectView === "archived" ? "bg-card text-foreground" : "text-muted-foreground"}`}>Arquivados ({projetos.filter((item) => item.arquivado === true).length})</button>
