@@ -2015,3 +2015,53 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
     transition: none;
   }
 }
+
+/* Listas Next OS: mesmo cabecalho de Entregaveis, sem regras globais de formularios. */
+.os-list-toolbar { overflow: visible; }
+.os-list-toolbar-actions > :is(button, a), .os-toolbar-icon, .os-toolbar-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: .625rem;
+  padding: .375rem .625rem;
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.os-toolbar-icon {
+  width: 2.5rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+}
+.os-toolbar-primary { background: hsl(var(--next-pink)); color: white; font-weight: 600; }
+.os-list-toolbar :is(button, a, select):focus-visible { outline: 2px solid hsl(var(--next-pink)); outline-offset: 2px; }
+.os-list-toolbar :is(input, select) { min-width: 0; }
+.os-list-toolbar-controls > .os-filter-trigger { width: auto; flex: 0 0 auto; }
+.os-filter-popover :is(select, input) { min-width: 0; max-width: 100%; min-height: 2.5rem; padding: .5rem; font-size: .875rem; }
+.os-filter-popover .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.os-filter-popover > select { width: 100%; }
+.os-ai-page .os-ai-composer-row, .os-roteiros-page .os-ai-composer-row {
+  width: 100%; max-width: 64rem; margin-inline: auto; align-items: center !important;
+}
+.os-ai-page .os-ai-composer-input, .os-roteiros-page .os-ai-composer-input {
+  min-height: 3rem; padding-top: .75rem; padding-bottom: .75rem;
+}
+@media (max-width: 639px) {
+  .os-list-toolbar-heading h1 { font-size: clamp(1rem, 4.8vw, 1.25rem); }
+  .os-list-toolbar-controls input, .os-list-toolbar-controls select { font-size: 16px; }
+  .os-list-toolbar-controls .os-compact-filter { max-width: 54% !important; }
+  .os-filter-popover :is(select, input) { font-size: 16px; }
+  .os-month-dashboard > .grid { gap: .75rem; }
+  .os-month-dashboard .os-surface > div { padding: .75rem; }
+}
+@media (min-width: 1024px) {
+  .os-list-toolbar { display: grid; grid-template-columns: auto minmax(12rem, 1fr) auto; gap: .75rem; align-items: center; }
+  .os-list-toolbar-heading { display: contents; }
+  .os-list-toolbar-heading h1 { grid-column: 1; grid-row: 1; }
+  .os-list-toolbar-actions { grid-column: 3; grid-row: 1; }
+  .os-list-toolbar-controls { grid-column: 2; grid-row: 1; margin-top: 0; }
+}

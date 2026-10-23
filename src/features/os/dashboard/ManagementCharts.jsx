@@ -16,7 +16,7 @@ function NoData({ children }) {
 }
 
 export function DeadlineTrendChart({ items = [], hasData = false }) {
-  if (!hasData) return <NoData>Nenhum entregável com prazo registrado nessas seis semanas.</NoData>;
+  if (!hasData) return <NoData>Nenhum entregável neste período.</NoData>;
   return (
     <div className="os-management-chart" role="img" aria-label="Gráfico de entregáveis previstos e atualmente publicados, agrupados por semana de prazo">
       <div className="h-56 w-full sm:h-64">

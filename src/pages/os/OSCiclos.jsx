@@ -13,7 +13,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, Pencil, Plus, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, Pencil, Plus, RotateCcw, Share2, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
 import { CycleLifecycleDialog } from "@/features/os/ciclos/CycleLifecycleDialog";
 import { MetricGrid } from "@/components/os/MetricGrid";
