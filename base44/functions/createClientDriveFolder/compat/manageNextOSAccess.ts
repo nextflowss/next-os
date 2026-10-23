@@ -107,7 +107,7 @@ function publicProfileForCompany(profile: any, companyPlan: unknown) {
 async function listProfiles(entities: any, empresaId: string, companyPlan: string) {
   const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-created_date", 500);
   const users = await nativeUsers(entities);
-  return (Array.isArray(rows) ? rows : []).map((profile) => ({
+  return (Array.isArray(rows) ? rows : []).filter((profile) => profile?.arquivado !== true).map((profile) => ({
     ...publicProfileForCompany(profile, companyPlan),
     criado_por: String(profile.criado_por || ""),
     criado_em: String(profile.criado_em || ""),
