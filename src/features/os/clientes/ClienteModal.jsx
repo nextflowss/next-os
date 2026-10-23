@@ -165,7 +165,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                     Ativar cliente
                   </button>
                 ) : (
-                  <select value={status || "ativo"} onChange={(event) => setValue("status", event.target.value, { shouldDirty: true, shouldValidate: true })} className={formControlClassName + " sm:max-w-44"}>
+                  <select value={status || "ativo"} onChange={(event) => setValue("status", /** @type {"ativo" | "lead" | "encerrado" | "pausado"} */ (event.target.value), { shouldDirty: true, shouldValidate: true })} className={formControlClassName + " sm:max-w-44"}>
                     {statusOptions.filter((item) => item !== "lead").map((item) => (<option key={item} value={item}>{item}</option>))}
                   </select>
                 )}
