@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import NextOSLegal from "./NextOSLegal";
+import NextOSLegal from "../pages/NextOSLegal";
 import { NEXTOS_LEGAL_SECTIONS } from "@/lib/nextos-legal-content";
 
 afterEach(() => cleanup());
