@@ -37,7 +37,7 @@ export const NEXTOS_LEGAL_SECTIONS = {
       ]
     ],
     [
-      "6. Informações armazenadas e duração",
+      "6. Armazenamento e retenção de informações",
       [
         "O Next OS mantém, conforme a necessidade operacional, identificadores de pastas, arquivos e calendários, nomes, links, relações com clientes ou ciclos, status de sincronização, logs técnicos e os dados cadastrais do sistema. Arquivos guardados no Google Drive continuam sujeitos às regras de armazenamento e às permissões da própria conta Google.",
         "Credenciais de acesso da integração Google são protegidas e armazenadas no ambiente de servidor para realizar chamadas autorizadas. Os registros necessários à operação são mantidos durante a utilização da plataforma e posteriormente pelo período exigido para obrigações contratuais, legais, segurança e auditoria. Não definimos um prazo único para todos os documentos, pois existem obrigações e configurações distintas."
