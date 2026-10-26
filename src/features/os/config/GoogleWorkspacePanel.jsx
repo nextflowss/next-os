@@ -95,6 +95,7 @@ export function GoogleWorkspacePanel() {
           <div>
             <h2 className="text-lg font-bold text-foreground">Google Workspace</h2>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Cada empresa conecta sua própria conta Google. A equipe autorizada usa o Drive da empresa pelo Next OS, sem precisar entrar no Gmail conectado. A Agenda é opcional.</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">O Drive organiza arquivos operacionais e a Agenda sincroniza compromissos quando habilitada. <a href="/next-os/privacidade.html" target="_blank" rel="noreferrer" className="font-semibold text-next-cyan underline underline-offset-4">Como utilizamos dados do Google</a>.</p>
           </div>
         </div>
         {active ? <span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-semibold text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Conectado</span> : <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-semibold text-muted-foreground">{expired ? "Reconexão necessária" : "Não conectado"}</span>}
