@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Bot,
@@ -514,7 +515,7 @@ export default function NextOSLanding() {
         </div>
       </section>
 
-      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/32 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span></div></footer>
+      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/45 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span><nav aria-label="Informações legais" className="flex flex-wrap justify-center gap-x-5 gap-y-2"><Link to="/next-os/privacidade" className="hover:text-white">Privacidade</Link><Link to="/next-os/termos" className="hover:text-white">Termos de Serviço</Link></nav></div></footer>
 
       {selectedPlan ? (
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
