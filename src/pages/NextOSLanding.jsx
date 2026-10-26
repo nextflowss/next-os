@@ -515,7 +515,8 @@ export default function NextOSLanding() {
         </div>
       </section>
 
-      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/45 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span><nav aria-label="Informações legais" className="flex flex-wrap justify-center gap-x-5 gap-y-2"><Link to="/next-os/privacidade" className="hover:text-white">Privacidade</Link><Link to="/next-os/termos" className="hover:text-white">Termos de Serviço</Link></nav></div></footer>
+      <div className="border-t border-white/8 bg-[#090909] px-5 py-5 text-center text-xs leading-6 text-white/50">Conexões autorizadas: Google Drive para organizar e enviar arquivos; Google Agenda para espelhar compromissos quando habilitado. <Link to="/next-os/privacidade.html" className="font-semibold text-next-cyan underline underline-offset-4">Como tratamos seus dados</Link>.</div>
+      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/45 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span><nav aria-label="Informações legais" className="flex flex-wrap justify-center gap-x-5 gap-y-2"><Link to="/next-os/privacidade.html" className="hover:text-white">Privacidade</Link><Link to="/next-os/termos.html" className="hover:text-white">Termos de Serviço</Link></nav></div></footer>
 
       {selectedPlan ? (
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
