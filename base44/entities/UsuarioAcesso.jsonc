@@ -2,10 +2,7 @@
   "name": "UsuarioAcesso",
   "type": "object",
   "properties": {
-    "empresa_id": {
-      "type": "string",
-      "title": "Empresa / Workspace ID"
-    },
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
     "user_id": {
       "type": "string",
       "title": "User ID Base44"
@@ -41,7 +38,7 @@
     },
     "modulos_habilitados": {
       "type": "array",
-      "title": "M\u00f3dulos habilitados",
+      "title": "Módulos habilitados",
       "items": {
         "type": "string",
         "enum": [
@@ -112,7 +109,7 @@
     "ultimo_acesso_em": {
       "type": "string",
       "format": "date-time",
-      "title": "\u00daltimo acesso em"
+      "title": "Último acesso em"
     },
     "convite_nativo_enviado_em": {
       "type": "string",
@@ -121,13 +118,8 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observa\u00e7\u00f5es",
+      "title": "Observações",
       "maxLength": 2000
-    },
-    "description": {
-      "type": "string",
-      "title": "Descri\u00e7\u00e3o",
-      "maxLength": 1000
     },
     "arquivado": {
       "type": "boolean",

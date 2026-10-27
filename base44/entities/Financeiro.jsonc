@@ -58,11 +58,6 @@
       "type": "string",
       "title": "Descri\u00e7\u00e3o"
     },
-    "description": {
-      "type": "string",
-      "title": "Descri\u00e7\u00e3o",
-      "maxLength": 1000
-    },
     "ciclo_mensal_id": {
       "type": "string",
       "title": "Ciclo Mensal ID"

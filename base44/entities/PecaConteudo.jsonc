@@ -232,11 +232,6 @@
       "format": "date-time",
       "title": "Roteiro salvo no Drive em"
     },
-    "description": {
-      "type": "string",
-      "title": "Descri\u00e7\u00e3o",
-      "maxLength": 1000
-    },
     "arquivado": {
       "type": "boolean",
       "title": "Arquivado",
