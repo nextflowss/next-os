@@ -1,7 +1,5 @@
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
-import { ACTIVE_CONTRACT_TEMPLATE_VERSION } from "../../../../base44/shared/contract-template-registry";
-
-export const CONTRACT_TEMPLATE_VERSION = ACTIVE_CONTRACT_TEMPLATE_VERSION;
+export const CONTRACT_TEMPLATE_VERSION = "next_contract_v1";
 
 function escapeHtml(value = "") {
   return String(value)

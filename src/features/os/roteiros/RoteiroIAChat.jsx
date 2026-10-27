@@ -6,7 +6,7 @@ import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRot
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
 import { RoteiroDriveStatus } from "./RoteiroDriveStatus";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
-import { salvarRoteirosGeradosPeca } from "@/commands/producao/peca.commands";
+import { salvarRoteirosGeradosPeca, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
 import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
