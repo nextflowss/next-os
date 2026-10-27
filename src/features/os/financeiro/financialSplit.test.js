@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SPLIT_ROLES, SPLIT_PRESETS, presetForProduct, calculateFinancialSplit, validateFinancialSplit } from "../../../../base44/shared/financial-split.ts";
+import { SPLIT_ROLES, SPLIT_PRESETS, presetForProduct, calculateFinancialSplit, validateFinancialSplit } from "@/lib/financial-split";
+import * as backendSplit from "../../../../base44/shared/financial-split.ts";
 
 const makeSimulation = (percentages = [25,30,15]) => ({
   titulo: "Produção com drone",
@@ -20,6 +21,15 @@ const makeSimulation = (percentages = [25,30,15]) => ({
 });
 
 describe("simulador de divisão financeira", () => {
+  it("mantem o runtime frontend em paridade com a regra autoritativa do backend", () => {
+    expect(SPLIT_ROLES).toEqual(backendSplit.SPLIT_ROLES);
+    expect(SPLIT_PRESETS).toEqual(backendSplit.SPLIT_PRESETS);
+    const sample = makeSimulation([25, 28, 17]);
+    expect(calculateFinancialSplit(sample)).toEqual(backendSplit.calculateFinancialSplit(sample));
+    expect(validateFinancialSplit(sample)).toEqual(backendSplit.validateFinancialSplit(sample));
+    expect(presetForProduct({ nome_produto: "Sistema/App Personalizado" })).toBe(backendSplit.presetForProduct({ nome_produto: "Sistema/App Personalizado" }));
+  });
+
   it("usa o novo padrao audiovisual 25/28/17 somado a reserva e impostos de 30%", () => {
     const presets = SPLIT_PRESETS.audiovisual.lines;
     expect(presets.map((line) => line[1])).toEqual([25, 28, 17]);
