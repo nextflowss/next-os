@@ -10,7 +10,7 @@ import { lancarDivisaoFinanceira, salvarDivisaoFinanceira } from "@/commands/fin
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrencyBRL } from "@/lib/nextos";
-import { SPLIT_ROLES, SPLIT_PRESETS, presetForProduct, calculateFinancialSplit, validateFinancialSplit } from "../../../base44/shared/financial-split.ts";
+import { SPLIT_ROLES, SPLIT_PRESETS, presetForProduct, calculateFinancialSplit, validateFinancialSplit } from "@/lib/financial-split";
 
 function newId() {
   return globalThis.crypto?.randomUUID?.().replaceAll("-", "") || `cargo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
