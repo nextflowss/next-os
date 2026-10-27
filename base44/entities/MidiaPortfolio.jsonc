@@ -27,7 +27,7 @@
     },
     "tipo_vinculo": {
       "type": "string",
-      "title": "Tipo de vínculo",
+      "title": "Tipo de v\u00ednculo",
       "enum": [
         "proprio",
         "colaboracao",
@@ -37,7 +37,7 @@
     },
     "metricas_origem": {
       "type": "string",
-      "title": "Origem das métricas",
+      "title": "Origem das m\u00e9tricas",
       "enum": [
         "instagram_insights",
         "instagram_public",
@@ -61,7 +61,7 @@
     },
     "tipo_midia": {
       "type": "string",
-      "title": "Tipo de mídia",
+      "title": "Tipo de m\u00eddia",
       "enum": [
         "imagem",
         "video",
@@ -85,7 +85,7 @@
     },
     "media_url": {
       "type": "string",
-      "title": "URL da mídia"
+      "title": "URL da m\u00eddia"
     },
     "thumbnail_url": {
       "type": "string",
@@ -93,20 +93,20 @@
     },
     "media_storage_url": {
       "type": "string",
-      "title": "URL estável da mídia"
+      "title": "URL est\u00e1vel da m\u00eddia"
     },
     "thumbnail_storage_url": {
       "type": "string",
-      "title": "URL estável da miniatura"
+      "title": "URL est\u00e1vel da miniatura"
     },
     "storage_synced_em": {
       "type": "string",
       "format": "date-time",
-      "title": "Mídia armazenada em"
+      "title": "M\u00eddia armazenada em"
     },
     "permalink": {
       "type": "string",
-      "title": "Link da publicação"
+      "title": "Link da publica\u00e7\u00e3o"
     },
     "legenda": {
       "type": "string",
@@ -115,15 +115,15 @@
     "data_publicacao": {
       "type": "string",
       "format": "date-time",
-      "title": "Data da publicação"
+      "title": "Data da publica\u00e7\u00e3o"
     },
     "username": {
       "type": "string",
-      "title": "Usuário Instagram"
+      "title": "Usu\u00e1rio Instagram"
     },
     "views": {
       "type": "number",
-      "title": "Visualizações"
+      "title": "Visualiza\u00e7\u00f5es"
     },
     "reach": {
       "type": "number",
@@ -135,7 +135,7 @@
     },
     "comments": {
       "type": "number",
-      "title": "Comentários"
+      "title": "Coment\u00e1rios"
     },
     "saved": {
       "type": "number",
@@ -147,19 +147,19 @@
     },
     "total_interactions": {
       "type": "number",
-      "title": "Interações totais"
+      "title": "Intera\u00e7\u00f5es totais"
     },
     "metricas_json": {
       "type": "string",
-      "title": "Métricas brutas"
+      "title": "M\u00e9tricas brutas"
     },
     "score_portfolio": {
       "type": "number",
-      "title": "Score de portfólio"
+      "title": "Score de portf\u00f3lio"
     },
     "visivel_no_site": {
       "type": "boolean",
-      "title": "Visível no site",
+      "title": "Vis\u00edvel no site",
       "default": false
     },
     "destaque": {
@@ -169,13 +169,18 @@
     },
     "ordem_exibicao": {
       "type": "number",
-      "title": "Ordem de exibição",
+      "title": "Ordem de exibi\u00e7\u00e3o",
       "default": 0
     },
     "sincronizado_em": {
       "type": "string",
       "format": "date-time",
       "title": "Sincronizado em"
+    },
+    "description": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o",
+      "maxLength": 1000
     }
   },
   "required": [

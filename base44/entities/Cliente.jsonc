@@ -142,6 +142,11 @@
       "type": "string",
       "title": "Observa\u00e7\u00f5es"
     },
+    "description": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o",
+      "maxLength": 1000
+    },
     "duplicidade_sinalizada": {
       "type": "boolean",
       "title": "Duplicidade Sinalizada",

@@ -20,11 +20,11 @@
     },
     "peca_conteudo_id": {
       "type": "string",
-      "title": "Entregável ID"
+      "title": "Entreg\u00e1vel ID"
     },
     "numero_geracao": {
       "type": "number",
-      "title": "Número da geração"
+      "title": "N\u00famero da gera\u00e7\u00e3o"
     },
     "quantidade_roteiros": {
       "type": "number",
@@ -33,7 +33,7 @@
     },
     "titulos": {
       "type": "array",
-      "title": "Títulos dos roteiros",
+      "title": "T\u00edtulos dos roteiros",
       "items": {
         "type": "string"
       },
@@ -54,26 +54,26 @@
     },
     "revisoes": {
       "type": "number",
-      "title": "Quantidade de revisões",
+      "title": "Quantidade de revis\u00f5es",
       "default": 0
     },
     "ultima_revisao_em": {
       "type": "string",
       "format": "date-time",
-      "title": "Última revisão em"
+      "title": "\u00daltima revis\u00e3o em"
     },
     "drive_pdf_file_id": {
       "type": "string",
-      "title": "Último arquivo PDF no Drive"
+      "title": "\u00daltimo arquivo PDF no Drive"
     },
     "drive_pdf_url": {
       "type": "string",
-      "title": "URL do último PDF no Drive"
+      "title": "URL do \u00faltimo PDF no Drive"
     },
     "drive_pdf_saved_at": {
       "type": "string",
       "format": "date-time",
-      "title": "Último PDF salvo no Drive em"
+      "title": "\u00daltimo PDF salvo no Drive em"
     },
     "drive_cliente_pdf_file_id": {
       "type": "string",
@@ -90,20 +90,20 @@
     },
     "drive_producao_pdf_file_id": {
       "type": "string",
-      "title": "PDF Produção no Drive"
+      "title": "PDF Produ\u00e7\u00e3o no Drive"
     },
     "drive_producao_pdf_url": {
       "type": "string",
-      "title": "URL do PDF Produção"
+      "title": "URL do PDF Produ\u00e7\u00e3o"
     },
     "drive_producao_pdf_saved_at": {
       "type": "string",
       "format": "date-time",
-      "title": "PDF Produção salvo em"
+      "title": "PDF Produ\u00e7\u00e3o salvo em"
     },
     "aprovacao_cliente_status": {
       "type": "string",
-      "title": "Status da aprovação do cliente",
+      "title": "Status da aprova\u00e7\u00e3o do cliente",
       "enum": [
         "aguardando_cliente",
         "ajuste_solicitado",
@@ -112,7 +112,7 @@
     },
     "aprovacao_cliente_comentario": {
       "type": "string",
-      "title": "Comentários do cliente sobre o roteiro"
+      "title": "Coment\u00e1rios do cliente sobre o roteiro"
     },
     "aprovacao_cliente_em": {
       "type": "string",
@@ -127,7 +127,7 @@
     "aprovacao_cliente_atualizado_em": {
       "type": "string",
       "format": "date-time",
-      "title": "Aprovação do cliente atualizada em"
+      "title": "Aprova\u00e7\u00e3o do cliente atualizada em"
     },
     "nextos_owner_user_id": {
       "type": "string",
@@ -139,11 +139,16 @@
     },
     "drive_cliente_pdf_content_hash": {
       "type": "string",
-      "title": "Hash da versão aprovada - Cliente"
+      "title": "Hash da vers\u00e3o aprovada - Cliente"
     },
     "drive_producao_pdf_content_hash": {
       "type": "string",
-      "title": "Hash da versão aprovada - Produção"
+      "title": "Hash da vers\u00e3o aprovada - Produ\u00e7\u00e3o"
+    },
+    "description": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o",
+      "maxLength": 1000
     }
   },
   "required": [

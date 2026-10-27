@@ -1,8 +1,14 @@
 {
-  "type": "object",
-  "properties": {},
-  "required": [],
   "name": "_invalid_placeholder",
+  "type": "object",
+  "properties": {
+    "description": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o",
+      "maxLength": 1000
+    }
+  },
+  "required": [],
   "rls": {
     "create": {
       "user_condition": {

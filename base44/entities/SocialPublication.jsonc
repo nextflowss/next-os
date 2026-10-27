@@ -2,28 +2,140 @@
   "name": "SocialPublication",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
-    "client_id": { "type": "string", "title": "Cliente ID" },
-    "peca_conteudo_id": { "type": "string", "title": "Entregavel ID" },
-    "social_channel_id": { "type": "string", "title": "Canal social ID" },
-    "networks": { "type": "array", "title": "Redes", "items": { "type": "string", "enum": ["facebook", "instagram"] }, "default": [] },
-    "status": { "type": "string", "title": "Status", "enum": ["draft", "scheduled", "processing", "published", "partial", "error", "cancelled"], "default": "scheduled" },
-    "scheduled_at": { "type": "string", "format": "date-time", "title": "Programado para" },
-    "caption": { "type": "string", "title": "Legenda" },
-    "media_url": { "type": "string", "title": "URL publica da midia" },
-    "media_type": { "type": "string", "title": "Tipo de midia", "enum": ["image", "video"] },
-    "facebook_post_id": { "type": "string", "title": "Facebook Post ID" },
-    "instagram_creation_id": { "type": "string", "title": "Instagram Creation ID" },
-    "instagram_media_id": { "type": "string", "title": "Instagram Media ID" },
-    "published_at": { "type": "string", "format": "date-time", "title": "Publicado em" },
-    "attempt_count": { "type": "number", "title": "Tentativas", "default": 0 },
-    "last_attempt_at": { "type": "string", "format": "date-time", "title": "Ultima tentativa" },
-    "last_error": { "type": "string", "title": "Erro sanitizado" },
-    "created_by_user_id": { "type": "string", "title": "Criado por" },
-    "created_at": { "type": "string", "format": "date-time", "title": "Criado em" },
-    "cancelled_at": { "type": "string", "format": "date-time", "title": "Cancelado em" },
-    "agenda_id": { "type": "string", "title": "Agenda ID" }
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "client_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "peca_conteudo_id": {
+      "type": "string",
+      "title": "Entregavel ID"
+    },
+    "social_channel_id": {
+      "type": "string",
+      "title": "Canal social ID"
+    },
+    "networks": {
+      "type": "array",
+      "title": "Redes",
+      "items": {
+        "type": "string",
+        "enum": [
+          "facebook",
+          "instagram"
+        ]
+      },
+      "default": []
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "draft",
+        "scheduled",
+        "processing",
+        "published",
+        "partial",
+        "error",
+        "cancelled"
+      ],
+      "default": "scheduled"
+    },
+    "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Programado para"
+    },
+    "caption": {
+      "type": "string",
+      "title": "Legenda"
+    },
+    "media_url": {
+      "type": "string",
+      "title": "URL publica da midia"
+    },
+    "media_type": {
+      "type": "string",
+      "title": "Tipo de midia",
+      "enum": [
+        "image",
+        "video"
+      ]
+    },
+    "facebook_post_id": {
+      "type": "string",
+      "title": "Facebook Post ID"
+    },
+    "instagram_creation_id": {
+      "type": "string",
+      "title": "Instagram Creation ID"
+    },
+    "instagram_media_id": {
+      "type": "string",
+      "title": "Instagram Media ID"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Publicado em"
+    },
+    "attempt_count": {
+      "type": "number",
+      "title": "Tentativas",
+      "default": 0
+    },
+    "last_attempt_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ultima tentativa"
+    },
+    "last_error": {
+      "type": "string",
+      "title": "Erro sanitizado"
+    },
+    "created_by_user_id": {
+      "type": "string",
+      "title": "Criado por"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    },
+    "cancelled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Cancelado em"
+    },
+    "agenda_id": {
+      "type": "string",
+      "title": "Agenda ID"
+    },
+    "description": {
+      "type": "string",
+      "title": "Descri\u00e7\u00e3o",
+      "maxLength": 1000
+    }
   },
-  "required": ["empresa_id", "client_id", "peca_conteudo_id", "social_channel_id", "networks", "status", "scheduled_at", "media_url", "media_type", "created_at"],
-  "rls": { "create": false, "read": false, "update": false, "delete": false }
+  "required": [
+    "empresa_id",
+    "client_id",
+    "peca_conteudo_id",
+    "social_channel_id",
+    "networks",
+    "status",
+    "scheduled_at",
+    "media_url",
+    "media_type",
+    "created_at"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
 }
