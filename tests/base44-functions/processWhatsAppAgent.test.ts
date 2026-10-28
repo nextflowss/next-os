@@ -544,6 +544,109 @@ Deno.test("comprovante Pix ambiguo lembra o arquivo e opcao 1 resolve a conta se
   assertEquals(writes, 0);
 });
 
+Deno.test("comprovante sem direção pergunta e resposta identifica recebimento sem reenviar arquivo", async () => {
+  const state = setup("dá baixa nesse Pix");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-direction",
+    message_type: "ImageMessage",
+    media_type: "image",
+    media_mimetype: "image/jpeg",
+    media_filename: "pix-direction.jpg",
+    has_media: true,
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+
+  const deps = {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    uploadPrivateFile: async () => ({ file_uri: "private/empresa-1/pix-direction.jpg" }),
+    createSignedFileUrl: async () => ({ signed_url: "https://signed.test/pix-direction" }),
+    extractUploadedFile: async () => ({
+      document_type: "payment_proof",
+      vendor_name: "",
+      counterparty_name: "Top Fit Academia",
+      transaction_direction: "unknown",
+      amount: 195,
+      document_date: "2026-10-28",
+      due_date: "",
+      payment_date: "2026-10-28",
+      payment_method: "pix",
+      is_paid: true,
+      description: "Comprovante Pix",
+      category: "",
+      reference_number: "PIX-DIR",
+      confidence: 0.92,
+    }),
+    now: () => state.now,
+    runMCP: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      if (body.operation === "find_open_financial") {
+        assertEquals(body.direction, "receber");
+        return Response.json({
+          candidates: [{
+            id: "fin-topfit-direction",
+            cliente_nome: "Top Fit Academia",
+            data_vencimento: "2026-10-30",
+            saldo_aberto: 390,
+            total_previsto: 390,
+            amount_match: false,
+          }],
+          total: 1,
+        });
+      }
+      throw new Error("não deve escrever antes de CONFIRMAR");
+    },
+    fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/pix-direction.jpg", mimetype: "image/jpeg" });
+      if (url === "https://cdn.test/pix-direction.jpg") return new Response(new Uint8Array([4, 5]), { status: 200 });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-direction" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  };
+
+  const first = await handleRequest(request(), deps);
+  assertEquals(first.status, 200);
+  assertEquals(state.commands.length, 1);
+  assertEquals(JSON.parse(state.commands[0].actions_json)[0].kind, "financial_clarification");
+  assert(String(state.sent[0].text).includes("dinheiro recebido"));
+
+  state.events.push({
+    id: "event-direction-2",
+    empresa_id: "empresa-1",
+    entidade: "WhatsAppWebhook",
+    status_processamento: "pendente",
+    correlation_id: "wamid-direction-answer",
+    data_evento: state.now.toISOString(),
+    dados_posteriores: JSON.stringify({
+      authorized_profile_id: state.profile.id,
+      authorized_user_id: state.profile.user_id,
+      connection_id: state.connection.id,
+      chat_phone: "5598988887777",
+      sender_last4: "7777",
+      self_chat: true,
+      message_type: "text",
+      message_text: "é recebimento da Top Fit Academia",
+      has_media: false,
+    }),
+  });
+
+  const second = await handleRequest(request(), deps);
+  assertEquals(second.status, 200);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].operation, "settle");
+  assertEquals(actions[0].id, "fin-topfit-direction");
+  assertEquals(actions[0].data.valor, 195);
+  assertEquals(actions[0].data.comprovante_url, "base44-private:private/empresa-1/pix-direction.jpg");
+  assert(String(state.sent[1].text).includes("CONFIRMAR"));
+});
+
 Deno.test("CONFIRMAR de lançamento financeiro usa MCP sensível com confirmação explícita", async () => {
   const state = setup("CONFIRMAR");
   state.commands.push({
