@@ -266,6 +266,33 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         connection = await entities.WhatsAppConnection.get(waText(event.entity_id, 120)).catch(() => null);
       }
       const result = await syncWebhookForConnection(request, connection, envGet, fetchImpl);
+      if (result?.synced === true && entities.EventoSistema?.create) {
+        const syncedAt = new Date().toISOString();
+        await entities.EventoSistema.create({
+          empresa_id: waText(connection?.empresa_id, 120),
+          entidade: "WhatsAppWebhookSync",
+          registro_id: waText(connection?.id, 120),
+          acao: "update",
+          dados_anteriores: "{}",
+          dados_posteriores: JSON.stringify({
+            scope: result.scope,
+            instance_name: waText(connection?.instance_name, 200),
+            connected_number_last4: normalizeWhatsAppPhone(connection?.numero_conectado).slice(-4),
+            excludes_api_messages: true,
+            excludes_groups: true,
+            allows_self_chat: true,
+          }),
+          usuario_id: "",
+          origem: "funcao_backend",
+          comando: "whatsapp_webhook_auto_sync",
+          correlation_id: `whatsapp-webhook-sync:${waText(connection?.id, 120)}:${syncedAt}`.slice(0, 500),
+          causation_id: waText(event?.entity_id, 120),
+          status_processamento: "processado",
+          processado_pelo_agente: false,
+          erro_processamento: "",
+          data_evento: syncedAt,
+        }).catch(() => undefined);
+      }
       return Response.json(result);
     }
 
