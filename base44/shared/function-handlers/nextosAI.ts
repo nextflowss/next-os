@@ -193,7 +193,7 @@ const CENTRAL_RESPONSE_SCHEMA = {
         type: "object",
         additionalProperties: false,
         properties: {
-          operation: { type: "string", enum: ["create", "update", "archive"] },
+          operation: { type: "string", enum: ["create", "update", "archive", "settle"] },
           entity: {
             type: "string",
             enum: ["PecaConteudo", "Tarefa", "CicloMensal", "Agenda", "Projeto", "Cliente", "Contrato", "Catalogo", "Financeiro", "Trabalho"],
@@ -361,7 +361,7 @@ async function buildCentralContext(entities: any, profile: any) {
   return {
     ...operational,
     contratos: contratos.map((item) => pick(item, ["id", "nome_contrato", "cliente_id", "status_contrato", "valor_mensal", "verba_anuncio", "data_inicio", "data_fim", "duracao_minima_meses", "sla_aprovacao"])),
-    financeiro: financeiro.map((item) => pick(item, ["id", "registro_financeiro", "cliente_id", "contrato_id", "data_vencimento", "status_pagamento", "saude_financeira", "total_previsto", "valor_mensal", "metodo_pagamento"])),
+    financeiro: financeiro.map((item) => pick(item, ["id", "registro_financeiro", "cliente_id", "contrato_id", "natureza", "tipo_movimento", "data_vencimento", "data_pagamento", "status_pagamento", "saude_financeira", "total_previsto", "total_baixado", "saldo_aberto", "valor_mensal", "metodo_pagamento"])),
   };
 }
 
