@@ -328,6 +328,25 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
 }
 
 .os-main-content { scroll-behavior: smooth; }
+
+/* Desktop mouse/trackpad: allow vertical wheel chaining between nested scroll areas.
+ * Modals keep their overlay locked, but their internal scrollers and the main page
+ * no longer trap wheel input at their boundaries. */
+@media (hover: hover) and (pointer: fine) {
+  .os-app-shell .os-main-content,
+  body:has(.os-app-shell) :is(
+    .os-modal-scroll,
+    [class*="overflow-y-auto"],
+    [class*="overflow-auto"],
+    [class*="overflow-y-scroll"],
+    [class*="overflow-scroll"],
+    [data-radix-scroll-area-viewport],
+    [data-radix-select-viewport]
+  ) {
+    overscroll-behavior-y: auto !important;
+  }
+}
+
 .os-page { position: relative; isolation: isolate; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
 
 .os-page-header {
