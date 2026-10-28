@@ -5,26 +5,27 @@ class WhatsAppRelayError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
 }
 
+export type WhatsAppRelayDependencies = {
+  createClient?: typeof createClientFromRequest;
+  fetchImpl?: typeof fetch;
+  envGet?: (name: string) => string | undefined;
+  now?: () => Date;
+  uuid?: () => string;
+};
+
 function text(value: unknown, max = 2000) {
   return String(value ?? "").trim().slice(0, max);
 }
 
 function normalizePhone(value: unknown) {
-  const digits = text(value, 40).replace(/\D/g, "");
+  const digits = text(value, 80).replace(/\D/g, "");
   if (!digits) return "";
   if (digits.startsWith("55") && digits.length >= 12) return digits;
   if (digits.length === 10 || digits.length === 11) return `55${digits}`;
   return digits;
 }
 
-function humanMonthRef(value: unknown) {
-  const match = /^(\d{4})-(\d{2})$/.exec(text(value, 7));
-  if (!match) return "deste ciclo";
-  const months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-  return `${months[Number(match[2]) - 1] || match[2]} de ${match[1]}`;
-}
-
-function portalMessage(client: any, cycle: any, url: string, initialPin = "") {
+function portalMessage(client: any, url: string, initialPin = "") {
   const firstName = text(client?.nome, 160).split(/\s+/)[0] || "cliente";
   return [
     `Olá, ${firstName}!`,
@@ -46,103 +47,327 @@ function portalMessage(client: any, cycle: any, url: string, initialPin = "") {
   ].join("\n");
 }
 
-export async function handleRequest(request: Request, deps: { fetchImpl?: typeof fetch; envGet?: (name: string) => string | undefined } = {}) {
-  const base44 = createClientFromRequest(request);
+function safeSecretEqual(left: string, right: string) {
+  if (!left || !right || left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let index = 0; index < left.length; index += 1) mismatch |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return mismatch === 0;
+}
+
+function uazapiConfig(envGet: (name: string) => string | undefined) {
+  const baseUrl = text(envGet("NEXTOS_UAZAPI_BASE_URL"), 1000).replace(/\/+$/, "");
+  const token = text(envGet("NEXTOS_UAZAPI_INSTANCE_TOKEN"), 2000);
+  if ((baseUrl && !token) || (!baseUrl && token)) {
+    throw new WhatsAppRelayError(503, "A conexão Uazapi está incompleta.", "WHATSAPP_UAZAPI_CONFIG_INCOMPLETE");
+  }
+  return { baseUrl, token, configured: Boolean(baseUrl && token) };
+}
+
+async function providerJson(response: Response) {
+  return await response.json().catch(() => ({})) as Record<string, any>;
+}
+
+function providerMessageId(payload: Record<string, any>) {
+  return text(payload?.messageid || payload?.messageId || payload?.id || payload?.message?.messageid || payload?.message?.id, 240);
+}
+
+function statusValue(payload: Record<string, any>) {
+  return text(payload?.instance?.status || payload?.status || payload?.connection?.status, 80).toLowerCase();
+}
+
+function statusOwner(payload: Record<string, any>) {
+  return normalizePhone(payload?.owner || payload?.instance?.owner || payload?.phone || payload?.number);
+}
+
+function webhookCorrelation(payload: Record<string, any>) {
+  const eventType = text(payload?.EventType, 80).toLowerCase();
+  if (eventType === "connection") {
+    return text(payload?.event_id || `connection:${payload?.instanceName || ""}:${payload?.instance?.status || ""}:${payload?.instance?.lastDisconnect || ""}`, 500);
+  }
+  if (eventType === "messages") {
+    return text(payload?.message?.messageid || payload?.message?.id || `message:${payload?.message?.chatid || ""}:${payload?.message?.messageTimestamp || ""}`, 500);
+  }
+  if (eventType === "messages_update") {
+    const ids = Array.isArray(payload?.event?.MessageIDs) ? payload.event.MessageIDs.map((value: unknown) => text(value, 120)).filter(Boolean) : [];
+    return text(`update:${ids.join(",")}:${payload?.state || payload?.event?.Type || ""}:${payload?.event?.Timestamp || ""}`, 500);
+  }
+  return text(`${eventType}:${payload?.event_id || payload?.instanceName || ""}:${payload?.owner || ""}`, 500);
+}
+
+function webhookSnapshot(payload: Record<string, any>) {
+  const eventType = text(payload?.EventType, 80).toLowerCase();
+  const owner = normalizePhone(payload?.owner);
+  const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
+  const sender = normalizePhone(message?.sender || message?.sender_pn || payload?.event?.sender_pn || payload?.event?.Sender);
+  const messageIds = Array.isArray(payload?.event?.MessageIDs)
+    ? payload.event.MessageIDs.map((value: unknown) => text(value, 120)).filter(Boolean).slice(0, 20)
+    : [];
+  return {
+    event_type: eventType,
+    instance_name: text(payload?.instanceName, 160),
+    owner_last4: owner.slice(-4),
+    message_id: text(message?.messageid || message?.id, 240),
+    message_type: text(message?.messageType, 80),
+    text_preview: text(message?.text, 160),
+    sender_last4: sender.slice(-4),
+    connection_status: text(payload?.instance?.status, 80),
+    disconnect_reason: text(payload?.instance?.lastDisconnectReason, 160),
+    delivery_state: text(payload?.state || payload?.event?.Type, 80),
+    message_ids: messageIds,
+    received_at: new Date().toISOString(),
+  };
+}
+
+async function platformCompany(entities: any) {
+  const rows = await entities.Empresa.filter({ is_plataforma: true, status: "ativa" }, "-created_date", 5).catch(() => []);
+  const company = Array.isArray(rows) ? rows.find((item: any) => item?.arquivado !== true) : null;
+  if (!company?.id) throw new WhatsAppRelayError(503, "A empresa da plataforma não está disponível.", "PLATFORM_COMPANY_UNAVAILABLE");
+  return company;
+}
+
+async function handleUazapiWebhook(
+  request: Request,
+  body: Record<string, any>,
+  deps: WhatsAppRelayDependencies,
+) {
+  const envGet = deps.envGet || Deno.env.get;
+  const config = uazapiConfig(envGet);
+  if (!config.configured) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
+  const suppliedToken = text(body?.token, 2000);
+  if (!safeSecretEqual(suppliedToken, config.token)) {
+    throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_UNAUTHORIZED");
+  }
+  const eventBaseUrl = text(body?.BaseUrl, 1000).replace(/\/+$/, "");
+  if (eventBaseUrl && eventBaseUrl !== config.baseUrl) {
+    throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_SERVER_MISMATCH");
+  }
+  const eventType = text(body?.EventType, 80).toLowerCase();
+  if (!["messages", "messages_update", "connection"].includes(eventType)) {
+    return Response.json({ ok: true, ignored: true });
+  }
+
+  const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
-    const user = await base44.auth.me();
-    if (!user) throw new WhatsAppRelayError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
-    const body = await request.json().catch(() => ({}));
-    const cycleId = text(body?.cycleId, 120);
-    const token = text(body?.token, 240);
-    if (!cycleId || !token) throw new WhatsAppRelayError(400, "Ciclo ou link do portal não informado.", "WHATSAPP_PAYLOAD_INVALID");
-
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
-    if (!access.allowed || !access.rawProfile || !canReadResource(access.rawProfile, "CicloMensal")) {
-      throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
-    }
-    const empresaId = text(access.rawProfile.empresa_id, 120);
-    const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
-    if (!cycle || cycle.arquivado === true || text(cycle.empresa_id, 120) !== empresaId) {
-      throw new WhatsAppRelayError(404, "Ciclo não encontrado.", "CYCLE_NOT_FOUND");
-    }
-    const client = await entities.Cliente.get(text(cycle.cliente_id, 120)).catch(() => null);
-    if (!client || client.arquivado === true || text(client.empresa_id, 120) !== empresaId) {
-      throw new WhatsAppRelayError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
-    }
-    const shares = await entities.CycleShare.filter({ token, enabled: true, empresa_id: empresaId }, "created_at", 20).catch(() => []);
-    const share = Array.isArray(shares) ? shares[0] : null;
-    if (!share) throw new WhatsAppRelayError(404, "Link do portal inválido.", "PORTAL_LINK_NOT_FOUND");
-    const anchorCycle = await entities.CicloMensal.get(text(share.cycle_id, 120)).catch(() => null);
-    const shareClientId = text(share.client_id || anchorCycle?.cliente_id, 120);
-    if (shareClientId !== text(client.id, 120)) throw new WhatsAppRelayError(404, "Este link não pertence a este cliente.", "PORTAL_LINK_CLIENT_MISMATCH");
+    const company = await platformCompany(entities);
+    const empresaId = text(company.id, 120);
+    const correlationId = webhookCorrelation(body) || (deps.uuid || (() => crypto.randomUUID()))();
+    const duplicate = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: correlationId }, "-created_date", 5).catch(() => []);
+    if (Array.isArray(duplicate) && duplicate.length) return Response.json({ ok: true, duplicate: true });
 
-    const phone = normalizePhone(client.telefone_whatsapp);
-    if (!phone) throw new WhatsAppRelayError(400, "Este cliente não possui WhatsApp cadastrado.", "CLIENT_WHATSAPP_REQUIRED");
-    const envGet = deps.envGet || Deno.env.get;
-    const webhookUrl = text(envGet("NEXTOS_N8N_WHATSAPP_WEBHOOK_URL"), 1000);
-    const webhookSecret = text(envGet("NEXTOS_N8N_WEBHOOK_SECRET"), 1000);
-    if (!webhookUrl) throw new WhatsAppRelayError(503, "A automação de WhatsApp ainda não foi configurada.", "WHATSAPP_AUTOMATION_NOT_CONFIGURED");
-
-    const suppliedPortalUrl = text(body?.portalUrl, 1500);
-    let portalUrl = "";
-    try {
-      const parsed = new URL(suppliedPortalUrl);
-      const expectedPath = `/acompanhar/${token}`;
-      if (!["https:", "http:"].includes(parsed.protocol) || parsed.pathname !== expectedPath) throw new Error("invalid portal url");
-      portalUrl = parsed.toString();
-    } catch {
-      throw new WhatsAppRelayError(400, "URL do Portal do Cliente inválida.", "PORTAL_URL_INVALID");
-    }
-    const initialPin = /^\d{4}$/.test(text(body?.initialPin, 10)) ? text(body?.initialPin, 10) : "";
-    const payload = {
-      event: "client_portal_share",
-      empresa_id: empresaId,
-      cycle_id: cycleId,
-      client_id: text(client.id, 120),
-      client_name: text(client.nome, 180),
-      phone,
-      portal_url: portalUrl,
-      message: portalMessage(client, cycle, portalUrl, initialPin),
-      competence: text(cycle.mes_referencia, 7),
-    };
-    const response = await (deps.fetchImpl || fetch)(webhookUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(webhookSecret ? { "x-nextos-webhook-secret": webhookSecret } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(12_000),
-    });
-    if (!response.ok) throw new WhatsAppRelayError(502, "O provedor de WhatsApp não confirmou o envio.", "WHATSAPP_RELAY_FAILED");
-
-    const timestamp = new Date().toISOString();
+    const snapshot = webhookSnapshot(body);
+    const timestamp = (deps.now || (() => new Date()))().toISOString();
     await entities.EventoSistema.create({
       empresa_id: empresaId,
-      entidade: "WhatsAppNotification",
-      registro_id: cycleId,
+      entidade: "WhatsAppWebhook",
+      registro_id: snapshot.message_id || correlationId,
       acao: "create",
       dados_anteriores: "{}",
-      dados_posteriores: JSON.stringify({ event: payload.event, client_id: payload.client_id, phone_last4: phone.slice(-4) }),
-      usuario_id: text(user.id || user.email, 180),
+      dados_posteriores: JSON.stringify(snapshot),
+      usuario_id: "uazapi",
       origem: "automacao",
-      comando: "whatsapp_client_portal_sent",
-      correlation_id: crypto.randomUUID(),
+      comando: `whatsapp_webhook_${eventType}`,
+      correlation_id: correlationId,
       causation_id: "",
-      status_processamento: "nao_aplicavel",
+      status_processamento: eventType === "messages" ? "pendente" : "nao_aplicavel",
       processado_pelo_agente: false,
       erro_processamento: "",
       data_evento: timestamp,
-    }).catch(() => undefined);
+    });
+    return Response.json({ ok: true, accepted: true });
+  } finally {
+    base44.cleanup?.();
+  }
+}
 
-    return Response.json({ ok: true, channel: "n8n_whatsapp", cycleId });
+function isPlatformAdmin(access: any) {
+  return access?.allowed === true
+    && access?.rawProfile?.papel === "admin"
+    && access?.company?.is_plataforma === true;
+}
+
+async function uazapiStatus(fetchImpl: typeof fetch, baseUrl: string, token: string) {
+  const response = await fetchImpl(`${baseUrl}/instance/status`, {
+    method: "GET",
+    headers: { token },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou o estado da conexão.", "WHATSAPP_UAZAPI_STATUS_FAILED");
+  return await providerJson(response);
+}
+
+async function sendUazapiText(fetchImpl: typeof fetch, baseUrl: string, token: string, phone: string, message: string) {
+  const response = await fetchImpl(`${baseUrl}/send/text`, {
+    method: "POST",
+    headers: { "content-type": "application/json", token },
+    body: JSON.stringify({ number: phone, text: message }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou o envio.", "WHATSAPP_UAZAPI_SEND_FAILED");
+  return await providerJson(response);
+}
+
+export async function handleRequest(request: Request, deps: WhatsAppRelayDependencies = {}) {
+  const body = await request.json().catch(() => ({})) as Record<string, any>;
+  try {
+    if (text(body?.EventType, 80) && text(body?.token, 2000)) {
+      return await handleUazapiWebhook(request, body, deps);
+    }
+
+    const base44 = (deps.createClient || createClientFromRequest)(request);
+    try {
+      const user = await base44.auth.me();
+      if (!user) throw new WhatsAppRelayError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
+      const entities = base44.asServiceRole.entities;
+      const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+      const empresaId = text(access?.rawProfile?.empresa_id, 120);
+      if (!access.allowed || !access.rawProfile) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
+
+      const envGet = deps.envGet || Deno.env.get;
+      const config = uazapiConfig(envGet);
+      const fetchImpl = deps.fetchImpl || fetch;
+      const operation = text(body?.operation, 80).toLowerCase();
+
+      if (["status", "configure_webhook", "test"].includes(operation)) {
+        if (!isPlatformAdmin(access)) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
+        if (!config.configured) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
+
+        if (operation === "status") {
+          const provider = await uazapiStatus(fetchImpl, config.baseUrl, config.token);
+          const status = statusValue(provider);
+          const owner = statusOwner(provider);
+          return Response.json({
+            ok: true,
+            provider: "uazapi",
+            configured: true,
+            status: status || "unknown",
+            connected: status === "connected",
+            number_last4: owner.slice(-4),
+            instance_name: text(provider?.instance?.name || provider?.name, 160),
+          });
+        }
+
+        if (operation === "configure_webhook") {
+          const callbackUrl = new URL(request.url);
+          callbackUrl.search = "";
+          callbackUrl.hash = "";
+          const response = await fetchImpl(`${config.baseUrl}/webhook`, {
+            method: "POST",
+            headers: { "content-type": "application/json", token: config.token },
+            body: JSON.stringify({
+              enabled: true,
+              url: callbackUrl.toString(),
+              events: ["messages", "messages_update", "connection"],
+              excludeMessages: ["wasSentByApi"],
+              addUrlEvents: false,
+              addUrlTypesMessages: false,
+            }),
+            signal: AbortSignal.timeout(12_000),
+          });
+          if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou a configuração do webhook.", "WHATSAPP_UAZAPI_WEBHOOK_FAILED");
+          return Response.json({ ok: true, provider: "uazapi", webhookConfigured: true });
+        }
+
+        const phone = normalizePhone(body?.phone);
+        if (!phone) throw new WhatsAppRelayError(400, "Informe um número válido para o teste.", "WHATSAPP_TEST_PHONE_REQUIRED");
+        const sent = await sendUazapiText(fetchImpl, config.baseUrl, config.token, phone, "Teste Next OS: integração com WhatsApp conectada com sucesso.");
+        return Response.json({ ok: true, provider: "uazapi", sent: true, providerMessageId: providerMessageId(sent) });
+      }
+
+      const cycleId = text(body?.cycleId, 120);
+      const token = text(body?.token, 240);
+      if (!cycleId || !token) throw new WhatsAppRelayError(400, "Ciclo ou link do portal não informado.", "WHATSAPP_PAYLOAD_INVALID");
+      if (!canReadResource(access.rawProfile, "CicloMensal")) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
+
+      const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+      if (!cycle || cycle.arquivado === true || text(cycle.empresa_id, 120) !== empresaId) {
+        throw new WhatsAppRelayError(404, "Ciclo não encontrado.", "CYCLE_NOT_FOUND");
+      }
+      const client = await entities.Cliente.get(text(cycle.cliente_id, 120)).catch(() => null);
+      if (!client || client.arquivado === true || text(client.empresa_id, 120) !== empresaId) {
+        throw new WhatsAppRelayError(404, "Cliente não encontrado.", "CLIENT_NOT_FOUND");
+      }
+      const shares = await entities.CycleShare.filter({ token, enabled: true, empresa_id: empresaId }, "created_at", 20).catch(() => []);
+      const share = Array.isArray(shares) ? shares[0] : null;
+      if (!share) throw new WhatsAppRelayError(404, "Link do portal inválido.", "PORTAL_LINK_NOT_FOUND");
+      const anchorCycle = await entities.CicloMensal.get(text(share.cycle_id, 120)).catch(() => null);
+      const shareClientId = text(share.client_id || anchorCycle?.cliente_id, 120);
+      if (shareClientId !== text(client.id, 120)) throw new WhatsAppRelayError(404, "Este link não pertence a este cliente.", "PORTAL_LINK_CLIENT_MISMATCH");
+
+      const phone = normalizePhone(client.telefone_whatsapp);
+      if (!phone) throw new WhatsAppRelayError(400, "Este cliente não possui WhatsApp cadastrado.", "CLIENT_WHATSAPP_REQUIRED");
+      const suppliedPortalUrl = text(body?.portalUrl, 1500);
+      let portalUrl = "";
+      try {
+        const parsed = new URL(suppliedPortalUrl);
+        const expectedPath = `/acompanhar/${token}`;
+        if (!["https:", "http:"].includes(parsed.protocol) || parsed.pathname !== expectedPath) throw new Error("invalid portal url");
+        portalUrl = parsed.toString();
+      } catch {
+        throw new WhatsAppRelayError(400, "URL do Portal do Cliente inválida.", "PORTAL_URL_INVALID");
+      }
+      const initialPin = /^\d{4}$/.test(text(body?.initialPin, 10)) ? text(body?.initialPin, 10) : "";
+      const payload = {
+        event: "client_portal_share",
+        empresa_id: empresaId,
+        cycle_id: cycleId,
+        client_id: text(client.id, 120),
+        client_name: text(client.nome, 180),
+        phone,
+        portal_url: portalUrl,
+        message: portalMessage(client, portalUrl, initialPin),
+        competence: text(cycle.mes_referencia, 7),
+      };
+
+      let channel = "n8n_whatsapp";
+      let messageId = "";
+      if (config.configured && access.company?.is_plataforma === true) {
+        const sent = await sendUazapiText(fetchImpl, config.baseUrl, config.token, phone, payload.message);
+        channel = "uazapi";
+        messageId = providerMessageId(sent);
+      } else {
+        const webhookUrl = text(envGet("NEXTOS_N8N_WHATSAPP_WEBHOOK_URL"), 1000);
+        const webhookSecret = text(envGet("NEXTOS_N8N_WEBHOOK_SECRET"), 1000);
+        if (!webhookUrl) throw new WhatsAppRelayError(503, "A automação de WhatsApp desta empresa ainda não foi configurada.", "WHATSAPP_AUTOMATION_NOT_CONFIGURED");
+        const response = await fetchImpl(webhookUrl, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(webhookSecret ? { "x-nextos-webhook-secret": webhookSecret } : {}),
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!response.ok) throw new WhatsAppRelayError(502, "O provedor de WhatsApp não confirmou o envio.", "WHATSAPP_RELAY_FAILED");
+      }
+
+      const timestamp = (deps.now || (() => new Date()))().toISOString();
+      await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: "WhatsAppNotification",
+        registro_id: cycleId,
+        acao: "create",
+        dados_anteriores: "{}",
+        dados_posteriores: JSON.stringify({ event: payload.event, client_id: payload.client_id, phone_last4: phone.slice(-4), channel, provider_message_id: messageId }),
+        usuario_id: text(user.id || user.email, 180),
+        origem: "automacao",
+        comando: "whatsapp_client_portal_sent",
+        correlation_id: (deps.uuid || (() => crypto.randomUUID()))(),
+        causation_id: "",
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: timestamp,
+      }).catch(() => undefined);
+
+      return Response.json({ ok: true, channel, cycleId, ...(messageId ? { providerMessageId: messageId } : {}) });
+    } finally {
+      base44.cleanup?.();
+    }
   } catch (caught) {
     const error = caught instanceof WhatsAppRelayError
       ? caught
-      : new WhatsAppRelayError(500, "Não foi possível enviar pelo WhatsApp.", "WHATSAPP_SEND_FAILED");
+      : new WhatsAppRelayError(500, "Não foi possível processar a integração com o WhatsApp.", "WHATSAPP_OPERATION_FAILED");
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
-  } finally {
-    base44.cleanup?.();
   }
 }
