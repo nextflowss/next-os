@@ -1,6 +1,10 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canReadResource, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
+type FinanceProofDependencies = {
+  createClient?: typeof createClientFromRequest;
+};
+
 class FinanceProofError extends Error {
   constructor(public status: number, message: string, public code: string) {
     super(message);
@@ -11,8 +15,8 @@ function text(value: unknown, max = 5000) {
   return String(value ?? "").trim().slice(0, max);
 }
 
-export async function handleRequest(request: Request) {
-  const base44 = createClientFromRequest(request);
+export async function handleRequest(request: Request, deps: FinanceProofDependencies = {}) {
+  const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
     const user = await base44.auth.me();
     if (!user) throw new FinanceProofError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
