@@ -221,10 +221,12 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
     }
 
     if (operation === "status") {
+      let pairing = null;
       if (connection?.id && connection.status !== "revoked") {
         try {
           const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
           connection = refreshed.connection;
+          pairing = connectPayloadView(refreshed.provider);
           if (access.company?.is_plataforma === true && !adminToken) {
             const token = await decryptConnectionToken(connection, envGet);
             await configureInstanceWebhook(fetchImpl, baseUrl, token, webhookUrlFromRequest(request), true).catch(() => undefined);
@@ -245,6 +247,7 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         adminTokenConfigured: Boolean(adminToken),
         tokenEncryptionConfigured: Boolean(encryptionSecret),
         connection: connectionPublicView(connection),
+        pairing,
         canManage: normalizeRole(profile?.papel) === "admin",
         canConfigureServer: normalizeRole(profile?.papel) === "admin" && access.company?.is_plataforma === true,
       });
@@ -345,7 +348,11 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
       }
       const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
-      return Response.json({ ok: true, connection: connectionPublicView(refreshed.connection) });
+      return Response.json({
+        ok: true,
+        connection: connectionPublicView(refreshed.connection),
+        pairing: connectPayloadView(refreshed.provider),
+      });
     }
 
     if (operation === "update_settings") {
