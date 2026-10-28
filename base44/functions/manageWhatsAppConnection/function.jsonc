@@ -1,14 +1,1 @@
-{
-  "name": "manageWhatsAppConnection",
-  "entry": "entry.ts",
-  "automations": [
-    {
-      "type": "entity",
-      "name": "sync_whatsapp_webhook_on_connection_update",
-      "description": "Ressincroniza o webhook Uazapi quando uma conexao WhatsApp e criada ou atualizada.",
-      "entity_name": "WhatsAppConnection",
-      "event_types": ["create", "update"],
-      "is_active": true
-    }
-  ]
-}
+{ "name": "manageWhatsAppConnection", "entry": "entry.ts" }
