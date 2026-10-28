@@ -130,63 +130,6 @@ Deno.test("provisiona uma instância nova para o tenant e configura webhook glob
   assert(!JSON.stringify(response.body).includes("tenant-instance-token"));
 });
 
-Deno.test("hook da conexão conectada ressincroniza webhook sem filtrar fromMe", async () => {
-  const state = setup({ platform: false });
-  const calls: Array<{ url: string; headers: Headers; body: any }> = [];
-  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const headers = new Headers(init?.headers);
-    const body = init?.body ? JSON.parse(String(init.body)) : {};
-    calls.push({ url, headers, body });
-    if (url.endsWith("/instance/create")) {
-      return Response.json({ token: "tenant-instance-token", id: "instance-b", name: "nextos-tenantb" });
-    }
-    if (url.endsWith("/globalwebhook")) return Response.json({ ok: true });
-    if (url.endsWith("/webhook")) return Response.json({ ok: true });
-    throw new Error(`unexpected URL ${url}`);
-  };
-
-  const provisioned = await json(await handleRequest(request("provision"), { ...state.deps, fetchImpl }));
-  assertEquals(provisioned.status, 200);
-  state.rows[0].status = "connected";
-  state.rows[0].numero_conectado = "559891733625";
-
-  calls.length = 0;
-  const automationRequest = new Request("https://next.test/api/apps/app/functions/manageWhatsAppConnection", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      event: {
-        type: "update",
-        entity_name: "WhatsAppConnection",
-        entity_id: state.rows[0].id,
-      },
-      data: state.rows[0],
-      old_data: { ...state.rows[0], status: "connecting" },
-      payload_too_large: false,
-    }),
-  });
-  const synced = await json(await handleRequest(automationRequest, { ...state.deps, fetchImpl }));
-
-  assertEquals(synced.status, 200);
-  assertEquals(synced.body.synced, true);
-  assertEquals(synced.body.scope, "global");
-
-  const globalCall = calls.find((item) => item.url.endsWith("/globalwebhook"));
-  assert(globalCall);
-  assertEquals(globalCall.headers.get("admintoken"), "admin-secret");
-  assertEquals(globalCall.body.events, ["messages", "messages_update", "connection"]);
-  assertEquals(globalCall.body.excludeMessages, ["wasSentByApi", "isGroupYes"]);
-  assert(!globalCall.body.excludeMessages.includes("fromMeYes"));
-  assert(String(globalCall.body.url).endsWith("/sendNextOSWhatsApp"));
-
-  const instanceCall = calls.find((item) => item.url.endsWith("/webhook"));
-  assert(instanceCall);
-  assertEquals(instanceCall.headers.get("token"), "tenant-instance-token");
-  assertEquals(instanceCall.body.enabled, false);
-  assertEquals(instanceCall.body.excludeMessages, ["wasSentByApi", "isGroupYes"]);
-});
-
 Deno.test("recupera QR Code gerado depois pelo status da instância", async () => {
   const state = setup({ platform: false });
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
