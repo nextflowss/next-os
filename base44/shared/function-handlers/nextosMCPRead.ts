@@ -335,7 +335,10 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     const candidates = rows.map((item: any) => {
       const total = amount(item);
       const settled = Math.max(0, Number(item?.total_baixado || 0));
-      const storedBalance = Number(item?.saldo_aberto);
+      const rawBalance = item?.saldo_aberto;
+      const storedBalance = rawBalance === "" || rawBalance === null || rawBalance === undefined
+        ? Number.NaN
+        : Number(rawBalance);
       const balance = Number.isFinite(storedBalance) && storedBalance >= 0
         ? storedBalance
         : Math.max(0, total - settled);
