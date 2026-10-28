@@ -1,5 +1,15 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canReadResource, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import {
+  WhatsAppUazapiError,
+  activeWhatsAppConnection,
+  decryptConnectionToken,
+  legacyUazapiInstanceToken,
+  normalizeWhatsAppPhone,
+  uazapiBaseUrl,
+  uazapiJson,
+  waText,
+} from "../../shared/whatsapp-uazapi.ts";
 
 class WhatsAppRelayError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
@@ -14,15 +24,11 @@ export type WhatsAppRelayDependencies = {
 };
 
 function text(value: unknown, max = 2000) {
-  return String(value ?? "").trim().slice(0, max);
+  return waText(value, max);
 }
 
 function normalizePhone(value: unknown) {
-  const digits = text(value, 80).replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("55") && digits.length >= 12) return digits;
-  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
-  return digits;
+  return normalizeWhatsAppPhone(value);
 }
 
 function portalMessage(client: any, url: string, initialPin = "") {
@@ -54,29 +60,8 @@ function safeSecretEqual(left: string, right: string) {
   return mismatch === 0;
 }
 
-function uazapiConfig(envGet: (name: string) => string | undefined) {
-  const baseUrl = text(envGet("NEXTOS_UAZAPI_BASE_URL"), 1000).replace(/\/+$/, "");
-  const token = text(envGet("NEXTOS_UAZAPI_INSTANCE_TOKEN"), 2000);
-  if ((baseUrl && !token) || (!baseUrl && token)) {
-    throw new WhatsAppRelayError(503, "A conexão Uazapi está incompleta.", "WHATSAPP_UAZAPI_CONFIG_INCOMPLETE");
-  }
-  return { baseUrl, token, configured: Boolean(baseUrl && token) };
-}
-
-async function providerJson(response: Response) {
-  return await response.json().catch(() => ({})) as Record<string, any>;
-}
-
 function providerMessageId(payload: Record<string, any>) {
   return text(payload?.messageid || payload?.messageId || payload?.id || payload?.message?.messageid || payload?.message?.id, 240);
-}
-
-function statusValue(payload: Record<string, any>) {
-  return text(payload?.instance?.status || payload?.status || payload?.connection?.status, 80).toLowerCase();
-}
-
-function statusOwner(payload: Record<string, any>) {
-  return normalizePhone(payload?.owner || payload?.instance?.owner || payload?.phone || payload?.number);
 }
 
 function webhookCorrelation(payload: Record<string, any>) {
@@ -96,6 +81,12 @@ function webhookCorrelation(payload: Record<string, any>) {
 
 function inboundMessageSender(payload: Record<string, any>) {
   const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
+  const owner = normalizePhone(payload?.owner);
+  const chatPhone = normalizePhone(message?.chatid);
+  if (message?.fromMe === true) {
+    // fromMe manual só é comando quando a pessoa fala no chat "você mesmo".
+    return owner && chatPhone === owner ? owner : "";
+  }
   return normalizePhone(message?.sender_pn || message?.sender || message?.chatid);
 }
 
@@ -115,7 +106,7 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
   const eventType = text(payload?.EventType, 80).toLowerCase();
   const owner = normalizePhone(payload?.owner);
   const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
-  const sender = normalizePhone(message?.sender || message?.sender_pn || payload?.event?.sender_pn || payload?.event?.Sender);
+  const sender = inboundMessageSender(payload) || normalizePhone(message?.sender || message?.sender_pn || payload?.event?.sender_pn || payload?.event?.Sender);
   const messageIds = Array.isArray(payload?.event?.MessageIDs)
     ? payload.event.MessageIDs.map((value: unknown) => text(value, 120)).filter(Boolean).slice(0, 20)
     : [];
@@ -127,6 +118,8 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
     message_type: text(message?.messageType, 80),
     text_preview: text(message?.text, 160),
     sender_last4: sender.slice(-4),
+    from_me: message?.fromMe === true,
+    self_chat: message?.fromMe === true && owner && normalizePhone(message?.chatid) === owner,
     authorized_profile_id: text(authorizedProfile?.id, 120),
     authorized_user_id: text(authorizedProfile?.user_id, 120),
     authorized_role: text(authorizedProfile?.papel, 80),
@@ -145,22 +138,51 @@ async function platformCompany(entities: any) {
   return company;
 }
 
+async function connectionByInstance(entities: any, instanceName: string) {
+  if (!instanceName) return null;
+  const rows = await entities.WhatsAppConnection.filter({ instance_name: instanceName, arquivado: false }, "-updated_date", 20).catch(() => []);
+  return (Array.isArray(rows) ? rows : []).find((row: any) => row?.status !== "revoked") || null;
+}
+
+async function webhookConnectionContext(
+  entities: any,
+  body: Record<string, any>,
+  envGet: (name: string) => string | undefined,
+) {
+  const suppliedToken = text(body?.token, 5000);
+  const instanceName = text(body?.instanceName || body?.instance?.name, 200);
+  const connection = await connectionByInstance(entities, instanceName);
+  if (connection) {
+    const expectedToken = await decryptConnectionToken(connection, envGet);
+    if (!safeSecretEqual(suppliedToken, expectedToken)) {
+      throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_UNAUTHORIZED");
+    }
+    return {
+      connection,
+      empresaId: text(connection.empresa_id, 120),
+      baseUrl: text(connection.server_url, 1000).replace(/\/+$/, ""),
+    };
+  }
+
+  // Compatibilidade durante a migração da primeira instância da Next.
+  const legacyToken = legacyUazapiInstanceToken(envGet);
+  if (legacyToken && safeSecretEqual(suppliedToken, legacyToken)) {
+    const company = await platformCompany(entities);
+    return {
+      connection: null,
+      empresaId: text(company.id, 120),
+      baseUrl: uazapiBaseUrl(envGet),
+    };
+  }
+  return null;
+}
+
 async function handleUazapiWebhook(
   request: Request,
   body: Record<string, any>,
   deps: WhatsAppRelayDependencies,
 ) {
   const envGet = deps.envGet || Deno.env.get;
-  const config = uazapiConfig(envGet);
-  if (!config.configured) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
-  const suppliedToken = text(body?.token, 2000);
-  if (!safeSecretEqual(suppliedToken, config.token)) {
-    throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_UNAUTHORIZED");
-  }
-  const eventBaseUrl = text(body?.BaseUrl, 1000).replace(/\/+$/, "");
-  if (eventBaseUrl && eventBaseUrl !== config.baseUrl) {
-    throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_SERVER_MISMATCH");
-  }
   const eventType = text(body?.EventType, 80).toLowerCase();
   if (!["messages", "messages_update", "connection"].includes(eventType)) {
     return Response.json({ ok: true, ignored: true });
@@ -169,26 +191,49 @@ async function handleUazapiWebhook(
   const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
     const entities = base44.asServiceRole.entities;
-    const company = await platformCompany(entities);
-    const empresaId = text(company.id, 120);
+    const context = await webhookConnectionContext(entities, body, envGet);
+    if (!context?.empresaId) return Response.json({ ok: true, ignored: true });
+
+    const eventBaseUrl = text(body?.BaseUrl, 1000).replace(/\/+$/, "");
+    if (eventBaseUrl && context.baseUrl && eventBaseUrl !== context.baseUrl) {
+      throw new WhatsAppRelayError(401, "Webhook não autorizado.", "WHATSAPP_WEBHOOK_SERVER_MISMATCH");
+    }
+
+    const empresaId = context.empresaId;
+    const now = deps.now?.() || new Date();
+    if (eventType === "connection" && context.connection?.id) {
+      const providerStatus = text(body?.instance?.status, 80).toLowerCase();
+      const allowedStatus = ["pending", "connecting", "connected", "hibernated", "disconnected", "error", "revoked"].includes(providerStatus)
+        ? providerStatus
+        : context.connection.status;
+      const owner = normalizePhone(body?.owner);
+      await entities.WhatsAppConnection.update(context.connection.id, {
+        status: allowedStatus,
+        numero_conectado: owner || normalizePhone(context.connection.numero_conectado),
+        connected_at: allowedStatus === "connected" ? (context.connection.connected_at || now.toISOString()) : context.connection.connected_at,
+        last_checked_at: now.toISOString(),
+        last_error: allowedStatus === "error" ? text(body?.instance?.lastDisconnectReason, 500) : "",
+      }).catch(() => undefined);
+    }
+
     let authorizedProfile: any = null;
     if (eventType === "messages") {
       const message = body?.message && typeof body.message === "object" ? body.message : {};
-      if (message?.fromMe === true || message?.isGroup === true) {
+      if (message?.isGroup === true || context.connection?.agente_habilitado === false) {
         return Response.json({ ok: true, ignored: true });
       }
       const sender = inboundMessageSender(body);
+      if (!sender) return Response.json({ ok: true, ignored: true });
       authorizedProfile = await authorizedWhatsAppUser(entities, empresaId, sender);
-      if (!authorizedProfile) {
-        return Response.json({ ok: true, ignored: true });
-      }
+      if (!authorizedProfile) return Response.json({ ok: true, ignored: true });
     }
+
     const correlationId = webhookCorrelation(body) || (deps.uuid || (() => crypto.randomUUID()))();
     const duplicate = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: correlationId }, "-created_date", 5).catch(() => []);
     if (Array.isArray(duplicate) && duplicate.length) return Response.json({ ok: true, duplicate: true });
 
     const snapshot = webhookSnapshot(body, authorizedProfile);
-    const timestamp = (deps.now || (() => new Date()))().toISOString();
+    const timestamp = now.toISOString();
     await entities.EventoSistema.create({
       empresa_id: empresaId,
       entidade: "WhatsAppWebhook",
@@ -218,31 +263,41 @@ function isPlatformAdmin(access: any) {
     && access?.company?.is_plataforma === true;
 }
 
-async function uazapiStatus(fetchImpl: typeof fetch, baseUrl: string, token: string) {
-  const response = await fetchImpl(`${baseUrl}/instance/status`, {
-    method: "GET",
-    headers: { token },
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou o estado da conexão.", "WHATSAPP_UAZAPI_STATUS_FAILED");
-  return await providerJson(response);
+async function tenantUazapiConnection(
+  entities: any,
+  empresaId: string,
+  access: any,
+  envGet: (name: string) => string | undefined,
+) {
+  const connection = await activeWhatsAppConnection(entities, empresaId);
+  if (connection?.id && connection.status !== "revoked") {
+    const token = await decryptConnectionToken(connection, envGet);
+    return {
+      connection,
+      baseUrl: text(connection.server_url, 1000).replace(/\/+$/, ""),
+      token,
+    };
+  }
+  if (access?.company?.is_plataforma === true) {
+    const baseUrl = uazapiBaseUrl(envGet);
+    const token = legacyUazapiInstanceToken(envGet);
+    if (baseUrl && token) return { connection: null, baseUrl, token };
+  }
+  return null;
 }
 
 async function sendUazapiText(fetchImpl: typeof fetch, baseUrl: string, token: string, phone: string, message: string) {
-  const response = await fetchImpl(`${baseUrl}/send/text`, {
+  return uazapiJson(fetchImpl, `${baseUrl}/send/text`, {
     method: "POST",
-    headers: { "content-type": "application/json", token },
+    token,
     body: JSON.stringify({ number: phone, text: message }),
-    signal: AbortSignal.timeout(12_000),
   });
-  if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou o envio.", "WHATSAPP_UAZAPI_SEND_FAILED");
-  return await providerJson(response);
 }
 
 export async function handleRequest(request: Request, deps: WhatsAppRelayDependencies = {}) {
   const body = await request.json().catch(() => ({})) as Record<string, any>;
   try {
-    if (text(body?.EventType, 80) && text(body?.token, 2000)) {
+    if (text(body?.EventType, 80) && text(body?.token, 5000)) {
       return await handleUazapiWebhook(request, body, deps);
     }
 
@@ -256,18 +311,22 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
       if (!access.allowed || !access.rawProfile) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
 
       const envGet = deps.envGet || Deno.env.get;
-      const config = uazapiConfig(envGet);
       const fetchImpl = deps.fetchImpl || fetch;
       const operation = text(body?.operation, 80).toLowerCase();
+      const tenantConnection = await tenantUazapiConnection(entities, empresaId, access, envGet);
 
+      // Compatibilidade do painel antigo da primeira instância.
       if (["status", "configure_webhook", "test"].includes(operation)) {
         if (!isPlatformAdmin(access)) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
-        if (!config.configured) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
+        if (!tenantConnection) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
 
         if (operation === "status") {
-          const provider = await uazapiStatus(fetchImpl, config.baseUrl, config.token);
-          const status = statusValue(provider);
-          const owner = statusOwner(provider);
+          const provider = await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/instance/status`, {
+            method: "GET",
+            token: tenantConnection.token,
+          });
+          const status = text(provider?.instance?.status || provider?.status, 80).toLowerCase();
+          const owner = normalizePhone(provider?.owner || provider?.instance?.owner || provider?.phone || provider?.number);
           return Response.json({
             ok: true,
             provider: "uazapi",
@@ -275,7 +334,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
             status: status || "unknown",
             connected: status === "connected",
             number_last4: owner.slice(-4),
-            instance_name: text(provider?.instance?.name || provider?.name, 160),
+            instance_name: text(provider?.instance?.name || provider?.name || tenantConnection.connection?.instance_name, 160),
           });
         }
 
@@ -283,26 +342,24 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
           const callbackUrl = new URL(request.url);
           callbackUrl.search = "";
           callbackUrl.hash = "";
-          const response = await fetchImpl(`${config.baseUrl}/webhook`, {
+          await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/webhook`, {
             method: "POST",
-            headers: { "content-type": "application/json", token: config.token },
+            token: tenantConnection.token,
             body: JSON.stringify({
               enabled: true,
               url: callbackUrl.toString(),
               events: ["messages", "messages_update", "connection"],
-              excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
+              excludeMessages: ["wasSentByApi", "isGroupYes"],
               addUrlEvents: false,
               addUrlTypesMessages: false,
             }),
-            signal: AbortSignal.timeout(12_000),
           });
-          if (!response.ok) throw new WhatsAppRelayError(502, "A Uazapi não confirmou a configuração do webhook.", "WHATSAPP_UAZAPI_WEBHOOK_FAILED");
           return Response.json({ ok: true, provider: "uazapi", webhookConfigured: true });
         }
 
         const phone = normalizePhone(body?.phone);
         if (!phone) throw new WhatsAppRelayError(400, "Informe um número válido para o teste.", "WHATSAPP_TEST_PHONE_REQUIRED");
-        const sent = await sendUazapiText(fetchImpl, config.baseUrl, config.token, phone, "Teste Next OS: integração com WhatsApp conectada com sucesso.");
+        const sent = await sendUazapiText(fetchImpl, tenantConnection.baseUrl, tenantConnection.token, phone, "Teste Next OS: integração com WhatsApp conectada com sucesso.");
         return Response.json({ ok: true, provider: "uazapi", sent: true, providerMessageId: providerMessageId(sent) });
       }
 
@@ -353,8 +410,8 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
 
       let channel = "n8n_whatsapp";
       let messageId = "";
-      if (config.configured && access.company?.is_plataforma === true) {
-        const sent = await sendUazapiText(fetchImpl, config.baseUrl, config.token, phone, payload.message);
+      if (tenantConnection && tenantConnection.connection?.notificacoes_habilitadas !== false) {
+        const sent = await sendUazapiText(fetchImpl, tenantConnection.baseUrl, tenantConnection.token, phone, payload.message);
         channel = "uazapi";
         messageId = providerMessageId(sent);
       } else {
@@ -399,7 +456,9 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
   } catch (caught) {
     const error = caught instanceof WhatsAppRelayError
       ? caught
-      : new WhatsAppRelayError(500, "Não foi possível processar a integração com o WhatsApp.", "WHATSAPP_OPERATION_FAILED");
+      : caught instanceof WhatsAppUazapiError
+        ? new WhatsAppRelayError(caught.status, caught.message, caught.code)
+        : new WhatsAppRelayError(500, "Não foi possível processar a integração com o WhatsApp.", "WHATSAPP_OPERATION_FAILED");
     return Response.json({ error: error.message, code: error.code }, { status: error.status });
   }
 }
