@@ -1020,11 +1020,66 @@ async function processOne(
     return { id: sourceEvent.id, status: "ignored" };
   }
 
-  // Mostra atividade imediatamente para o usuário não ficar sem feedback enquanto o MCP/IA trabalha.
-  // É best-effort: falha de presença nunca pode impedir a resposta.
+  const pending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
+  const clarification = pending ? financialClarificationContext(pending) : null;
+  const kind = snapshot?.has_media === true ? mediaKind(snapshot) : "";
+  let downloaded: { file: File; mimetype: string; fileUrl: string } | null = null;
+  let wake = nexWakeWord(message);
+
+  if (kind === "audio") {
+    // Áudio precisa ser transcrito para sabermos se "Nex" foi chamado.
+    // Nenhum MCP/IA é acionado antes dessa verificação.
+    downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
+    if (!deps.transcribeAudio) {
+      throw new WhatsAppAgentError(503, "A transcrição de áudio não está disponível.", "WHATSAPP_AUDIO_TRANSCRIPTION_UNAVAILABLE");
+    }
+    const transcript = await deps.transcribeAudio(downloaded.file, profile);
+    message = [message, transcript].filter(Boolean).join("\n").trim();
+    wake = nexWakeWord(message);
+    const audioContinuation = Boolean(pending) && (
+      isConfirmation(message)
+      || isCancellation(message)
+      || Boolean(clarification)
+    );
+    if (!audioContinuation && !wake.activated) {
+      await entities.EventoSistema.update(sourceEvent.id, {
+        status_processamento: "ignorado",
+        processado_pelo_agente: false,
+        erro_processamento: "Nex não foi acionado no início do áudio.",
+      });
+      return { id: sourceEvent.id, status: "wake_word_missing" };
+    }
+    if (wake.activated) message = wake.command;
+  } else {
+    const textContinuation = snapshot?.has_media !== true && Boolean(pending) && (
+      isConfirmation(message)
+      || isCancellation(message)
+      || Boolean(clarification)
+    );
+    if (!textContinuation && !wake.activated) {
+      await entities.EventoSistema.update(sourceEvent.id, {
+        status_processamento: "ignorado",
+        processado_pelo_agente: false,
+        erro_processamento: "Nex não foi acionado no início da mensagem.",
+      });
+      return { id: sourceEvent.id, status: "wake_word_missing" };
+    }
+    if (wake.activated) message = wake.command;
+  }
+
+  if (!message && snapshot?.has_media !== true) {
+    await sendReply(entities, empresaId, connectionId, chatPhone, "👋 *Nex ativado.* Pode falar.", deps);
+    await entities.EventoSistema.update(sourceEvent.id, {
+      status_processamento: "processado",
+      processado_pelo_agente: true,
+      erro_processamento: "",
+    });
+    return { id: sourceEvent.id, status: "wake_word_only" };
+  }
+
+  // Só depois de "Nex" (ou de uma continuação pendente) mostramos atividade e tocamos no MCP/IA.
   void sendTyping(entities, empresaId, connectionId, chatPhone, deps, 6500);
 
-  // Valida plano MCP antes de interpretar, transcrever ou analisar qualquer mídia.
   const health = await invokeMCP({ operation: "health" }, profile, entities, deps, now);
   if (!health.ok) {
     await sendReply(entities, empresaId, connectionId, chatPhone, waText(health.data?.error, 1000) || "Seu perfil não possui acesso ao MCP do Next OS.", deps);
@@ -1032,22 +1087,17 @@ async function processOne(
     return { id: sourceEvent.id, status: "denied" };
   }
 
-  const kind = snapshot?.has_media === true ? mediaKind(snapshot) : "";
   if (snapshot?.has_media === true && !kind) {
-    await sendReply(entities, empresaId, connectionId, chatPhone, "Recebi o arquivo, mas por enquanto consigo operar pelo agente apenas com áudio, imagem e PDF.", deps);
+    await sendReply(entities, empresaId, connectionId, chatPhone, "Recebi o arquivo, mas por enquanto consigo operar pelo Nex apenas com áudio, imagem e PDF.", deps);
     await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
     return { id: sourceEvent.id, status: "unsupported_media" };
   }
 
   if (kind) {
     void sendTyping(entities, empresaId, connectionId, chatPhone, deps, 6500);
-    const downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
+    if (!downloaded) downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
     if (kind === "audio") {
-      if (!deps.transcribeAudio) {
-        throw new WhatsAppAgentError(503, "A transcrição de áudio não está disponível.", "WHATSAPP_AUDIO_TRANSCRIPTION_UNAVAILABLE");
-      }
-      const transcript = await deps.transcribeAudio(downloaded.file, profile);
-      message = [message, transcript].filter(Boolean).join("\n").trim();
+      // O áudio já foi transcrito acima; daqui em diante segue exatamente o fluxo de texto.
     } else {
       if (kind === "document" && downloaded.mimetype !== "application/pdf") {
         await sendReply(entities, empresaId, connectionId, chatPhone, "Por enquanto, documentos financeiros precisam ser enviados em PDF. Imagens de comprovantes também são aceitas.", deps);
