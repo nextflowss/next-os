@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Link2, MessageCircle, QrCode, RefreshCw, Send, Smartphone, Webhook } from "lucide-react";
+import { CheckCircle2, Link2, MessageCircle, QrCode, RefreshCw, Send, Smartphone, Unplug, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
 import { whatsappIntegrationService } from "@/services/whatsapp/whatsapp-integration.service";
@@ -130,6 +130,24 @@ export function WhatsAppIntegrationPanel() {
       }
     } catch (error) {
       toast.error(error?.message || "Não foi possível atualizar o status.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const disconnect = async () => {
+    const confirmed = window.confirm("Desconectar este WhatsApp? A sessão será encerrada e será necessário usar um novo QR Code ou código de pareamento para conectar novamente.");
+    if (!confirmed) return;
+
+    setBusy("disconnect");
+    try {
+      const result = await whatsappIntegrationService.disconnect();
+      setPairing(null);
+      setShowPairingPhone(false);
+      setData((current) => current ? { ...current, connection: result.connection } : current);
+      toast.success("WhatsApp desconectado. Será necessário um novo pareamento para reconectar.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível desconectar o WhatsApp.");
     } finally {
       setBusy("");
     }
@@ -296,6 +314,11 @@ export function WhatsAppIntegrationPanel() {
         {isPlatformAdmin && data?.adminTokenConfigured ? (
           <button type="button" onClick={configureGlobalWebhook} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-4 py-2.5 text-sm font-semibold text-next-cyan disabled:opacity-50">
             <Webhook className="h-4 w-4" /> Reconfigurar webhook global
+          </button>
+        ) : null}
+        {connected && isAdmin ? (
+          <button type="button" onClick={disconnect} disabled={Boolean(busy)} className="inline-flex items-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-400 disabled:opacity-50">
+            <Unplug className="h-4 w-4" /> Desconectar WhatsApp
           </button>
         ) : null}
       </div>
