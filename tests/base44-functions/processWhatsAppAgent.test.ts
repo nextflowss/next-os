@@ -574,3 +574,130 @@ Deno.test("CONFIRMAR de lançamento financeiro usa MCP sensível com confirmaç�
   assertEquals(writes[0].confirmed, true);
   assertEquals(state.commands[0].status, "executed");
 });
+
+Deno.test("audio pode propor baixa de recebimento em conta existente", async () => {
+  const state = setup("");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-audio-receipt",
+    message_type: "AudioMessage",
+    media_type: "audio",
+    media_mimetype: "audio/ogg",
+    has_media: true,
+    message_text: "",
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    transcribeAudio: async () => "Recebi 195 reais da Top Fit Academia via Pix. Dá baixa na conta a receber.",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      throw new Error("a baixa não deve executar antes de CONFIRMAR");
+    },
+    runAI: async () => Response.json({
+      content: "Encontrei a conta da Top Fit com saldo de R$ 390,00.",
+      actions: [{
+        operation: "settle",
+        entity: "Financeiro",
+        id: "fin-topfit-390",
+        data_json: JSON.stringify({
+          valor: 195,
+          data_pagamento: "2026-10-28",
+          metodo_pagamento: "pix",
+          comprovante_url: "",
+        }),
+        requires_confirmation: true,
+        confirm_message: "Confirma dar baixa de R$ 195,00 da Top Fit? O saldo ficará em R$ 195,00.",
+      }],
+    }),
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/audio-receipt.mp3", mimetype: "audio/mpeg" });
+      if (url === "https://cdn.test/audio-receipt.mp3") return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-audio-receipt" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(state.commands.length, 1);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].operation, "settle");
+  assertEquals(actions[0].entity, "Financeiro");
+  assertEquals(actions[0].id, "fin-topfit-390");
+  assertEquals(actions[0].data.valor, 195);
+  assert(String(state.sent[0].text).includes("CONFIRMAR"));
+});
+
+Deno.test("CONFIRMAR de baixa financeira usa MCP sensível settle", async () => {
+  const state = setup("CONFIRMAR");
+  state.commands.push({
+    id: "cmd-settle",
+    empresa_id: "empresa-1",
+    usuario_acesso_id: "access-1",
+    user_id: "user-1",
+    connection_id: "wa-1",
+    chat_phone: "5598988887777",
+    command_id: "settle-topfit",
+    actions_json: JSON.stringify([{
+      operation: "settle",
+      entity: "Financeiro",
+      id: "fin-topfit-390",
+      data: {
+        valor: 195,
+        data_pagamento: "2026-10-28",
+        metodo_pagamento: "pix",
+        comprovante_url: "base44-private:private/empresa-1/pix-topfit.pdf",
+      },
+    }]),
+    prompt: "dar baixa Top Fit",
+    status: "pending_confirmation",
+    created_at: new Date(state.now.getTime() - 30_000).toISOString(),
+    expires_at: new Date(state.now.getTime() + 9 * 60_000).toISOString(),
+  });
+
+  const writes: any[] = [];
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      writes.push(body);
+      return Response.json({
+        record: { id: "fin-topfit-390", status_pagamento: "parcial", saldo_aberto: 195 },
+        settlement: { id: "cash-entry", natureza: "entrada_avulsa", total_previsto: 195 },
+        auditRecorded: true,
+      });
+    },
+    runAI: async () => Response.json({ content: "", actions: [] }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-settle" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].mode, "sensitive");
+  assertEquals(writes[0].resource, "Financeiro");
+  assertEquals(writes[0].action, "settle");
+  assertEquals(writes[0].id, "fin-topfit-390");
+  assertEquals(writes[0].data.valor, 195);
+  assertEquals(writes[0].confirmed, true);
+  assertEquals(state.commands[0].status, "executed");
+  assert(String(state.sent[0].text).includes("baixado"));
+});
