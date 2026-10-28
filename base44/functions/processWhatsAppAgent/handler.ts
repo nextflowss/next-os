@@ -1132,6 +1132,77 @@ async function processOne(
   }
 
   const pending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
+  const clarification = pending ? financialClarificationContext(pending) : null;
+  if (pending && clarification) {
+    if (isCancellation(message)) {
+      await entities.WhatsAppPendingCommand.update(pending.id, { status: "cancelled" });
+      await sendReply(entities, empresaId, connectionId || waText(pending.connection_id, 120), chatPhone, "Comprovante cancelado. Nenhuma baixa ou lançamento foi executado.", deps);
+      await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+      return { id: sourceEvent.id, status: "clarification_cancelled" };
+    }
+    if (isConfirmation(message)) {
+      await sendReply(
+        entities,
+        empresaId,
+        connectionId || waText(pending.connection_id, 120),
+        chatPhone,
+        `Ainda não há uma baixa pronta para confirmar. ${waText(pending.confirm_message, 1200) || "Responda à pergunta anterior primeiro."}`,
+        deps,
+      );
+      await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+      return { id: sourceEvent.id, status: "clarification_still_needed" };
+    }
+
+    const resolved = await resolveFinancialClarification(message, clarification, profile, entities, deps, now);
+    if (resolved.status === "ready") {
+      await entities.WhatsAppPendingCommand.update(pending.id, {
+        actions_json: JSON.stringify([resolved.action]),
+        prompt: `${waText(pending.prompt, 7000)}\nEsclarecimento: ${message}`.slice(0, 8000),
+        confirm_message: resolved.action.confirmMessage,
+        expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+        last_error: "",
+      });
+      await sendReply(
+        entities,
+        empresaId,
+        connectionId || waText(pending.connection_id, 120),
+        chatPhone,
+        [
+          "Entendi a qual conta o comprovante pertence.",
+          resolved.action.confirmMessage,
+          "",
+          "Para executar, responda exatamente: CONFIRMAR",
+          "Para desistir: CANCELAR",
+        ].join("\n"),
+        deps,
+      );
+      await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+      return { id: sourceEvent.id, status: "clarification_resolved" };
+    }
+
+    if (resolved.status === "invalid") {
+      await entities.WhatsAppPendingCommand.update(pending.id, { status: "error", last_error: waText(resolved.question, 900) });
+    } else if (resolved.status !== "lookup_failed") {
+      await entities.WhatsAppPendingCommand.update(pending.id, {
+        actions_json: JSON.stringify([{ kind: "financial_clarification", ...(resolved.context || clarification) }]),
+        prompt: `${waText(pending.prompt, 7000)}\nEsclarecimento: ${message}`.slice(0, 8000),
+        confirm_message: resolved.question,
+        expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+        last_error: "",
+      });
+    }
+    await sendReply(
+      entities,
+      empresaId,
+      connectionId || waText(pending.connection_id, 120),
+      chatPhone,
+      resolved.question,
+      deps,
+    );
+    await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+    return { id: sourceEvent.id, status: `clarification_${resolved.status}` };
+  }
+
   if (pending && isConfirmation(message)) {
     await entities.WhatsAppPendingCommand.update(pending.id, { status: "executing" });
     try {
