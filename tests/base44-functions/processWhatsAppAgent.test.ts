@@ -406,3 +406,70 @@ Deno.test("comprovante pago gera proposta de saida de caixa, ainda sujeita a CON
   assertEquals(actions[0].data.saldo_aberto, 0);
   assert(String(state.sent[0].text).includes("saída de caixa"));
 });
+
+Deno.test("CONFIRMAR de lançamento financeiro usa MCP sensível com confirmação explícita", async () => {
+  const state = setup("CONFIRMAR");
+  state.commands.push({
+    id: "cmd-finance",
+    empresa_id: "empresa-1",
+    usuario_acesso_id: "access-1",
+    user_id: "user-1",
+    connection_id: "wa-1",
+    chat_phone: "5598988887777",
+    command_id: "finance-command",
+    actions_json: JSON.stringify([{
+      operation: "create",
+      entity: "Financeiro",
+      id: "",
+      data: {
+        registro_financeiro: "Conta a pagar | Fornecedor",
+        tipo_movimento: "saida",
+        natureza: "conta_pagar",
+        origem_lancamento: "manual",
+        categoria: "Despesa",
+        favorecido: "Fornecedor",
+        descricao: "Material",
+        data_vencimento: "2026-11-05",
+        status_pagamento: "pendente",
+        total_previsto: 250,
+        saldo_aberto: 250,
+        comprovante_url: "base44-private:private/empresa-1/doc.pdf",
+        chave_idempotencia: "whatsapp:document:wamid-finance",
+      },
+    }]),
+    prompt: "lance a conta",
+    status: "pending_confirmation",
+    created_at: new Date(state.now.getTime() - 30_000).toISOString(),
+    expires_at: new Date(state.now.getTime() + 9 * 60_000).toISOString(),
+  });
+
+  const writes: any[] = [];
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      writes.push(body);
+      return Response.json({ record: { id: "fin-created" }, auditRecorded: true });
+    },
+    runAI: async () => Response.json({ content: "", actions: [] }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-finance" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].mode, "sensitive");
+  assertEquals(writes[0].resource, "Financeiro");
+  assertEquals(writes[0].action, "create");
+  assertEquals(writes[0].confirmed, true);
+  assertEquals(state.commands[0].status, "executed");
+});
