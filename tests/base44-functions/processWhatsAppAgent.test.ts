@@ -99,16 +99,20 @@ function request(mode = "manual_whatsapp_agent") {
   });
 }
 
-Deno.test("worker agendado processa fila sem sessao de usuario", async () => {
+Deno.test("hook de EventoSistema processa fila imediatamente", async () => {
   const state = setup();
-  const createClientWithoutSession = () => ({
-    auth: { me: async () => null },
-    asServiceRole: { entities: state.entities },
-    cleanup: () => undefined,
-  }) as any;
+  const hookRequest = new Request("https://next.test/processWhatsAppAgent", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      event: { type: "create", entity_name: "EventoSistema", entity_id: "event-1" },
+      data: state.events[0],
+      payload_too_large: false,
+    }),
+  });
 
-  const response = await handleRequest(request("scheduled_whatsapp_agent"), {
-    createClient: createClientWithoutSession,
+  const response = await handleRequest(hookRequest, {
+    createClient: state.createClient,
     envGet: state.envGet,
     decryptToken: async () => "instance-token",
     now: () => state.now,
@@ -126,7 +130,7 @@ Deno.test("worker agendado processa fila sem sessao de usuario", async () => {
     fetchImpl: async (input, init) => {
       if (String(input).endsWith("/send/text")) {
         state.sent.push(JSON.parse(String(init?.body || "{}")));
-        return Response.json({ messageid: "reply-scheduled" });
+        return Response.json({ messageid: "reply-hook" });
       }
       throw new Error("unexpected fetch");
     },
