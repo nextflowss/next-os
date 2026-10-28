@@ -3,6 +3,15 @@
   "entry": "entry.ts",
   "automations": [
     {
+      "type": "entity",
+      "name": "process_new_whatsapp_agent_event",
+      "description": "Processa imediatamente mensagens WhatsApp autorizadas quando entram na fila.",
+      "function_args": { "mode": "event_whatsapp_agent" },
+      "is_active": true,
+      "entity_name": "EventoSistema",
+      "event_types": ["create"]
+    },
+    {
       "type": "scheduled",
       "name": "process_pending_whatsapp_agent_messages",
       "description": "Fallback de processamento para mensagens autorizadas do agente WhatsApp.",
@@ -11,7 +20,7 @@
       "schedule_mode": "recurring",
       "schedule_type": "simple",
       "repeat_unit": "minutes",
-      "repeat_interval": 1,
+      "repeat_interval": 5,
       "ends_type": "never"
     }
   ]
