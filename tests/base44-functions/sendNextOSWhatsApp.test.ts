@@ -55,10 +55,18 @@ function testEntities(overrides: Record<string, any> = {}) {
   return { entities, events };
 }
 
-function client(entities: any, authenticated = true) {
+function client(entities: any, authenticated = true, functionCalls: any[] = []) {
   return {
     auth: { me: async () => authenticated ? user : null },
-    asServiceRole: { entities },
+    asServiceRole: {
+      entities,
+      functions: {
+        invoke: async (name: string, data: Record<string, unknown>) => {
+          functionCalls.push({ name, data });
+          return { data: { ok: true } };
+        },
+      },
+    },
     cleanup: () => undefined,
   };
 }
@@ -276,8 +284,9 @@ Deno.test("ignora usuario cadastrado quando agente nao esta autorizado", async (
   assertEquals(events.length, 0);
 });
 
-Deno.test("aceita comando manual no chat do proprio numero conectado", async () => {
+Deno.test("aceita comando manual no chat do proprio numero conectado e acorda o agente", async () => {
   const { entities, events } = testEntities();
+  const functionCalls: any[] = [];
   const response = await json(await handleRequest(
     new Request("https://next.test/functions/sendNextOSWhatsApp", {
       method: "POST",
@@ -298,12 +307,16 @@ Deno.test("aceita comando manual no chat do proprio numero conectado", async () 
         },
       }),
     }),
-    { createClient: () => client(entities) as any, envGet: env },
+    { createClient: () => client(entities, true, functionCalls) as any, envGet: env },
   ));
   assertEquals(response.status, 200);
   assertEquals(response.body.accepted, true);
   assertEquals(events.length, 1);
   assert(events[0].dados_posteriores.includes('"self_chat":true'));
+  assertEquals(functionCalls.length, 1);
+  assertEquals(functionCalls[0].name, "processWhatsAppAgent");
+  assertEquals(functionCalls[0].data.mode, "event_whatsapp_agent");
+  assertEquals(functionCalls[0].data.event_id, events[0].id);
 });
 
 Deno.test("ignora mensagem manual do numero conectado enviada a terceiro", async () => {
