@@ -1326,10 +1326,19 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
         return transcript;
       }),
     };
-    const pending = await entities.EventoSistema.filter({
-      entidade: "WhatsAppWebhook",
-      status_processamento: "pendente",
-    }, "data_evento", 30).catch(() => []);
+    const requestedEventId = mode === "event_whatsapp_agent" ? waText(body?.event_id, 120) : "";
+    let pending: any[] = [];
+    if (requestedEventId) {
+      const requested = await entities.EventoSistema.get(requestedEventId).catch(() => null);
+      if (requested?.entidade === "WhatsAppWebhook" && requested?.status_processamento === "pendente") {
+        pending = [requested];
+      }
+    } else {
+      pending = await entities.EventoSistema.filter({
+        entidade: "WhatsAppWebhook",
+        status_processamento: "pendente",
+      }, "data_evento", 30).catch(() => []);
+    }
 
     const results: any[] = [];
     for (const item of Array.isArray(pending) ? pending : []) {
