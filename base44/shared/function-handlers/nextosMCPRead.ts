@@ -8,6 +8,7 @@ const READ_OPERATIONS = new Set([
   "list_contracts",
   "get_contract",
   "list_cycles",
+  "list_agenda",
   "list_overdue_tasks",
   "list_pending_deliverables",
   "financial_summary",
@@ -281,6 +282,7 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     list_clients: "Cliente",
     list_contracts: "Contrato",
     list_cycles: "CicloMensal",
+    list_agenda: "Agenda",
     list_overdue_tasks: "Tarefa",
     list_pending_deliverables: "PecaConteudo",
     financial_summary: "Financeiro",
@@ -347,6 +349,15 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   if (operation === "list_cycles") {
     if (body?.status) rows = rows.filter((item) => String(item?.status_do_ciclo || "") === String(body.status));
     return Response.json({ cycles: limited(rows, body?.limit), total: rows.length });
+  }
+  if (operation === "list_agenda") {
+    const requestedDate = String(body?.date || "").trim();
+    if (requestedDate && !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+      return responseError(400, "Data da agenda inválida. Use AAAA-MM-DD.", "MCP_AGENDA_DATE_INVALID");
+    }
+    rows = rows.filter((item) => String(item?.status || "").toLowerCase() !== "cancelado");
+    if (requestedDate) rows = rows.filter((item) => String(item?.data || "").slice(0, 10) === requestedDate);
+    return Response.json({ agenda: limited(rows, body?.limit), total: rows.length, date: requestedDate || null });
   }
   if (operation === "list_overdue_tasks") {
     const today = now().toISOString().slice(0, 10);

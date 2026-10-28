@@ -196,7 +196,7 @@ const CENTRAL_RESPONSE_SCHEMA = {
           operation: { type: "string", enum: ["create", "update", "archive"] },
           entity: {
             type: "string",
-            enum: ["PecaConteudo", "Tarefa", "CicloMensal", "Cliente", "Contrato", "Catalogo", "Financeiro", "Trabalho"],
+            enum: ["PecaConteudo", "Tarefa", "CicloMensal", "Agenda", "Projeto", "Cliente", "Contrato", "Catalogo", "Financeiro", "Trabalho"],
           },
           id: { type: "string" },
           data_json: { type: "string" },
@@ -338,9 +338,11 @@ async function buildCentralContext(entities: any, profile: any) {
       usuarios_responsaveis: usuarios.filter((item) => item.status === "ativo" && item.user_id).map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"])),
     };
   }
-  const [tarefas, pecas, ciclos, clientes, usuarios] = await Promise.all([
+  const [tarefas, pecas, ciclos, agenda, clientes, usuarios] = await Promise.all([
     safeList(entities.Tarefa, "-prazo", 300, empresaId), safeList(entities.PecaConteudo, "-updated_date", 200, empresaId),
-    safeList(entities.CicloMensal, "-created_date", 200, empresaId), safeList(entities.Cliente, "-created_date", 200, empresaId),
+    safeList(entities.CicloMensal, "-created_date", 200, empresaId),
+    canPerform(profile, "read", "Agenda") ? safeList(entities.Agenda, "data", 250, empresaId) : Promise.resolve([]),
+    safeList(entities.Cliente, "-created_date", 200, empresaId),
     safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
   ]);
   const operational = {
@@ -348,6 +350,7 @@ async function buildCentralContext(entities: any, profile: any) {
     tarefas: tarefas.map((item) => pick(item, ["id", "titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "concluida", "status", "tipo", "prazo", "prioridade", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "dependencias"])),
     pecas: pecas.map((item) => pick(item, ["id", "nome_peca", "ciclo_mensal_id", "projeto_id", "cliente_id", "canal", "tipo_de_peca", "controle_entregavel", "quantidade_total", "quantidade_concluida", "status_da_peca", "prazo", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "tema_titulo", "link_brutos", "link_do_arquivo"])),
     ciclos: ciclos.map((item) => pick(item, ["id", "nome_ciclo", "cliente_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "responsavel_id", "responsavel_nome_snapshot"])),
+    agenda: agenda.map((item) => pick(item, ["id", "titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"])),
     clientes: clientes.map((item) => pick(item, ["id", "nome", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot"])),
     usuarios_responsaveis: usuarios.filter((item) => item.status === "ativo" && item.user_id).map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"])),
   };
