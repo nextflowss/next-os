@@ -106,18 +106,40 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
   const eventType = text(payload?.EventType, 80).toLowerCase();
   const owner = normalizePhone(payload?.owner);
   const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
+  const content = message?.content && typeof message.content === "object" && !Array.isArray(message.content) ? message.content : {};
   const sender = inboundMessageSender(payload) || normalizePhone(message?.sender || message?.sender_pn || payload?.event?.sender_pn || payload?.event?.Sender);
   const messageIds = Array.isArray(payload?.event?.MessageIDs)
     ? payload.event.MessageIDs.map((value: unknown) => text(value, 120)).filter(Boolean).slice(0, 20)
     : [];
+  const messageText = text(
+    message?.text
+      || message?.body
+      || (typeof message?.content === "string" ? message.content : "")
+      || content?.caption
+      || content?.text,
+    8000,
+  );
+  const messageType = text(message?.messageType, 80);
+  const mimetype = text(content?.mimetype || content?.mimeType || message?.mimetype, 160);
+  const mediaType = text(message?.mediaType || content?.mediaType || content?.type, 80).toLowerCase();
+  const hasMedia = Boolean(
+    message?.fileURL
+      || mimetype
+      || mediaType
+      || /(image|audio|document|video|sticker|ptt)/i.test(messageType),
+  );
   return {
     event_type: eventType,
     instance_name: text(payload?.instanceName, 160),
     owner_last4: owner.slice(-4),
     message_id: text(message?.messageid || message?.id, 240),
-    message_type: text(message?.messageType, 80),
-    message_text: text(message?.text || message?.content || message?.body, 8000),
-    text_preview: text(message?.text || message?.content || message?.body, 160),
+    message_type: messageType,
+    media_type: mediaType,
+    media_mimetype: mimetype,
+    media_filename: text(content?.fileName || content?.filename || message?.fileName, 260),
+    has_media: hasMedia,
+    message_text: messageText,
+    text_preview: text(messageText, 160),
     chat_phone: message?.fromMe === true
       ? (normalizePhone(message?.chatid) || sender)
       : (sender || normalizePhone(message?.chatid)),
