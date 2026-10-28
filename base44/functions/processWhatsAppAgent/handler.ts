@@ -20,6 +20,7 @@ type AgentDependencies = {
   runAI?: typeof handleNextosAI;
   runMCP?: typeof handleMCP;
   runAuthorized?: typeof handleAuthorizedData;
+  decryptToken?: typeof decryptConnectionToken;
 };
 
 class WhatsAppAgentError extends Error {
@@ -106,7 +107,8 @@ function normalizeIntent(value: unknown) {
 
 function readIntent(message: string, now: Date) {
   const text = normalizeIntent(message);
-  if (/\bagenda\b|compromiss|reunioes|reuniao|gravacoes|gravacao/.test(text)) {
+  const mutationIntent = /\b(crie|criar|agende|agendar|reagende|reagendar|mude|mudar|altere|alterar|atualize|atualizar|cancele|cancelar|arquive|arquivar|marque|remarque)\b/.test(text);
+  if (!mutationIntent && (/\bagenda\b|compromiss|reunioes|reuniao|gravacoes|gravacao/.test(text))) {
     const date = /amanha/.test(text) ? fortalezaDate(now, 1) : /hoje/.test(text) ? fortalezaDate(now) : fortalezaDate(now);
     return { operation: "list_agenda", date, limit: 30 };
   }
@@ -332,7 +334,7 @@ async function sendReply(
   let token = "";
   if (connection?.id) {
     baseUrl = waText(connection.server_url, 1000).replace(/\/+$/, "");
-    token = await decryptConnectionToken(connection, envGet);
+    token = await (deps.decryptToken || decryptConnectionToken)(connection, envGet);
   } else {
     baseUrl = uazapiBaseUrl(envGet);
     token = legacyUazapiInstanceToken(envGet);

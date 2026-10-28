@@ -105,6 +105,7 @@ Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", a
   const response = await handleRequest(request(), {
     createClient: state.createClient,
     envGet: state.envGet,
+    decryptToken: async () => "instance-token",
     now: () => state.now,
     runMCP: async (req) => {
       const body = await req.json();
@@ -136,6 +137,7 @@ Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async 
   const common = {
     createClient: state.createClient,
     envGet: state.envGet,
+    decryptToken: async () => "instance-token",
     now: () => state.now,
     runMCP: async (req: Request) => {
       const body = await req.json();
@@ -191,6 +193,7 @@ Deno.test("CONFIRMAR executa ação pendente pelo gateway MCP", async () => {
   const response = await handleRequest(request(), {
     createClient: state.createClient,
     envGet: state.envGet,
+    decryptToken: async () => "instance-token",
     now: () => state.now,
     runMCP: async (req) => {
       const body = await req.json();
