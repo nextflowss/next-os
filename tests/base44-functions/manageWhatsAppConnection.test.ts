@@ -130,6 +130,43 @@ Deno.test("provisiona uma instância nova para o tenant e configura webhook glob
   assert(!JSON.stringify(response.body).includes("tenant-instance-token"));
 });
 
+Deno.test("recupera QR Code gerado depois pelo status da instância", async () => {
+  const state = setup({ platform: false });
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/instance/create")) {
+      return Response.json({ token: "tenant-instance-token", id: "instance-b", name: "nextos-tenantb" });
+    }
+    if (url.endsWith("/globalwebhook")) return Response.json({ ok: true });
+    if (url.endsWith("/instance/connect")) {
+      return Response.json({ request_id: "req-qr", status: "connecting" });
+    }
+    if (url.endsWith("/instance/status")) {
+      assertEquals(new Headers(init?.headers).get("token"), "tenant-instance-token");
+      return Response.json({
+        owner: "",
+        instance: {
+          name: "nextos-tenantb",
+          status: "connecting",
+          qrcode: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
+        },
+      });
+    }
+    throw new Error(`unexpected URL ${url}`);
+  };
+
+  const provisioned = await json(await handleRequest(request("provision"), { ...state.deps, fetchImpl }));
+  assertEquals(provisioned.status, 200);
+  const started = await json(await handleRequest(request("start_connect", { mode: "qr" }), { ...state.deps, fetchImpl }));
+  assertEquals(started.status, 200);
+  assertEquals(started.body.pairing.qrCode, "");
+
+  const refreshed = await json(await handleRequest(request("refresh_status"), { ...state.deps, fetchImpl }));
+  assertEquals(refreshed.status, 200);
+  assertEquals(refreshed.body.connection.status, "connecting");
+  assertEquals(refreshed.body.pairing.qrCode, "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB");
+});
+
 Deno.test("gera código de pareamento usando o token criptografado da instância do tenant", async () => {
   const state = setup({ platform: false });
   let connectToken = "";
