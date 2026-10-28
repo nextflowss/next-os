@@ -200,3 +200,105 @@ Deno.test("MCP consulta agenda por data e ignora cancelados", async () => {
   assertEquals(response.body.agenda[0].id, "a1");
   assertEquals(response.body.date, "2026-10-29");
 });
+
+Deno.test("MCP localiza conta a receber aberta por cliente e preserva saldo calculado", async () => {
+  const response = await result(await handleRequest(
+    request({
+      operation: "find_open_financial",
+      direction: "receber",
+      client_query: "Top Fit Academia",
+      amount: 195,
+    }),
+    {
+      delegate: delegate({
+        Cliente: [
+          { id: "c-topfit", nome: "Top Fit Academia" },
+          { id: "c-outro", nome: "Outro Cliente" },
+        ],
+        Financeiro: [
+          {
+            id: "f-topfit",
+            cliente_id: "c-topfit",
+            registro_financeiro: "Mensalidade Top Fit",
+            natureza: "conta_receber",
+            status_pagamento: "pendente",
+            total_previsto: 390,
+            total_baixado: 0,
+            saldo_aberto: "",
+            data_vencimento: "2026-10-30",
+          },
+          {
+            id: "f-pagar",
+            cliente_id: "c-topfit",
+            registro_financeiro: "Fornecedor Top Fit",
+            natureza: "conta_pagar",
+            status_pagamento: "pendente",
+            total_previsto: 195,
+            saldo_aberto: 195,
+          },
+          {
+            id: "f-outro",
+            cliente_id: "c-outro",
+            registro_financeiro: "Mensalidade",
+            natureza: "conta_receber",
+            status_pagamento: "pendente",
+            total_previsto: 195,
+            saldo_aberto: 195,
+          },
+        ],
+      }),
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.total, 1);
+  assertEquals(response.body.candidates[0].id, "f-topfit");
+  assertEquals(response.body.candidates[0].cliente_nome, "Top Fit Academia");
+  assertEquals(response.body.candidates[0].saldo_aberto, 390);
+  assertEquals(response.body.candidates[0].amount_match, false);
+});
+
+Deno.test("MCP settle financeiro exige confirmação e delega baixa oficial", async () => {
+  const unconfirmed = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Financeiro",
+    action: "settle",
+    id: "f-topfit",
+    data: { valor: 195, data_pagamento: "2026-10-28", metodo_pagamento: "pix" },
+    command_id: "mcp-settle-001",
+    confirmed: false,
+  })));
+  assertEquals(unconfirmed.status, 409);
+  assertEquals(unconfirmed.body.code, "MCP_CONFIRMATION_REQUIRED");
+
+  let delegatedBody: any = null;
+  const confirmed = await result(await handleRequest(
+    request({
+      mode: "sensitive",
+      resource: "Financeiro",
+      action: "settle",
+      id: "f-topfit",
+      data: { valor: 195, data_pagamento: "2026-10-28", metodo_pagamento: "pix" },
+      command_id: "mcp-settle-002",
+      confirmed: true,
+    }),
+    {
+      delegate: async (req) => {
+        delegatedBody = await req.json();
+        return Response.json({
+          record: { id: "f-topfit", status_pagamento: "parcial", saldo_aberto: 195 },
+          settlement: { id: "cash-1", total_previsto: 195 },
+          auditRecorded: true,
+        });
+      },
+    },
+  ));
+
+  assertEquals(confirmed.status, 200);
+  assertEquals(delegatedBody.operation, "settle_financial");
+  assertEquals(delegatedBody.resource, "Financeiro");
+  assertEquals(delegatedBody.id, "f-topfit");
+  assertEquals(delegatedBody.data.valor, 195);
+  assertEquals(delegatedBody.commandId, "mcp-settle-002");
+  assertEquals(confirmed.body.mcp.confirmed, true);
+});
