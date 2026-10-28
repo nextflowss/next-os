@@ -803,7 +803,7 @@ async function processOne(
         return { id: sourceEvent.id, status: "document_lookup_failed" };
       }
 
-      let action = settlement.status === "ready" ? settlement.action : null;
+      let action: any = settlement.status === "ready" ? settlement.action : null;
       if (!action && settlement.status === "not_settlement") {
         action = financialActionFromDocument(snapshot, analyzed.fileUri, analyzed.extracted, now);
       }
