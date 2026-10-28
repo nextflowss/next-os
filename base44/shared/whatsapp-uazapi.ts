@@ -137,39 +137,97 @@ export function buildInstanceName(empresaId: string) {
   return `nextos-${safe}`;
 }
 
+function scalarText(value: unknown, max = 200000) {
+  if (typeof value === "string" || typeof value === "number") return waText(value, max);
+  return "";
+}
+
+function nestedScalar(value: unknown, preferredKeys: string[], depth = 0): string {
+  if (depth > 4 || value === null || value === undefined) return "";
+  const direct = scalarText(value);
+  if (direct) return direct;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = nestedScalar(item, preferredKeys, depth + 1);
+      if (found) return found;
+    }
+    return "";
+  }
+  if (typeof value !== "object") return "";
+  const record = value as Record<string, unknown>;
+  for (const key of preferredKeys) {
+    if (key in record) {
+      const found = nestedScalar(record[key], preferredKeys, depth + 1);
+      if (found) return found;
+    }
+  }
+  for (const [key, nested] of Object.entries(record)) {
+    if (/token|secret|admin/i.test(key)) continue;
+    const found = nestedScalar(nested, preferredKeys, depth + 1);
+    if (found) return found;
+  }
+  return "";
+}
+
 export function connectPayloadView(payload: Record<string, any>) {
   const instance = payload?.instance && typeof payload.instance === "object" ? payload.instance : {};
   const data = payload?.data && typeof payload.data === "object" ? payload.data : {};
-  const qr = waText(
-    payload?.qrcode
-      || payload?.qrCode
-      || payload?.qr
-      || payload?.base64
-      || payload?.image
-      || instance?.qrcode
-      || instance?.qrCode
-      || instance?.base64
-      || data?.qrcode
-      || data?.qrCode
-      || data?.base64,
-    200000,
+  const qr = nestedScalar(
+    {
+      qrcode: payload?.qrcode,
+      qrCode: payload?.qrCode,
+      qr: payload?.qr,
+      base64: payload?.base64,
+      image: payload?.image,
+      instance: {
+        qrcode: instance?.qrcode,
+        qrCode: instance?.qrCode,
+        qr: instance?.qr,
+        base64: instance?.base64,
+        image: instance?.image,
+      },
+      data: {
+        qrcode: data?.qrcode,
+        qrCode: data?.qrCode,
+        qr: data?.qr,
+        base64: data?.base64,
+        image: data?.image,
+      },
+    },
+    ["qrcode", "qrCode", "qr_code", "qr", "base64", "image", "value", "data", "url"],
   );
-  const pairingCode = waText(
-    payload?.paircode
-      || payload?.pairingCode
-      || payload?.pairing_code
-      || instance?.paircode
-      || instance?.pairingCode
-      || instance?.pairing_code
-      || data?.paircode
-      || data?.pairingCode
-      || data?.pairing_code,
-    200,
+  const pairingCode = nestedScalar(
+    {
+      paircode: payload?.paircode,
+      pairingCode: payload?.pairingCode,
+      pairing_code: payload?.pairing_code,
+      instance: {
+        paircode: instance?.paircode,
+        pairingCode: instance?.pairingCode,
+        pairing_code: instance?.pairing_code,
+      },
+      data: {
+        paircode: data?.paircode,
+        pairingCode: data?.pairingCode,
+        pairing_code: data?.pairing_code,
+      },
+    },
+    ["paircode", "pairingCode", "pairing_code", "pair_code", "code", "value"],
+    0,
   );
+  const rawStatus = typeof instance?.status === "string"
+    ? instance.status
+    : typeof payload?.status === "string"
+      ? payload.status
+      : typeof data?.status === "string"
+        ? data.status
+        : typeof payload?.response === "string"
+          ? payload.response
+          : "";
   return {
     qrCode: qr,
     pairingCode,
     requestId: waText(payload?.request_id || payload?.requestId || instance?.request_id || data?.request_id, 200),
-    status: waText(payload?.status || instance?.status || data?.status, 80),
+    status: waText(rawStatus, 80).toLowerCase(),
   };
 }
