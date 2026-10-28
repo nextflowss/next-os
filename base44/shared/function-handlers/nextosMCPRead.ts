@@ -12,6 +12,7 @@ const READ_OPERATIONS = new Set([
   "list_overdue_tasks",
   "list_pending_deliverables",
   "financial_summary",
+  "find_open_financial",
 ]);
 
 const VIEW_OPERATIONS: Record<string, string> = {
@@ -41,7 +42,7 @@ const SENSITIVE_RESOURCES = new Set([
 ]);
 
 const OPERATIONAL_ACTIONS = new Set(["create", "update"]);
-const SENSITIVE_ACTIONS = new Set(["create", "update", "archive", "restore", "approve", "publish"]);
+const SENSITIVE_ACTIONS = new Set(["create", "update", "archive", "restore", "approve", "publish", "settle"]);
 const ARCHIVE_FIELDS = new Set(["arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento"]);
 const FINANCIAL_FIELDS = new Set([
   "faturamento_mensal",
@@ -205,6 +206,9 @@ async function handleCommand(
   if (["approve", "publish"].includes(action) && resource !== "PecaConteudo") {
     return responseError(400, "Aprovação e publicação MCP são exclusivas de entregáveis.", "MCP_ACTION_NOT_ALLOWED");
   }
+  if (action === "settle" && resource !== "Financeiro") {
+    return responseError(400, "Baixa financeira é exclusiva do recurso Financeiro.", "MCP_ACTION_NOT_ALLOWED");
+  }
 
   const commandId = commandIdFrom(body);
   if (commandId.length < 8 || commandId.length > 120) {
@@ -220,16 +224,26 @@ async function handleCommand(
     if (policyError) return policyError;
   }
 
-  const result = await callAuthorized(request, {
-    operation: "command",
-    origin: "mcp",
-    resource,
-    action,
-    id: String(body?.id || "").trim(),
-    data,
-    reason: String(body?.reason || "").trim().slice(0, 500),
-    commandId,
-  }, delegate);
+  const result = await callAuthorized(request, action === "settle" && resource === "Financeiro"
+    ? {
+        operation: "settle_financial",
+        origin: "mcp",
+        resource,
+        id: String(body?.id || "").trim(),
+        data,
+        reason: String(body?.reason || "").trim().slice(0, 500),
+        commandId,
+      }
+    : {
+        operation: "command",
+        origin: "mcp",
+        resource,
+        action,
+        id: String(body?.id || "").trim(),
+        data,
+        reason: String(body?.reason || "").trim().slice(0, 500),
+        commandId,
+      }, delegate);
   if (!result.ok) return result.response;
 
   return Response.json({
@@ -287,6 +301,65 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     list_pending_deliverables: "PecaConteudo",
     financial_summary: "Financeiro",
   };
+
+  if (operation === "find_open_financial") {
+    const result = await callAuthorized(request, {
+      operation: "list_resources",
+      resources: ["Financeiro", "Cliente"],
+      sort: { Financeiro: "data_vencimento", Cliente: "nome" },
+    }, delegate);
+    if (!result.ok) return result.response;
+
+    const clients = listOf(result.data, "Cliente");
+    const clientNames = new Map(clients.map((item: any) => [String(item?.id || ""), String(item?.nome || "")]));
+    const direction = String(body?.direction || "").trim().toLowerCase();
+    const expectedNature = direction === "pagar" ? "conta_pagar" : direction === "receber" ? "conta_receber" : "";
+    const query = queryText(body?.client_query || body?.query);
+    const requestedAmount = Number(body?.amount || 0);
+
+    let rows = listOf(result.data, "Financeiro").filter((item: any) => (
+      ["conta_receber", "conta_pagar"].includes(String(item?.natureza || ""))
+      && !["pago", "cancelado"].includes(String(item?.status_pagamento || "").toLowerCase())
+    ));
+    if (expectedNature) rows = rows.filter((item: any) => String(item?.natureza || "") === expectedNature);
+    if (query) {
+      rows = rows.filter((item: any) => {
+        const clientName = clientNames.get(String(item?.cliente_id || "")) || "";
+        return contains(clientName, query)
+          || contains(item?.registro_financeiro, query)
+          || contains(item?.favorecido, query)
+          || contains(item?.descricao, query);
+      });
+    }
+
+    const candidates = rows.map((item: any) => {
+      const total = amount(item);
+      const settled = Math.max(0, Number(item?.total_baixado || 0));
+      const storedBalance = Number(item?.saldo_aberto);
+      const balance = Number.isFinite(storedBalance) && storedBalance >= 0
+        ? storedBalance
+        : Math.max(0, total - settled);
+      const amountMatch = requestedAmount > 0
+        ? Math.abs(balance - requestedAmount) <= 0.009 || Math.abs(total - requestedAmount) <= 0.009
+        : false;
+      return {
+        id: String(item?.id || ""),
+        cliente_id: String(item?.cliente_id || ""),
+        cliente_nome: clientNames.get(String(item?.cliente_id || "")) || "",
+        registro_financeiro: String(item?.registro_financeiro || ""),
+        natureza: String(item?.natureza || ""),
+        status_pagamento: String(item?.status_pagamento || ""),
+        data_vencimento: String(item?.data_vencimento || ""),
+        total_previsto: total,
+        total_baixado: settled,
+        saldo_aberto: balance,
+        amount_match: amountMatch,
+      };
+    }).sort((a: any, b: any) => Number(b.amount_match) - Number(a.amount_match)
+      || String(a.data_vencimento || "9999").localeCompare(String(b.data_vencimento || "9999")));
+
+    return Response.json({ candidates: limited(candidates, body?.limit || 20), total: candidates.length });
+  }
 
   if (operation === "company_summary") {
     const result = await callAuthorized(request, {
