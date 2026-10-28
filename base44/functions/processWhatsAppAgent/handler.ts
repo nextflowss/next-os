@@ -1283,7 +1283,8 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
   const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
     const body = await request.json().catch(() => ({})) as Record<string, any>;
-    const entityHook = body?.event?.entity_name === "EventoSistema" && body?.event?.type === "create";
+    const entityHook = body?.event?.entity_name === "EventoSistema"
+      && ["create", "update"].includes(waText(body?.event?.type, 30));
     const mode = waText(body?.mode, 80) || (entityHook ? "event_whatsapp_agent" : "");
     if (!["scheduled_whatsapp_agent", "event_whatsapp_agent", "manual_whatsapp_agent"].includes(mode)) {
       return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
