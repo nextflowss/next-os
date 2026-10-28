@@ -99,6 +99,120 @@ function request(mode = "manual_whatsapp_agent") {
   });
 }
 
+Deno.test("mensagem pessoal sem Nex e ignorada antes de MCP IA ou digitando", async () => {
+  const state = setup("oi, você vai estar na loja mais tarde?");
+  let mcpCalls = 0;
+  let aiCalls = 0;
+  let fetchCalls = 0;
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async () => {
+      mcpCalls += 1;
+      throw new Error("MCP não deve ser chamado sem Nex");
+    },
+    runAI: async () => {
+      aiCalls += 1;
+      throw new Error("IA não deve ser chamada sem Nex");
+    },
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      throw new Error("Uazapi não deve receber presença/resposta sem Nex");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.results[0].status, "wake_word_missing");
+  assertEquals(mcpCalls, 0);
+  assertEquals(aiCalls, 0);
+  assertEquals(fetchCalls, 0);
+  assertEquals(state.sent.length, 0);
+  assertEquals(state.events[0].status_processamento, "ignorado");
+  assertEquals(state.events[0].processado_pelo_agente, false);
+});
+
+Deno.test("mencao de Nex no meio da conversa nao ativa o agente", async () => {
+  const state = setup("eu gostei do Nex que a gente fez");
+  let calls = 0;
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    now: () => state.now,
+    runMCP: async () => {
+      calls += 1;
+      return Response.json({ status: "ready" });
+    },
+    runAI: async () => {
+      calls += 1;
+      return Response.json({ content: "não deveria responder", actions: [] });
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(calls, 0);
+  assertEquals(state.sent.length, 0);
+  assertEquals(state.events[0].status_processamento, "ignorado");
+});
+
+Deno.test("audio sem Nex paga apenas transcricao e nao chama MCP IA nem responde", async () => {
+  const state = setup("");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-audio-personal",
+    message_type: "AudioMessage",
+    media_type: "audio",
+    media_mimetype: "audio/ogg",
+    has_media: true,
+    message_text: "",
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+  let transcriptions = 0;
+  let mcpCalls = 0;
+  let aiCalls = 0;
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    transcribeAudio: async () => {
+      transcriptions += 1;
+      return "Jacob, você consegue me ligar mais tarde?";
+    },
+    now: () => state.now,
+    runMCP: async () => {
+      mcpCalls += 1;
+      throw new Error("MCP não deve ser chamado");
+    },
+    runAI: async () => {
+      aiCalls += 1;
+      throw new Error("IA não deve ser chamada");
+    },
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) {
+        return Response.json({ fileURL: "https://cdn.test/pessoal.mp3", mimetype: "audio/mpeg" });
+      }
+      if (url === "https://cdn.test/pessoal.mp3") {
+        return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.results[0].status, "wake_word_missing");
+  assertEquals(transcriptions, 1);
+  assertEquals(mcpCalls, 0);
+  assertEquals(aiCalls, 0);
+  assertEquals(state.sent.length, 0);
+  assertEquals(state.events[0].status_processamento, "ignorado");
+});
+
 Deno.test("hook de EventoSistema processa fila imediatamente", async () => {
   const state = setup();
   const hookRequest = new Request("https://next.test/processWhatsAppAgent", {
