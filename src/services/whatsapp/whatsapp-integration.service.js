@@ -15,6 +15,7 @@ export const whatsappIntegrationService = {
   startQrConnection: () => invoke("start_connect", { mode: "qr" }),
   startPairingConnection: (phone) => invoke("start_connect", { mode: "pairing", phone }),
   refreshStatus: () => invoke("refresh_status"),
+  disconnect: () => invoke("disconnect"),
   configureGlobalWebhook: () => invoke("configure_global_webhook"),
   updateSettings: (patch) => invoke("update_settings", patch),
   sendTest: (phone) => invokeLegacy("test", { phone }),
