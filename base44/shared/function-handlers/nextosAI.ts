@@ -341,7 +341,7 @@ async function buildCentralContext(entities: any, profile: any) {
   const [tarefas, pecas, ciclos, agenda, clientes, usuarios] = await Promise.all([
     safeList(entities.Tarefa, "-prazo", 300, empresaId), safeList(entities.PecaConteudo, "-updated_date", 200, empresaId),
     safeList(entities.CicloMensal, "-created_date", 200, empresaId),
-    canPerform(profile, "read", "Agenda") ? safeList(entities.Agenda, "data", 250, empresaId) : Promise.resolve([]),
+    canPerform(profile, "read", "Agenda") && entities.Agenda ? safeList(entities.Agenda, "data", 250, empresaId) : Promise.resolve([]),
     safeList(entities.Cliente, "-created_date", 200, empresaId),
     safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
   ]);
